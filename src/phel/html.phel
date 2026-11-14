@@ -54,12 +54,29 @@
   ;; mistakenly supplied.
   (php/! (php/array_key_exists tag void-tags)))
 
+;; Tag and attribute names go into the markup unescaped, so a name holding
+;; whitespace, a quote, `<`, `>`, `/`, `=` or a control character could end the
+;; tag or add an attribute. These follow the HTML syntax for names, which still
+;; admits custom elements (`my-el`), namespaced tags (`svg:rect`) and framework
+;; attributes (`@click`, `:class`, `x-on:click.prevent`).
+(def- valid-tag-name-regex "/\\A[A-Za-z][^\\s\"'<>\\/=\\x00-\\x1F\\x7F]*\\z/")
+(def- valid-attribute-name-regex "/\\A[^\\s\"'<>\\/=\\x00-\\x1F\\x7F]+\\z/")
+
 (defn- element-tag
-  "Validates the head of an element vector and returns it as a string."
+  "Validates the type of the head of an element vector and returns it as a string."
   [tag]
   (when-not (or (keyword? tag) (string? tag))
     (throw (new InvalidArgumentException (str tag " is not a valid element name."))))
   (to-str tag))
+
+(defn- checked-tag-name
+  "Returns `tag-name`, the head without its id and class shorthand, or throws
+  when it is not a valid name. The shorthand itself is escaped as an attribute
+  value, so `:div.w-1/2` stays valid."
+  [head tag-name]
+  (when-not (one? (php/preg_match valid-tag-name-regex tag-name))
+    (throw (new InvalidArgumentException (str (pr-str head) " is not a valid element name."))))
+  tag-name)
 
 ;; An element is a vector, at both call sites: `render-html` and `compile-seq`
 ;; each reach here only under a `vector?` test. So the head and the optional
@@ -129,7 +146,7 @@
         attrs       (if parsed-tag
                       (merge-tag-attrs attrs (get parsed-tag 1) (get parsed-tag 2))
                       attrs)
-        ^string tag (if parsed-tag (get parsed-tag 0) tag)]
+        ^string tag (checked-tag-name (get element 0) (if parsed-tag (get parsed-tag 0) tag))]
     [tag
      attrs
      (if (php/< start n) (slice element start) nil)]))
@@ -157,8 +174,14 @@
     (escape-html (php/implode " " (to-array (map to-str value))))
     (escape-html (to-str value))))
 
+(defn- attribute-name [name]
+  (let [attr-name (to-str name)]
+    (when-not (one? (php/preg_match valid-attribute-name-regex attr-name))
+      (throw (new InvalidArgumentException (str (pr-str name) " is not a valid attribute name."))))
+    attr-name))
+
 (defn- ^string render-attribute [name value]
-  (let [name (to-str name)]
+  (let [name (attribute-name name)]
     (cond
       (true? value)
       (str " " (escape-html name) "=\"" (render-attribute-value name name) "\"")
@@ -191,7 +214,7 @@
         attrs       (if parsed-tag
                       (merge-tag-attrs attrs (get parsed-tag 1) (get parsed-tag 2))
                       attrs)
-        ^string tag (if parsed-tag (get parsed-tag 0) tag)]
+        ^string tag (checked-tag-name (get element 0) (if parsed-tag (get parsed-tag 0) tag))]
     (if (container-tag? tag)
       (let [start (content-start element)
             n     (count element)
@@ -293,7 +316,12 @@
   and may include CSS-style id and class shorthand such as
   `:div#app.main.selected`. The optional `attrs` is a map, and children are
   strings, keywords, raw strings, or nested vectors. Special list forms `for`,
-  `if`, `when`, and `when-not` are supported for dynamic content."
+  `if`, `when`, and `when-not` are supported for dynamic content.
+
+  Strings are escaped, but a vector is markup wherever it appears, including
+  in a value computed at runtime. Convert untrusted data, such as a decoded
+  JSON array, to strings before it reaches `html`. An invalid tag or attribute
+  name throws `InvalidArgumentException`."
   {:example "(html [:div \"Hello\"]) ; => \"<div>Hello</div>\""
    :see-also ["raw-string" "doctype"]}
   [& content]

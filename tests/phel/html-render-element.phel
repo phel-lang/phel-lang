@@ -93,3 +93,26 @@
   (let [el [:div {:class "c"} [:span "a"] "b"]]
     (is (= (h/html [:div {:class "c"} [:span "a"] "b"]) (h/html el))
         "literal and var agree")))
+
+;; A tag or attribute name is written into the markup unescaped, so a name that
+;; could end the tag or start another attribute is rejected (GHSA-vqg8-hh2h-w9vg).
+(deftest test-invalid-tag-names-throw
+  (doseq [tag ["img src=x onerror=alert(1)" "a>" "a/" "a\"b" "a'b" "" "1a" "a\tb" "<a" "#a" "a b.c" "a>#id"]]
+    (let [element [tag]]
+      (is (thrown? \InvalidArgumentException (h/html [:div element])) (str "tag " (pr-str tag))))))
+
+(deftest test-invalid-attribute-names-throw
+  (doseq [attr ["x onmouseover=alert(1) y" "a=b" "a>" "a/" "a\"b" "a'b" "" "a\nb" "<a"]]
+    (let [element [:a {attr "v"} "t"]]
+      (is (thrown? \InvalidArgumentException (h/html element)) (str "attribute " (pr-str attr))))))
+
+(deftest test-framework-attribute-names-still-render
+  (let [element [:button {"@click" "go"} "b"]]
+    (is (= "<button @click=\"go\">b</button>" (h/html element))))
+  (doseq [attr [":class" "x-on:click.prevent" "data-id" "aria-label" "hx-get"]]
+    (let [element [:i {attr "v"}]]
+      (is (= (str "<i " attr "=\"v\"></i>") (h/html element)) attr)))
+  (let [el ["div#a=b.w-1/2"]]
+    (is (= "<div class=\"w-1/2\" id=\"a=b\"></div>" (h/html el))))
+  (let [el [:my-element.x [:svg:rect]]]
+    (is (= "<my-element class=\"x\"><svg:rect></svg:rect></my-element>" (h/html el)))))
