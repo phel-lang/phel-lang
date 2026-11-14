@@ -20,6 +20,7 @@ use Phel\Compiler\Domain\Parser\ExpressionParser\MetaParser;
 use Phel\Compiler\Domain\Parser\ExpressionParser\QuoteParser;
 use Phel\Compiler\Domain\Parser\ExpressionParser\ReaderConditionalParser;
 use Phel\Compiler\Domain\Parser\ExpressionParserFactoryInterface;
+use Phel\Compiler\Domain\Parser\NestingDepth;
 use Phel\Compiler\Domain\Parser\OpenForm;
 use Phel\Compiler\Domain\Parser\ParserInterface;
 use Phel\Shared\Exceptions\ErrorCode;
@@ -82,6 +83,8 @@ final readonly class Parser implements ParserInterface
      */
     private SplStack $openForms;
 
+    private NestingDepth $nestingDepth;
+
     /**
      * The `Parser`-dependent sub-parsers each close over this `Parser`
      * (or its fixed `$globalEnvironment`), both constant for the parser's
@@ -104,6 +107,7 @@ final readonly class Parser implements ParserInterface
         GlobalEnvironmentInterface $globalEnvironment,
     ) {
         $this->openForms = new SplStack();
+        $this->nestingDepth = new NestingDepth();
         $this->atomParser = $parserFactory->createAtomParser($globalEnvironment);
         $this->listParser = $parserFactory->createListParser($this);
         $this->quoteParser = $parserFactory->createQuoteParser($this);
@@ -165,6 +169,23 @@ final readonly class Parser implements ParserInterface
      * @throws UnfinishedParserException
      */
     public function readExpression(TokenStream $tokenStream): NodeInterface
+    {
+        if (!$this->nestingDepth->enter()) {
+            throw $this->createNestingTooDeepException($tokenStream);
+        }
+
+        try {
+            return $this->readExpressionAtDepth($tokenStream);
+        } finally {
+            $this->nestingDepth->leave();
+        }
+    }
+
+    /**
+     * @throws UnexpectedParserException
+     * @throws UnfinishedParserException
+     */
+    private function readExpressionAtDepth(TokenStream $tokenStream): NodeInterface
     {
         if ($tokenStream->valid()) {
             $token = $tokenStream->current();
@@ -387,6 +408,18 @@ final readonly class Parser implements ParserInterface
                 $regexParserException,
             );
         }
+    }
+
+    private function createNestingTooDeepException(TokenStream $tokenStream): UnexpectedParserException
+    {
+        $message = sprintf('Forms nest deeper than %d levels.', NestingDepth::MAX);
+        if ($tokenStream->valid()) {
+            return $this->createUnexpectedParserException($tokenStream, $tokenStream->current(), $message, ErrorCode::PARSER_ERROR);
+        }
+
+        $snippet = $tokenStream->getCodeSnippet();
+
+        return new UnexpectedParserException($message, $snippet, $snippet->getStartLocation(), $snippet->getEndLocation());
     }
 
     private function createUnexpectedParserException(

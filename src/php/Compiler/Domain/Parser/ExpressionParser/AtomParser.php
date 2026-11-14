@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Domain\Parser\ExpressionParser;
 
+use InvalidArgumentException;
 use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentInterface;
 use Phel\Compiler\Domain\Parser\Exceptions\KeywordParserException;
 use Phel\Compiler\Domain\Parser\Exceptions\NumberParserException;
@@ -21,7 +22,7 @@ use Phel\Shared\Parser\Node\NumberNode;
 use Phel\Shared\Parser\Node\SymbolNode;
 use Phel\Shared\Parser\Node\Token;
 
-use function is_int;
+use function intval;
 use function ord;
 use function sprintf;
 use function strlen;
@@ -59,6 +60,9 @@ final readonly class AtomParser
     private const string REGEX_RATIO_LITERAL = '/^([+-]?\d+(?:_\d+)*)\/(\d+(?:_\d+)*)$/';
 
     private const string REGEX_DECIMAL_NUMBER = '/^[+-]?\d+(?:_\d+)*$/';
+
+    /** Ten times a 4096-bit key in hex; longer only slows the reader down. */
+    private const int MAX_RADIX_DIGITS = 10_240;
 
     public function __construct(private GlobalEnvironmentInterface $globalEnvironment) {}
 
@@ -294,22 +298,38 @@ final readonly class AtomParser
         return true;
     }
 
+    /**
+     * Reads the digits a chunk at a time, each chunk small enough for a
+     * native int, so a long literal costs one BigInt step per chunk instead
+     * of per digit. The work is still quadratic in the length, hence the cap.
+     *
+     * @throws NumberParserException
+     */
     private function unsignedInBase(string $digits, int $base): int|BigInt
     {
-        $value = 0;
-        foreach (str_split(strtolower($digits)) as $digit) {
-            $digitValue = (int) base_convert($digit, 36, 10);
-            if (is_int($value) && $value <= intdiv(PHP_INT_MAX - $digitValue, $base)) {
-                $value = $value * $base + $digitValue;
-                continue;
-            }
-
-            $value = ($value instanceof BigInt ? $value : BigInt::fromInt($value))
-                ->multiply(BigInt::fromInt($base))
-                ->add(BigInt::fromInt($digitValue));
+        if (strlen($digits) > self::MAX_RADIX_DIGITS) {
+            throw new NumberParserException(sprintf('Number literal longer than %d digits', self::MAX_RADIX_DIGITS));
         }
 
-        return $value;
+        $chunkSize = 1;
+        $chunkLimit = $base;
+        while ($chunkLimit <= intdiv(PHP_INT_MAX, $base)) {
+            $chunkLimit *= $base;
+            ++$chunkSize;
+        }
+
+        if (strlen($digits) <= $chunkSize) {
+            return intval($digits, $base);
+        }
+
+        $value = BigInt::fromInt(0);
+        foreach (str_split($digits, $chunkSize) as $chunk) {
+            $value = $value
+                ->multiply(BigInt::fromInt($base ** strlen($chunk)))
+                ->add(BigInt::fromInt(intval($chunk, $base)));
+        }
+
+        return $value->fitsInPhpInt() ? $value->toInt() : $value;
     }
 
     private function negateInteger(int|BigInt $value): int|BigInt
@@ -365,7 +385,11 @@ final readonly class AtomParser
      */
     private function parseBigdecLiteral(array $matches, string $word, Token $token): NumberNode
     {
-        $value = BigDecimal::fromString(str_replace('_', '', (string) $matches[1]));
+        try {
+            $value = BigDecimal::fromString(str_replace('_', '', (string) $matches[1]));
+        } catch (InvalidArgumentException $invalidArgumentException) {
+            throw new NumberParserException($invalidArgumentException->getMessage(), 0, $invalidArgumentException);
+        }
 
         return new NumberNode($word, $token->getStartLocation(), $token->getEndLocation(), $value);
     }

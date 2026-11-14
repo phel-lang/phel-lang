@@ -1,5 +1,6 @@
 (ns phel.edn
   (:use Phel.Compiler.CompilerFacade)
+  (:use Phel.Shared.Parser.Node.Token)
   (:use Phel.Shared.Parser.Node.TriviaNodeInterface)
   (:use Phel.Lang.TagRegistry)
   (:use Phel.Shared.Printer.Printer))
@@ -88,14 +89,36 @@
         (php/instanceof node TriviaNodeInterface) (recur)
         :else                                     (.getAst (.read cf node))))))
 
+(def- non-edn-token-types
+  {Token/T_QUASIQUOTE          "`"
+   Token/T_UNQUOTE             "~"
+   Token/T_UNQUOTE_SPLICING    "~@"
+   Token/T_READER_COND         "#?("
+   Token/T_READER_COND_SPLICING "#?@("})
+
+(defn- assert-edn-tokens
+  "Throws on syntax quote, unquote and reader conditionals. They are Phel
+  source syntax, not EDN, and nesting them makes the reader's work grow
+  exponentially, so untrusted input could exhaust memory."
+  [cf s]
+  (foreach [token (.lexString cf s)]
+    (when-let [text (get non-edn-token-types (.getType token))]
+      (throw (new InvalidArgumentException
+                  (str "EDN does not support `" text "` (line "
+                       (.getLine (.getStartLocation token)) ")"))))))
+
+(defn- lex-edn [cf s]
+  (assert-edn-tokens cf s)
+  (.lexString cf s))
+
 (defn- parse-one [s]
   (let [cf           (compiler-facade)
-        token-stream (.lexString cf s)]
+        token-stream (lex-edn cf s)]
     (read-next cf token-stream)))
 
 (defn- parse-all [s]
   (let [cf           (compiler-facade)
-        token-stream (.lexString cf s)]
+        token-stream (lex-edn cf s)]
     (loop [acc (transient [])]
       (let [form (read-next cf token-stream)]
         (if (php/=== form nil)
