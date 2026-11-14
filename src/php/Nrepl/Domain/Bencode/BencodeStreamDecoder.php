@@ -12,7 +12,8 @@ use function substr;
  *
  * Accumulates arbitrary byte chunks and yields complete messages
  * as they become available. Leaves partial suffixes in the buffer
- * until the next chunk arrives.
+ * until the next chunk arrives. After malformed input it refuses every
+ * later chunk: the bytes that follow cannot be trusted to start a frame.
  *
  * @internal
  */
@@ -26,6 +27,8 @@ final class BencodeStreamDecoder
 
     private int $bytesSinceMessage = 0;
 
+    private bool $failed = false;
+
     private readonly BencodeDecoder $decoder;
 
     public function __construct(?BencodeDecoder $decoder = null)
@@ -35,13 +38,16 @@ final class BencodeStreamDecoder
 
     public function feed(string $chunk): void
     {
+        if ($this->failed) {
+            throw BencodeException::inputAfterInvalidMessage();
+        }
+
         if ($chunk === '') {
             return;
         }
 
         if ($this->bytesSinceMessage + strlen($chunk) > 16 * 1024 * 1024) {
-            $this->buffer = '';
-            $this->bytesSinceMessage = 0;
+            $this->fail();
             throw BencodeException::bufferLimitExceeded();
         }
 
@@ -61,6 +67,10 @@ final class BencodeStreamDecoder
             $exception = $this->pendingError;
             $this->pendingError = null;
             throw $exception;
+        }
+
+        if ($this->failed) {
+            throw BencodeException::inputAfterInvalidMessage();
         }
 
         if (!$this->hasNewInput) {
@@ -86,7 +96,7 @@ final class BencodeStreamDecoder
                     break;
                 }
 
-                $this->buffer = '';
+                $this->fail();
                 if ($messages !== []) {
                     $this->pendingError = $exception;
                     break;
@@ -102,5 +112,11 @@ final class BencodeStreamDecoder
     public function buffer(): string
     {
         return $this->buffer;
+    }
+
+    private function fail(): void
+    {
+        $this->failed = true;
+        $this->buffer = '';
     }
 }

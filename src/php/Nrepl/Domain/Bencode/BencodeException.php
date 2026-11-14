@@ -15,8 +15,6 @@ final class BencodeException extends RuntimeException
 {
     private const int INCOMPLETE = 1;
 
-    private const int BUFFER_LIMIT = 2;
-
     public static function unexpectedEndOfInput(int $position): self
     {
         return new self(sprintf('Unexpected end of input at position %d', $position), self::INCOMPLETE);
@@ -34,12 +32,12 @@ final class BencodeException extends RuntimeException
 
     public static function bufferLimitExceeded(): self
     {
-        return new self('Bencode buffer exceeds 16 MiB', self::BUFFER_LIMIT);
+        return new self('Bencode buffer exceeds 16 MiB');
     }
 
-    public function isBufferLimitExceeded(): bool
+    public static function inputAfterInvalidMessage(): self
     {
-        return $this->getCode() === self::BUFFER_LIMIT;
+        return new self('Bencode input after an invalid message');
     }
 
     public static function invalidToken(string $token, int $position): self

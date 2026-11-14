@@ -9,7 +9,7 @@ All notable changes to this project are documented in this file. Releases before
 - **BREAKING**: The compiler rejects code it used to accept with a different meaning, such as duplicate definitions, conflicting aliases, invalid bindings and malformed literals. Each case fails with a specific `PHEL` code; see Changed below.
 - **BREAKING**: Sequence functions read maps and structs as `[key value]` entries, and `compare` and `sort` compare seqs element by element, as in Clojure.
 - **BREAKING**: The command line has a stable contract: invalid invocations exit 2 with the error on stderr, machine output uses 1-based columns and environment switches are strict. Documented commands, options and machine output change only in major releases.
-- Security: generated PHP lives in an owner-only temp directory, `phel.http-client` drops credentials on cross-origin redirects, `phel cache:clear` refuses unsafe paths and nREPL limits its input.
+- Security: generated PHP lives in an owner-only temp directory, `phel.http-client` drops credentials on cross-origin redirects, `phel cache:clear` refuses unsafe paths, and nREPL limits its input and closes a connection on the first invalid message, so a web page can no longer run code through it.
 - Built apps reject a different Phel runtime version at startup instead of failing later.
 - Float literals keep their exact value, `BigInt` arithmetic survives overflow, and `take`, `drop` and `range` accept ratio and big numbers.
 
@@ -94,7 +94,7 @@ Commands and tests:
 Editors and diagnostics:
 
 - The LSP handles UTF-16 positions after non-ASCII text, CRLF files, unsaved edits, Windows file URIs and invalid UTF-8. `phel watch` reloads with the inotify, fswatch and polling backends. (#3821 #3683 #3685 #3686 #3684 #3818 #3819 #3820)
-- `phel format` keeps every reader-conditional branch and comment and aligns Unicode names by character. nREPL limits input, stops cleanly on SIGTERM and warns when bound outside loopback. (#3669 #3670 #3715 #3671 #3681 #3682 #3575 #3532)
+- `phel format` keeps every reader-conditional branch and comment and aligns Unicode names by character. nREPL limits input, closes a connection on the first invalid message, stops cleanly on SIGTERM and warns when bound outside loopback. (#3669 #3670 #3715 #3671 #3681 #3682 #3575 #3532 GHSA-q55g-89g9-6jw8)
 - Errors from `run` and `test` name the calling `.phel` file and line, and keep their `PHEL` code. Lint and analyze follow `load` files, skip quoted data, handle same-file macros and `#inst`, and report an arity error once. `phel balance --fix` refuses a prefix missing its form, `phel doc` links the right guides, and command help shows `phel ...` examples. (#3537 #3608 #3551 #3550 #3621 #3610 #3655 #3817 #3656 #3645 #3563 #3577)
 
 PHP API:

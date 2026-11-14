@@ -11,6 +11,7 @@ use Phel\Nrepl\Domain\Transport\ClientConnection;
 use RuntimeException;
 
 use function fclose;
+use function is_array;
 use function is_resource;
 use function sprintf;
 use function stream_context_create;
@@ -194,6 +195,11 @@ final class NreplSocketServer
                 $responses = $this->dispatcher->dispatch($message);
                 foreach ($responses as $response) {
                     $connection->send($response->payload);
+                }
+
+                if (!is_array($message)) {
+                    $connection->close();
+                    break;
                 }
             }
 
