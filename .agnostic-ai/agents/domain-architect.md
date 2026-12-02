@@ -1,6 +1,6 @@
 ---
 name: domain-architect
-description: Read-only advice on module placement, new dependencies and cycles.
+description: Read-only advice before adding a module, a cross-module call or a Shared class.
 model: strong
 can: [read, Glob, Grep]
 x-claude:

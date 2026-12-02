@@ -121,11 +121,11 @@ chore: bump phpstan to v2
 
 ## Changelog
 
-For user-facing changes (`feat:`, `fix:`), update `CHANGELOG.md` under `## Unreleased`. Sections come in this order, each once: `Changed`, `Added`, `Removed`, `Performance`, `Fixed`. Write short entries that say what the user sees, merge bullets about the same change, and end with the refs: `(#1234)`. Full style: [`.agnostic-ai/rules/changelog.md`](../.agnostic-ai/rules/changelog.md).
+For user-facing changes (`feat:`, `fix:`), update `CHANGELOG.md` under `## Unreleased`. Sections come in this order, each once: `Highlights`, `Changed`, `Added`, `Removed`, `Performance`, `Fixed`. Write short entries that say what the user sees, merge bullets about the same change, and end with the refs: `(#1234)`. Full style: [`.agnostic-ai/rules/changelog.md`](../.agnostic-ai/rules/changelog.md).
 
 ## AI Tooling
 
-[.agnostic-ai/](../.agnostic-ai/) is the single source for the agent config used on this repository. [agnostic-ai](https://github.com/Chemaclass/agnostic-ai) generates Claude Code (`.claude/`, `CLAUDE.md`) and Codex (`.codex/`, `.agents/`, `AGENTS.md`) from it. The generated files are gitignored, so run `sync` after cloning and after every spec change. `agnostic-ai.yaml` requires 0.95.0 or later, the version CI runs; `agnostic-ai upgrade` installs the latest.
+[.agnostic-ai/](../.agnostic-ai/) is the single source for the agent config used on this repository. [agnostic-ai](https://github.com/Chemaclass/agnostic-ai) generates Claude Code (`.claude/`, `CLAUDE.md`) and Codex (`.codex/`, `.agents/`, `AGENTS.md`) from it. The generated files are gitignored, so run `sync` after cloning and after every spec change. `agnostic-ai.yaml` requires 0.101.0 or later, the version CI runs; `agnostic-ai upgrade` installs the latest.
 
 Each PHP module is documented by a rule scoped to its directory, `.agnostic-ai/rules/module-<name>.md`. Sync emits it as `src/php/<Module>/AGENTS.md` for Codex and as a path-scoped rule under `.claude/rules/` for Claude Code. Edit the rule, not the output.
 

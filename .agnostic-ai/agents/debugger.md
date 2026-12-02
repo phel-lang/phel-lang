@@ -1,6 +1,6 @@
 ---
 name: debugger
-description: Finds the root cause of a failing Phel command or test.
+description: Finds the root cause of a failing Phel command, test or compile when the error does not explain it.
 model: strong
 can: [read, Glob, Grep, shell]
 ---

@@ -30,10 +30,10 @@ jobs:
       - name: Install agnostic-ai
         run: |
           set -euo pipefail
-          version="v0.95.0"
+          version="v0.101.0"
           curl -sSfL -o agnostic-ai.tar.gz \
             "https://github.com/Chemaclass/agnostic-ai/releases/download/${version}/agnostic-ai_linux_amd64.tar.gz"
-          echo "dc8ac4b6543b2db91159f1e1f3f960eaf010c1017ab7ac260ae63dc33518fbd4  agnostic-ai.tar.gz" | sha256sum -c -
+          echo "9973548a6aa4990a2067fda50f448192280db034ba6b72fe97a852198edb003e  agnostic-ai.tar.gz" | sha256sum -c -
           tar -xzf agnostic-ai.tar.gz agnostic-ai
           sudo mv agnostic-ai /usr/local/bin/
           agnostic-ai --version

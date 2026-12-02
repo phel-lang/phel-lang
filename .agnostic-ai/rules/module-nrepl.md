@@ -6,7 +6,7 @@ scope: src/php/Nrepl
 
 # Nrepl Module
 
-`phel nrepl`: bencode over TCP for Cursive, Calva, CIDER, Conjure (default 127.0.0.1:7888). Internal CLI plumbing, outside public semver (ADR 0021). `NreplFactory::createOpDispatcher()` stays internal; tests build an `OpDispatcher` directly.
+`phel nrepl`: bencode over TCP for Cursive, Calva, CIDER, Conjure (default 127.0.0.1:7888). `NreplFactory::createOpDispatcher()` stays internal; tests build an `OpDispatcher` directly.
 
 ## Ops
 

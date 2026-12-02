@@ -1,6 +1,6 @@
 ---
 name: module-docs-sync
-description: Fixes drift between module rules and module code.
+description: Fixes module rules after a facade, provider, dependency or layout change.
 model: balanced
 can: [read, write, edit, Glob, Grep]
 x-claude:

@@ -6,7 +6,7 @@ scope: src/php/Lint
 
 # Lint Module
 
-Read-only semantic linter (`phel lint`). Facade is internal tooling, outside public semver (ADR 0021); no Shared contract, so Lsp holds the one concrete binding (`.agnostic-ai/rules/module-map.md`).
+Read-only semantic linter (`phel lint`). No Shared contract, so Lsp holds the one concrete binding (`.agnostic-ai/rules/module-map.md`).
 
 ## Dependencies
 

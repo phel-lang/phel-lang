@@ -29,33 +29,14 @@ Run first: `git branch --show-current`, `git log main..HEAD --oneline`, `git dif
    git push -u origin HEAD
    ```
 
-4. **Generate PR title**:
-   - If the argument contains an issue number, fetch the issue title:
-     ```bash
-     gh issue view <number> --json title -q '.title'
-     ```
-   - PR title format: `<type>(<scope>): <short description>` (conventional commit style, under 70 chars)
-   - Derive the type from the branch prefix (`feat/`, `fix/`, `ref/`, `perf/`, `docs/`, `test/`, `chore/`)
+4. **Title**: `<type>(<scope>): <description>`, under 70 characters, type from the branch prefix (`feat/`, `fix/`, `ref/`, `perf/`, `docs/`, `test/`, `chore/`). With an issue number, start from `gh issue view <number> --json title -q .title`.
 
-5. **Read `.github/PULL_REQUEST_TEMPLATE.md`** and use its **exact section headers** (including emojis) for the PR body. Do not hardcode headers: read the template file first.
+5. **Body**: read `.github/PULL_REQUEST_TEMPLATE.md` and use its exact headings, emojis included. Say what changed and why, the checks run and any open limit. `Closes #<number>` only when the PR resolves that issue.
 
-6. **Create PR** using the headers from the template. Write the body to a temporary file with real newlines, then pass its path:
+6. **Create**: write the body to a temporary file with real newlines, then:
    ```bash
    gh pr create --title "<title>" --assignee @me --label "<label>" --body-file <body-file>
    ```
+   Pick one label from `gh label list`: `bug` for `fix/`, `enhancement` for `feat/`, `documentation` for `docs/`, `refactor`, `perf`, `testing` or `dependencies` by content.
 
-   **Labels:** query `gh label list` and pick the single most relevant available label. Suggested mapping:
-   - `bug`: `fix/`
-   - `enhancement`: `feat/`
-   - `documentation`: `docs/`
-   - `refactor`: no behavior change
-   - `perf`: performance
-   - `testing`: test-only changes
-   - `dependencies`: dependency updates
-
-   **Body guidelines:**
-   - Focus on *what* and *why*, not implementation details
-   - Use `Closes #<number>` only when the PR resolves that issue
-   - Include validation results and any remaining limits; keep it concise
-
-7. **Report the PR URL** and validation results to the user.
+7. **Report** the PR URL and the checks run.

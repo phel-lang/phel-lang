@@ -6,7 +6,7 @@ scope: src/php/Lsp
 
 # Lsp Module
 
-`phel lsp`: LSP v3.17 over stdio (JSON-RPC 2.0), a thin transport over the Api, Lint, Formatter and Run facades. Internal CLI plumbing, outside public semver (ADR 0021).
+`phel lsp`: LSP v3.17 over stdio (JSON-RPC 2.0), a thin transport over the Api, Lint, Formatter and Run facades.
 
 ## Facade and dependencies
 
