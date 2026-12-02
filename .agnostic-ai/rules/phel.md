@@ -8,43 +8,15 @@ globs:
 
 # Phel Conventions
 
-## Naming
-
-- kebab-case for functions and variables: `my-function`, `my-variable`
-- `defn-` for private functions (not exported)
-- Namespace names match directory structure: `phel.core`, `phel.string`
-
-## Docstrings
-
-Every public function has `:doc`, `:see-also` (names as strings, `["map" "filter"]`) and `:example` metadata.
-
-## Comments
-
-- `;;` for a standalone comment line, `;` after code, `#_` to drop the next form.
+- Names: kebab-case; `defn-` for private functions; a namespace matches its path (`phel.core`, `phel.string`).
+- Docs: every public definition needs `:doc`, and a new one needs an `:example` (`PublicSymbolDocumentationTest` holds both; the missing-example count only goes down). Add `:see-also` with names as strings: `["map" "filter"]`.
+- Comments: `;;` on its own line, `;` after code, `#_` drops the next form.
+- Semantics: follow Clojure where possible. Prefer `conj` over `put`, and `defstruct` over PHP classes for data. Build arrays with `php-indexed-array` / `php-associative-array`; raw `php/array` only in core bootstrap that loads before `core/arrays`, in those constructors themselves, and on measured hot higher-order paths.
+- Commas are whitespace everywhere, quasiquote included (`~` unquotes, `~@` splices). As in Clojure, use them only between pairs of a single-line map, `{:a 1, :b 2}`; `phel format` keeps commas but never adds them.
+- The post-edit hook runs `./bin/phel format` on each edited `*.phel` file. Check without writing: `./bin/phel format --dry-run <file>`.
 
 ## Tests
 
-- A test file under `tests/phel/<path>.phel` declares `(ns phel-test.<path> (:require phel.test :refer [deftest is]))`.
-- Fixture namespaces under `tests/phel/fixtures/` are also run on their own by `phel test --parallel`, so each one requires every namespace it uses.
-- Run one file with `./bin/phel test tests/phel/<file>`. Evaluate a form with `./bin/phel eval '<form>'`.
-
-## Semantics
-
-- Follow Clojure-aligned semantics where possible
-- Prefer `conj` over `put` for collection operations
-- Use `defstruct` for data types, not PHP classes
-- Prefer `php-indexed-array` / `php-associative-array` over direct `php/array` construction. Raw construction is reserved for core bootstrap code that loads before `core/arrays`, the constructor implementations themselves, and measured higher-order paths where applying the wrapper would add runtime cost.
-
-## Formatting
-
-The post-edit hook runs `./bin/phel format` on every edited `*.phel` file. Check without writing: `./bin/phel format --dry-run <file>`.
-
-## Commas
-
-Commas are optional whitespace. Match Clojure:
-
-- Use them **between key/value pairs of a single-line map** to group visually: `{:a 1, :b 2}`.
-- Multi-line maps: no commas (the newline separates pairs).
-- Not in vectors, lists, or function calls.
-- `,` is whitespace everywhere, quasiquote included. `~` is unquote and `~@` unquote-splicing.
-- `phel format` preserves commas but never inserts them (like cljfmt): they are author's choice.
+- `tests/phel/<path>.phel` declares `(ns phel-test.<path> (:require phel.test :refer [deftest is]))`.
+- `phel test --parallel` also runs each fixture namespace under `tests/phel/fixtures/` on its own, so each one requires every namespace it uses.
+- Run one file with `./bin/phel test tests/phel/<file>`; evaluate a form with `./bin/phel eval '<form>'`.
