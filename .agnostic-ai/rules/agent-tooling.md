@@ -7,6 +7,7 @@ scope: .agnostic-ai
 # Agent Tooling
 
 - `.agnostic-ai/` is the source for this repository's agent config. `agnostic-ai sync` generates `.claude/`, `.codex/`, `.agents/`, `CLAUDE.md` and `AGENTS.md` from it. They are gitignored: edit the spec, never the output, then run `agnostic-ai sync`.
+- Sync writes hooks the next session runs, so `tools/git-hooks/phel-sync-agent-config.sh` syncs on its own only specs reviewed on `origin/main`. Keep `builtins: [autosync]` off: it syncs whatever branch is checked out.
 - `settings/` holds portable settings such as protected paths; `overlays/` holds adapter-native settings. Hook scripts live in `scripts/` and serve both tools; read edited files with `agnostic-ai hook paths`, and test a hook with `agnostic-ai hook run <name>`.
 - `resources/agents/` is a different product: the downstream package `phel agent-install` copies into user projects as `.agents/`. It documents building apps with Phel, not working on this repository.
 - Reference another spec by its repo-root path (`.agnostic-ai/rules/changelog.md`). Generated copies land at different paths per adapter, so `.claude/...` links break for Codex.

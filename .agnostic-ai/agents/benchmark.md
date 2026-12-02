@@ -1,6 +1,6 @@
 ---
 name: benchmark
-description: Measures a performance change with PHPBench or phel bench.
+description: Measures a speedup or regression with PHPBench or phel bench.
 model: balanced
 can: [read, Glob, Grep, shell]
 ---

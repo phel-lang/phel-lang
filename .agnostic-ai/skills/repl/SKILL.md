@@ -10,34 +10,13 @@ allowed-tools:
 
 # Phel REPL
 
-Evaluate Phel expressions to verify behavior without writing test files.
+Check behavior without writing a test file. Take the expression from the argument; ask for one if it is empty.
 
-## Instructions
+- One expression: `./bin/phel eval '<expression>'`, or `echo '<expression>' | ./bin/phel eval -`.
+- Several forms that need a namespace:
+  ```bash
+  printf '%s\n' '(ns repl-test)' '<expression>' > "${TMPDIR:-/tmp}/phel-repl-test.phel"
+  ./bin/phel run "${TMPDIR:-/tmp}/phel-repl-test.phel"
+  ```
 
-1. Take the expression from the argument (or ask for one if empty).
-
-2. Evaluate it using the Phel CLI `eval` command:
-   ```bash
-   ./bin/phel eval '<expression>'
-   ```
-
-   Or read the expression from stdin with `-`:
-   ```bash
-   echo '<expression>' | ./bin/phel eval -
-   ```
-
-   For multi-form snippets that need a namespace, write a temp file:
-   ```bash
-   printf '%s\n' '(ns repl-test)' '<expression>' > "${TMPDIR:-/tmp}/phel-repl-test.phel"
-   ./bin/phel run "${TMPDIR:-/tmp}/phel-repl-test.phel"
-   ```
-
-3. Report the result. If there's an error, explain what went wrong.
-
-## Examples
-
-```
-/repl (+ 1 2)
-/repl (map inc [1 2 3])
-/repl (defn greet [name] (str "Hello, " name "!"))
-```
+Report the result. On an error, explain what went wrong.

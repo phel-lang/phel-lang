@@ -1,6 +1,6 @@
 ---
 name: explorer
-description: Read-only lookup of symbols, usages and module layout.
+description: Read-only lookup of symbols, usages and module layout before an edit.
 model: fast
 can: [read, Glob, Grep]
 ---

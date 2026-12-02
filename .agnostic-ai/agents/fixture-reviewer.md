@@ -19,11 +19,11 @@ Detects when expected output in `tests/php/Integration/Fixtures/` has drifted fr
 
 ## Procedure
 
-1. **Scope the impact**:
-   - If the diff touches `src/php/Compiler/Domain/Lexer/` → fixtures most at risk: tokenizer edge cases (numeric literals, strings, keywords).
-   - If it touches `Domain/Parser/` → AST-shape fixtures (`Apply`, `Call`, nested forms).
-   - If it touches `Domain/Analyzer/TypeAnalyzer/SpecialForm/*` → the fixture category matching that form (e.g. `Try`, `Let`, `Fn`, `Def`).
-   - If it touches `Domain/Emitter/` → broadly every fixture; focus on node types the diff changed.
+1. **Scope the impact** from the touched `src/php/Compiler/Domain/` folder:
+   - `Lexer/`: tokenizer edge cases (numeric literals, strings, keywords).
+   - `Parser/`: AST-shape fixtures (`Apply`, `Call`, nested forms).
+   - `Analyzer/TypeAnalyzer/SpecialForm/`: the category for that form (`Try`, `Let`, `Fn`, `Def`).
+   - `Emitter/`: every fixture; start with the node types the diff changed.
 
 2. **Use the parent's test results**, or run a focused check only within its assigned validation budget:
    ```bash
