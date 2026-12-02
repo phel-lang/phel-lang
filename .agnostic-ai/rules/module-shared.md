@@ -13,7 +13,7 @@ Leaf contract layer: facade interfaces, constants, cross-module value objects, p
 - Contracts and utilities only, never business logic. Utilities stay stateless and safe to instantiate without module context.
 - A value object lives here so a facade contract need not name a foreign module's class (a cycle).
 - "Shared so X and Y cannot drift" below means: give neither consumer its own copy.
-- Public vs internal (ADR 0021): the Api and Run contracts are internal; other facade contracts follow the public embedding policy. Internal classes and methods carry `@internal`; `tests/php/Unit/Architecture/InternalAnnotationTest.php` checks the annotation against `tests/php/Support/PublicApiSurface.php` (split documented in `docs/stability.md`).
+- Public vs internal (ADR 0021): facade contracts follow the public embedding policy except those `.agnostic-ai/rules/module-map.md` lists. Internal classes and methods carry `@internal`; `tests/php/Unit/Architecture/InternalAnnotationTest.php` checks the annotation against `tests/php/Support/PublicApiSurface.php` (split documented in `docs/stability.md`).
 
 ## Compiler back-edge (accepted cycle, #2785)
 

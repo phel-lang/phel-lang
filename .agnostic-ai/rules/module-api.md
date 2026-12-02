@@ -6,7 +6,7 @@ scope: src/php/Api
 
 # Api Module
 
-Editor and REPL tooling over the compiler: completion, docs, diagnostics, project index, definitions, references, PHP interop help. Internal, outside public semver (ADR 0021).
+Editor and REPL tooling over the compiler: completion, docs, diagnostics, project index, definitions, references, PHP interop help.
 
 ## Facade
 

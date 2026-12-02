@@ -6,7 +6,7 @@ scope: src/php/Balance
 
 # Balance Module
 
-`phel balance [paths]... [--fix]` reports, and on request appends, the `()`, `[]` and `{}` a Phel file is missing. The only code that **writes a file it could not parse**, so it fits neither Formatter (writes from a parse tree) nor Lint (never rewrites). Internal CLI plumbing, outside public semver (ADR 0021).
+`phel balance [paths]... [--fix]` reports, and on request appends, the `()`, `[]` and `{}` a Phel file is missing. The only code that **writes a file it could not parse**, so it fits neither Formatter (writes from a parse tree) nor Lint (never rewrites).
 
 ## Facade and dependencies
 

@@ -8,7 +8,7 @@ scope: src/php/Profile
 
 Instrumentation profiler for `phel profile`: per-fn call counts, self/total/avg/max timings and compile-phase costs.
 
-`ProfileFacade` has no interface. Internal CLI plumbing, outside the public PHP semver surface (ADR 0021). `startSession()` installs the session through `Registry::setProfilerHook()`; its `stop()` returns the `ProfileReport`.
+`ProfileFacade` has no interface. `startSession()` installs the session through `Registry::setProfilerHook()`; its `stop()` returns the `ProfileReport`.
 
 ## Dependencies
 

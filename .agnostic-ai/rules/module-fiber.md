@@ -8,7 +8,7 @@ scope: src/php/Fiber
 
 Cooperative async primitives backing `phel.core`'s `promise`/`deliver` and `future-call`/`future-fiber`.
 
-`FiberFacade` has no interface (`phel.core` builds it directly). Internal plumbing, outside the public PHP semver surface (ADR 0021). No Provider; a leaf module.
+`FiberFacade` has no interface (`phel.core` builds it directly). No Provider; a leaf module.
 
 ## Key Constraints
 

@@ -10,8 +10,6 @@ Runtime execution, REPL, eval, test runner, bench, coverage and most CLI command
 
 ## Facade notes
 
-Internal CLI plumbing, not public PHP semver surface (ADR 0021).
-
 - `structuredEval()` never throws; `StructuredEvaluator` builds `Shared\Eval\EvalResult` (`success`/`incomplete`/`failure`) and owns snapshot/restore. The VOs are logic-free.
 - `loadPhelNamespaces(?string)` loads core plus the startup file. `flushCompiledCodeCache()` runs before spawning workers.
 - `getAllNamespaces()` goes through `ProjectNamespaceLister` and feeds `run`/`test` completion. `autoDetectEntryPoint()` prefers `main.phel`, else `core.phel`.

@@ -6,7 +6,7 @@ scope: src/php/Mutate
 
 # Mutate Module
 
-Mutation testing for Phel `defn` / `defn-` forms (`phel mutate`). Infection covers `src/php/`; this covers `src/phel/` and user projects. Internal CLI plumbing, outside public semver (ADR 0021).
+Mutation testing for Phel `defn` / `defn-` forms (`phel mutate`). Infection covers `src/php/`; this covers `src/phel/` and user projects.
 
 ## Facade
 

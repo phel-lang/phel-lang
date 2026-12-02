@@ -8,7 +8,7 @@ scope: src/php/Watch
 
 Hot-reload file watcher: detects `.phel` changes and re-evaluates affected namespaces in dependency order.
 
-`WatchFacade` has no interface. Internal CLI plumbing, outside the public PHP semver surface (ADR 0021). `watch()` options: `backend` (auto, inotify, fswatch, polling), `poll` (ms), `debounce` (ms), `publisher` (`?ReloadEventPublisherInterface`). Defaults live in `WatchConfig`. The factory's builder, orchestrator and resolver creators stay internal; tests build those collaborators directly.
+`WatchFacade` has no interface. `watch()` options: `backend` (auto, inotify, fswatch, polling), `poll` (ms), `debounce` (ms), `publisher` (`?ReloadEventPublisherInterface`). Defaults live in `WatchConfig`. The factory's builder, orchestrator and resolver creators stay internal; tests build those collaborators directly.
 
 ## Dependencies
 
