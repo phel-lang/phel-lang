@@ -57,10 +57,11 @@
         (if (php/=== n total) parts (php/array_slice parts 0 n))))))
 
 (defn- split-parts
-  "Splits as Java's `Pattern.split` does, which Clojure inherits: a zero-width
-  match at the start yields no leading empty part, a positive `limit` caps the
-  parts, and a `limit` of 0 drops trailing empty parts while a negative one
-  keeps them."
+  "Applies the rules of Java's `Pattern.split`, which Clojure inherits, on top
+  of `preg_split`: a zero-width match at the start yields no leading empty part,
+  a positive `limit` caps the parts, and a `limit` of 0 drops trailing empty
+  parts while a negative one keeps them. Where the matches themselves differ,
+  as with lazy quantifiers that can match empty, PCRE's matches win."
   [s re limit]
   (let [limited? (php/> limit 0)
         parts    (php/preg_split re s (if limited? limit -1))]
@@ -71,7 +72,7 @@
       (let [parts (if (and (php/=== "" (php/aget parts 0))
                            (leading-zero-width-match? re s))
                     ;; The skipped leading match does not count toward the limit.
-                    (php/array_slice (if limited? (php/preg_split re s (php/+ limit 1)) parts) 1)
+                    (php/array_slice (if limited? (php/preg_split re s (if (php/< limit php/PHP_INT_MAX) (php/+ limit 1) limit)) parts) 1)
                     parts)]
         (Phel/vector (if (and (php/=== 0 limit)
                               (php/=== "" (php/aget parts (php/- (php/count parts) 1))))

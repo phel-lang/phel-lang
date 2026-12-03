@@ -30,6 +30,7 @@ Compiler:
 
 Runtime:
 
+- **BREAKING**: `phel.string/split` and `split-lines` drop trailing empty strings, as in Clojure: `(split "a,b,," #",")` is `["a" "b"]` and `(split-lines "foo\n")` is `["foo"]`. A negative limit keeps them, any negative number works like -1, and an empty pattern no longer adds a leading empty string: `(split "a" #"")` is `["a"]`. Pass `-1` as the limit to keep trailing empty strings. (#3963)
 - **BREAKING**: Sequence functions read maps, sorted maps and structs as `[key value]` entries, as `seq` does; use `(vals m)` for values. `compare` and `sort` compare seqs, ranges, map entries and queues element by element, and a seq equals a vector with the same elements. Comparing unequal maps, sets or transients throws; use `sort-by` for those. (#3556 #3570 #3567 #3555)
 - **BREAKING**: `rand-int` excludes its upper bound; use `(rand-int (inc n))` for the old range. `take`, `drop`, `take-last`, `drop-last`, `take-nth`, `split-at`, `repeatedly` and `nthnext` round ratio and big counts up; use `(int n)` for the old count. They and `bounded-count` throw `InvalidArgumentException` for a count that is not a number, such as `(drop "" xs)`. `partition` returns `()` for non-integer counts and rejects non-positive steps, and both it and `partition-all` reject non-positive sizes. (#3679 #3566 #3680 #3925)
 - **BREAKING**: `phel.http` builds request URIs with only `http` or `https` schemes and ignores `X-Forwarded-Proto` by default. Behind a trusted proxy that replaces the header, pass `{:trusted-proxy? true}` to `request-from-globals`, or as the options argument to `uri-from-globals` and `request-from-globals-args`. (#3859)
@@ -97,7 +98,6 @@ Language:
 
 Collections and values:
 
-- **BREAKING**: `phel.string/split` and `split-lines` drop trailing empty strings, as in Clojure: `(split "a,b,," #",")` is `["a" "b"]` and `(split-lines "foo\n")` is `["foo"]`. A negative limit keeps them, any negative number works like -1, and an empty pattern no longer adds empty strings at the ends: `(split "a" #"")` is `["a"]`. Pass `-1` as the limit to keep trailing empty strings. (#3963)
 - Lazy seqs: `with-meta` copies share their values and run the body once, nested `lazy-seq` keeps its values, `iterate`, `repeatedly` and `cycle` realize only on demand, and `range` accepts ratio and big numbers. (#3806 #3678 #3557)
 - Maps, vectors and structs: colliding hash keys with nil values are found, `pop` works at trie boundaries, floats hash by full value, structs stay distinct from maps, struct lookup accepts string keys, and `(merge-with f)` returns nil. (#3804 #3672 #3673 #3677 #3674 #3675 #3680)
 - Printing: `pr-str` and `str` keep full float precision. `pr-str` prints `##NaN` and `##Inf`, escapes control characters, and shows resources as `#<PHP Resource id #N>` and cyclic atoms as `#<cycle>`. `(symbol "/a")` keeps its name, `name` on nil raises a clear error, and `with-meta` accepts fn literals. (#3707 #3712 #3705 #3524 #3710 #3680 #3537)

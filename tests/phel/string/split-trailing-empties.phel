@@ -28,6 +28,7 @@
   (is (= ["a" "b" "c"] (s/split "abc" #"")))
   (is (= ["a" "b" "c" ""] (s/split "abc" #"" -1)))
   (is (= ["a" "bc"] (s/split "abc" #"" 2)))
+  (is (= ["a" "b" "c" ""] (s/split "abc" #"" php/PHP_INT_MAX)))
   (is (= [""] (s/split "" #""))))
 
 (deftest test-split-lines-drops-trailing-empty-lines
