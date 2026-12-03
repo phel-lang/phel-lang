@@ -61,7 +61,7 @@ Compiler:
 
 Runtime:
 
-- `qualified-ident?`, `boolean-array`, `byte-array` and `char-array`, as in Clojure. A char array holds one-character strings. (#3960)
+- `qualified-ident?`, `boolean-array`, `byte-array`, `char-array`, `ns-name` and `the-ns`, as in Clojure. A char array holds one-character strings. A namespace is its name as a string, so `(ns-name (find-ns "phel.core"))` is the symbol `phel.core`, and `the-ns` throws `InvalidArgumentException` for a name that is not loaded. (#3960 #3986)
 
 Tooling:
 
