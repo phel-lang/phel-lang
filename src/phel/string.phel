@@ -150,31 +150,71 @@ This is a convenience function for converting strings to character sequences. Pr
     match
     (format "/%s/" (php/preg_quote match "/"))))
 
+(defn- replace-by-lookup
+  "Replaces up to `limit` matches of `pattern` in `s` with `(f k)`, where `f` is a
+  map, set, keyword or other callable value that is not a function. As Clojure's
+  `re-groups` does, `k` is the matched string, or the vector of the match and its
+  numbered groups (nil for a group that did not take part) when the pattern has
+  groups. A vector or list cannot look up a string, so it throws."
+  [pattern f s limit]
+  (let [replaced-count 0]
+    (php/preg_replace_callback
+     pattern
+     (fn [groups]
+       (let [k (if (php/=== 1 (php/count groups))
+                 (php/aget groups 0)
+                 (Phel/vector (php/array_values (php/array_filter groups "is_int" php/ARRAY_FILTER_USE_KEY))))
+             v (if (indexed? f)
+                 (throw (\InvalidArgumentException.
+                         (php/sprintf "replace: a vector or list replacement cannot look up the match %s"
+                                      (pr-str k))))
+                 (f k))]
+         (if (php/is_string v)
+           v
+           (throw (\InvalidArgumentException.
+                   (php/sprintf "replace: the replacement returned %s for the match %s; it must return a string"
+                                (pr-str v)
+                                (pr-str k)))))))
+     s
+     limit
+     replaced-count
+     php/PREG_UNMATCHED_AS_NULL)))
+
 (defn replace
   "Replaces all instances of match with replacement in s. Plain string matches
-  are literal; use a regex literal for regular-expression matching."
+  are literal; use a regex literal for regular-expression matching. A function
+  replacement receives each match and its groups as arguments. A map, set,
+  keyword or other callable value is called with each match, or with the vector
+  of the match and its groups, as in Clojure."
   {:example "(replace \"hello world\" \"world\" \"there\") ; => \"hello there\""}
   [s match replacement]
   (assert-string s)
   (let [match (as-pattern match)]
-    (if (fn? replacement)
-      (php/preg_replace_callback match (fn [x]
-                                         (let [x (vals (php-array-to-map x))]
-                                           (apply replacement x))) s)
-      (php/preg_replace match replacement s))))
+    (cond
+      (php/is_string replacement) (php/preg_replace match replacement s)
+      (fn? replacement)           (php/preg_replace_callback match (fn [x]
+                                                                     (let [x (vals (php-array-to-map x))]
+                                                                       (apply replacement x))) s)
+      (ifn? replacement)          (replace-by-lookup match replacement s -1)
+      :else                       (php/preg_replace match replacement s))))
 
 (defn replace-first
   "Replaces the first instance of match with replacement in s. Plain string
-  matches are literal; use a regex literal for regular-expression matching."
+  matches are literal; use a regex literal for regular-expression matching. A function
+  replacement receives the match and its groups as arguments. A map, set,
+  keyword or other callable value is called with the match, or with the vector
+  of the match and its groups, as in Clojure."
   {:example "(replace-first \"hello world world\" \"world\" \"there\") ; => \"hello there world\""}
   [s match replacement]
   (assert-string s)
   (let [match (as-pattern match)]
-    (if (fn? replacement)
-      (php/preg_replace_callback match (fn [x]
-                                         (let [x (vals (php-array-to-map x))]
-                                           (apply replacement x))) s 1)
-      (php/preg_replace match replacement s 1))))
+    (cond
+      (php/is_string replacement) (php/preg_replace match replacement s 1)
+      (fn? replacement)           (php/preg_replace_callback match (fn [x]
+                                                                     (let [x (vals (php-array-to-map x))]
+                                                                       (apply replacement x))) s 1)
+      (ifn? replacement)          (replace-by-lookup match replacement s 1)
+      :else                       (php/preg_replace match replacement s 1))))
 
 (defn trim-newline
   "Removes all trailing newline or return characters from string."
