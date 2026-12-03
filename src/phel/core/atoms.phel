@@ -9,6 +9,7 @@
 (use Phel.Lang.PhelVar)
 (use Phel.Lang.Seq)
 (use Phel.Lang.Atom)
+(use Phel.Lang.ReferenceCheck)
 
 ;; Mutable reference cells (`atom`), first-class `Var` handles for global
 ;; definitions, their mutation protocol (`reset!`, `swap!`, `deref`,
@@ -18,13 +19,6 @@
 ;; -----
 ;; Atoms
 ;; -----
-
-(defn- assert-reference!
-  "Throws `InvalidArgumentException` unless `x` is an object with the `method` that `fn-name` calls."
-  [x method fn-name]
-  (when-not (and (php/is_object x) (php/method_exists x method))
-    (throw (new InvalidArgumentException
-                (php/sprintf "%s expects a reference type, got %s" fn-name (php/get_debug_type x))))))
 
 (defn atom
   "Creates a new atom with the given value.
@@ -71,8 +65,7 @@ Optional `:meta` and `:validator` keyword arguments may follow the value in any 
   {:example "(def x (atom 10))"
    :see-also ["atom" "deref" "swap!"]}
   [variable value]
-  (assert-reference! variable "set" "reset!")
-  (.set variable value))
+  (.set (ReferenceCheck/requireMethod variable "set" "reset!") value))
 
 (defn deref
   "Returns the current value inside an atom or var.
@@ -84,8 +77,7 @@ With three arguments, and when `variable` is a future or promise, blocks for at 
    :see-also ["atom" "reset!" "swap!" "future" "var-get"]}
   [variable & args]
   (case (count args)
-    0 (do (assert-reference! variable "deref" "deref")
-          (.deref variable))
+    0 (.deref (ReferenceCheck/requireMethod variable "deref" "deref"))
     2 (cond
         (php/instanceof variable Phel.Lang.Future)
         (.derefWithTimeout variable (first args) (get args 1))
@@ -107,11 +99,12 @@ Returns the new value after the swap."
    :see-also ["atom" "reset!" "deref"]}
   ;; Fixed arities: the rest argument was allocated and counted only to be
   ;; unpacked with `first` and `second` again (#2973, #3021).
-  ([variable f] (reset! variable (f (deref variable))))
-  ([variable f a] (reset! variable (f (deref variable) a)))
-  ([variable f a b] (reset! variable (f (deref variable) a b)))
+  ;; The current value is read first, so a non-reference fails in `deref`.
+  ([variable f] (let [current (deref variable)] (reset! variable (f current))))
+  ([variable f a] (let [current (deref variable)] (reset! variable (f current a))))
+  ([variable f a b] (let [current (deref variable)] (reset! variable (f current a b))))
   ([variable f a b & args]
-   (reset! variable (apply f (deref variable) a b args))))
+   (let [current (deref variable)] (reset! variable (apply f current a b args)))))
 
 (defn compare-and-set!
   "Atomically sets the value of the atom `variable` to `new-value` if and only if its current value is identical (via `identical?`) to `old-value`. Returns true when the swap happened, false otherwise."

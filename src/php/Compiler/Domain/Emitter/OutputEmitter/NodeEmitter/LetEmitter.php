@@ -7,6 +7,7 @@ namespace Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitter;
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LetNode;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
+use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\ByRefLocalCollector;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitterInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
@@ -34,6 +35,23 @@ final class LetEmitter implements NodeEmitterInterface
     {
         assert($node instanceof LetNode);
 
+        $elided = $this->elidedBindingNames($node);
+        if ($elided === []) {
+            $this->emitLet($node);
+
+            return;
+        }
+
+        $this->outputEmitter->enterElidedLocals($elided);
+        try {
+            $this->emitLet($node);
+        } finally {
+            $this->outputEmitter->exitElidedLocals();
+        }
+    }
+
+    private function emitLet(LetNode $node): void
+    {
         if ($this->tryEmitAsMatch($node)) {
             return;
         }
@@ -82,6 +100,47 @@ final class LetEmitter implements NodeEmitterInterface
         if ($isWrapFn) {
             $this->outputEmitter->emitFnWrapSuffix($node->getStartSourceLocation());
         }
+    }
+
+    /**
+     * Emitted names this `let` bound but the analyzer dropped as unused: in
+     * scope in the body or a later init, not the let's own, and not among
+     * the kept bindings. A later binding may reuse a dropped one's name, so
+     * each init's scope counts too.
+     *
+     * @return list<string>
+     */
+    private function elidedBindingNames(LetNode $node): array
+    {
+        $outer = $this->emittedLocalNames($node->getEnv());
+        $kept = [];
+        $inner = $this->emittedLocalNames($node->getBodyExpr()->getEnv());
+        foreach ($node->getBindings() as $bindingNode) {
+            $kept[$bindingNode->getShadow()->getName()] = true;
+            $inner += $this->emittedLocalNames($bindingNode->getInitExpr()->getEnv());
+        }
+
+        $elided = [];
+        foreach ($inner as $name => $_) {
+            if (!isset($outer[$name]) && !isset($kept[$name])) {
+                $elided[] = $name;
+            }
+        }
+
+        return $elided;
+    }
+
+    /**
+     * @return array<string, true>
+     */
+    private function emittedLocalNames(NodeEnvironmentInterface $env): array
+    {
+        $names = [];
+        foreach ($env->getLocals() as $local) {
+            $names[($env->getShadowed($local) ?? $local)->getName()] = true;
+        }
+
+        return $names;
     }
 
     /**

@@ -85,6 +85,7 @@ PHP API:
 - Generated PHP goes to an owner-only `<system temp>/phel-<uid>/tmp`, and Phel rejects temp directories another user owns or can replace. Public `PhelConfig::defaultTempDir()` and `Phel\Shared\CurrentUser` expose the directory and user. (#3532)
 - Public `Phel\Shared\Parser\Node\ReaderConditionalNode` exposes the selected reader-conditional branch. `Phel\Shared\SourceMap\InlineSourceMapComments` encodes and reads filename headers, and `SourcePathMarker` round-trips source paths through opaque comments. (#3669 #3882)
 
+- Public `Phel\Lang\ReferenceCheck`, since compiled `deref` and `reset!` call it. (#3958)
 ### Removed
 
 - **BREAKING (PHP API)**: The unused `DynamicScope::$anyActive` property, with no replacement. (#3521)
@@ -108,6 +109,7 @@ Language:
 - `deftype` and `defrecord`: inline method bodies see the fields as locals, also with a `_` receiver; a parameter of the same name wins. `(.-x p)` reads a field, and the type name works with `new` and `instance?`, as in `(new Point 1 2)` and `(instance? Point p)`. (#3959)
 - Protocols: a protocol with no methods works as a marker, so `satisfies?` and `extends?` return true for a type, record or `reify` that names it. `defprotocol` accepts a docstring, method docstrings reach `:doc`, and `:extend-via-metadata true` lets a value's metadata supply the method. (#3959)
 - `reify`: `(reify)` with no specs builds an object, a `_` receiver works, a protocol method can have several arities, `meta` and `with-meta` work on the result, and a `^Object` parameter tag accepts any value instead of only objects. (#3959)
+- Compiled code matches Clojure in more corners: `(aset arr i v)` inside an expression keeps the write, `deref`, `reset!` and `swap!` on a value that is not a reference throw `InvalidArgumentException`, a discarded `(conj v x)` and a `throw` after an unused `let` binding run without a PHP warning, and `:post` conditions accept `%` for the return value. The reader treats a lone carriage return as a line break. (#3958)
 - Definition forms: `defmethod` returns the multimethod, `defn` and `defmacro` accept an attr-map after their arities, `letfn` accepts multi-arity specs, `with-redefs` evaluates every value before redefining any var, and `macroexpand-1` finds macros in a namespace whose name has a `-`. (#3961)
 - `deref` on a promise sees a value that a `future` delivers, both at the top level and inside `future-fiber`, and a timed `deref` still times out. A `future` that throws reports the error only when it is derefed, as in Clojure. (#3965)
 - Compiled code matches Clojure in more corners: `(aset arr i v)` inside an expression keeps the write, `(deref 1)` and `(reset! nil 2)` throw `InvalidArgumentException`, a discarded `(conj v x)` runs without a PHP warning, and `:post` conditions accept `%` for the return value. The reader treats a lone carriage return as a line break. (#3958)
