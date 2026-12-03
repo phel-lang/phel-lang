@@ -9,6 +9,9 @@
   <a href="https://github.com/phel-lang/phel-lang/actions/workflows/quality.yml">
     <img src="https://github.com/phel-lang/phel-lang/actions/workflows/quality.yml/badge.svg" alt="Quality">
   </a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/phel-lang/phel-lang">
+    <img src="https://api.scorecard.dev/projects/github.com/phel-lang/phel-lang/badge" alt="OpenSSF Scorecard">
+  </a>
   <a href="https://packagist.org/packages/phel-lang/phel-lang">
     <img src="https://img.shields.io/packagist/v/phel-lang/phel-lang" alt="Packagist Version">
   </a>
