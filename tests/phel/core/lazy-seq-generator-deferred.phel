@@ -1,0 +1,83 @@
+(ns phel-test.core.lazy-seq-generator-deferred
+  (:require phel.test :refer [deftest is]))
+
+;; Generator-backed seqs pull nothing until first access, as in Clojure.
+
+(defn- counting [c] (fn [x] (swap! c inc) x))
+
+(deftest test-keep-pulls-nothing-until-first-access
+  (let [c (atom 0)
+        s (keep (counting c) (range 100))]
+    (is (= 0 @c))
+    (is (false? (realized? s)))
+    (is (= 0 (first s)))
+    (is (true? (realized? s)))
+    (is (< 0 @c))))
+
+(deftest test-partition-pulls-nothing-until-first-access
+  (let [c (atom 0)
+        s (partition 2 (map (counting c) (range 100)))]
+    (is (= 0 @c))
+    (is (= [0 1] (first s)))))
+
+(deftest test-generator-backed-fns-start-unrealized
+  (is (false? (realized? (keep identity [1]))))
+  (is (false? (realized? (take 2 (range 10)))))
+  (is (false? (realized? (take-while pos? [1 2 0]))))
+  (is (false? (realized? (drop 1 [1 2 3]))))
+  (is (false? (realized? (range 10))))
+  (is (false? (realized? (partition-by odd? [1 2 3]))))
+  (is (false? (realized? (dedupe [1 1 2])))))
+
+(deftest test-empty-results-stay-empty
+  (is (= [] (keep (constantly nil) [1 2])))
+  (is (nil? (seq (keep (constantly nil) [1 2]))))
+  (is (empty? (take-while neg? [1 2])))
+  (is (= 0 (count (drop 5 [1 2]))))
+  (is (= '() (range 0)))
+  (is (nil? (first (partition 3 [1 2])))))
+
+(deftest test-with-meta-shares-the-pending-head
+  (let [c (atom 0)
+        s (keep (counting c) (range 10))
+        m (with-meta s {:k 1})]
+    (is (= 0 @c))
+    (is (= [0 1 2] (vec (take 3 m))))
+    (is (= [0 1 2] (vec (take 3 s))))
+    (is (= {:k 1} (meta m)))))
+
+(deftest test-a-failed-first-pull-throws-on-every-read
+  (let [s (keep (fn [x] (when (= x 3) (throw (ex-info "boom" {}))) x) (range 10))]
+    (is (thrown? \Phel\Lang\ExceptionInfo (first s)))
+    (is (thrown? \Phel\Lang\ExceptionInfo (vec s)))
+    (is (false? (realized? s)))))
+
+(deftest test-with-meta-copy-is-realized-once-the-original-is
+  (let [s (keep identity [1 2])
+        m (with-meta s {:b 2})]
+    (first s)
+    (is (true? (realized? m)))))
+
+(deftest test-file-seqs-read-at-the-call
+  (is (thrown? \InvalidArgumentException (line-seq "/non/existent/phel-3960.txt"))))
+
+(deftest test-a-failed-later-chunk-throws-on-every-read
+  (let [s (keep (fn [x] (when (= x 20) (throw (ex-info "boom" {}))) x) (range 100))]
+    (is (thrown? \Phel\Lang\ExceptionInfo (count s)))
+    (is (thrown? \Phel\Lang\ExceptionInfo (count s)))))
+
+(deftest test-a-failed-first-pull-throws-through-a-with-meta-copy
+  (let [s (keep (fn [x] (when (= x 1) (throw (ex-info "boom" {}))) x) (range 10))
+        m (with-meta s {:k 1})]
+    (is (thrown? \Phel\Lang\ExceptionInfo (first m)))
+    (is (thrown? \Phel\Lang\ExceptionInfo (first s)))))
+
+(def- self-reading (take-while (fn [_] (< (count self-reading) 3)) [1 2 3 4 5]))
+
+(deftest test-a-seq-read-during-its-own-first-pull-throws
+  (is (thrown? \LogicException (vec self-reading))))
+
+(deftest test-an-empty-result-is-an-empty-seq
+  (is (seq? (take 2 [])))
+  (is (= "()" (str (take 2 []))))
+  (is (= '(2 1) (conj (take 2 []) 1 2))))

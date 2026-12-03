@@ -426,13 +426,13 @@ See PHP's [file_put_contents](https://www.php.net/manual/en/function.file-put-co
   "Returns a lazy sequence of lines from a file."
   {:example "(take 10 (line-seq \"large-file.txt\")) ; => [\"line1\" \"line2\" ...]"}
   [filename]
+  ;; The file fns read their first chunk at the call, as Clojure's `line-seq`
+  ;; reads its first line: a missing file throws here, not at first use.
   (let [result (lazy-seq-from-generator
                 (php/call_user_func_array
                  (php-indexed-array "\\Phel\\Lang\\Seq" "fileLines")
                  (php-indexed-array filename)))]
-    (if (php/=== nil result)
-      '()
-      result)))
+    (if (seq result) result '())))
 
 (defn file-seq
   "Returns a lazy sequence of all files and directories in a directory tree."
@@ -442,9 +442,7 @@ See PHP's [file_put_contents](https://www.php.net/manual/en/function.file-put-co
                 (php/call_user_func_array
                  (php-indexed-array "\\Phel\\Lang\\Seq" "fileSeq")
                  (php-indexed-array path)))]
-    (if (php/=== nil result)
-      '()
-      result)))
+    (if (seq result) result '())))
 
 (defn read-file-lazy
   "Returns a lazy sequence of byte chunks from a file."
@@ -456,9 +454,7 @@ See PHP's [file_put_contents](https://www.php.net/manual/en/function.file-put-co
                  (php/call_user_func_array
                   (php-indexed-array "\\Phel\\Lang\\Seq" "readFileChunks")
                   (php-indexed-array filename chunk-size)))]
-     (if (php/=== nil result)
-       '()
-       result))))
+     (if (seq result) result '()))))
 
 (defn csv-seq
   "Returns a lazy sequence of rows from a CSV file."
@@ -473,9 +469,7 @@ See PHP's [file_put_contents](https://www.php.net/manual/en/function.file-put-co
                     (php/call_user_func_array
                      (php-indexed-array "\\Phel\\Lang\\Seq" "csvLines")
                      (php-indexed-array filename separator enclosure escape)))]
-     (if (php/=== nil result)
-       '()
-       result))))
+     (if (seq result) result '()))))
 
 (defn- close-resource
   "Close dispatch used by `with-open`: objects with a `close` method are
