@@ -1,0 +1,41 @@
+(ns phel-test.string.split-trailing-empties
+  (:require phel.test :refer [deftest is])
+  (:require phel.string :as s))
+
+;; `split` follows Java's `Pattern.split`, as Clojure does: without a limit (or
+;; with 0) trailing empty strings are dropped, a negative limit keeps them, and
+;; a zero-width match at the start yields no leading empty string.
+
+(deftest test-split-drops-trailing-empties-without-limit
+  (is (= ["a" "b"] (s/split "a,b,," #",")))
+  (is (= ["a" "b"] (s/split "a,b,," #"," 0)))
+  (is (= [] (s/split "," #",")))
+  (is (= ["" "a"] (s/split ",a" #",")) "a leading empty from a real match stays")
+  (is (= [""] (s/split "" #",")) "an empty subject stays one empty part"))
+
+(deftest test-split-negative-limit-keeps-trailing-empties
+  (is (= ["a" "" ""] (s/split "a\n\n" #"\n" -10)))
+  (is (= ["a" "" ""] (s/split "a\n\n" #"\n" -1)))
+  (is (= ["a" "b" "" ""] (s/split "a,b,," #"," -1))))
+
+(deftest test-split-positive-limit-keeps-trailing-empties
+  (is (= ["a" "b,,"] (s/split "a,b,," #"," 2)))
+  (is (= ["a" "b" ","] (s/split "a,b,," #"," 3)))
+  (is (= ["a" "b" "" ""] (s/split "a,b,," #"," 10))))
+
+(deftest test-split-empty-pattern
+  (is (= ["a"] (s/split "a" #"")))
+  (is (= ["a" "b" "c"] (s/split "abc" #"")))
+  (is (= ["a" "b" "c" ""] (s/split "abc" #"" -1)))
+  (is (= ["a" "bc"] (s/split "abc" #"" 2)))
+  (is (= [""] (s/split "" #""))))
+
+(deftest test-split-lines-drops-trailing-empty-lines
+  (is (= ["foo"] (s/split-lines "foo\n")))
+  (is (= [] (s/split-lines "\n")))
+  (is (= [] (s/split-lines "\r\n")))
+  (is (= ["foo"] (s/split-lines "foo\n\n")))
+  (is (= ["a" "b"] (s/split-lines "a\nb\n\n")))
+  (is (= ["" "a"] (s/split-lines "\na")))
+  (is (= ["a" "" "b"] (s/split-lines "a\n\nb")))
+  (is (= [""] (s/split-lines ""))))

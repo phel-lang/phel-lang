@@ -97,6 +97,7 @@ Language:
 
 Collections and values:
 
+- **BREAKING**: `phel.string/split` and `split-lines` drop trailing empty strings, as in Clojure: `(split "a,b,," #",")` is `["a" "b"]` and `(split-lines "foo\n")` is `["foo"]`. A negative limit keeps them, any negative number works like -1, and an empty pattern no longer adds empty strings at the ends: `(split "a" #"")` is `["a"]`. Pass `-1` as the limit to keep trailing empty strings. (#3963)
 - Lazy seqs: `with-meta` copies share their values and run the body once, nested `lazy-seq` keeps its values, `iterate`, `repeatedly` and `cycle` realize only on demand, and `range` accepts ratio and big numbers. (#3806 #3678 #3557)
 - Maps, vectors and structs: colliding hash keys with nil values are found, `pop` works at trie boundaries, floats hash by full value, structs stay distinct from maps, struct lookup accepts string keys, and `(merge-with f)` returns nil. (#3804 #3672 #3673 #3677 #3674 #3675 #3680)
 - Printing: `pr-str` and `str` keep full float precision. `pr-str` prints `##NaN` and `##Inf`, escapes control characters, and shows resources as `#<PHP Resource id #N>` and cyclic atoms as `#<cycle>`. `(symbol "/a")` keeps its name, `name` on nil raises a clear error, and `with-meta` accepts fn literals. (#3707 #3712 #3705 #3524 #3710 #3680 #3537)
