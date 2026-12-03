@@ -34,6 +34,8 @@ final class NodeEnvironment implements NodeEnvironmentInterface
     /** See {@see NodeEnvironmentInterface::withinTry()}. */
     private bool $withinTry = false;
 
+    private ?Symbol $underscoreLocal = null;
+
     /**
      * Derived index of $locals keyed by name (first occurrence wins), kept in
      * sync with $locals so lookups are O(1) instead of a linear scan.
@@ -172,9 +174,22 @@ final class NodeEnvironment implements NodeEnvironmentInterface
             }
         }
 
-        return $this
-            ->withLocals($allLocalSymbols)
-            ->withoutShadowedLocals($locals);
+        $result = $this->withoutShadowedLocals($locals);
+        $result->locals = $allLocalSymbols;
+        $result->localsByName = $this->indexLocalsByName($allLocalSymbols);
+
+        foreach ($locals as $local) {
+            if (UnderscoreLocal::isBinding($local)) {
+                $result->underscoreLocal = $local;
+            }
+        }
+
+        return $result;
+    }
+
+    public function getUnderscoreLocal(): ?Symbol
+    {
+        return $this->underscoreLocal;
     }
 
     public function withShadowedLocal(Symbol $local, Symbol $shadow): NodeEnvironmentInterface
@@ -222,6 +237,10 @@ final class NodeEnvironment implements NodeEnvironmentInterface
 
         $result->shadowed = $shadowed;
         $result->shadowedReverse = $reverse;
+
+        if (UnderscoreLocal::isBinding($local)) {
+            $result->underscoreLocal = $local;
+        }
 
         return $result;
     }
