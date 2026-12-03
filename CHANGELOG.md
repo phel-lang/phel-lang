@@ -50,7 +50,7 @@ Tooling:
 PHP API:
 
 - **BREAKING (PHP API)**: `EmitterResult`, `ReaderResult` and `BuildOptions` move to `Phel\Shared`, and tooling facades are internal. `DynamicScope::$boundNames` and `Registry::$profilerHook` are private; use `hasBoundName()` and `getProfilerHook()`/`setProfilerHook()`. `LoadClasspath::NAMESPACE` is now `LoadClasspath::NS`. (#3521 #3522, ADR 0021)
-- **BREAKING (PHP API, implementers only)**: `CompilerFacadeInterface::analyze()` accepts `mixed`, `CommandFacadeInterface` gains `reportWarningsAtPhelSource()`, `FilesystemFacadeInterface` gains `getProcessTempDir()` for process-owned eval directories, and the Build and Compiler facade contracts gain `refreshNamespaceScans()` and `forgetProjectNamespaces()` for saved-source analysis. Callers are unaffected. (#3610 #3537 #3883 #3912)
+- **BREAKING (PHP API, implementers only)**: `CompilerFacadeInterface::analyze()` accepts `mixed`, `CommandFacadeInterface` gains `reportWarningsAtPhelSource()`, `FilesystemFacadeInterface` gains `getProcessTempDir()` for process-owned eval directories, and the Build and Compiler facade contracts gain `refreshNamespaceScans()` and `forgetProjectNamespaces()` for saved-source analysis. `CompilerFacadeInterface` gains `withoutReferChecks()` for namespace scans, and `BuildFacadeInterface::getNamespaceFromDirectories()` takes `$failOnInvalidNsForm`. Callers are unaffected. (#3610 #3537 #3883 #3912 #3992)
 
 ### Added
 
@@ -119,6 +119,7 @@ Language:
 - `_` is an ordinary local, as in Clojure: `(let [_ 1] _)` is `1` and `((fn [_ _] _) 1 2)` is `2`. Several `_` in one binding form still compile, and `(_ "msg")` still calls PHP's gettext when no `_` is bound. (#3977)
 - At `-O2`, a function nested in a `defn` that calls the `defn` by name in tail position no longer turns that call into a loop over its own arguments, which never ended. (#3959)
 - A multi-arity `fn`, or a `reify`, `defstruct` or `defenum` method, inside a `defn` that calls the `defn` by name now calls the `defn`, not itself; and a call to `a` from inside `(defn a.b ...)` calls `a`. (#3983)
+- `(:require [phel.core :refer [inc]])`, and a `:refer` from a namespace that maps to `phel.core` such as `clojure.set`, compiles again instead of failing with `PHEL013`. A name `phel.core` does not define still fails. (#3992)
 
 Collections and values:
 
@@ -143,6 +144,7 @@ Commands and tests:
 - `phel run` accepts options before the script and global options before `run`, and `--` ends options. `phel eval` rejects blank input, `phel config` shows environment overrides, and `phel profile` tracks fibers, keeps failed JSON runs on stderr and exits 1 when it cannot write its report. (#3537 #3689 #3814 #3695 #3525 #3816 #3815 #3910)
 - `phel balance --fix` refuses a prefix missing its form. `phel doc`, the API reference and REPL completion name `phel.http-client` with its dash and link the right guides, and every command's help shows `phel ...` usage. (#3817 #3645 #3656 #3563 #3577)
 - Test output: `thrown-with-msg?` accepts a regex, an exception outside `is` counts as an error, parallel and serial JUnit match, machine output keeps status on stderr, and mutation workers no longer hang. (#3813 #3537 #3627 #3642 #3525 #3526 #3696)
+- `phel test`, `phel bench` and `phel mutate` without paths fail with the file and its error when a file in the test directories has an `ns` form that does not compile, also under `--ns` or `--changed`. (#3992)
 
 Editors and diagnostics:
 

@@ -472,6 +472,42 @@ PHEL);
         self::assertStringNotContainsString('must not reach here', $output);
     }
 
+    public function test_referring_core_names_runs(): void
+    {
+        $dir = sys_get_temp_dir() . '/phel-core-refer-' . uniqid();
+        mkdir($dir);
+        file_put_contents(
+            $dir . '/main.phel',
+            "(ns core-refer-main\n  (:require [phel.core :refer [inc str]])\n  (:require [clojure.set :refer [subset?]]))\n\n(println (str (inc 1) (subset? #{1} #{1 2})))\n",
+        );
+
+        try {
+            $output = $this->captureRunOutput($dir . '/main.phel');
+        } finally {
+            unlink($dir . '/main.phel');
+            rmdir($dir);
+        }
+
+        self::assertSame("2true\n", $output);
+    }
+
+    public function test_referring_a_name_core_does_not_define_fails(): void
+    {
+        $dir = sys_get_temp_dir() . '/phel-core-refer-typo-' . uniqid();
+        mkdir($dir);
+        file_put_contents($dir . '/main.phel', "(ns core-refer-typo\n  (:require [phel.core :refer [no-such-fn]]))\n\n(println \"must not reach here\")\n");
+
+        try {
+            $output = $this->captureRunOutput($dir . '/main.phel');
+        } finally {
+            unlink($dir . '/main.phel');
+            rmdir($dir);
+        }
+
+        self::assertStringContainsString("[PHEL013] 'no-such-fn' is referred from phel.core, which does not define it.", $output);
+        self::assertStringNotContainsString('must not reach here', $output);
+    }
+
     private function runtimeErrorReport(mixed $readFifth): string
     {
         self::assertIsCallable($readFifth);

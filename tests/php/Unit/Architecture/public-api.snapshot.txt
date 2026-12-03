@@ -56,7 +56,7 @@ final class Phel\Build\BuildFacade extends Gacela\Framework\AbstractFacade imple
   public function flushCompiledCodeCache(): void
   public function getDependenciesForNamespace(array $directories, array $ns): array
   public function getHealthCheck(): Gacela\Framework\Health\ModuleHealthCheckInterface
-  public function getNamespaceFromDirectories(array $directories): array
+  public function getNamespaceFromDirectories(array $directories, bool $failOnInvalidNsForm = false): array
   public function getNamespaceFromFile(string $filename): Phel\Shared\NamespaceInformation
   public function getOutputDirectory(): string
   public function refreshNamespaceScans(): void
@@ -123,6 +123,7 @@ final class Phel\Compiler\CompilerFacade extends Gacela\Framework\AbstractFacade
   public function restoreNamespaceEnvironmentData(string $namespace, array $envData): void
   public function setGlobalEnvironment(Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentInterface $env): void
   public function withoutDeprecations(callable $work): mixed
+  public function withoutReferChecks(callable $work): mixed
 
 final class Phel\Config\ConfigLoadException extends RuntimeException
   public static function wrapIfConfigError(Throwable $error, string $configPath): Throwable
@@ -1889,7 +1890,7 @@ interface Phel\Shared\Facade\BuildFacadeInterface
   public function flushCompiledCodeCache(): void
   public function getDependenciesForNamespace(array $directories, array $ns): array
   public function getHealthCheck(): Gacela\Framework\Health\ModuleHealthCheckInterface
-  public function getNamespaceFromDirectories(array $directories): array
+  public function getNamespaceFromDirectories(array $directories, bool $failOnInvalidNsForm = false): array
   public function getNamespaceFromFile(string $filename): Phel\Shared\NamespaceInformation
   public function refreshNamespaceScans(): void
 
@@ -1945,6 +1946,7 @@ interface Phel\Shared\Facade\CompilerFacadeInterface
   public function restoreNamespaceEnvironmentData(string $namespace, array $envData): void
   public function setGlobalEnvironment(Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentInterface $env): void
   public function withoutDeprecations(callable $work): mixed
+  public function withoutReferChecks(callable $work): mixed
 
 interface Phel\Shared\Facade\ConsoleFacadeInterface
   public function getVersion(): string
