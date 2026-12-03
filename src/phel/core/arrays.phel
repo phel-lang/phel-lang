@@ -129,15 +129,19 @@
         nil))
     res))
 
+(defn- numeric-fill?
+  [x]
+  (if (php/is_int x) true (php/is_float x)))
+
 (defn- typed-array-with-size
-  [coerce-fn default size init]
+  [coerce-fn default size init fill?]
   (if (php/< size 0)
     (throw (new InvalidArgumentException "Array size must be non-negative"))
     (if (php/=== 0 size)
       (php/array)
       (if (php/=== nil init)
         (php/array_fill 0 size default)
-        (if (if (php/is_int init) true (php/is_float init))
+        (if (fill? init)
           (php/array_fill 0 size (coerce-fn init))
           (let [prefix (typed-array-coerce-seq coerce-fn size init)
                 pad    (php/- size (php/count prefix))]
@@ -148,10 +152,12 @@
 (defn- typed-array
   ([coerce-fn default size-or-seq]
    (if (php/is_int size-or-seq)
-     (typed-array-with-size coerce-fn default size-or-seq nil)
+     (typed-array-with-size coerce-fn default size-or-seq nil numeric-fill?)
      (typed-array-coerce-seq coerce-fn nil size-or-seq)))
   ([coerce-fn default size init-val-or-seq]
-   (typed-array-with-size coerce-fn default size init-val-or-seq)))
+   (typed-array-with-size coerce-fn default size init-val-or-seq numeric-fill?))
+  ([coerce-fn default size init-val-or-seq fill?]
+   (typed-array-with-size coerce-fn default size init-val-or-seq fill?)))
 
 (defn int-array
   "Creates a PHP array of integers, matching Clojure's `clojure.core/int-array`.
@@ -196,6 +202,39 @@
    :see-also ["int-array" "long-array" "float-array" "double-array"]}
   ([size-or-seq] (typed-array php/intval 0 size-or-seq))
   ([size init-val-or-seq] (typed-array php/intval 0 size init-val-or-seq)))
+
+(defn- boolean-value [x] (if x true false))
+
+(defn boolean-array
+  "Creates a PHP array of booleans. Accepts the same arities as `int-array`; fills with `false`, and coerces each element with Phel truthiness, so only `nil` and `false` become `false`."
+  {:example "(boolean-array 3) ; => <PHP-Array [false, false, false]>\n(boolean-array [nil 1]) ; => <PHP-Array [false, true]>\n(boolean-array 2 true) ; => <PHP-Array [true, true]>"
+   :see-also ["int-array" "byte-array" "char-array"]}
+  ([size-or-seq] (typed-array boolean-value false size-or-seq))
+  ([size init-val-or-seq] (typed-array boolean-value false size init-val-or-seq php/is_bool)))
+
+(defn byte-array
+  "Creates a PHP array of bytes (integers, as PHP has no byte type). Accepts the same arities and semantics as `int-array`."
+  {:example "(byte-array 3) ; => <PHP-Array [0, 0, 0]>\n(byte-array [1 2]) ; => <PHP-Array [1, 2]>"
+   :see-also ["int-array" "short-array" "boolean-array" "char-array"]}
+  ([size-or-seq] (typed-array php/intval 0 size-or-seq))
+  ([size init-val-or-seq] (typed-array php/intval 0 size init-val-or-seq)))
+
+(defn- char-value
+  [x]
+  (if (php/is_int x) (php/mb_chr x "UTF-8") x))
+
+(defn- char-fill?
+  [x]
+  (if (php/is_int x)
+    true
+    (if (php/is_string x) (php/=== 1 (php/mb_strlen x "UTF-8")) false)))
+
+(defn char-array
+  "Creates a PHP array of characters, which Phel represents as one-character strings. Accepts the same arities as `int-array`; fills with the NUL character, and turns integer elements into the character with that code point."
+  {:example "(char-array 2) ; => <PHP-Array [\"\\x00\", \"\\x00\"]>\n(char-array [97 \\b]) ; => <PHP-Array [\"a\", \"b\"]>\n(char-array 2 \\x) ; => <PHP-Array [\"x\", \"x\"]>"
+   :see-also ["int-array" "byte-array" "boolean-array"]}
+  ([size-or-seq] (typed-array char-value (php/chr 0) size-or-seq))
+  ([size init-val-or-seq] (typed-array char-value (php/chr 0) size init-val-or-seq char-fill?)))
 
 (defn aget
   "Returns the value at `index` in a PHP array. With multiple indices, accesses nested arrays: `(aget arr i j)` is `(aget (aget arr i) j)`. Matches Clojure's `aget` for `.cljc` interop."

@@ -261,10 +261,12 @@ Returns the new value after the swap."
   ;; Fixed arities: the rest argument was allocated and counted only to be
   ;; unpacked with `get` again (#2973, #3021). `for`'s `:range` verb calls this
   ;; once per loop, so it is the other half of that verb's cost.
+  ;; An empty range is `()`, as in Clojure, not the nil an empty generator
+  ;; gives.
   ([] (lazy-seq-from-generator (Seq/infiniteRange)))
-  ([end] (lazy-seq-from-generator (Seq/range 0 end 1)))
-  ([start end] (lazy-seq-from-generator (Seq/range start end 1)))
-  ([start end step] (lazy-seq-from-generator (Seq/range start end step))))
+  ([end] (or (lazy-seq-from-generator (Seq/range 0 end 1)) '()))
+  ([start end] (or (lazy-seq-from-generator (Seq/range start end 1)) '()))
+  ([start end step] (or (lazy-seq-from-generator (Seq/range start end step)) '())))
 
 (def- for-options (hash-set :reduce))
 

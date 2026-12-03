@@ -54,6 +54,10 @@ Compiler:
 - `ns` accepts Clojure's optional docstring and attr-map after the name, as in `(ns app "Docs." {:author "me"} (:require ...))`; both are dropped, since a namespace keeps no metadata. `(:refer-clojure :exclude [inc])` and `:only [...]` hide `phel.core` names from bare use in that namespace, so it can define its own `inc`. Destructuring and the core macros keep working when a name they use is excluded. `:rename` fails with a located error. (#3957)
 - `declare` accepts several names, as in `(declare a b)`, and rejects non-symbol arguments. (#3524)
 
+Runtime:
+
+- `qualified-ident?`, `boolean-array`, `byte-array` and `char-array`, as in Clojure. A char array holds one-character strings. (#3960)
+
 Tooling:
 
 - `phel doctor` shows how Phel is installed (PHAR, Composer or source checkout) and its version, whether the project's `vendor/autoload.php` loaded, and each Phel library in `vendor/` with its source dirs. Under `phel.phar` it warns about a vendored `phel-lang/phel-lang` and PHP packages the PHAR bundles at another version. A `(:require ...)` of a namespace no source dir provides suggests `composer require`, naming the package for official libraries such as `phel.pdo`. (#3899)
@@ -98,6 +102,7 @@ Language:
 
 Collections and values:
 
+- Sequences: an empty `range` is `()`, `take-last` returns nil when it takes nothing, `nth` on an empty list or array throws (or returns `not-found`), `(into)` is `[]`, `into` a list or nil adds at the front as `conj` does and keeps metadata, `next` and `rest` of a PHP array return a seq, and `run!` stops at `reduced`. (#3960)
 - Lazy seqs: `with-meta` copies share their values and run the body once, nested `lazy-seq` keeps its values, `iterate`, `repeatedly` and `cycle` realize only on demand, and `range` accepts ratio and big numbers. (#3806 #3678 #3557)
 - Maps, vectors and structs: colliding hash keys with nil values are found, `pop` works at trie boundaries, floats hash by full value, structs stay distinct from maps, struct lookup accepts string keys, and `(merge-with f)` returns nil. (#3804 #3672 #3673 #3677 #3674 #3675 #3680)
 - Printing: `pr-str` and `str` keep full float precision. `pr-str` prints `##NaN` and `##Inf`, escapes control characters, and shows resources as `#<PHP Resource id #N>` and cyclic atoms as `#<cycle>`. `(symbol "/a")` keeps its name, `name` on nil raises a clear error, and `with-meta` accepts fn literals. (#3707 #3712 #3705 #3524 #3710 #3680 #3537)
