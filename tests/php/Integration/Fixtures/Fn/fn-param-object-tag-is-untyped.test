@@ -1,0 +1,6 @@
+--PHEL--
+(fn [^Object x] x)
+--PHP--
+(function($x) {
+  return $x;
+});

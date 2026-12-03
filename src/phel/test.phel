@@ -442,11 +442,12 @@
 
 (def- assert-expr-special-forms
   ;; Special forms and structured-syntax macros that must not be treated as
-  ;; regular function calls when dispatching `is` assertions.
+  ;; regular function calls when dispatching `is` assertions. `instance?`
+  ;; takes a class name, which a local binding would evaluate as a value.
   (hash-set 'def 'fn 'if 'do 'let 'quote 'loop
             'recur 'throw 'try 'ns 'set!
             'defn 'defn- 'defmacro 'when 'when-not
-            'cond 'case 'binding 'for 'dofor 'doseq))
+            'cond 'case 'binding 'for 'dofor 'doseq 'instance?))
 
 (defmethod assert-expr :default [message form]
   (let [head    (when (list? form) (first form))

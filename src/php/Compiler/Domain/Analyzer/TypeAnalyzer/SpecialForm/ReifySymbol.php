@@ -12,12 +12,10 @@ use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Symbol;
 use Phel\Shared\Exceptions\ErrorCode;
 
-use function count;
-
 /**
  * (reify* (method-name [this arg1] body) ... Interface (method [this] body) ...).
  *
- * Creates an anonymous object with named methods. Leading methods stand on
+ * Creates an anonymous object with named methods, possibly none. Leading methods stand on
  * their own; from the first symbol on, each PHP interface is followed by the
  * methods it declares, as in `defstruct`. Used by the `reify` macro, which
  * handles protocol dispatch registration.
@@ -33,16 +31,8 @@ final readonly class ReifySymbol implements SpecialFormAnalyzerInterface
 
     public function analyze(PersistentListInterface $list, NodeEnvironmentInterface $env): ReifyNode
     {
-        if (count($list) < 2) {
-            throw AnalyzerException::withLocation(
-                "At least one method is required for 'reify*",
-                $list,
-                errorCode: ErrorCode::ARITY_ERROR,
-            );
-        }
-
         $methods = [];
-        $forms = $list->rest();
+        $forms = $list->cdr();
         for (; $forms !== null && !$forms->first() instanceof Symbol; $forms = $forms->cdr()) {
             $methodSpec = $forms->first();
             if (!$methodSpec instanceof PersistentListInterface) {

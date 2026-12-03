@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Lang\Collections\Struct;
 
+use Error;
 use InvalidArgumentException;
 use NoDiscard;
 use Override;
@@ -43,6 +44,30 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
             null,
         );
         $this->keyEncoder = new Munge();
+    }
+
+    /**
+     * Reads a field from outside the class, as `(.-x p)` does. The fields
+     * stay protected, so PHP still refuses to write them. Left without a
+     * return type so a struct's own `__get` can still override it.
+     *
+     * @return mixed
+     */
+    public function __get(string $name)
+    {
+        if ($this->isField($name)) {
+            return $this->{$name};
+        }
+
+        throw new Error(sprintf('Undefined property: %s::$%s', static::class, $name));
+    }
+
+    /**
+     * @return bool
+     */
+    public function __isset(string $name)
+    {
+        return $this->isField($name) && $this->{$name} !== null;
     }
 
     /**
@@ -172,6 +197,11 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
 
         $structName = static::class;
         throw new InvalidArgumentException(sprintf("This key '%s' is not allowed for struct %s", (string) $key, $structName));
+    }
+
+    private function isField(string $propertyName): bool
+    {
+        return array_any(static::ALLOWED_KEYS, fn(string $key): bool => $this->keyEncoder->encode($key) === $propertyName);
     }
 
     /**

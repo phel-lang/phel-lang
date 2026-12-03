@@ -23,6 +23,7 @@ Compiler:
 - **BREAKING**: Malformed source fails with a located error instead of reading as something else. Keywords without a name (`::`, `:a/`), invalid regex literals and numbers such as `08` or `1_` fail with `PHEL120`; a nested `#(` and `~` or `~@` outside quasiquote fail with `PHEL210`. Use `fn` for the inner function. (#3802 #3524 #3710 #3709)
 - **BREAKING**: Invalid bindings, arities and forms fail instead of being dropped or padded: destructuring and `catch` or `foreach` bindings (`PHEL008`), macro calls with the wrong arity (`PHEL002`), extra arguments to `if-not`, `if-let`, `if-some`, `assert` and `defexception`, incomplete pairs in `binding`, `with-redefs`, `doseq`, `dotimes`, `cond->` and `cond->>` (`PHEL005`), and `recur` inside `foreach`, `doseq`, `dotimes` or `dofor` (`PHEL010`). Put a `loop` inside the body to recur there. (#3524 #3523)
 - **BREAKING**: Special-form errors use specific codes instead of `PHEL007`: `PHEL002` for arity, `PHEL003` for wrong value kinds, `PHEL008` for invalid parameters and `PHEL001` for unresolved names. Lint reports them as `phel/arity-mismatch` and `phel/unresolved-symbol` instead of passing them. Update tools that match `PHEL007`. (#3603)
+- **BREAKING**: `recur` in an inline `deftype` or `defrecord` method rebinds the args after `this`, as in Clojure, so `(recur this (dec n))` fails with `PHEL010`. Write `(recur (dec n))`. (#3959)
 
 Runtime:
 
@@ -90,6 +91,9 @@ Language:
 - Definitions report a clear compiler error: duplicate arities, fields, interface methods and parameters, non-symbol type names, empty symbols, malformed member names, wrong interface implementations and non-var `binding` targets. `(fn foo)` reports `PHEL002`, `(try ())` works, and recursive macro expansion stops after 1,000 levels. (#3534 #3803 #3716 #3720 #3667 #3537 #3646 #3647 #3648 #3719)
 - Bindings keep their values when names repeat, share a PHP spelling or match superglobals; vector destructuring supports `:as`, and struct fields may contain an apostrophe. `:arglists` and documented signatures keep their source parameter names. A namespace's own definitions win over `:use` aliases in bare values and calls, same-namespace type tags work outside builds, and class names such as `PDO` no longer warn in constructor, static or callable positions. `^:dynamic` and `^:redef` core functions keep runtime dispatch under optimization. (#3534 #3576 #3666 #3721 #3722 #3717 #3654 #3537 #3886 #3885)
 - Anonymous functions capture only the enclosing locals their body uses, so a small callback no longer keeps a large value in memory. Creating one is also about 8% faster. (#3880)
+- `deftype` and `defrecord`: inline method bodies see the fields as locals, also with a `_` receiver; a parameter of the same name wins. `(.-x p)` reads a field, and the type name works with `new` and `instance?`, as in `(new Point 1 2)` and `(instance? Point p)`. (#3959)
+- Protocols: a protocol with no methods works as a marker, so `satisfies?` and `extends?` return true for a type, record or `reify` that names it. `defprotocol` accepts a docstring, method docstrings reach `:doc`, and `:extend-via-metadata true` lets a value's metadata supply the method. (#3959)
+- `reify`: `(reify)` with no specs builds an object, a `_` receiver works, a protocol method can have several arities, `meta` and `with-meta` work on the result, and a `^Object` parameter tag accepts any value instead of only objects. (#3959)
 
 Collections and values:
 

@@ -1,9 +1,22 @@
 --PHEL--
 (reify* (greet [this name] (php/. "Hello, " name)))
 --PHP--
-new class() {
+new class() implements \Phel\Lang\MetaInterface {
+  private ?\Phel\Lang\Collections\Map\PersistentMapInterface $__phelMeta = null;
+
   public function greet($name): string {
     $this_1 = $this;
     return ("Hello, " . $name);
+  }
+
+  public function getMeta(): ?\Phel\Lang\Collections\Map\PersistentMapInterface {
+    return $this->__phelMeta;
+  }
+
+  #[\NoDiscard('the result is a new instance, the receiver is unchanged')]
+  public function withMeta(?\Phel\Lang\Collections\Map\PersistentMapInterface $meta): static {
+    $copy = clone $this;
+    $copy->__phelMeta = $meta;
+    return $copy;
   }
 };
