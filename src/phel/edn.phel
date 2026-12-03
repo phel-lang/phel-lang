@@ -100,26 +100,47 @@
     (throw (new InvalidArgumentException (str "Invalid EDN token: " code))))
   code)
 
+(def- non-edn-token-types
+  {Token/T_QUASIQUOTE           "`"
+   Token/T_UNQUOTE              "~"
+   Token/T_UNQUOTE_SPLICING     "~@"
+   Token/T_READER_COND          "#?("
+   Token/T_READER_COND_SPLICING "#?@("
+   Token/T_HASH_FN              "#("})
+
+;; Each pass of `edn-source` re-lexes the whole input, so the passes are capped:
+;; a chain of quoted atoms needs one pass per quote, and data never needs many.
+(def- max-quote-split-passes 32)
+
 (defn- edn-source
-  "Returns `s` ready for the Phel reader, or throws when it holds a token EDN rejects. Phel's source reader keeps a `\"` inside a symbol (`say\"hi`), while EDN ends the symbol there, as Clojure does: `#_foo\"x\"` discards `foo` and reads `\"x\"`. A space before such a `\"` gives the Phel reader that split, and the result is checked again until nothing splits."
-  [cf s]
-  (let [out    (php/array)
-        split? (volatile! false)]
-    (foreach [token (.lexString cf s)]
-      (let [code (.getCode token)]
-        (if (php/=== Token/T_ATOM (.getType token))
-          (let [quote-at (php/strpos code "\"" 1)]
-            (if (php/=== false quote-at)
-              (php/apush out (check-edn-atom code))
-              (do
-                (vreset! split? true)
-                (php/apush out (check-edn-atom (php/substr code 0 quote-at)))
-                (php/apush out " ")
-                (php/apush out (php/substr code quote-at)))))
-          (php/apush out code))))
-    (if @split?
-      (edn-source cf (php/implode "" out))
-      s)))
+  "Returns `s` ready for the Phel reader, or throws when it holds a token EDN rejects. Syntax quote, unquote and reader conditionals are Phel source syntax, not EDN; nesting them makes the reader's work grow exponentially, so they are rejected before reading. Phel's source reader keeps a `\"` inside a symbol (`say\"hi`), while EDN ends the symbol there, as Clojure does: `#_foo\"x\"` discards `foo` and reads `\"x\"`. A space before such a `\"` gives the Phel reader that split, and the result is checked again until nothing splits."
+  ([cf s] (edn-source cf s 0))
+  ([cf s passes]
+   (when (php/> passes max-quote-split-passes)
+     (throw (new InvalidArgumentException
+                 (str "EDN input has too many symbols with a `\"` inside (more than "
+                      max-quote-split-passes " in a chain)"))))
+   (let [out    (php/array)
+         split? (volatile! false)]
+     (foreach [token (.lexString cf s)]
+       (when-let [text (get non-edn-token-types (.getType token))]
+         (throw (new InvalidArgumentException
+                     (str "EDN does not support `" text "` (line "
+                          (.getLine (.getStartLocation token)) ")"))))
+       (let [code (.getCode token)]
+         (if (php/=== Token/T_ATOM (.getType token))
+           (let [quote-at (php/strpos code "\"" 1)]
+             (if (php/=== false quote-at)
+               (php/apush out (check-edn-atom code))
+               (do
+                 (vreset! split? true)
+                 (php/apush out (check-edn-atom (php/substr code 0 quote-at)))
+                 (php/apush out " ")
+                 (php/apush out (php/substr code quote-at)))))
+           (php/apush out code))))
+     (if @split?
+       (edn-source cf (php/implode "" out) (php/+ passes 1))
+       s))))
 
 (def- end-of-input (new \stdClass))
 
