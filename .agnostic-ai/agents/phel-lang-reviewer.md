@@ -1,5 +1,5 @@
 ---
-name: reviewer
+name: phel-lang-reviewer
 description: Read-only review of a diff before every push or merge.
 model: strong
 can: [read, Glob, Grep, shell]
