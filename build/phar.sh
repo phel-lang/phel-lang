@@ -183,6 +183,7 @@ if [[ $VENDOR_CACHE_VALID -eq 0 ]]; then
 
     printf 'Removing PHAR vendor cache: %s\n' "$VENDOR_CACHE_DIR"
     rm -rf "$VENDOR_CACHE_DIR"
+    rm -f "$ROOT_VERSION_CACHE"
     cp -a ./vendor "$VENDOR_CACHE_DIR"
     cp composer.lock "$LOCK_FILE_CACHE"
     printf '%s' "$ROOT_VERSION" > "$ROOT_VERSION_CACHE"

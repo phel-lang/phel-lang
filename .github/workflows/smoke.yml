@@ -62,7 +62,8 @@ jobs:
 
       # A release is built on a branch with a vendor cache filled at an older
       # commit. Anyone checking it rebuilds from the tag with no cache. Both
-      # must give the same bytes. The commit and tag stay local to the runner.
+      # must give the same bytes. The tag comes after the branch build, as in
+      # tools/release.sh. The commit and tag stay local to the runner.
       - name: Build the release PHAR on a branch and from a tag and compare
         env:
           OFFICIAL_RELEASE: 'true'
@@ -75,9 +76,9 @@ jobs:
           first=$(sum)
           git -c user.name=phar-smoke -c user.email=phar-smoke@example.invalid -c commit.gpgSign=false \
             commit -q --allow-empty -m 'phar smoke'
-          git -c tag.gpgSign=false tag v999.0.0
           ./build/phar.sh
           warm=$(sum)
+          git -c tag.gpgSign=false tag v999.0.0
           git checkout -q --detach v999.0.0
           SKIP_CACHE=1 ./build/phar.sh
           tagged=$(sum)
