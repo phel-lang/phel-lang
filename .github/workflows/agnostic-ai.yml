@@ -30,6 +30,7 @@ jobs:
       - name: Install agnostic-ai
         run: |
           set -euo pipefail
+          cd "$RUNNER_TEMP"
           version="v0.101.0"
           curl -sSfL -o agnostic-ai.tar.gz \
             "https://github.com/Chemaclass/agnostic-ai/releases/download/${version}/agnostic-ai_linux_amd64.tar.gz"
@@ -50,7 +51,13 @@ jobs:
       - name: Check generated config drift
         run: agnostic-ai sync --check
 
-      - name: Verify no drift in source specs
+      # `sync` above rewrites everything it owns, so `sync --check` after it
+      # cannot fail. Compare the tree instead: a spec that sync rewrites, or a
+      # file sync adds, means the committed sources are out of date.
+      - name: Verify sync changed no file
         run: |
-          git diff --exit-code -- .agnostic-ai agnostic-ai.yaml \
-            || (echo "::error::sync rewrote tracked source files — re-run 'agnostic-ai sync' locally and commit the diff" && exit 1)
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --short
+            echo "::error::agnostic-ai sync changed files. Run 'agnostic-ai sync' locally and commit the result."
+            exit 1
+          fi
