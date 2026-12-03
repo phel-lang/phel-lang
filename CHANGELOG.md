@@ -136,6 +136,7 @@ Language:
 
 Tooling:
 
+- The `todo-app` example, also used by `phel init --template todo-app`, keeps its todos in `var/todos.json` so they survive between `php -S` requests, and writes its request log to stderr instead of the response body. (#3951)
 - `PHEL_OPTIMIZATION_LEVEL` sets the optimization level for every command of a process, over `phel-config.php`. `phel build -O` still wins for its build. (#3396)
 - A file whose first form is not `(ns ...)` fails with `'src/app.phel' does not start with an (ns ...) form`, instead of a `Cannot resolve symbol 'defn-'` hint. A directory scan, such as the one `phel eval` runs over the working directory, skips such a file. (#3373 #3484 #3515)
 - Lint rule `phel/shadowed-core-fn` warns when a `let`, `loop` or `fn` binding is named after a public `phel.core` fn, as in `(let [inc (fn [x] 99)] (inc 1))`. (#3374)

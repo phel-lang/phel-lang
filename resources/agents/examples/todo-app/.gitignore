@@ -1,4 +1,5 @@
 /vendor/
+/var/
 /out/
 /cache/
 /composer.lock
