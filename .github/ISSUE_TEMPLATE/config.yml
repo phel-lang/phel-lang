@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/phel-lang/phel-lang/security/advisories/new
+    about: Report it privately. Do not open a public issue.
+  - name: Ask a question
+    url: https://github.com/phel-lang/phel-lang/discussions
+    about: Ask for help or talk about ideas in Discussions.
