@@ -18,7 +18,7 @@ All notable changes to this project are documented in this file. Releases before
 
 Platform:
 
-- **BREAKING**: PHP 8.6 is the minimum supported version. Upgrade PHP first; Composer refuses the update otherwise. Raising the minimum is major only once `1.x` starts, so it moves before `1.0.0`.
+- **BREAKING**: PHP 8.6 is the minimum supported version. Upgrade PHP first; Composer refuses the update otherwise. Raising the minimum is major only once `1.x` starts, so it moves before `1.0.0`. (#3953)
 
 Compiler:
 
