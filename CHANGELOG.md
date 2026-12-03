@@ -86,6 +86,7 @@ PHP API:
 - Public `Phel\Shared\Parser\Node\ReaderConditionalNode` exposes the selected reader-conditional branch. `Phel\Shared\SourceMap\InlineSourceMapComments` encodes and reads filename headers, and `SourcePathMarker` round-trips source paths through opaque comments. (#3669 #3882)
 
 - Public `Phel\Lang\ReferenceCheck`, since compiled `deref` and `reset!` call it. (#3958)
+- `AbstractPersistentStruct::setMutableField(string $field, mixed $value)` writes a field marked mutable, since compiled `deftype` methods call it; a generated struct lists those fields in `MUTABLE_KEYS`. (#3987)
 ### Removed
 
 - **BREAKING (PHP API)**: The unused `DynamicScope::$anyActive` property, with no replacement. (#3521)
@@ -107,6 +108,7 @@ Language:
 - Each form of a top-level `do`, or of a macro that expands to one, compiles and runs before the next, as in Clojure. `(do (defmacro m [] :x) (m))` works, and `(alter-var-root #'*assert* (constantly false))` inside such a `do` now elides the `assert` calls after it. A name defined twice in one top-level `do` now fails with `PHEL004`, as two separate top-level definitions already did. (#3958)
 - Anonymous functions capture only the enclosing locals their body uses, so a small callback no longer keeps a large value in memory. Creating one is also about 8% faster. (#3880)
 - `deftype` and `defrecord`: inline method bodies see the fields as locals, also with a `_` receiver; a parameter of the same name wins. `(.-x p)` reads a field, and the type name works with `new` and `instance?`, as in `(new Point 1 2)` and `(instance? Point p)`. (#3959)
+- `deftype`: `set!` on a field marked `^:volatile-mutable` or `^:unsynchronized-mutable` writes it, and later reads in any method of the instance see the new value. `set!` on any other field fails to compile with an error naming the field, and a `^{:php/readonly true}` struct rejects a mutable field. (#3987)
 - Protocols: a protocol with no methods works as a marker, so `satisfies?` and `extends?` return true for a type, record or `reify` that names it. `defprotocol` accepts a docstring, method docstrings reach `:doc`, and `:extend-via-metadata true` lets a value's metadata supply the method. (#3959)
 - `reify`: `(reify)` with no specs builds an object, a `_` receiver works, a protocol method can have several arities, `meta` and `with-meta` work on the result, and a `^Object` parameter tag accepts any value instead of only objects. (#3959)
 - Compiled code matches Clojure in more corners: `(aset arr i v)` inside an expression keeps the write, `deref`, `reset!` and `swap!` on a value that is not a reference throw `InvalidArgumentException`, a discarded `(conj v x)` and a `throw` after an unused `let` binding run without a PHP warning, and `:post` conditions accept `%` for the return value. The reader treats a lone carriage return as a line break. (#3958)

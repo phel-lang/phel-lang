@@ -6,6 +6,7 @@ namespace Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm;
 
 use Phel\Compiler\Domain\Analyzer\Ast\BindingNode;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
+use Phel\Compiler\Domain\Analyzer\Environment\TypeFieldLocal;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 use Phel\Lang\Symbol;
@@ -42,7 +43,7 @@ trait AnalyzeBindingsTrait
             }
 
             $sym = TagCanonicalizer::symbol($sym, $this->analyzer);
-            $shadowSym = LocalBindingName::shadow($sym);
+            $shadowSym = TypeFieldLocal::carry($sym, LocalBindingName::shadow($sym));
             $init = $vector->get($i + 1);
 
             $nextBoundTo = $initEnv->getBoundTo() . '.' . $sym->getName();

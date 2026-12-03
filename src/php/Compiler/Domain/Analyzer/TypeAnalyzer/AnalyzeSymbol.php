@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Domain\Analyzer\TypeAnalyzer;
 
+use Phel;
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpVarNode;
@@ -11,11 +12,13 @@ use Phel\Compiler\Domain\Analyzer\BareHostClass;
 use Phel\Compiler\Domain\Analyzer\BundledSymbolIndex;
 use Phel\Compiler\Domain\Analyzer\Environment\AmbiguousBareHostWarner;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
+use Phel\Compiler\Domain\Analyzer\Environment\TypeFieldLocal;
 use Phel\Compiler\Domain\Analyzer\Environment\UnderscoreLocal;
 use Phel\Compiler\Domain\Analyzer\PhpIdentifier;
 use Phel\Compiler\Domain\Analyzer\SymbolSuggestionProvider;
 use Phel\Compiler\Domain\Analyzer\UnresolvedSymbolAdvisor;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
+use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
 
 /**
@@ -43,6 +46,14 @@ final class AnalyzeSymbol
                 return $this->createLocalVarNode($local, $env, $symbol);
             }
         } elseif ($env->hasLocal($symbol)) {
+            $owner = TypeFieldLocal::mutableOwner($env->getShadowed($symbol) ?? $symbol);
+            if ($owner instanceof Symbol) {
+                return $this->analyzer->analyze(
+                    Phel::list([Symbol::createForNamespace('phel.core', 'get'), $owner, Keyword::create($symbol->getName())])->copyLocationFrom($symbol),
+                    $env,
+                );
+            }
+
             return $this->createLocalVarNode($symbol, $env, $symbol);
         }
 

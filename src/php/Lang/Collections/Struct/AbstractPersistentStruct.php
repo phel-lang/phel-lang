@@ -34,6 +34,12 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
 {
     protected const array ALLOWED_KEYS = [];
 
+    /**
+     * The fields marked `^:volatile-mutable` or `^:unsynchronized-mutable`,
+     * which `setMutableField` may write.
+     */
+    protected const array MUTABLE_KEYS = [];
+
     private MungeInterface $keyEncoder;
 
     public function __construct()
@@ -176,6 +182,23 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
         }
 
         return parent::equals($other);
+    }
+
+    /**
+     * Writes a field marked mutable in place, as `set!` does inside a
+     * `deftype` method, and returns the value. Every other field stays
+     * immutable. Do NOT rename: compiled `deftype` methods call it.
+     */
+    public function setMutableField(string $field, mixed $value): mixed
+    {
+        if (!in_array($field, static::MUTABLE_KEYS, true)) {
+            throw new InvalidArgumentException(sprintf('Field %s of %s is not mutable', $field, static::class));
+        }
+
+        $this->{$this->keyEncoder->encode($field)} = $value;
+        $this->forgetHash();
+
+        return $value;
     }
 
     /**

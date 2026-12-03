@@ -10,7 +10,7 @@ Runtime types, persistent collections and language primitives. A leaf with no Ga
 
 ## Do not rename
 
-Generated PHP and cached artifacts call these FQNs: `Registry::readRoot` (`GlobalVarEmitter`), `GetIn` (`GetInCallEmitter`), `AssocIn` (`AssocInCallEmitter`), `Destructure` (`VectorBindingDeconstructor`), `LoadClasspath` (`LoadEmitter`), `ReferenceCheck` (`AtomMethodCallEmitter`). `LoadClasspath` lives here, not in Compiler, because its state is the `phel.core/*load-classpath*` slot in `Registry`.
+Generated PHP and cached artifacts call these FQNs: `Registry::readRoot` (`GlobalVarEmitter`), `GetIn` (`GetInCallEmitter`), `AssocIn` (`AssocInCallEmitter`), `Destructure` (`VectorBindingDeconstructor`), `LoadClasspath` (`LoadEmitter`), `ReferenceCheck` (`AtomMethodCallEmitter`), `AbstractPersistentStruct::setMutableField` (the `set!` expansion for a mutable `deftype` field; `DefStructEmitter` emits `MUTABLE_KEYS`). `LoadClasspath` lives here, not in Compiler, because its state is the `phel.core/*load-classpath*` slot in `Registry`.
 
 ## Boundaries
 
