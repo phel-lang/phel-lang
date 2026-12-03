@@ -73,7 +73,8 @@
                     ;; The skipped leading match does not count toward the limit.
                     (php/array_slice (if limited? (php/preg_split re s (php/+ limit 1)) parts) 1)
                     parts)]
-        (Phel/vector (if (php/=== 0 limit)
+        (Phel/vector (if (and (php/=== 0 limit)
+                              (php/=== "" (php/aget parts (php/- (php/count parts) 1))))
                        (without-trailing-empties parts)
                        parts))))))
 
