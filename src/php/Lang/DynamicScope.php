@@ -46,7 +46,7 @@ final class DynamicScope
      */
     private array $mainStack = [];
 
-    /** @var WeakMap<Fiber<mixed, mixed, mixed, mixed>, list<array<string, mixed>>> */
+    /** @var WeakMap<Fiber, list<array<string, mixed>>> */
     private WeakMap $fiberStacks;
 
     /**
@@ -60,15 +60,15 @@ final class DynamicScope
      */
     private array $mainRecordings = [];
 
-    /** @var WeakMap<Fiber<mixed, mixed, mixed, mixed>, list<ScopeFrame>> */
+    /** @var WeakMap<Fiber, list<ScopeFrame>> */
     private WeakMap $fiberRecordings;
 
     private function __construct()
     {
-        /** @var WeakMap<Fiber<mixed, mixed, mixed, mixed>, list<array<string, mixed>>> $map */
+        /** @var WeakMap<Fiber, list<array<string, mixed>>> $map */
         $map = new WeakMap();
         $this->fiberStacks = $map;
-        /** @var WeakMap<Fiber<mixed, mixed, mixed, mixed>, list<ScopeFrame>> $recMap */
+        /** @var WeakMap<Fiber, list<ScopeFrame>> $recMap */
         $recMap = new WeakMap();
         $this->fiberRecordings = $recMap;
     }
@@ -88,10 +88,10 @@ final class DynamicScope
         self::$boundNames = [];
         $this->mainStack = [];
         $this->mainRecordings = [];
-        /** @var WeakMap<Fiber<mixed, mixed, mixed, mixed>, list<array<string, mixed>>> $map */
+        /** @var WeakMap<Fiber, list<array<string, mixed>>> $map */
         $map = new WeakMap();
         $this->fiberStacks = $map;
-        /** @var WeakMap<Fiber<mixed, mixed, mixed, mixed>, list<ScopeFrame>> $recMap */
+        /** @var WeakMap<Fiber, list<ScopeFrame>> $recMap */
         $recMap = new WeakMap();
         $this->fiberRecordings = $recMap;
     }
@@ -166,7 +166,6 @@ final class DynamicScope
             self::$boundNames[$key] = (self::$boundNames[$key] ?? 0) + 1;
         }
 
-        /** @var Fiber<mixed, mixed, mixed, mixed>|null $fiber */
         $fiber = Fiber::getCurrent();
         if (!$fiber instanceof Fiber) {
             $this->mainStack[] = $frame;
@@ -180,7 +179,6 @@ final class DynamicScope
 
     public function popFrame(): void
     {
-        /** @var Fiber<mixed, mixed, mixed, mixed>|null $fiber */
         $fiber = Fiber::getCurrent();
         if (!$fiber instanceof Fiber) {
             $this->releaseNames(array_pop($this->mainStack));
@@ -253,7 +251,6 @@ final class DynamicScope
      */
     public function setBinding(string $ns, string $name, mixed $value): bool
     {
-        /** @var Fiber<mixed, mixed, mixed, mixed>|null $fiber */
         $fiber = Fiber::getCurrent();
         $key = $ns . '/' . $name;
 
@@ -321,7 +318,6 @@ final class DynamicScope
      */
     private function pushRecording(array $entry): void
     {
-        /** @var Fiber<mixed, mixed, mixed, mixed>|null $fiber */
         $fiber = Fiber::getCurrent();
         if (!$fiber instanceof Fiber) {
             $stack = $this->mainRecordings;
@@ -341,7 +337,6 @@ final class DynamicScope
      */
     private function popTopRecording(): ?array
     {
-        /** @var Fiber<mixed, mixed, mixed, mixed>|null $fiber */
         $fiber = Fiber::getCurrent();
         if (!$fiber instanceof Fiber) {
             return array_pop($this->mainRecordings);

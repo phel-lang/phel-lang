@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "45c8cb6f73800f11e7f2fed799644f07",
+    "content-hash": "364418513c9628f036e6f1b3d9020fff",
     "packages": [
         {
             "name": "amphp/amp",
@@ -9947,7 +9947,11 @@
     "prefer-stable": false,
     "prefer-lowest": false,
     "platform": {
-        "php": ">=8.6"
+        "php": ">=8.6",
+        "ext-filter": "*",
+        "ext-phar": "*",
+        "ext-tokenizer": "*",
+        "ext-zlib": "*"
     },
     "platform-dev": {
         "ext-readline": "*"

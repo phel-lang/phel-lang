@@ -40,6 +40,7 @@ Tooling:
 
 - **BREAKING**: Invalid invocations exit 2 with the error on stderr; exit 1 means the command ran and found an issue. Environment switches accept `1`, `true`, `yes`, `on` and `0`, `false`, `no`, `off`; empty means unset and any other value exits 2. Lint, analyze, `api-daemon`, `Phel\Shared\Api\Diagnostic`, balance, mutate JSON and deprecation notices report 1-based columns (drop any `+ 1`), while the LSP stays 0-based. Analyze `uri` values are absolute paths and lint GitHub `file=` paths are relative; see `docs/cli-reference.md`. (#3525 #3691)
 - **BREAKING**: The new `phel/compile-error` lint rule reports every compile error, so a file that does not compile fails lint; turn it off with `{:rules {:phel/compile-error :off}}`. Wrong-arity calls to keyword, collection and fn literals report `phel/arity-mismatch`; for a default value use `(get m k default)`. (#3524 #3621)
+- `composer.json` requires the `filter`, `phar`, `tokenizer` and `zlib` PHP extensions, which Phel already called without a check. A PHP build without one now fails at `composer install` instead of with a fatal error at run time. (#3954)
 
 PHP API:
 
@@ -140,6 +141,7 @@ Language:
 
 Tooling:
 
+- The `todo-app` example, also used by `phel init --template todo-app`, keeps its todos in `var/todos.json` so they survive between `php -S` requests, and writes its request log to stderr instead of the response body. (#3951)
 - `PHEL_OPTIMIZATION_LEVEL` sets the optimization level for every command of a process, over `phel-config.php`. `phel build -O` still wins for its build. (#3396)
 - A file whose first form is not `(ns ...)` fails with `'src/app.phel' does not start with an (ns ...) form`, instead of a `Cannot resolve symbol 'defn-'` hint. A directory scan, such as the one `phel eval` runs over the working directory, skips such a file. (#3373 #3484 #3515)
 - Lint rule `phel/shadowed-core-fn` warns when a `let`, `loop` or `fn` binding is named after a public `phel.core` fn, as in `(let [inc (fn [x] 99)] (inc 1))`. (#3374)

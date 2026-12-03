@@ -3,11 +3,18 @@
     errorLevel="1"
     findUnusedBaselineEntry="true"
     findUnusedCode="false"
+    runTaintAnalysis="false"
+    loadLibraryPlugins="false"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xmlns:xi="http://www.w3.org/2001/XInclude"
     xmlns="https://getpsalm.org/schema/config"
     xsi:schemaLocation="https://getpsalm.org/schema/config vendor/vimeo/psalm/config.xsd"
 >
+
+    <!-- Psalm 7 turns on taint analysis and the plugins of installed
+         libraries by default. Both stay off to run the checks Psalm 6 ran.
+         The Symfony plugin types console input that PHPStan reads as mixed,
+         so the casts PHPStan needs would fail as redundant. -->
 
     <projectFiles>
         <directory name="src" />
@@ -15,12 +22,6 @@
             <directory name="vendor" />
         </ignoreFiles>
     </projectFiles>
-
-    <!-- PHP 8.5's array_first()/array_last() carry no element type in
-         Psalm's call map; the stub restores it. See the file header. -->
-    <stubs>
-        <file name="build/psalm/array-first-last.phpstub" />
-    </stubs>
 
     <plugins>
         <pluginClass class="Psalm\PhpUnitPlugin\Plugin"/>
@@ -144,5 +145,20 @@
                 <file name="src/php/Console/Infrastructure/Command/LazyCommandLoader.php" />
             </errorLevel>
         </MixedArrayOffset>
+        <!-- md5 and sha1 here key caches and name files; none guards a secret. -->
+        <WeakHash>
+            <errorLevel type="suppress">
+                <file name="src/php/Build/Infrastructure/Cache/CachePathResolver.php" />
+                <file name="src/php/Build/Infrastructure/Cache/EnvCacheFingerprint.php" />
+                <file name="src/php/Compiler/Domain/Evaluator/RequireEvaluator.php" />
+                <file name="src/php/Compiler/Infrastructure/Cache/FileSystemReaderResultCache.php" />
+                <file name="src/php/Lint/Application/Cache/LintCache.php" />
+                <file name="src/php/Lint/Application/Cache/LintCacheDependencies.php" />
+                <file name="src/php/Lint/Application/Cache/LintCacheFingerprint.php" />
+                <file name="src/php/Lint/Application/Cache/LintCacheLoadedSources.php" />
+                <file name="src/php/Lint/Application/Config/RuleSettings.php" />
+                <file name="src/php/Run/Application/Test/Coverage/HtmlCoverageRenderer.php" />
+            </errorLevel>
+        </WeakHash>
     </issueHandlers>
 </psalm>

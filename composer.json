@@ -23,6 +23,10 @@
     "homepage": "https://phel-lang.org/",
     "require": {
         "php": ">=8.6",
+        "ext-filter": "*",
+        "ext-phar": "*",
+        "ext-tokenizer": "*",
+        "ext-zlib": "*",
         "amphp/amp": "^3.1",
         "gacela-project/gacela": "^2.8",
         "phpdocumentor/type-resolver": "^2.0",
