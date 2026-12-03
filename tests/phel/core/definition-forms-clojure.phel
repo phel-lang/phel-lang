@@ -44,8 +44,10 @@
   (is (= [:x0 :y0] [redef-x redef-y])))
 
 ;; `macroexpand-1` finds macros defined in a namespace with a `-`, as this one is.
+;; The symbol is qualified: a bare one resolves against the runtime `*ns*`,
+;; which in a serial run is the last namespace loaded.
 (defmacro local-macro [] :expanded)
 
 (deftest test-macroexpand-1-in-hyphenated-namespace
-  (is (= :expanded (macroexpand-1 '(local-macro))))
-  (is (= :expanded (macroexpand '(local-macro)))))
+  (is (= :expanded (macroexpand-1 '(phel-test.core.definition-forms-clojure/local-macro))))
+  (is (= :expanded (macroexpand '(phel-test.core.definition-forms-clojure/local-macro)))))
