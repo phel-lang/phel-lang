@@ -1,7 +1,7 @@
 # Contributing to Phel
 
-- [Report a bug](https://github.com/phel-lang/phel-lang/issues/new?labels=bug&template=BUG.md)
-- [Propose a feature](https://github.com/phel-lang/phel-lang/issues/new?labels=enhancement&template=FEATURE_REQUEST.md)
+- [Report a bug](https://github.com/phel-lang/phel-lang/issues/new?labels=bug&template=bug.yml)
+- [Propose a feature](https://github.com/phel-lang/phel-lang/issues/new?labels=enhancement&template=feature.yml)
 - [Open a pull request](https://github.com/phel-lang/phel-lang/pulls)
 
 For bigger changes, open an issue first so we can discuss.
@@ -138,7 +138,7 @@ Edit the specs under `.agnostic-ai/`, never the generated files. Add a target (G
 
 ## Where to Start
 
-Issues labeled [`good first issue`](https://github.com/phel-lang/phel-lang/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are scoped and newcomer-friendly.
+Issues labeled [`good first issue`](https://github.com/phel-lang/phel-lang/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are scoped and newcomer-friendly. Maintainers: put `good first issue` on small issues that have a clear acceptance check.
 
 | Interest | Start here | Tests |
 |----------|-----------|-------|

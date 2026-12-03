@@ -1,0 +1,42 @@
+(ns todo-api.handlers
+  (:require phel.http :as h)
+  (:require phel.json :as json)
+  (:require phel.router :as r)
+  (:require todo-api.store :as s))
+
+(defn- db [] (php/getenv "TODO_DB"))
+
+(defn- json-response [status data]
+  (h/response-from-map
+    {:status status
+     :headers {:content-type "application/json"}
+     :body (json/encode data)}))
+
+(defn- path-id [request]
+  (php/intval (get-in request [:attributes :match :path-params :id])))
+
+(defn list-todos [_request]
+  (json-response 200 {:todos (s/all (db))}))
+
+(defn create-todo [request]
+  (let [title (get (get request :parsed-body {}) :title)]
+    (if (and (string? title) (not= "" title))
+      (json-response 201 (s/create (db) title))
+      (json-response 400 {:error "title required"}))))
+
+(defn show-todo [request]
+  (if-let [todo (s/find-by-id (db) (path-id request))]
+    (json-response 200 todo)
+    (json-response 404 {:error "not found"})))
+
+(defn delete-todo [request]
+  (s/delete (db) (path-id request))
+  (h/response-from-map {:status 204}))
+
+(def app-handler
+  (r/handler
+    (r/router
+      [["/todos"      {:get  {:handler list-todos}
+                       :post {:handler create-todo}}]
+       ["/todos/{id}" {:get    {:handler show-todo}
+                       :delete {:handler delete-todo}}]])))
