@@ -67,10 +67,23 @@
 (defn- clean-doc [str]
   (s/trim (s/replace (s/replace str "```phel\n" "") "```" "")))
 
+(defn- signature-lines
+  "Renders each vector in `arglists` as a call, `[a b]` as `(name a b)`, one per line."
+  [name arglists]
+  (s/join "\n" (for [args :in arglists
+                     :let [params (php/substr (pr-str args) 1 -1)]]
+                 (if (= params "")
+                   (str "(" name ")")
+                   (str "(" name " " params ")")))))
+
 (defn- doc-text [namespace name]
   (let [meta (Phel/getDefinitionMetaData namespace name)]
     (when meta
-      (let [doc        (or (get meta :doc) "")
+      (let [arglists   (let [a (get meta :arglists)] (when (or (list? a) (vector? a)) a))
+            docstring  (or (get meta :doc) "")
+            doc        (if arglists
+                         (str (signature-lines name arglists) "\n\n" docstring)
+                         docstring)
             deprecated (get meta :deprecated)
             example    (get meta :example)
             with-dep   (if deprecated

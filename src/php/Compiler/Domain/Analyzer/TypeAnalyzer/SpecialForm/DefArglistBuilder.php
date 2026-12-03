@@ -7,66 +7,62 @@ namespace Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm;
 use Phel;
 use Phel\Compiler\Domain\Analyzer\Ast\FnNode;
 use Phel\Compiler\Domain\Analyzer\Ast\MultiFnNode;
+use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 use Phel\Lang\Symbol;
-use Phel\Shared\Printer\Printer;
 
-use function array_map;
 use function array_pop;
 use function array_slice;
-use function implode;
 
 /**
- * Formats a def's `:arglists` metadata string from the analyzed fn node(s).
- * Single-arity renders one `[a b & rest]` vector; multi-arity wraps every
- * arity's vector in `( ... )`. `$skipFirst` drops leading macro implicit
- * params (`&form`/`&env`) so the published arglist reflects the user-visible
+ * Builds a def's `:arglists` metadata from the analyzed fn node(s), as in
+ * Clojure: a list holding one parameter vector per arity, in source order,
+ * with destructuring forms as written. `$skipFirst` drops leading macro
+ * implicit params (`&form`/`&env`) so the arglists show the user-visible
  * signature.
  *
  * @internal
  */
 final readonly class DefArglistBuilder
 {
-    public function buildFnNodeArglist(FnNode $fnNode, int $skipFirst = 0): string
+    /**
+     * @return PersistentListInterface<mixed>
+     */
+    public function buildFnNodeArglists(FnNode $fnNode, int $skipFirst = 0): PersistentListInterface
     {
-        $sourceParams = $fnNode->getSourceParams();
-        if ($sourceParams instanceof PersistentVectorInterface) {
-            return Printer::readable()->print(Phel::vector(array_slice($sourceParams->toArray(), $skipFirst)));
-        }
-
-        return $this->formatParamsVector($fnNode->getParams(), $fnNode->isVariadic(), $skipFirst);
-    }
-
-    public function buildMultiFnNodeArglists(MultiFnNode $multiFnNode, int $skipFirst = 0): string
-    {
-        $vectors = [];
-        foreach ($multiFnNode->getFnNodes() as $fnNode) {
-            $vectors[] = $this->buildFnNodeArglist($fnNode, $skipFirst);
-        }
-
-        return '(' . implode(' ', $vectors) . ')';
+        return Phel::list([$this->paramsVector($fnNode, $skipFirst)]);
     }
 
     /**
-     * @param list<Symbol> $params
+     * @return PersistentListInterface<mixed>
      */
-    private function formatParamsVector(array $params, bool $isVariadic, int $skipFirst = 0): string
+    public function buildMultiFnNodeArglists(MultiFnNode $multiFnNode, int $skipFirst = 0): PersistentListInterface
     {
-        if ($skipFirst > 0) {
-            $params = array_slice($params, $skipFirst);
+        $vectors = [];
+        foreach ($multiFnNode->getFnNodes() as $fnNode) {
+            $vectors[] = $this->paramsVector($fnNode, $skipFirst);
         }
 
-        $names = array_map(
-            static fn(Symbol $s): string => $s->getName(),
-            $params,
-        );
+        return Phel::list($vectors);
+    }
 
-        if ($isVariadic && $names !== []) {
-            $restParam = array_pop($names);
-            $names[] = '&';
-            $names[] = $restParam;
+    /**
+     * @return PersistentVectorInterface<mixed>
+     */
+    private function paramsVector(FnNode $fnNode, int $skipFirst): PersistentVectorInterface
+    {
+        $sourceParams = $fnNode->getSourceParams();
+        if ($sourceParams instanceof PersistentVectorInterface) {
+            return Phel::vector(array_slice($sourceParams->toArray(), $skipFirst));
         }
 
-        return '[' . implode(' ', $names) . ']';
+        $params = array_slice($fnNode->getParams(), $skipFirst);
+        if ($fnNode->isVariadic() && $params !== []) {
+            $restParam = array_pop($params);
+            $params[] = Symbol::create('&');
+            $params[] = $restParam;
+        }
+
+        return Phel::vector($params);
     }
 }

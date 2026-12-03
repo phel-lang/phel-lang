@@ -35,9 +35,12 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Fn/multi-fn-nested-calls-outer-defn.test", 1, 0),
     \Phel::location("Fn/multi-fn-nested-calls-outer-defn.test", 2, 79),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(nested-multi-walk form)\n```\n",
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[form]"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("form"))
+      ])
+    ])
   )
 );

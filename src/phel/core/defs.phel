@@ -10,7 +10,7 @@
 ;; The macro-definition layer that the rest of the language is built on.
 ;; `def` is a special form handled by the compiler; everything here is the
 ;; user-facing sugar that wraps it: `defn-builder` (the shared expander
-;; that attaches arglist-signature docstrings), `defn` / `def-` /
+;; that reads the docstring and attr-maps), `defn` / `def-` /
 ;; `defmacro` plus their private `defn-` / `defmacro-` variants, and the
 ;; high-level `defstruct` / `defexception` / `comment`. Also hosts
 ;; `to-php-array`, which is used by `defexception`'s expansion and by
@@ -52,10 +52,8 @@
    ;; A `def` of an existing fn carries no arglist of its own, and the API
    ;; surface snapshot would record the alias as `<value>`, which reads as a
    ;; function that stopped being callable. It is spelled out so `phel doc` and
-   ;; the snapshot keep showing the signature until the alias goes. The key is
-   ;; the string `"arglists"`, which is what the analyzer writes and what
-   ;; `PhelFnNormalizer` reads.
-   "arglists" "[coll]"
+   ;; the snapshot keep showing the signature until the alias goes.
+   :arglists '([coll])
    :see-also ["to-array" "php-array-to-map" "phel->php"]}
   to-array)
 
@@ -110,35 +108,20 @@
                                 nil
                                 (throw (new InvalidArgumentException
                                             (php/. "Parameter declaration of " name " must be a vector"))))))
-          docstring       (php/aget meta :doc)
-          signatures      (if is-single-arity
-                       ;; Single arity: just one signature
-                            (let [args       (first fdecl)
-                                  args-array (if (php/is_array args)
-                                               args
-                                               (apply php/array args))]
-                              (if (php/> (php/count args-array) 0)
-                                (php/. "(" name " " (php/implode " " args-array) ")")
-                                (php/. "(" name ")")))
-                       ;; Multi-arity: generate signature for each arity
-                            (let [arities fdecl
-                                  ;; Bootstrap: `php-indexed-array` is defined after `defn`.
-                                  sigs    (php/array)]
-                              (foreach [arity arities]
-                                (if (php/instanceof arity PersistentListInterface)
-                                  (let [args       (first arity)
-                                        args-array (if (php/is_array args)
-                                                     args
-                                                     (apply php/array args))]
-                                    (php/apush sigs (if (php/> (php/count args-array) 0)
-                                                      (php/. "(" name " " (php/implode " " args-array) ")")
-                                                      (php/. "(" name ")"))))
-                                  nil))
-                              (php/implode "\n" sigs)))
-          docstring       (php/. "```phel\n" signatures "\n```\n" docstring)
-          meta            (.put meta :doc docstring)
           memoize-flag    (php/aget meta :memoize)
           memoize-lru-arg (php/aget meta :memoize-lru)
+          ;; A memoized def's value is the memoizing wrapper, not the fn, so
+          ;; the analyzer cannot read the arglists off it. Spell them out.
+          meta            (if (if (if memoize-flag true memoize-lru-arg)
+                                (php/=== nil (php/aget meta :arglists))
+                                false)
+                            (.put meta :arglists
+                                  (list 'quote (if is-single-arity
+                                                 (list (first fdecl))
+                                                 (let [vectors (php/array)]
+                                                   (foreach [arity fdecl] (php/apush vectors (first arity)))
+                                                   (apply list vectors)))))
+                            meta)
           async-flag      (php/aget meta :async)
           fn-form         (if async-flag
                             (if is-single-arity

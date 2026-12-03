@@ -58,10 +58,14 @@ final class abc extends \Phel\Lang\Collections\Struct\AbstractPersistentStruct {
   static fn() => \Phel::locationMeta(
     \Phel::location("Ns/munge-ns.test", 7, 0),
     \Phel::location("Ns/munge-ns.test", 7, 19),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(abc a)\n```\nCreates a new abc struct.",
+    \Phel\Lang\Keyword::create("doc"), "Creates a new abc struct.",
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[a]"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("a"))
+      ])
+    ])
   )
 );
 
@@ -79,10 +83,14 @@ final class abc extends \Phel\Lang\Collections\Struct\AbstractPersistentStruct {
   static fn() => \Phel::locationMeta(
     \Phel::location("Ns/munge-ns.test", 7, 0),
     \Phel::location("Ns/munge-ns.test", 7, 19),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(abc? x)\n```\nChecks if `x` is an instance of the abc struct.",
+    \Phel\Lang\Keyword::create("doc"), "Checks if `x` is an instance of the abc struct.",
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[x]",
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("x"))
+      ])
+    ]),
     \Phel\Lang\Keyword::create("tag"), "bool"
   )
 );

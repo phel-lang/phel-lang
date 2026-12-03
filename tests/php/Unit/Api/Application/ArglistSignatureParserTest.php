@@ -4,12 +4,44 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Api\Application;
 
+use Phel;
 use Phel\Api\Application\ArglistSignatureParser;
+use Phel\Lang\Keyword;
+use Phel\Lang\Symbol;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ArglistSignatureParserTest extends TestCase
 {
+    public function test_it_reads_the_list_of_vectors_a_def_stores(): void
+    {
+        $arglists = Phel::list([
+            Phel::vector([]),
+            Phel::vector([Phel::map(Keyword::create('keys'), Phel::vector([Symbol::create('a')])), Symbol::create('&'), Symbol::create('more')]),
+        ]);
+
+        self::assertSame(
+            ['(f)', '(f {:keys [a]} & more)'],
+            ArglistSignatureParser::fromMeta($arglists, 'f'),
+        );
+    }
+
+    public function test_it_reads_a_vector_spelled_out_as_arglists(): void
+    {
+        self::assertSame(['(f coll)'], ArglistSignatureParser::fromMeta(Phel::vector([Symbol::create('coll')]), 'f'));
+    }
+
+    public function test_it_reads_a_string_spelled_out_as_arglists(): void
+    {
+        self::assertSame(['(f coll)'], ArglistSignatureParser::fromMeta('[coll]', 'f'));
+    }
+
+    public function test_it_reports_nothing_for_another_value(): void
+    {
+        self::assertSame([], ArglistSignatureParser::fromMeta(null, 'f'));
+        self::assertSame([], ArglistSignatureParser::fromMeta(42, 'f'));
+    }
+
     public function test_it_reads_a_single_arity_vector(): void
     {
         self::assertSame(

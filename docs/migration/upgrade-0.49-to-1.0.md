@@ -118,6 +118,8 @@ Each of these used to compile. The error names the file, line and code.
 | `(set-meta! v m)` | `(reset-meta! v m)` for an atom or var. For any other value use `(with-meta v m)` and keep the returned value (step 4). |
 | `(phel.test/print-summary)` | `(phel.test/successful?)` plus your own reporting, or the default reporter |
 | `^:reference` parameters | `^:by-ref`. `^:reference` now compiles silently by value, so search for the literal `:reference`. |
+| `(:doc (meta #'f))` starting with a fenced signature block | The docstring as written; `nil` when there is none. Read signatures from `(:arglists (meta #'f))`, a list of parameter vectors such as `'([a b])`. |
+| `(get (meta #'f) "arglists")`, a string | `(:arglists (meta #'f))`, a list of vectors. Print one with `pr-str` for the old `[a b]` text. |
 
 `php/ref` remains for genuine interop with a function taking an output
 parameter.

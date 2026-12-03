@@ -94,7 +94,7 @@ final class LocalVarReferencesTest extends TestCase
     public function test_a_stable_phel_function_with_no_binding_arguments_is_read_only(): void
     {
         $env = NodeEnvironment::empty();
-        $callee = new GlobalVarNode($env, 'phel.core', Symbol::create('println'), Phel::map('arglists', '[& xs]'));
+        $callee = new GlobalVarNode($env, 'phel.core', Symbol::create('println'), Phel::map(Keyword::create('arglists'), Phel::list([Phel::vector([Symbol::create('&'), Symbol::create('xs')])])));
         $node = new CallNode($env, $callee, [new LiteralNode($env, 'message')]);
 
         self::assertFalse(LocalVarReferences::mayBeMutated($node, Symbol::create('e_1')));
@@ -105,7 +105,7 @@ final class LocalVarReferencesTest extends TestCase
         $env = NodeEnvironment::empty();
         foreach (['dynamic', 'redef'] as $tag) {
             foreach ([$tag, Keyword::create($tag)] as $key) {
-                $callee = new GlobalVarNode($env, 'phel.core', Symbol::create('f'), Phel::map('arglists', '[]', $key, true));
+                $callee = new GlobalVarNode($env, 'phel.core', Symbol::create('f'), Phel::map(Keyword::create('arglists'), Phel::list([Phel::vector([])]), $key, true));
                 $node = new CallNode($env, $callee, []);
 
                 self::assertTrue(LocalVarReferences::mayBeMutated($node, Symbol::create('e_1')));

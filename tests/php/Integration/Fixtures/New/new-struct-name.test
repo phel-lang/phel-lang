@@ -36,7 +36,12 @@ final class point extends \Phel\Lang\Collections\Struct\AbstractPersistentStruct
     \Phel::location("New/new-struct-name.test", 2, 28),
     "min-arity", 2,
     "is-variadic", false,
-    "arglists", "[x y]"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("x")),
+        (\Phel\Lang\Symbol::create("y"))
+      ])
+    ])
   )
 );
 (new \user\point(1, 2));(1 instanceof \user\point);

@@ -17,7 +17,9 @@
     \Phel::location("ConstantHoisting/vector-in-fn-body.test", 1, 23),
     "min-arity", 0,
     "is-variadic", false,
-    "arglists", "[]",
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([])
+    ]),
     \Phel\Lang\Keyword::create("tag"), "\\Phel\\Lang\\Collections\\Vector\\PersistentVectorInterface"
   )
 );

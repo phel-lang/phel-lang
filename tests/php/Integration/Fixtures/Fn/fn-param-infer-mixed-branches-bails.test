@@ -16,10 +16,14 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Fn/fn-param-infer-mixed-branches-bails.test", 1, 0),
     \Phel::location("Fn/fn-param-infer-mixed-branches-bails.test", 1, 57),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(mixed x flag)\n```\n",
     "min-arity", 2,
     "is-variadic", false,
-    "arglists", "[x flag]"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("x")),
+        (\Phel\Lang\Symbol::create("flag"))
+      ])
+    ])
   )
 );
 (\Phel\Lang\Registry::readRoot("user", "mixed"))->__invoke("x", false);

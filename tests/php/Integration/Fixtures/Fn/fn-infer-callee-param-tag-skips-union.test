@@ -15,10 +15,13 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Fn/fn-infer-callee-param-tag-skips-union.test", 1, 0),
     \Phel::location("Fn/fn-infer-callee-param-tag-skips-union.test", 1, 33),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(either a)\n```\n",
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[a]",
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("a"))
+      ])
+    ]),
     \Phel\Lang\Keyword::create("tag"), "int|string"
   )
 );
@@ -36,10 +39,13 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Fn/fn-infer-callee-param-tag-skips-union.test", 2, 0),
     \Phel::location("Fn/fn-infer-callee-param-tag-skips-union.test", 2, 28),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(caller x)\n```\n",
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[x]",
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("x"))
+      ])
+    ]),
     \Phel\Lang\Keyword::create("tag"), "int|string"
   )
 );

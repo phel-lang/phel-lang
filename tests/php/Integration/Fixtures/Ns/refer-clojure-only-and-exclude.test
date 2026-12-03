@@ -28,9 +28,12 @@ require_once __DIR__ . '/../phel/core.php';
   static fn() => \Phel::locationMeta(
     \Phel::location("Ns/refer-clojure-only-and-exclude.test", 2, 0),
     \Phel::location("Ns/refer-clojure-only-and-exclude.test", 2, 23),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(plus x)\n```\n",
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[x]"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("x"))
+      ])
+    ])
   )
 );

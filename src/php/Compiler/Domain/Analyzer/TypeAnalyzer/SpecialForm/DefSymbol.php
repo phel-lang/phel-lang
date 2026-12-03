@@ -117,7 +117,7 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
 
             $metaMap = $metaMap->put('min-arity', max(0, $initNode->getMinArity() - $skip));
             $metaMap = $metaMap->put('is-variadic', $initNode->isVariadic());
-            $metaMap = $metaMap->put('arglists', new DefArglistBuilder()->buildFnNodeArglist($initNode, $skip));
+            $metaMap = $this->withArglists($metaMap, new DefArglistBuilder()->buildFnNodeArglists($initNode, $skip));
         } elseif ($initNode instanceof MultiFnNode) {
             // Stash multi-arity defs too so the inliner can select the
             // arity matching a call's argument count (#2218).
@@ -126,7 +126,7 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
             $metaMap = $metaMap->put('is-variadic', $initNode->isVariadic());
             $maxArity = $initNode->getMaxArity();
             $metaMap = $metaMap->put('max-arity', $maxArity === null ? null : max(0, $maxArity - $skip));
-            $metaMap = $metaMap->put('arglists', new DefArglistBuilder()->buildMultiFnNodeArglists($initNode, $skip));
+            $metaMap = $this->withArglists($metaMap, new DefArglistBuilder()->buildMultiFnNodeArglists($initNode, $skip));
         }
 
         $metaMap = $this->persistInferredReturnTag($metaMap, $this->inferredReturnTypeOf($initNode));
@@ -158,6 +158,25 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
             $list->getStartLocation(),
             $this->defonce,
         );
+    }
+
+    /**
+     * The meta map is analyzed as code, so the arglists go in quoted. An
+     * `:arglists` the definition spells out itself wins, as in Clojure.
+     *
+     * @param PersistentMapInterface<mixed, mixed> $metaMap
+     * @param PersistentListInterface<mixed>       $arglists
+     *
+     * @return PersistentMapInterface<mixed, mixed>
+     */
+    private function withArglists(PersistentMapInterface $metaMap, PersistentListInterface $arglists): PersistentMapInterface
+    {
+        $key = Keyword::create('arglists');
+        if ($metaMap->contains($key)) {
+            return $metaMap;
+        }
+
+        return $metaMap->put($key, Phel::list([Symbol::create(Symbol::NAME_QUOTE), $arglists]));
     }
 
     private function assertDefinedInCurrentNamespace(Symbol $nameSymbol, string $namespace): void

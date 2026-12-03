@@ -15,9 +15,13 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Fn/defn-infer-phel-core-plus-without-literal-bails.test", 1, 0),
     \Phel::location("Fn/defn-infer-phel-core-plus-without-literal-bails.test", 1, 24),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(add a b)\n```\n",
     "min-arity", 2,
     "is-variadic", false,
-    "arglists", "[a b]"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("a")),
+        (\Phel\Lang\Symbol::create("b"))
+      ])
+    ])
   )
 );

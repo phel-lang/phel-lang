@@ -14,10 +14,8 @@ use Phel\Shared\CompilerConstants;
 use Phel\Shared\MungeInterface;
 use Phel\Shared\ScalarCoercion;
 
-use function preg_split;
 use function strrpos;
 use function substr;
-use function trim;
 
 /**
  * Resolves a Phel symbol to its `PhelFunction` snapshot.
@@ -187,55 +185,11 @@ final class SymbolMetadataFinder implements SymbolMetadataFinderInterface
      */
     private function extractSignatures(PersistentMapInterface $meta, string $doc, string $name): array
     {
-        // `DefSymbol` currently writes the arglist under the plain string key
-        // `"arglists"`. Probe the `:arglists` keyword form too so a future
-        // switch to keyword keys (matching the rest of def-meta) keeps the
-        // runtime signature path live instead of silently degrading to the
-        // docstring fallback.
-        $arglists = $meta['arglists'] ?? $meta[Keyword::create('arglists')] ?? null;
-        if ($arglists !== null && $arglists !== '') {
-            return $this->splitArglists(ScalarCoercion::toString($arglists), $name);
+        $signatures = ArglistSignatureParser::fromMeta($meta[Keyword::create('arglists')] ?? null, $name);
+        if ($signatures !== []) {
+            return $signatures;
         }
 
         return DocstringSignatureParser::parse($doc)['signatures'];
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function splitArglists(string $arglists, string $name): array
-    {
-        $lines = preg_split('/\R/', trim($arglists)) ?: [];
-
-        $signatures = [];
-        foreach ($lines as $line) {
-            $trimmed = trim($line);
-            if ($trimmed === '') {
-                continue;
-            }
-
-            $signatures[] = $this->normalizeSignature($trimmed, $name);
-        }
-
-        return $signatures;
-    }
-
-    /**
-     * The runtime stores params-only arglists (e.g. `[n]` or `[& xs]`).
-     * Wrap them in `(name args)` form so signatures match the convention
-     * used by docstring-parsed signatures like `(map f & colls)`.
-     */
-    private function normalizeSignature(string $signature, string $name): string
-    {
-        if ($signature === '' || $signature[0] === '(') {
-            return $signature;
-        }
-
-        if ($signature[0] !== '[') {
-            return $signature;
-        }
-
-        $inner = trim(substr($signature, 1, -1));
-        return $inner === '' ? '(' . $name . ')' : '(' . $name . ' ' . $inner . ')';
     }
 }
