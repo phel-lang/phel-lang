@@ -93,9 +93,9 @@ final class PhpInteropIdentifierTest extends AbstractCompilerRuntimeTestCase
 
     public static function invalidPhpReferences(): iterable
     {
-        yield ['(php/strlen;phpinfo "x")', 'strlen;phpinfo', 1];
-        yield ['(def x php/PHP_EOL;phpinfo)', 'PHP_EOL;phpinfo', 7];
-        yield ['(defn f [x] (php/$GLOBALS;x x))', 'GLOBALS;x', 13];
+        yield ['(php/strlen!phpinfo "x")', 'strlen!phpinfo', 1];
+        yield ["(def x php/PHP_EOL'phpinfo)", "PHP_EOL'phpinfo", 7];
+        yield ['(defn f [x] (php/$GLOBALS!x x))', 'GLOBALS!x', 13];
         yield ['(def x php/E_ALL|E_STRICT)', 'E_ALL|E_STRICT', 7];
     }
 

@@ -262,16 +262,14 @@
   [arr idx & more]
   (let [n       (.count more)
         val-arg (.get more (php/- n 1))]
-    ;; `arr` stays unbound: PHP arrays are value types, so a `let` would assign a copy.
+    ;; Expands to the bare assignment, which evaluates to `val`. A `let` here
+    ;; would compile to a closure in expression position, and the closure
+    ;; captures `arr` by value, so the write would land on a copy.
     (if (php/=== 1 n)
-      `(let [value# ~val-arg]
-         (php/aset ~arr ~idx value#)
-         value#)
+      `(php/aset ~arr ~idx ~val-arg)
       (let [extra-keys (loop [i  0
                               ks [idx]]
                          (if (php/< i (php/- n 1))
                            (recur (php/+ i 1) (.push ks (.get more i)))
                            ks))]
-        `(let [value# ~val-arg]
-           (php/aset-in ~arr ~extra-keys value#)
-           value#)))))
+        `(php/aset-in ~arr ~extra-keys ~val-arg)))))
