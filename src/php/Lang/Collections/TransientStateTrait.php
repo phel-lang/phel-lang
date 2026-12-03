@@ -24,8 +24,13 @@ trait TransientStateTrait
     private function ensureTransientActive(): void
     {
         if (!$this->transientActive) {
-            throw new RuntimeException('Transient used after persistent! call');
+            $this->throwTransientSpent();
         }
+    }
+
+    private function throwTransientSpent(): never
+    {
+        throw new RuntimeException('Transient used after persistent! call');
     }
 
     /**

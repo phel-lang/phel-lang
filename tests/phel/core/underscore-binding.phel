@@ -1,0 +1,45 @@
+(ns phel-test.core.underscore-binding
+  (:require phel.test :refer [deftest is]))
+
+;; `_` is an ordinary local, as in Clojure. Several `_` in one binding form
+;; still compile; the last one wins.
+
+(deftest test-let-binds-underscore
+  (is (= 1 (let [_ 1] _)))
+  (is (= 2 (let [_ 1 _ (inc _)] _)) "a later _ sees the earlier one")
+  (is (= 3 (let [[_ _ c] [1 2 3]] c)) "repeated _ in destructuring compiles")
+  (is (= 2 (let [[_ _] [1 2]] _)) "the last _ in destructuring wins"))
+
+(deftest test-fn-binds-underscore
+  (is (= 1 ((fn [_] _) 1)))
+  (is (= 2 ((fn [_ _] _) 1 2)) "the last parameter wins")
+  (is (= 0 ((fn [_ _] 0) 1 2)))
+  (is (= [3] ((fn [a & _] _) 1 3)) "a variadic _"))
+
+(deftest test-loop-binds-underscore
+  (is (= 3 (loop [_ 0] (if (< _ 3) (recur (inc _)) _)))))
+
+(deftest test-closures-capture-underscore
+  (is (= 5 (let [_ 5] ((fn [] _))))))
+
+(deftest test-underscore-without-a-local-is-the-php-function
+  (when (php/function_exists "_")
+    (is (= "msg" (_ "msg")) "gettext passes an untranslated message through")))
+
+(deftest test-the-innermost-underscore-wins-across-binding-forms
+  (is (= 5 (loop [_ 0] (let [_ 5] _))) "a let inside a loop")
+  (is (= 0 (let [_ 5] (loop [_ 0] _))) "a loop inside a let")
+  (is (= "boom" (try (throw (ex-info "boom" {})) (catch \Exception _ (.getMessage _)))) "catch"))
+
+(deftest test-a-rebound-underscore-wins-over-an-outer-one
+  (is (= 1 (loop [_ 0] (let [_ 5] (loop [_ 1] _)))))
+  (is (= 7 (loop [_ 0] ((fn [_] (loop [_ 7] _)) 3))))
+  (is (= [9] (let [out (transient [])]
+               (foreach [_ [1]] (let [_ 5] (foreach [_ [9]] (conj! out _))))
+               (persistent out))))
+  (is (= "inner"
+         (try (throw (ex-info "outer" {}))
+              (catch \Exception _
+                (let [_ 5]
+                  (try (throw (ex-info "inner" {}))
+                       (catch \Exception _ (.getMessage _)))))))))

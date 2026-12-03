@@ -11,6 +11,7 @@ use Phel\Compiler\Domain\Analyzer\BareHostClass;
 use Phel\Compiler\Domain\Analyzer\BundledSymbolIndex;
 use Phel\Compiler\Domain\Analyzer\Environment\AmbiguousBareHostWarner;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
+use Phel\Compiler\Domain\Analyzer\Environment\UnderscoreLocal;
 use Phel\Compiler\Domain\Analyzer\PhpIdentifier;
 use Phel\Compiler\Domain\Analyzer\SymbolSuggestionProvider;
 use Phel\Compiler\Domain\Analyzer\UnresolvedSymbolAdvisor;
@@ -36,24 +37,29 @@ final class AnalyzeSymbol
             return new PhpVarNode($env, $symbol->getName(), $symbol->getStartLocation());
         }
 
-        if ($env->hasLocal($symbol)) {
-            return $this->createLocalVarNode($symbol, $env);
+        if (UnderscoreLocal::isUnderscore($symbol)) {
+            $local = $env->getUnderscoreLocal();
+            if ($local instanceof Symbol) {
+                return $this->createLocalVarNode($local, $env, $symbol);
+            }
+        } elseif ($env->hasLocal($symbol)) {
+            return $this->createLocalVarNode($symbol, $env, $symbol);
         }
 
         return $this->createGlobalResolve($symbol, $env);
     }
 
-    private function createLocalVarNode(Symbol $symbol, NodeEnvironmentInterface $env): LocalVarNode
+    private function createLocalVarNode(Symbol $local, NodeEnvironmentInterface $env, Symbol $read): LocalVarNode
     {
-        $shadowedVar = $env->getShadowed($symbol);
+        $shadowedVar = $env->getShadowed($local);
 
         if ($shadowedVar instanceof Symbol) {
-            $shadowedVar->copyLocationFrom($symbol);
+            $shadowedVar->copyLocationFrom($read);
 
-            return new LocalVarNode($env, $shadowedVar, $symbol->getStartLocation());
+            return new LocalVarNode($env, $shadowedVar, $read->getStartLocation());
         }
 
-        return new LocalVarNode($env, $symbol, $symbol->getStartLocation());
+        return new LocalVarNode($env, $local, $read->getStartLocation());
     }
 
     private function createGlobalResolve(Symbol $symbol, NodeEnvironmentInterface $env): AbstractNode

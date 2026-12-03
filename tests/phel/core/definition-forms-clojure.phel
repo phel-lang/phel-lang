@@ -1,0 +1,51 @@
+(ns phel-test.core.definition-forms-clojure
+  (:require phel.test :refer [deftest is]))
+
+;; `defmethod` returns the multimethod, as Clojure does.
+(defmulti area-of :shape)
+
+(deftest test-defmethod-returns-the-multifn
+  (is (identical? area-of (defmethod area-of :square [{:side s}] (* s s))))
+  (is (= 9 (area-of {:shape :square :side 3}))))
+
+;; The multi-arity `defn` and `defmacro` forms may end with an attr-map.
+(defn trailing-attrs
+  "doc"
+  ([x] x)
+  ([x y] y)
+  {:k :v})
+
+(defmacro trailing-attrs-macro
+  ([] :zero)
+  ([x] x)
+  {:k :m})
+
+(deftest test-defn-trailing-attr-map
+  (is (= 1 (trailing-attrs 1)))
+  (is (= 2 (trailing-attrs 1 2)))
+  (is (= :v (:k (meta #'trailing-attrs))))
+  (is (= :zero (trailing-attrs-macro)))
+  (is (= :m (:k (meta #'trailing-attrs-macro)))))
+
+(deftest test-letfn-multi-arity
+  (is (= 1 (letfn [(f ([] 0) ([x] x))] (f 1))))
+  (is (= 0 (letfn [(f ([] 0) ([x] x))] (f))))
+  (is (= true (letfn [(ev? ([n] (ev? n true))
+                           ([n acc] (if (zero? n) acc (od? (dec n)))))
+                      (od? [n] (if (zero? n) false (ev? (dec n))))]
+                (ev? 4)))))
+
+;; `with-redefs` evaluates every value before redefining any var.
+(def redef-x :x0)
+(def redef-y :y0)
+
+(deftest test-with-redefs-evaluates-values-first
+  (is (= [:x1 :x0] (with-redefs [redef-x :x1 redef-y redef-x] [redef-x redef-y])))
+  (is (= [:x0 :y0] [redef-x redef-y])))
+
+;; `macroexpand-1` finds macros defined in a namespace with a `-`, as this one is.
+(defmacro local-macro [] :expanded)
+
+(deftest test-macroexpand-1-in-hyphenated-namespace
+  (is (= :expanded (macroexpand-1 '(local-macro))))
+  (is (= :expanded (macroexpand '(local-macro)))))

@@ -361,6 +361,7 @@ pinned in this repository instead: `tests/phel/core/control-structures.phel`
 | Class objects (`string?` on a class) | classes are represented as strings |
 | refs and agents | not implemented: `ref` and `agent` do not resolve, so `add-watch` takes an atom or a var |
 | Pattern objects | a regex literal is its PHP pattern string, so `(= #"a" #"a")` is `true` (matches Basilisp) |
+| Unbound vars | `declare` and `(def x)` bind `nil`, so `(bound? #'x)` is `true` and a later `(defonce x v)` keeps `nil`. Write `(def x v)` after a `declare`. A declared name keeps its value when the namespace loads again, which is what `defonce` relies on, and telling "declared" from "defined as nil" would need a var state the registry does not have ([#3961](https://github.com/phel-lang/phel-lang/issues/3961)) |
 
 ## 11. Known gaps, not decisions
 

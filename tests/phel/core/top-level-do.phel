@@ -1,0 +1,24 @@
+(ns phel-test.core.top-level-do
+  (:require phel.test :refer [deftest is]))
+
+;; Each form of a top-level `do` compiles and runs before the next one, as in
+;; Clojure, so a macro defined in one form expands in the next (#3958).
+
+(do
+  (defmacro- top-level-do-m [] :expanded)
+  (def- top-level-do-value (top-level-do-m)))
+
+(defmacro- top-level-do-wrap [& body] `(do ~@body))
+
+(top-level-do-wrap
+  (defmacro- top-level-do-nested [] :nested)
+  (def- top-level-do-nested-value (top-level-do-nested)))
+
+(deftest test-macro-defined-earlier-in-top-level-do
+  (is (= :expanded top-level-do-value)))
+
+(deftest test-macro-expanding-to-top-level-do
+  (is (= :nested top-level-do-nested-value)))
+
+(deftest test-eval-of-top-level-do
+  (is (= :x (eval '(do (defmacro top-level-do-eval-m [] :x) (top-level-do-eval-m))))))

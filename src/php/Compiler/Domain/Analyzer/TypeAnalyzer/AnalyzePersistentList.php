@@ -99,8 +99,11 @@ final class AnalyzePersistentList
             return new QuoteNode($env, $list, $list->getStartLocation());
         }
 
-        $list = $this->expandConstructorShorthand($list, $env);
-        $list = $this->expandMemberAccessShorthand($list);
+        $written = $list;
+        $list = $this->expandMemberAccessShorthand($this->expandConstructorShorthand($list, $env));
+        if ($list !== $written) {
+            $this->analyzer->expandedTopLevelForm($written, $list);
+        }
 
         $symbolName = $this->getSymbolName($list);
 

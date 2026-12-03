@@ -1,6 +1,8 @@
 (in-ns phel.core)
 
 (use Phel)
+(use InvalidArgumentException)
+(use Phel.Lang.Collections.Map.PersistentMapInterface)
 
 ;; Structured exceptions: the `ex-info` constructor and the `ex-data` /
 ;; `ex-message` / `ex-cause` accessors for carrying a data map alongside
@@ -8,13 +10,24 @@
 
 ;; --- Rich exceptions ---
 
+(defn- ex-info-arg-check
+  [msg data]
+  (when-not (or (nil? msg) (php/is_string msg))
+    (throw (new InvalidArgumentException
+                (str "ex-info expects a string message, got " (php/get_debug_type msg)))))
+  (when-not (or (nil? data) (php/instanceof data PersistentMapInterface))
+    (throw (new InvalidArgumentException
+                (str "ex-info expects a map of data, got " (php/get_debug_type data))))))
+
 (defn ex-info
-  "Creates an exception with a message and a data map. Optionally takes a cause."
+  "Creates an exception with a message and a data map. Optionally takes a cause. A nil message reads back as nil from `ex-message`, and nil data as `{}`."
   {:example "(throw (ex-info \"Invalid input\" {:field :email}))"
    :see-also ["ex-data" "ex-message" "ex-cause"]}
   ([msg data]
+   (ex-info-arg-check msg data)
    (new Phel.Lang.ExceptionInfo msg data))
   ([msg data cause]
+   (ex-info-arg-check msg data)
    (new Phel.Lang.ExceptionInfo msg data cause)))
 
 (defn ex-data
@@ -26,15 +39,18 @@
     (.getData ex)))
 
 (defn ex-message
-  "Returns the message of an exception."
+  "Returns the message of an exception, or nil if `ex` is not a Throwable."
   {:example "(ex-message (ex-info \"boom\" {})) ; => \"boom\""
    :see-also ["ex-info" "ex-data" "ex-cause"]}
   [ex]
-  (.getMessage ex))
+  (cond
+    (php/instanceof ex ExceptionInfo) (.getMessageOrNull ex)
+    (php/instanceof ex \Throwable)    (.getMessage ex)))
 
 (defn ex-cause
-  "Returns the cause of an exception, or nil."
+  "Returns the cause of an exception, or nil if there is none or `ex` is not a Throwable."
   {:example "(ex-cause (ex-info \"boom\" {})) ; => nil"
    :see-also ["ex-info" "ex-data" "ex-message"]}
   [ex]
-  (.getPrevious ex))
+  (when (php/instanceof ex \Throwable)
+    (.getPrevious ex)))
