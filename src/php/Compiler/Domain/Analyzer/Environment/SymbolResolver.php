@@ -323,7 +323,16 @@ final readonly class SymbolResolver
             $referNs = $refers[$name->getName()]->getName();
 
             return $this->resolveInterfaceOrDefinition($name, $env, $referNs)
-                ?? $this->resolveInterfaceOrDefinition($name, $env, CompilerConstants::PHEL_CORE_NAMESPACE);
+                ?? $this->resolveCoreName($name, $env, $currentNs);
+        }
+
+        return $this->resolveCoreName($name, $env, $currentNs);
+    }
+
+    private function resolveCoreName(Symbol $name, NodeEnvironmentInterface $env, string $currentNs): ?AbstractNode
+    {
+        if (!$this->globalEnv->isCoreNameReferred($currentNs, $name->getName())) {
+            return null;
         }
 
         return $this->resolveInterfaceOrDefinition($name, $env, CompilerConstants::PHEL_CORE_NAMESPACE);

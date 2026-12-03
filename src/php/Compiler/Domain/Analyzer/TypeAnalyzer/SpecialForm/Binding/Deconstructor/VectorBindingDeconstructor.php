@@ -14,6 +14,7 @@ use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 use Phel\Lang\Destructure;
 use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
+use Phel\Shared\CompilerConstants;
 use Phel\Shared\Exceptions\AbstractLocatedException;
 use Phel\Shared\Exceptions\ErrorCode;
 
@@ -317,7 +318,7 @@ final class VectorBindingDeconstructor implements BindingDeconstructorInterface
     private function createBindingValue(string $symbolName, mixed $current): PersistentListInterface
     {
         return Phel::list([
-            (Symbol::create($symbolName))->copyLocationFrom($current),
+            Symbol::createForNamespace(CompilerConstants::PHEL_CORE_NAMESPACE, $symbolName)->copyLocationFrom($current),
             $this->currentListSymbol,
         ])->copyLocationFrom($current);
     }

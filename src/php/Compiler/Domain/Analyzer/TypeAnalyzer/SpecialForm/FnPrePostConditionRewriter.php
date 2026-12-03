@@ -9,9 +9,11 @@ use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 use Phel\Lang\Symbol;
+use Phel\Shared\CompilerConstants;
 use RuntimeException;
 
 use function array_slice;
+use function in_array;
 
 /**
  * Rewrites a `fn` body's `{:pre [...] :post [...]}` condition map into
@@ -19,7 +21,7 @@ use function array_slice;
  *
  * Owns the `$assertsEnabled` flag: when asserts are disabled (or the body
  * carries no conditions) the body is returned unchanged. `:post` conditions
- * reference the return value via `$` (`Symbol::NAME_DOLLAR`), which is
+ * reference the return value via `$` (`Symbol::NAME_DOLLAR`) or `%`, which is
  * replaced by a generated result binding. When the body opens with a `let`
  * (e.g. from parameter destructuring) the conditions are spliced inside the
  * `let` body so destructured names stay in scope.
@@ -28,6 +30,9 @@ use function array_slice;
  */
 final readonly class FnPrePostConditionRewriter
 {
+    /** `%` is Clojure's spelling; unreplaced, it resolves to the `rem` alias. */
+    private const array RESULT_NAMES = [Symbol::NAME_DOLLAR, '%'];
+
     public function __construct(
         private bool $assertsEnabled = true,
     ) {}
@@ -185,7 +190,7 @@ final readonly class FnPrePostConditionRewriter
             Symbol::create('php/.'),
             'Assert failed: ',
             Phel::list([
-                Symbol::create('print-str'),
+                Symbol::createForNamespace(CompilerConstants::PHEL_CORE_NAMESPACE, 'print-str'),
                 Phel::list([
                     Symbol::create('quote'),
                     $formForMessage,
@@ -210,10 +215,18 @@ final readonly class FnPrePostConditionRewriter
         ])->copyLocationFrom($form);
     }
 
+    /**
+     * `(% a b)` keeps calling `rem`; only a `%` in value position is the result.
+     */
+    private function isRemAlias(mixed $form): bool
+    {
+        return $form instanceof Symbol && $form->getNamespace() === null && $form->getName() === '%';
+    }
+
     private function replacePercent(mixed $form, Symbol $sym): mixed
     {
         if ($form instanceof Symbol) {
-            if ($form->getName() === Symbol::NAME_DOLLAR) {
+            if ($form->getNamespace() === null && in_array($form->getName(), self::RESULT_NAMES, true)) {
                 return $sym;
             }
 
@@ -223,7 +236,7 @@ final readonly class FnPrePostConditionRewriter
         if ($form instanceof PersistentListInterface) {
             $items = [];
             foreach ($form->getIterator() as $item) {
-                $items[] = $this->replacePercent($item, $sym);
+                $items[] = $items === [] && $this->isRemAlias($item) ? $item : $this->replacePercent($item, $sym);
             }
 
             return Phel::list($items)->copyLocationFrom($form);

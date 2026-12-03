@@ -317,7 +317,7 @@ final class ReaderTest extends TestCase
     public function test_nested_quasiquote_allows_matching_unquote_depth(): void
     {
         self::assertTrue($this->read('a')->equals($this->read('``~~a')));
-        $expected = $this->read('(apply list (concat (list (quote foo)) (list (apply list (concat (list (quote bar)) (list a))))))');
+        $expected = $this->read('(apply phel.core/list (phel.core/concat (phel.core/list (quote foo)) (phel.core/list (apply phel.core/list (phel.core/concat (phel.core/list (quote bar)) (phel.core/list a))))))');
         self::assertTrue($expected->equals($this->read('`(foo ~`(bar ~a))')));
     }
 
@@ -364,7 +364,7 @@ final class ReaderTest extends TestCase
 
     public function test_quasiquote3(): void
     {
-        $l1 = $this->read('(apply list (concat (list (quote foo)) (list bar)))', true);
+        $l1 = $this->read('(apply phel.core/list (phel.core/concat (phel.core/list (quote foo)) (phel.core/list bar)))', true);
         $l2 = $this->read('`(foo ~bar)', true);
         self::assertTrue($l1->equals($l2));
     }
@@ -378,28 +378,28 @@ final class ReaderTest extends TestCase
 
     public function test_quasiquote5(): void
     {
-        $l1 = $this->read('(apply list (concat (list (quote foo)) bar))', true);
+        $l1 = $this->read('(apply phel.core/list (phel.core/concat (phel.core/list (quote foo)) bar))', true);
         $l2 = $this->read('`(foo ~@bar)', true);
         self::assertTrue($l1->equals($l2));
     }
 
     public function test_quasiquote6(): void
     {
-        $l1 = $this->read('(apply list (concat (list foo) bar))', true);
+        $l1 = $this->read('(apply phel.core/list (phel.core/concat (phel.core/list foo) bar))', true);
         $l2 = $this->read('`(~foo ~@bar)', true);
         self::assertTrue($l1->equals($l2));
     }
 
     public function test_quasiquote7(): void
     {
-        $l1 = $this->read('(apply list (concat foo bar))', true);
+        $l1 = $this->read('(apply phel.core/list (phel.core/concat foo bar))', true);
         $l2 = $this->read('`(~@foo ~@bar)', true);
         self::assertTrue($l1->equals($l2));
     }
 
     public function test_quasiquote8(): void
     {
-        $l1 = $this->read('(apply list (concat foo bar (list 1) (list "string") (list :keyword) (list true) (list nil)))', true);
+        $l1 = $this->read('(apply phel.core/list (phel.core/concat foo bar (phel.core/list 1) (phel.core/list "string") (phel.core/list :keyword) (phel.core/list true) (phel.core/list nil)))', true);
         $l2 = $this->read('`(~@foo ~@bar 1 "string" :keyword true nil)', true);
         self::assertTrue($l1->equals($l2));
     }
@@ -439,35 +439,35 @@ final class ReaderTest extends TestCase
 
     public function test_quasiquote_auto_gensym(): void
     {
-        $l1 = $this->read('(apply list (concat (list (quote foo__1)) (list (quote bar__2))))', true);
+        $l1 = $this->read('(apply phel.core/list (phel.core/concat (phel.core/list (quote foo__1)) (phel.core/list (quote bar__2))))', true);
         $l2 = $this->read('`(foo# bar#)', true);
         self::assertTrue($l1->equals($l2));
     }
 
     public function test_quasiquote_auto_gensym_cached_value(): void
     {
-        $l1 = $this->read('(apply list (concat (list (quote foo__1)) (list (quote foo__1))))', true);
+        $l1 = $this->read('(apply phel.core/list (phel.core/concat (phel.core/list (quote foo__1)) (phel.core/list (quote foo__1))))', true);
         $l2 = $this->read('`(foo# foo#)', true);
         self::assertTrue($l1->equals($l2));
     }
 
     public function test_quasiquote_auto_gensym_mixed_values(): void
     {
-        $l1 = $this->read('(apply list (concat (list (quote foo__1)) (list (quote bar__2)) (list (quote foo__1))))', true);
+        $l1 = $this->read('(apply phel.core/list (phel.core/concat (phel.core/list (quote foo__1)) (phel.core/list (quote bar__2)) (phel.core/list (quote foo__1))))', true);
         $l2 = $this->read('`(foo# bar# foo#)', true);
         self::assertTrue($l1->equals($l2));
     }
 
     public function test_quasiquote_auto_gensym_hash_suffix(): void
     {
-        $l1 = $this->read('(apply list (concat (list (quote foo__1)) (list (quote bar__2))))', true);
+        $l1 = $this->read('(apply phel.core/list (phel.core/concat (phel.core/list (quote foo__1)) (phel.core/list (quote bar__2))))', true);
         $l2 = $this->read('`(foo# bar#)', true);
         self::assertTrue($l1->equals($l2));
     }
 
     public function test_quasiquote_auto_gensym_hash_suffix_cached_value(): void
     {
-        $l1 = $this->read('(apply list (concat (list (quote foo__1)) (list (quote foo__1))))', true);
+        $l1 = $this->read('(apply phel.core/list (phel.core/concat (phel.core/list (quote foo__1)) (phel.core/list (quote foo__1))))', true);
         $l2 = $this->read('`(foo# foo#)', true);
         self::assertTrue($l1->equals($l2));
     }

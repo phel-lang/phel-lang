@@ -133,7 +133,17 @@ final readonly class PhelVar implements EqualsInterface, FnInterface, HashableIn
             return $state->getMetaOverride($this->namespace, $this->name);
         }
 
-        return Registry::getInstance()->getDefinitionMetaData($this->namespace, $this->name);
+        $meta = Registry::getInstance()->getDefinitionMetaData($this->namespace, $this->name)
+            ?? TypeFactory::getInstance()->persistentMapFromKVs();
+
+        // As in Clojure, a var knows its own name and namespace. Phel has no
+        // namespace objects, so `:ns` is the namespace name as `*ns*` spells it.
+        // The registry key encodes `-` as `_` (`Munge::decodeNs()` reverses
+        // it); Lang may not call Shared here without widening the Lang -> Shared
+        // cycle, so the one-rule decoding is spelled out.
+        return $meta
+            ->put(Keyword::create('name'), Symbol::create($this->name))
+            ->put(Keyword::create('ns'), str_replace('_', '-', $this->namespace));
     }
 
     /**
@@ -204,9 +214,9 @@ final readonly class PhelVar implements EqualsInterface, FnInterface, HashableIn
      * `($keyword, $var, $oldValue, $newValue)` after a successful
      * `alterRoot()`. Re-adding the same key replaces the previous fn.
      *
-     * @param callable(Keyword, self, mixed, mixed): void $fn
+     * @param callable(mixed, self, mixed, mixed): void $fn
      */
-    public function addWatch(string $key, callable $fn): void
+    public function addWatch(mixed $key, callable $fn): void
     {
         PhelVarStateRegistry::getInstance()->addWatch($this->namespace, $this->name, $key, $fn);
     }
@@ -214,7 +224,7 @@ final readonly class PhelVar implements EqualsInterface, FnInterface, HashableIn
     /**
      * Removes the watch function registered under `$key`, if any.
      */
-    public function removeWatch(string $key): void
+    public function removeWatch(mixed $key): void
     {
         PhelVarStateRegistry::getInstance()->removeWatch($this->namespace, $this->name, $key);
     }
@@ -261,12 +271,14 @@ final readonly class PhelVar implements EqualsInterface, FnInterface, HashableIn
     private function notifyWatches(mixed $oldValue, mixed $newValue): void
     {
         $watches = PhelVarStateRegistry::getInstance()->getWatches($this->namespace, $this->name);
-        if ($watches === []) {
+        if (!$watches instanceof PersistentMapInterface) {
             return;
         }
 
         foreach ($watches as $key => $callback) {
-            $callback(Keyword::create($key), $this, $oldValue, $newValue);
+            if (is_callable($callback)) {
+                $callback($key, $this, $oldValue, $newValue);
+            }
         }
     }
 }

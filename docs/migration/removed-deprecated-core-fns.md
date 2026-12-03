@@ -77,7 +77,8 @@ A comma between map pairs (`{:a 1, :b 2}`) is followed by a space and is
 unaffected. `phel format` preserves commas and never inserts them.
 
 Only the auto-gensym meaning of a trailing `$` is gone. `$` is still the return
-value inside an `fn` `:post` condition, and an ordinary character in a name.
+value inside an `fn` `:post` condition (Clojure's `%` works there too), and an
+ordinary character in a name.
 
 ## Function-parameter metadata ([#2827](https://github.com/phel-lang/phel-lang/issues/2827))
 

@@ -91,7 +91,8 @@ These return `nil` or a benign value where Clojure throws.
 |---|---|
 | `first`, `ffirst` | `nil` for a non-seqable scalar: `(first 5)` and `(first true)` are `nil`. A keyword still throws |
 | `last` | `(last 0)` is `nil`. Other scalars, such as `5`, `1.5`, `true` or a keyword, throw |
-| `nth` | `(nth nil _)` is `nil` for any index. Out of bounds on a real vector still throws |
+| `nth` | `(nth nil _)` is `nil` for any index. A map or set is walked in its seq order, so `(nth {:a 1} 0)` is `[:a 1]` where Clojure throws. Out of bounds, an empty list included, still throws |
+| `reduce-kv` | a set, list, string or lazy seq is reduced with ordinal keys: `(reduce-kv f [] #{:x})` calls `(f [] 0 :x)` where Clojure throws |
 | `key` | `nil` for empty or non-pair collections; the first element for sequential pairs |
 | `val` | calls `next` and returns the second element; only a non-seqable scalar like `0` throws |
 | `keys`, `vals` | `(keys 0)` and `(vals 0)` are `nil`, because `(empty? 0)` is `true`. Other scalars, such as `5`, `0.0` or `true`, throw |

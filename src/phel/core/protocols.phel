@@ -432,8 +432,10 @@ Maintained in parallel with `derive`'s class -> proto-class-string entry so hier
     (php/is_float x)   :float
     (php/is_bool x)    :boolean
     (php/is_array x)   :php/array
-    (php/is_object x)  (let [t (type x)]
-                         (if (or (= t :struct) (= t :php/object))
+    ;; `builtin-type`, not `type`: `:type` meta must not change protocol
+    ;; dispatch, and a lazy seq dispatches on its class as it always has.
+    (php/is_object x)  (let [t (builtin-type x)]
+                         (if (or (= t :struct) (= t :php/object) (= t :lazy-seq))
                            (php/get_class x)
                            t))
     :unknown))
@@ -636,14 +638,14 @@ When x is an object with no implementation for its exact type, dispatch looks fo
   An implementation for a parent class or an interface applies to every
   class that extends or implements it. See `defprotocol` for the order.
 
-  Note: `:struct` and `:php/object` cannot be used as type-specs because
-  protocol dispatch resolves these to their specific PHP class names.
+  Note: `:struct`, `:php/object` and `:lazy-seq` cannot be used as type-specs
+  because protocol dispatch resolves these to their specific PHP class names.
   Use a struct symbol or PHP class name string instead."
   {:example "(extend-type :string Stringable (to-string [s] s))"
    :see-also ["defprotocol" "satisfies?" "extends?" "protocol-type-key"]}
   [type-spec & specs]
   (when (and (keyword? type-spec)
-             (or (= type-spec :struct) (= type-spec :php/object)))
+             (or (= type-spec :struct) (= type-spec :php/object) (= type-spec :lazy-seq)))
     (throw (new InvalidArgumentException
                 (str "Cannot use " type-spec " as extend-type target. "
                      "Protocol dispatch resolves structs/objects to their PHP class name. "
@@ -1045,7 +1047,7 @@ Equivalent to multiple `extend-type` calls."
   "If test is true, evaluates then with binding-form bound to the value of test, if not, yields else"
   {:example "(if-let [x (get {:a 1} :a)] x :none) ; => 1"
    :see-also ["when-let" "if-some"]}
-  ([bindings then] `(if-let ~bindings ~then nil))
+  ([bindings then] `(phel.core/if-let ~bindings ~then nil))
   ([bindings then else]
    (let [err #(throw (new InvalidArgumentException %))]
      (when-not
@@ -1089,7 +1091,7 @@ Equivalent to multiple `extend-type` calls."
   "Binds name to the value of test. If test is not nil, evaluates then with binding-form bound to the value of test, if not, yields else. Unlike if-let, false and 0 are not treated as falsy — only nil triggers the else branch."
   {:example "(if-some [x false] :yes :no) ; => :yes"
    :see-also ["if-let" "when-some"]}
-  ([bindings then] `(if-some ~bindings ~then nil))
+  ([bindings then] `(phel.core/if-some ~bindings ~then nil))
   ([bindings then else]
    (let [err #(throw (new InvalidArgumentException %))]
      (when-not
@@ -1113,7 +1115,7 @@ Equivalent to multiple `extend-type` calls."
   {:example "(when-some [x 0] (inc x)) ; => 1"
    :see-also ["when-let" "if-some"]}
   [bindings & body]
-  `(if-some ~bindings (do ~@body) nil))
+  `(phel.core/if-some ~bindings (do ~@body) nil))
 
 (defmacro when-first
   "Binds name to the first element of coll. When the collection is non-empty
@@ -1150,7 +1152,7 @@ bindings is a vector of function specs: (letfn [(f [params] body) (g [params] bo
                          (assoc acc n (gensym)))
         var-decls      (apply concat
                               (for [n :in names]
-                                [(get refs n) '(atom nil)]))
+                                [(get refs n) '(phel.core/atom nil)]))
         deref-bindings (apply concat
                               (for [n :in names]
                                 [n `(deref ~(get refs n))]))
@@ -1181,7 +1183,7 @@ bindings is a vector of function specs: (letfn [(f [params] body) (g [params] bo
 (defmacro assert
   "Throws an exception if expr is falsy. Optional message string. Used for precondition checking in application code. When `*assert*` is logical false at macroexpansion time, `assert` expands to nil and performs no runtime check."
   {:see-also ["when" "throw" "*assert*"]}
-  ([expr] `(assert ~expr nil))
+  ([expr] `(phel.core/assert ~expr nil))
   ([expr message]
    (when *assert*
      (let [msg (if message
