@@ -800,6 +800,13 @@ final class ReaderTest extends TestCase
         $this->read('^a "test"');
     }
 
+    public function test_meta_on_keyword(): void
+    {
+        $this->expectException(ReaderException::class);
+        $this->expectExceptionMessage('Metadata cannot be applied to a keyword');
+        $this->read('^:a :k');
+    }
+
     public function test_read_short_fn_zero_args(): void
     {
         self::assertEquals(

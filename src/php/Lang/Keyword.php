@@ -5,16 +5,18 @@ declare(strict_types=1);
 namespace Phel\Lang;
 
 use ArrayAccess;
+use InvalidArgumentException;
 use Override;
 use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
+use Phel\Lang\Collections\Map\PersistentMapInterface;
+
+use function sprintf;
 
 /**
  * @extends AbstractType<string>
  */
 final class Keyword extends AbstractType implements IdenticalInterface, FnInterface, NamedInterface
 {
-    use MetaTrait;
-
     /**
      * Keyed by namespace then name, so (ns nil, name "a/b") and (ns "a",
      * name "b") never share a slot. Keywords without a namespace live in
@@ -137,6 +139,27 @@ final class Keyword extends AbstractType implements IdenticalInterface, FnInterf
     public function identical(mixed $other): bool
     {
         return $this === $other;
+    }
+
+    /**
+     * Keywords carry no metadata, as in Clojure: they are interned, so a copy
+     * with metadata would stop being identical to the keyword it names.
+     *
+     * @return PersistentMapInterface<mixed, mixed>|null
+     */
+    public function getMeta(): ?PersistentMapInterface
+    {
+        return null;
+    }
+
+    /**
+     * @param PersistentMapInterface<mixed, mixed>|null $meta
+     *
+     * @throws InvalidArgumentException always
+     */
+    public function withMeta(?PersistentMapInterface $meta): never
+    {
+        throw new InvalidArgumentException(sprintf('Keyword %s cannot carry metadata', $this->__toString()));
     }
 
     /**
