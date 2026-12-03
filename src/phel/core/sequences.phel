@@ -225,7 +225,9 @@
             s coll]
        (cond
          (nil? s)      (throw (new OutOfBoundsException (str "Index " index " out of bounds")))
-         (php/=== i 0) (first s)
+         (php/=== i 0) (if (empty? s)
+                         (throw (new OutOfBoundsException (str "Index " index " out of bounds")))
+                         (first s))
          :else         (recur (php/- i 1) (next s))))))
 
   ([coll index not-found]
@@ -250,7 +252,7 @@
             s coll]
        (cond
          (nil? s)      not-found
-         (php/=== i 0) (first s)
+         (php/=== i 0) (if (empty? s) not-found (first s))
          :else         (recur (php/- i 1) (next s)))))))
 
 (defn nthrest
