@@ -291,6 +291,13 @@
   [x]
   (and (keyword? x) (some? (.getNamespace x))))
 
+(defn qualified-ident?
+  "Returns true if `x` is a symbol or keyword with a namespace."
+  {:example "(qualified-ident? :foo/bar) ; => true\n(qualified-ident? 'a) ; => false"
+   :see-also ["simple-ident?" "qualified-symbol?" "qualified-keyword?"]}
+  [x]
+  (or (qualified-symbol? x) (qualified-keyword? x)))
+
 (defn inst?
   "Returns true if `x` is a date-time instant, the value an `#inst` literal reads to. Any PHP `DateTimeInterface` counts."
   {:example "(inst? #inst \"2026-03-04\") ; => true\n(inst? \"2026-03-04\") ; => false"

@@ -41,6 +41,13 @@ interface AnalyzerInterface
     public function addRefers(string $ns, array $referSymbols, Symbol $nsSymbol): void;
 
     /**
+     * Applies or, with null, lifts the `(:refer-clojure ...)` filter of `$ns`.
+     *
+     * @param array{only: list<string>|null, exclude: list<string>}|null $restriction
+     */
+    public function setCoreRestriction(string $ns, ?array $restriction): void;
+
+    /**
      * The refer table of `$ns`, keyed by the referred name.
      *
      * @return array<string, Symbol>

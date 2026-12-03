@@ -121,6 +121,11 @@ final class Analyzer implements AnalyzerInterface
         }
     }
 
+    public function setCoreRestriction(string $ns, ?array $restriction): void
+    {
+        $this->globalEnvironment->setCoreRestriction($ns, $restriction);
+    }
+
     public function getRefers(string $ns): array
     {
         return $this->globalEnvironment->getRefers($ns);

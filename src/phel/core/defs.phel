@@ -125,17 +125,17 @@
           async-flag      (php/aget meta :async)
           fn-form         (if async-flag
                             (if is-single-arity
-                              `(fn ~(first fdecl) (async ~@(next fdecl)))
+                              `(fn ~(first fdecl) (phel.core/async ~@(next fdecl)))
                               `(fn ~@(map (fn [arity]
-                                            `(~(first arity) (async ~@(next arity))))
+                                            `(~(first arity) (phel.core/async ~@(next arity))))
                                           fdecl)))
                             `(fn ~@fdecl))]
       (if memoize-lru-arg
         (if (php/=== memoize-lru-arg true)
-          `(def ~name ~meta (memoize-lru ~fn-form))
-          `(def ~name ~meta (memoize-lru ~fn-form ~memoize-lru-arg)))
+          `(def ~name ~meta (phel.core/memoize-lru ~fn-form))
+          `(def ~name ~meta (phel.core/memoize-lru ~fn-form ~memoize-lru-arg)))
         (if memoize-flag
-          `(def ~name ~meta (memoize ~fn-form))
+          `(def ~name ~meta (phel.core/memoize ~fn-form))
           `(def ~name ~meta ~fn-form))))))
 
 (def defn
@@ -184,8 +184,8 @@
       `(do
          (defstruct* ~name ~keys ~@implementations)
          (defn ~name ~(php/. "Creates a new " name " struct.") ~keys (new ~class-name-str ~@keys))
-         (swap! *type-tag-registry* assoc ~name ~class-name-str)
-         (defn ~is-name ~(php/. "Checks if `x` is an instance of the " name " struct.") [x] (and (php/is_object x) (php/is_a x ~class-name-str)))))
+         (phel.core/swap! phel.core/*type-tag-registry* phel.core/assoc ~name ~class-name-str)
+         (defn ~is-name ~(php/. "Checks if `x` is an instance of the " name " struct.") [x] (phel.core/and (php/is_object x) (php/is_a x ~class-name-str)))))
     `(defstruct* ~name ~keys ~@implementations)))
 
 (defmacro defexception
@@ -193,7 +193,7 @@
   `Exception`), so frameworks can catch it by type, e.g.
   `(defexception ProductNotFound RuntimeException)`. The parent takes any class
   spelling: bare, dotted (`My.Ns.Error`), or an alias brought in with `:use`."
-  ([name] `(defexception ~name nil))
+  ([name] `(phel.core/defexception ~name nil))
   ([name parent]
    (if (php/instanceof name Symbol)
      (let [name-str       (.getName name)
@@ -204,7 +204,7 @@
           (defexception* ~name ~@(if parent [parent] []))
           (defn ~name ~(php/. "Creates a new " name " exception.") [& args]
             (.newInstanceArgs (new ReflectionClass ~class-name-str) (to-php-array args)))
-          (defn ~is-name ~(php/. "Checks if `x` is an instance of the " name " exception.") [x] (and (php/is_object x) (php/is_a x ~class-name-str)))))
+          (defn ~is-name ~(php/. "Checks if `x` is an instance of the " name " exception.") [x] (phel.core/and (php/is_object x) (php/is_a x ~class-name-str)))))
      `(defexception* ~name ~@(if parent [parent] [])))))
 
 (defmacro defenum
@@ -232,7 +232,7 @@
           is-name        (Symbol/create (php/. name-str "?"))]
       `(do
          (defenum* ~name ~@cases)
-         (defn ~is-name ~(php/. "Checks if `x` is a case of the " name " enum.") [x] (and (php/is_object x) (php/is_a x ~class-name-str)))))
+         (defn ~is-name ~(php/. "Checks if `x` is a case of the " name " enum.") [x] (phel.core/and (php/is_object x) (php/is_a x ~class-name-str)))))
     `(defenum* ~name ~@cases)))
 
 (defmacro comment

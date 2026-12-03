@@ -100,6 +100,15 @@ final readonly class CallEmitter implements NodeEmitterInterface
             $this->outputEmitter->emitContextPrefix($node->getEnv(), $node->getStartSourceLocation());
         }
 
+        // A specialised call can lower to a #[NoDiscard] method such as
+        // `->append()`; a discarded result then raises a PHP warning.
+        if (!$fnNode instanceof PhpVarNode
+            && $node->getEnv()->isContext(NodeEnvironment::CONTEXT_STATEMENT)
+            && CallSpecialization::isSpecialized($node)
+        ) {
+            $this->outputEmitter->emitStr('(void) ', $node->getStartSourceLocation());
+        }
+
         if ($fnNode instanceof PhpVarNode && $fnNode->isInfix()) {
             if ($fnNode->getName() === 'instanceof' && count($node->getArguments()) === 2) {
                 $this->emitInstanceof($node);

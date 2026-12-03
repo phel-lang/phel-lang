@@ -1,0 +1,6 @@
+--PHEL--
+(fn [] (deref (do 1)))
+--PHP--
+(function() {
+  return ((1)->deref());
+});

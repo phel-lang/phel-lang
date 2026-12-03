@@ -87,3 +87,12 @@
   (is (false?
        (.has (Phel.Lang.TagRegistry/getInstance) "myapp/x"))
       "custom reader unregistered after call"))
+
+(deftest test-read-lone-carriage-return
+  (is (= 1 (edn/read-string "1\r")) "a lone CR is whitespace")
+  (is (= nil (edn/read-string "  \r ")) "only whitespace reads as nil")
+  (is (= 3 (edn/read-string ";foo\r3\n5")) "a lone CR ends a comment"))
+
+(deftest test-read-comment-right-after-an-atom
+  (is (= {:a 1 :c 3} (edn/read-string "{:a 1;:b 2\n:c 3}")) "; ends a number")
+  (is (= [:a] (edn/read-string "[:a;x\n]")) "; ends a keyword"))
