@@ -6,6 +6,7 @@ namespace Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitter;
 
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\DefStructNode;
+use Phel\Compiler\Domain\Analyzer\Environment\TypeFieldLocal;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitterInterface;
 use Phel\Compiler\Domain\Emitter\OutputEmitterInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
@@ -167,7 +168,31 @@ final readonly class DefStructEmitter implements NodeEmitterInterface
         }
 
         $this->outputEmitter->emitLine('];', $node->getStartSourceLocation());
+        $this->emitMutableKeys($node);
         $this->outputEmitter->emitLine();
+    }
+
+    /**
+     * Emitted only when a field is marked mutable, so other structs keep
+     * their output.
+     */
+    private function emitMutableKeys(DefStructNode $node): void
+    {
+        $names = [];
+        foreach ($node->getParams() as $param) {
+            if (TypeFieldLocal::isMutableDeclaration($param)) {
+                $names[] = var_export($param->getName(), true);
+            }
+        }
+
+        if ($names === []) {
+            return;
+        }
+
+        $this->outputEmitter->emitLine(
+            'protected const array MUTABLE_KEYS = [' . implode(', ', $names) . '];',
+            $node->getStartSourceLocation(),
+        );
     }
 
     private function emitProperties(DefStructNode $node): void

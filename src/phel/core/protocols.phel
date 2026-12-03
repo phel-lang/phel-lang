@@ -869,6 +869,22 @@ Equivalent to multiple `extend-type` calls."
     (coll? form)                                    (reduce (fn [names x] (form-symbol-names x names)) acc form)
     :else                                           acc))
 
+(defn- mutable-field?
+  [field]
+  (let [m (meta field)]
+    (or (true? (get m :volatile-mutable)) (true? (get m :unsynchronized-mutable)))))
+
+(defn- type-field-binding
+  "Binds `field` for a method body. The mark names the receiver, so `set!`
+  can write the field; a read of a mutable field goes to the object, so it
+  sees a write made earlier, and its local only holds the mark."
+  [this-sym field]
+  (let [mutable? (mutable-field? field)
+        marked   (with-meta field (assoc (or (meta field) {})
+                                         :phel/field-of this-sym
+                                         :phel/field-mutable mutable?))]
+    [marked (if mutable? nil `(get ~this-sym ~(keyword (.getName field))))]))
+
 (defn- type-method-with-fields
   "Rewrites the inline method `(name [this & args] & body)` so `body` sees each
   field it names, unless an arg shadows it, and so its `recur` skips `this`."
@@ -895,7 +911,7 @@ Equivalent to multiple `extend-type` calls."
                                       :else                     (gensym "arg__")))
                                   arg-params))
             this-bind   (if (or (nil? this-param) (= this-param '_)) [] [this-param this-sym])
-            field-binds (mapcat (fn [f] [f `(get ~this-sym ~(keyword (.getName f)))]) used-fields)
+            field-binds (mapcat (fn [f] (type-field-binding this-sym f)) used-fields)
             arg-binds   (mapcat (fn [p s] (if (= p '&) [] [p s])) arg-params arg-syms)]
         `(~mname [~this-sym ~@arg-syms]
           (let [~@this-bind ~@field-binds]
@@ -958,7 +974,9 @@ Equivalent to multiple `extend-type` calls."
   call. As in Clojure, method bodies see the fields as locals and `recur`
   rebinds the args after `this`. Only Phel protocols are supported in the
   inline tail. The name is the constructor fn, and reads as the class in
-  `new` and `instance?`; `(.-x p)` reads a field.
+  `new` and `instance?`; `(.-x p)` reads a field. A field marked
+  `^:volatile-mutable` or `^:unsynchronized-mutable` can be written with
+  `(set! x v)` inside the type's methods; other fields are immutable.
 
   Deviation from Clojure: Phel's `deftype` shares the map-backed
   `defstruct` infrastructure, so instances remain map-like (keys are

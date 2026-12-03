@@ -1,0 +1,77 @@
+(ns phel-test.core.deftype-mutable-fields
+  (:require phel.test :refer [deftest is thrown-with-msg?]))
+
+(defprotocol Slot
+  (put! [this x])
+  (get-v [this])
+  (put-and-read [this x]))
+
+(deftype VolatileSlot [^:volatile-mutable v]
+  Slot
+  (put! [_ x] (set! v x))
+  (get-v [_] v)
+  (put-and-read [_ x] (set! v x) [v (fn [] v)]))
+
+(deftype PlainSlot [^:unsynchronized-mutable v other]
+  Slot
+  (put! [this x] (set! v (+ x other)) this)
+  (get-v [_] v)
+  (put-and-read [_ x] (let [v x] v)))
+
+(deftest test-set-writes-a-volatile-mutable-field
+  (let [s (->VolatileSlot 1)]
+    (is (= 2 (put! s 2)) "set! returns the value")
+    (is (= 2 (get-v s)) "another method sees the write")
+    (is (= [3 3] (let [[a f] (put-and-read s 3)] [a (f)])) "later reads and closures see it")
+    (is (= 3 (get-v s)))))
+
+(deftest test-set-writes-an-unsynchronized-mutable-field
+  (let [s (->PlainSlot 0 10)]
+    (put! s 5)
+    (is (= 15 (get-v s)))
+    (is (= 7 (put-and-read s 7)) "a let shadowing the field is a plain local")
+    (is (= 15 (get-v s)))))
+
+(deftest test-set-on-an-immutable-field-does-not-compile
+  (is (thrown-with-msg?
+       \Exception
+       #"immutable"
+       (eval '(do (defprotocol Bump (bump! [this]))
+                  (deftype Fixed [v] Bump (bump! [_] (set! v 1))))))))
+
+(deftest test-a-write-updates-the-hash
+  (let [s (->VolatileSlot 1)
+        h (hash s)]
+    (put! s 2)
+    (is (= (hash (->VolatileSlot 2)) (hash s)))
+    (is (not= h (hash s)))))
+
+(deftest test-only-a-mutable-field-takes-a-write
+  (is (thrown-with-msg? InvalidArgumentException #"not mutable"
+                        (.setMutableField (->PlainSlot 1 2) "other" 3))))
+
+(defprotocol Probe
+  (hyphen-read [this x]))
+
+(deftype Hyphen [^:volatile-mutable my-field]
+  Probe
+  (hyphen-read [_ x] (set! my-field x) my-field))
+
+(deftest test-a-mutable-field-with-a-hyphen
+  (is (= 4 (hyphen-read (->Hyphen 1) 4))))
+
+(deftest test-a-fn-parameter-named-like-the-field-is-not-the-field
+  (is (thrown-with-msg?
+       \Exception
+       #"Cannot resolve 'w' to a var"
+       (eval '(do (defprotocol Inner (inner! [this x]))
+                  (deftype Shadowed [^:volatile-mutable w]
+                    Inner
+                    (inner! [_ x] ((fn [w] (set! w x)) 0))))))))
+
+(deftest test-a-readonly-struct-cannot-have-a-mutable-field
+  (is (thrown-with-msg?
+       \Exception
+       #"mutable, but struct"
+       ;; Read from a string: a quoted form loses the name's reader metadata.
+       (eval (read-string "(defstruct ^{:php/readonly true} frozen [^:volatile-mutable v])")))))

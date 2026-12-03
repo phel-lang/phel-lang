@@ -468,7 +468,8 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
 
     /**
      * Builds the `&env` map passed to macro functions. Keys are symbols of the
-     * locals in scope at the macro call site; values mirror the keys. This
+     * locals in scope at the macro call site; each value is the symbol of the
+     * innermost binding of that name, carrying its metadata. This
      * mirrors Clojure's `&env` shape enough to support patterns like
      * `(contains? &env 'x)`, `(keys &env)`, and `(:ns &env)`.
      */
@@ -480,7 +481,7 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
         $kvs = [];
         foreach ($env->getLocals() as $local) {
             $kvs[] = $local;
-            $kvs[] = $local;
+            $kvs[] = $env->getShadowed($local) ?? $local;
         }
 
         return Phel::map(...$kvs);

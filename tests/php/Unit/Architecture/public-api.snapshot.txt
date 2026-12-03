@@ -625,6 +625,7 @@ abstract class Phel\Lang\Collections\Map\AbstractPersistentMap extends Phel\Lang
   protected ?Phel\Lang\Collections\Map\PersistentMapInterface $meta
   protected Phel\Lang\EqualizerInterface $equalizer
   protected Phel\Lang\HasherInterface $hasher
+  protected function forgetHash(): void
   public function __construct(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta)
   public function __invoke(mixed $key)
   public function equals(mixed $other): bool
@@ -867,6 +868,7 @@ final readonly class Phel\Lang\Collections\SortedSet\TransientSortedSet extends 
 
 abstract class Phel\Lang\Collections\Struct\AbstractPersistentStruct extends Phel\Lang\Collections\Map\AbstractPersistentMap
   protected const array ALLOWED_KEYS = []
+  protected const array MUTABLE_KEYS = []
   protected function validateKey(Phel\Lang\Keyword $key): string
   public function __construct()
   public function __get(string $name)
@@ -882,6 +884,7 @@ abstract class Phel\Lang\Collections\Struct\AbstractPersistentStruct extends Phe
   public function offsetGet(mixed $offset): mixed
   public function put($key, $value): Phel\Lang\Collections\Map\PersistentMapInterface
   public function remove($key): Phel\Lang\Collections\Map\PersistentMapInterface
+  public function setMutableField(string $field, mixed $value): mixed
   public function withMeta(?Phel\Lang\Collections\Map\PersistentMapInterface $meta): static
 
 final class Phel\Lang\Collections\ValueIdentity

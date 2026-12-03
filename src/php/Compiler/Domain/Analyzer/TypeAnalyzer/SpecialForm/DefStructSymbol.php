@@ -8,10 +8,13 @@ use Phel\Compiler\Domain\Analyzer\AnalyzerInterface;
 use Phel\Compiler\Domain\Analyzer\Ast\DefStructInterface;
 use Phel\Compiler\Domain\Analyzer\Ast\DefStructNode;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
+use Phel\Compiler\Domain\Analyzer\Environment\TypeFieldLocal;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
+use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\Struct\AbstractPersistentStruct;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
+use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
 use Phel\Shared\Exceptions\ErrorCode;
 use Phel\Shared\Munge;
@@ -69,6 +72,8 @@ final readonly class DefStructSymbol implements SpecialFormAnalyzerInterface
         $rest2 = $rest1->rest();
         /** @var PersistentListInterface<mixed> $rest3 */
         $rest3 = $rest2->rest();
+
+        $this->assertWritableMutableFields($structSymbol, $structParams);
 
         [$params, $interfaces] = TypeTagGuard::whileDeclaring($structSymbol, function () use ($structParams, $rest3, $env): array {
             $params = $this->params($structParams);
@@ -142,6 +147,30 @@ final readonly class DefStructSymbol implements SpecialFormAnalyzerInterface
             static fn(string $declaring): bool => method_exists($declaring, $phpName)
                 && is_a(AbstractPersistentStruct::class, $declaring, true),
         );
+    }
+
+    /**
+     * A readonly property cannot be written after construction, so a readonly
+     * struct cannot have a mutable field.
+     *
+     * @param PersistentVectorInterface<mixed> $fields
+     */
+    private function assertWritableMutableFields(Symbol $structSymbol, PersistentVectorInterface $fields): void
+    {
+        $meta = $structSymbol->getMeta();
+        if (!$meta instanceof PersistentMapInterface || $meta->find(Keyword::create('readonly', 'php')) !== true) {
+            return;
+        }
+
+        foreach ($fields as $field) {
+            if ($field instanceof Symbol && TypeFieldLocal::isMutableDeclaration($field)) {
+                throw AnalyzerException::withLocation(
+                    sprintf('Field %s is mutable, but struct %s is readonly', $field->getName(), $structSymbol->getName()),
+                    $field,
+                    errorCode: ErrorCode::INVALID_SPECIAL_FORM,
+                );
+            }
+        }
     }
 
     /**
