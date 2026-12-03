@@ -64,6 +64,8 @@ final readonly class Token
 
     public const int T_VAR_QUOTE = 29;
 
+    public const int T_NAMESPACED_MAP = 30;
+
     public const int T_EOF = 100;
 
     public function __construct(
