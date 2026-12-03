@@ -85,6 +85,17 @@ final class FileEmitter implements FileEmitterInterface
         );
     }
 
+    public function endLine(): void
+    {
+        if (strlen($this->phpCode) === $this->lastEmittedOffset) {
+            return;
+        }
+
+        ob_start();
+        $this->outputEmitter->emitLine();
+        $this->phpCode .= (string) ob_get_clean();
+    }
+
     public function endFile(bool $enableSourceMaps): EmitterResult
     {
         $sourceMap = $this->sourceMapGenerator->encode(
