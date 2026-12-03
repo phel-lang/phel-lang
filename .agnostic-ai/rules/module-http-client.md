@@ -22,7 +22,7 @@ Outbound HTTP for `phel.http-client` via PHP's built-in stream context (no cURL 
 | `verify_ssl` | `true` | sets `verify_peer` and `verify_peer_name` |
 | `max_body_bytes` | `null` (unlimited) | native non-negative integer or null; rejects an oversized body before buffering it, on every response including redirects. Phel option `:max-body-bytes` |
 
-`ResponseParser::parse()` turns `$http_response_header` into `{status, version, reason, headers}`. It lowercases header names and keeps the **last** value for duplicates (`Set-Cookie`): callers needing all values read raw lines. It resets status, version and reason on each `HTTP/...` line to handle redirect chains.
+`ResponseParser::parse()` turns the lines from `http_get_last_response_headers()` into `{status, version, reason, headers}`. It lowercases header names and keeps the **last** value for duplicates (`Set-Cookie`): callers needing all values read raw lines. It resets status, version and reason on each `HTTP/...` line to handle redirect chains.
 
 ## Key Constraints
 

@@ -60,11 +60,12 @@ final readonly class SourceMappedErrorHandler
 
     public function __invoke(int $level, string $message, string $file = '', int $line = 0): bool
     {
-        if (!isset(self::LEVELS[$level]) || !$this->wouldReport($level)) {
+        $mapping = self::LEVELS[$level] ?? null;
+        if ($mapping === null || !$this->wouldReport($level)) {
             return false;
         }
 
-        [$label, $userLevel] = self::LEVELS[$level];
+        [$label, $userLevel] = $mapping;
 
         $source = ($this->sourceOf)($file, $line);
         if ($source === null) {

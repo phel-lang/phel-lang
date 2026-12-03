@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Phel\HttpClient;
 
 /**
- * Parses raw HTTP response headers from PHP's $http_response_header
+ * Parses raw HTTP response headers from http_get_last_response_headers()
  * into a structured associative array.
  *
  * Header names are lowercased. For duplicate header names (e.g. Set-Cookie),
@@ -20,7 +20,7 @@ namespace Phel\HttpClient;
 final class ResponseParser
 {
     /**
-     * @param list<string> $rawHeaders Raw header lines from $http_response_header
+     * @param list<string> $rawHeaders Raw header lines from http_get_last_response_headers()
      *
      * @return array{status: int, version: string, reason: string, headers: array<string, string>} 'headers' keys are lowercased header names
      */

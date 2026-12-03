@@ -105,6 +105,7 @@ final class NamespaceForm
     private static function collectSymbols(mixed $form, array &$seen, bool $classReferences): void
     {
         FormWalker::walk($form, static function (mixed $value) use (&$seen, $classReferences): void {
+            /** @var array<string, true> $seen Psalm 7 widens a by-reference capture to array<string, bool>. */
             if ($classReferences) {
                 self::collectClassReferences($value, $seen);
             }

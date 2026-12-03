@@ -66,7 +66,9 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
         $values = [];
 
         while ($generator->valid() && count($values) < $chunkSize) {
-            $values[] = $generator->current();
+            /** @var TValue $value valid() was checked, so this is a yielded value. */
+            $value = $generator->current();
+            $values[] = $value;
             $generator->next();
         }
 
