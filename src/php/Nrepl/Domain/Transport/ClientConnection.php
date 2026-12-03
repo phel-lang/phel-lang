@@ -54,7 +54,7 @@ final class ClientConnection
     /**
      * Read whatever is available and return any completed bencode messages.
      *
-     * @return list<array<string, mixed>|int|list<mixed>|string>
+     * @return list<array<array-key, mixed>>
      */
     public function readMessages(): array
     {
@@ -71,11 +71,12 @@ final class ClientConnection
             $this->decoder->feed($chunk);
 
             return $this->decoder->drain();
-        } catch (BencodeException $bencodeException) {
+        } catch (BencodeException) {
+            // Close instead of resynchronising. A browser can POST to a
+            // localhost port: its HTTP headers are invalid bencode, and
+            // skipping them would let eval frames in the body run.
             $this->send(['status' => ['error', 'invalid-message', 'done']]);
-            if ($bencodeException->isBufferLimitExceeded()) {
-                $this->close();
-            }
+            $this->close();
 
             return [];
         }
