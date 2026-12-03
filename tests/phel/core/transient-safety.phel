@@ -83,3 +83,39 @@
   (is (some? (assoc (transient {:a 1}) :b 2)))
   (is (= [1 2 3 4] (into [1] [2 3 4])))
   (is (= {false [1 3] true [2 4]} (group-by even? [1 2 3 4]))))
+
+;; Reads after `persistent!` throw too, as in Clojure: the transient's state
+;; now belongs to the persistent value.
+(deftest test-reads-after-persistent-throw
+  (let [tv  (transient [:a])
+        tm  (transient {:a 1})
+        th  (transient (big-map))
+        ts  (transient #{:a})
+        tsm (transient (sorted-map :a 1))]
+    (persistent! tv)
+    (persistent! tm)
+    (persistent! th)
+    (persistent! ts)
+    (persistent! tsm)
+    (is (thrown-with-msg? RuntimeException "Transient used after persistent! call" (nth tv 0)))
+    (is (thrown? RuntimeException (get tv 0)))
+    (is (thrown? RuntimeException (count tv)))
+    (is (thrown? RuntimeException (contains? tv 0)))
+    (is (thrown? RuntimeException (tv 0)))
+    (is (thrown? RuntimeException (get tm :a)))
+    (is (thrown? RuntimeException (count tm)))
+    (is (thrown? RuntimeException (contains? tm :a)))
+    (is (thrown? RuntimeException (tm :a)))
+    (is (thrown? RuntimeException (get th :k1)))
+    (is (thrown? RuntimeException (get tsm :a)))
+    (is (thrown? RuntimeException (contains? ts :a)))
+    (is (thrown? RuntimeException (count ts)))
+    (is (= "<TransientSet count=?>" (str ts)) "a spent set still prints")))
+
+(deftest test-reads-before-persistent-still-work
+  (let [tv (transient [:a])
+        tm (transient {:a 1})]
+    (is (= :a (nth tv 0)))
+    (is (= 1 (count tv)))
+    (is (= 1 (get tm :a)))
+    (is (= 1 (count tm)))))

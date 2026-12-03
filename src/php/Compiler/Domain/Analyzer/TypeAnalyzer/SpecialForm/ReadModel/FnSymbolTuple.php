@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm\ReadModel;
 
 use Phel;
+use Phel\Compiler\Domain\Analyzer\Environment\UnderscoreLocal;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm\LocalBindingName;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
@@ -211,8 +212,8 @@ final class FnSymbolTuple
             if ($this->isSymWithName($param, '&')) {
                 $this->isVariadic = true;
                 $this->buildParamsState = self::STATE_REST;
-            } elseif ($param->getName() === '_') {
-                $this->params[] = Symbol::gen()->copyLocationFrom($param);
+            } elseif (UnderscoreLocal::isUnderscore($param)) {
+                $this->params[] = UnderscoreLocal::freshFor($param);
             } else {
                 $this->params[] = $param;
             }
@@ -235,8 +236,8 @@ final class FnSymbolTuple
         $this->buildParamsState = self::STATE_DONE;
         $this->hasVariadicForm = true;
 
-        if ($this->isSymWithName($param, '_')) {
-            $this->params[] = Symbol::gen()->copyLocationFrom($param);
+        if ($param instanceof Symbol && UnderscoreLocal::isUnderscore($param)) {
+            $this->params[] = UnderscoreLocal::freshFor($param);
         } elseif ($param instanceof Symbol) {
             $this->params[] = $param;
         } else {

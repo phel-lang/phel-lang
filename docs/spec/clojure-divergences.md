@@ -364,6 +364,7 @@ pinned in this repository instead: `tests/phel/core/control-structures.phel`
 | `deftype` and `defrecord` names as class objects | the name is the positional constructor fn, so `(Point 1 2)` builds one, as every `defstruct` user relies on. In a class position it reads as the class: `(new Point 1 2)`, `(instance? Point p)` and `(php/instanceof p Point)` work. As a value it stays the fn ([#3959](https://github.com/phel-lang/phel-lang/issues/3959)) |
 | record extension map | a record holds only its fields. `(assoc r :z 1)` throws `InvalidArgumentException` and `(map->R {:a 1 :z 2})` ignores `:z`; Clojure keeps the extra key in the record's extension map. `map->R` keeps ignoring it because code passes wider maps, such as database rows ([#3959](https://github.com/phel-lang/phel-lang/issues/3959)) |
 | `:extend-via-metadata` order | a metadata implementation wins over every other one. Clojure tries an inline `deftype`/`reify` method first; Phel registers inline methods the same way as `extend-type`, so it cannot tell them apart ([#3959](https://github.com/phel-lang/phel-lang/issues/3959)) |
+| Unbound vars | `declare` and `(def x)` bind `nil`, so `(bound? #'x)` is `true` and a later `(defonce x v)` keeps `nil`. Write `(def x v)` after a `declare`. A declared name keeps its value when the namespace loads again, which is what `defonce` relies on, and telling "declared" from "defined as nil" would need a var state the registry does not have ([#3961](https://github.com/phel-lang/phel-lang/issues/3961)) |
 
 ## 11. Known gaps, not decisions
 

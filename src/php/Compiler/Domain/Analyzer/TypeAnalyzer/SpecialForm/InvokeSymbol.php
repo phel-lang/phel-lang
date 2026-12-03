@@ -283,7 +283,10 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
         GlobalVarNode $f,
         NodeEnvironmentInterface $env,
     ): AbstractNode {
-        return $this->analyzer->analyzeMacro($this->macroExpand($list, $f, $env), $env);
+        $expansion = $this->macroExpand($list, $f, $env);
+        $this->analyzer->expandedTopLevelForm($list, $expansion);
+
+        return $this->analyzer->analyzeMacro($expansion, $env);
     }
 
     /**

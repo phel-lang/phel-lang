@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Application;
 
+use Closure;
 use Phel\Compiler\Domain\Analyzer\AnalyzerInterface;
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\FnNodeInterface;
@@ -29,6 +30,9 @@ use Phel\Lang\TypeInterface;
 use Phel\Lang\UUID;
 use Phel\Shared\Exceptions\ErrorCode;
 
+use function array_key_last;
+use function array_last;
+use function array_pop;
 use function is_array;
 use function is_bool;
 use function is_float;
@@ -60,6 +64,9 @@ final class Analyzer implements AnalyzerInterface
     private ?AnalyzePersistentMap $mapAnalyzer = null;
 
     private int $optimizationLevel = 0;
+
+    /** @var list<array{form: mixed, env: NodeEnvironmentInterface, compileForm: Closure(mixed): void}> */
+    private array $topLevelForms = [];
 
     public function __construct(
         private readonly GlobalEnvironmentInterface $globalEnvironment,
@@ -264,6 +271,59 @@ final class Analyzer implements AnalyzerInterface
     /**
      * @throws AnalyzerException
      */
+    public function analyzeTopLevel(mixed $x, NodeEnvironmentInterface $env, Closure $compileForm): AbstractNode
+    {
+        $this->topLevelForms[] = ['form' => $x, 'env' => $env, 'compileForm' => $compileForm];
+        try {
+            return $this->analyze($x, $env);
+        } finally {
+            array_pop($this->topLevelForms);
+        }
+    }
+
+    public function topLevelFormCompiler(mixed $form, NodeEnvironmentInterface $env): ?Closure
+    {
+        $current = array_last($this->topLevelForms);
+
+        return $current !== null && $current['form'] === $form && $current['env'] === $env
+            ? $current['compileForm']
+            : null;
+    }
+
+    public function expandedTopLevelForm(mixed $form, mixed $expansion): void
+    {
+        $last = array_key_last($this->topLevelForms);
+        if ($last !== null && $this->topLevelForms[$last]['form'] === $form) {
+            $this->topLevelForms[$last]['form'] = $expansion;
+        }
+    }
+
+    public function outsideMacroExpansion(Closure $fn): mixed
+    {
+        $depth = $this->macroExpansionDepth;
+        if ($depth === 0) {
+            return $fn();
+        }
+
+        $form = $this->macroExpansionForm;
+        $this->macroExpansionDepth = 0;
+        $this->macroExpansionForm = null;
+        for ($i = 0; $i < $depth; ++$i) {
+            $this->globalEnvironment->removeLevelToAllowPrivateAccess();
+        }
+
+        try {
+            return $fn();
+        } finally {
+            for ($i = 0; $i < $depth; ++$i) {
+                $this->globalEnvironment->addLevelToAllowPrivateAccess();
+            }
+
+            $this->macroExpansionDepth = $depth;
+            $this->macroExpansionForm = $form;
+        }
+    }
+
     public function analyze(
         mixed $x,
         NodeEnvironmentInterface $env,

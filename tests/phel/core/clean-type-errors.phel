@@ -1,5 +1,5 @@
 (ns phel-test.core.clean-type-errors
-  (:require phel.test :refer [deftest is thrown?]))
+  (:require phel.test :refer [deftest is thrown? thrown-with-msg?]))
 
 ;; `nan?` on nil returns false without leaking PHP's `is_nan(): Passing null`
 ;; deprecation. A non-numeric string still throws cleanly.
@@ -19,3 +19,86 @@
 (deftest test-non-seqable-throws-cleanly
   (is (thrown? InvalidArgumentException (doall (remove even? 5))))
   (is (thrown? InvalidArgumentException (select-keys {} :a))))
+
+;; `aset` only writes into a PHP array. A string, nil or keyword target used to
+;; assign one byte, autovivify an array or leak PHP's `Cannot use object as
+;; array` error.
+(deftest test-aset-rejects-non-array-target
+  (let [s "abc"
+        n nil
+        k :kw]
+    (is (thrown-with-msg? InvalidArgumentException "aset expects a PHP array, got string"
+                          (aset s 0 :x)))
+    (is (= "abc" s))
+    (is (thrown-with-msg? InvalidArgumentException "aset expects a PHP array, got null"
+                          (aset n 0 :x)))
+    (is (nil? n))
+    (is (thrown? InvalidArgumentException (aset k 0 :x)))
+    (is (thrown? InvalidArgumentException (aset s 0 1 :x)))))
+
+(deftest test-aset-still-writes-arrays
+  (let [a      (php-indexed-array 1 2)
+        nested (php-indexed-array (php-indexed-array 1 2))]
+    (aset a 0 :x)
+    (is (= :x (aget a 0)))
+    (aset nested 0 1 :y)
+    (is (= :y (aget nested 0 1)))
+    (let [o (new \ArrayObject)]
+      (aset o "k" 1)
+      (is (= 1 (php/aget o "k"))))))
+
+;; A map entry is a two-element vector: `contains?` and `get` read its indexes.
+(deftest test-map-entry-contains-and-get
+  (let [e (first {:a 1})]
+    (is (true? (contains? e 0)))
+    (is (true? (contains? e 1)))
+    (is (false? (contains? e 2)))
+    (is (false? (contains? e :a)))
+    (is (= :a (get e 0)))
+    (is (= 1 (get e 1)))
+    (is (nil? (get e 2)))
+    (is (= :nf (get e 5 :nf)))
+    (is (= :nf (get e :a :nf)))))
+
+;; `contains?` on a PHP array takes a number or string key. Any other key used to
+;; leak a PHP deprecation for nil or a `TypeError` for a keyword or vector.
+(deftest test-contains?-php-array-rejects-invalid-key
+  (let [a (int-array [0 1 2])]
+    (is (thrown-with-msg? InvalidArgumentException "contains? on a PHP array expects a number or string key, got null"
+                          (contains? a nil)))
+    (is (thrown? InvalidArgumentException (contains? a :a)))
+    (is (thrown? InvalidArgumentException (contains? a [0 1 2])))
+    (is (thrown? InvalidArgumentException (contains? a true)))
+    (is (true? (contains? a 1)))
+    (is (true? (contains? a 1.0)))
+    (is (false? (contains? a 3)))
+    (is (true? (contains? (php-associative-array "k" 1) "k")))))
+
+;; `str` on an object PHP cannot cast prints it the way `print-str` does.
+(deftest test-str-non-stringable-object
+  (is (= "#<stdClass>" (str (new \stdClass))))
+  (is (= "a#<stdClass>b" (str "a" (new \stdClass) "b"))))
+
+;; The regex functions take a string pattern and a string subject. nil or a
+;; number used to match as `""` or `"42"` and leak PHP deprecations.
+(deftest test-regex-functions-reject-non-string-arguments
+  (is (thrown-with-msg? InvalidArgumentException "re-find expects a string, got null"
+                        (re-find #"a" nil)))
+  (is (thrown? InvalidArgumentException (re-find #"a" 42)))
+  (is (thrown-with-msg? InvalidArgumentException "re-find expects a regex pattern string, got null"
+                        (re-find nil "abc")))
+  (is (thrown? InvalidArgumentException (re-matches #"a" nil)))
+  (is (thrown? InvalidArgumentException (re-matches nil "a")))
+  (is (thrown? InvalidArgumentException (re-seq #"a" nil)))
+  (is (thrown? InvalidArgumentException (re-seq nil "a")))
+  (is (= "a" (re-find #"a" "cat")))
+  (is (= "a" (re-matches #"a" "a")))
+  (is (= ["a" "a"] (re-seq #"a" "aa"))))
+
+;; `slurp` and `spit` reject a nil or non-string path before PHP sees it.
+(deftest test-slurp-spit-nil-path
+  (is (thrown-with-msg? InvalidArgumentException "slurp expects a path string, got null"
+                        (slurp nil)))
+  (is (thrown-with-msg? InvalidArgumentException "spit expects a path string, got null"
+                        (spit nil "x")))
+  (is (thrown? InvalidArgumentException (slurp 42))))
