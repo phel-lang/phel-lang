@@ -135,8 +135,8 @@ and `if-let` without a guard. Clojure throws on a non-string.
 ## 5. Stricter than Clojure
 
 The one place Phel is *less* permissive. `phel.string` functions require a
-string: `capitalize`, `lower-case`, `upper-case`, `starts-with?` and `ends-with?`
-throw on a non-string rather than coercing through `str`. This matches
+string: `capitalize`, `lower-case`, `upper-case`, `starts-with?`, `ends-with?`,
+`replace` and `replace-first` throw on a non-string rather than coercing through `str`. This matches
 ClojureScript, Basilisp and ClojureCLR; the JVM's coercing `:default` branch is
 the outlier.
 
@@ -333,6 +333,12 @@ through the fn's `__invoke`, and a count guard there costs about 6% on a trivial
 body. And PHP passes callbacks more arguments than they declare by design:
 `array_walk` passes the key, `set_error_handler` four values. A runtime throw
 would break working interop code with no way to opt out.
+
+A function replacement in `phel.string/replace` and `replace-first` receives
+the match and each group as separate arguments: `(replace "ab" #"(a)" f)` calls
+`(f "a" "a")`, where Clojure calls `(f ["a" "a"])`. Existing replacement
+functions are written for that shape, so it stays. A map, set or keyword
+replacement gets the single `re-groups` value, as in Clojure.
 
 ## 9. Reader and core macros
 
