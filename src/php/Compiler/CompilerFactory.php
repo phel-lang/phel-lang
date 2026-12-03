@@ -22,6 +22,7 @@ use Phel\Compiler\Domain\Analyzer\AnalyzerInterface;
 use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
+use Phel\Compiler\Domain\Analyzer\ReferCheckScope;
 use Phel\Compiler\Domain\Analyzer\SymbolSuggestionProvider;
 use Phel\Compiler\Domain\Cache\ReaderResultCacheInterface;
 use Phel\Compiler\Domain\Compiler\CodeCompilerInterface;
@@ -255,6 +256,18 @@ final class CompilerFactory extends AbstractFactory
     public function withoutDeprecations(callable $work): mixed
     {
         return DeprecationWarnings::withoutNotices($work);
+    }
+
+    /**
+     * @template T
+     *
+     * @param callable(): T $work
+     *
+     * @return T
+     */
+    public function withoutReferChecks(callable $work): mixed
+    {
+        return ReferCheckScope::without($work);
     }
 
     /**

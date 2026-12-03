@@ -117,11 +117,11 @@ final class BuildFacade extends AbstractFacade implements BuildFacadeInterface
      *
      * @return list<NamespaceInformation>
      */
-    public function getNamespaceFromDirectories(array $directories): array
+    public function getNamespaceFromDirectories(array $directories, bool $failOnInvalidNsForm = false): array
     {
         return $this->getFactory()
             ->createNamespaceExtractor()
-            ->getNamespacesFromDirectories($directories);
+            ->getNamespacesFromDirectories($directories, $failOnInvalidNsForm);
     }
 
     /**

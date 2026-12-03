@@ -1,0 +1,6 @@
+(ns discovery-error.broken-test
+  (:require phel.test :refer [deftest is])
+  (:require [phel.string :as]))
+
+(deftest never-runs
+  (is (= 1 1)))

@@ -14,7 +14,7 @@ Pipeline: Lexer (`TokenStream`) → Parser (`FileNode`) → Reader (`ReaderResul
 
 - `readFormsBestEffort(code, source)`: top-level forms of a buffer mid-edit (`Application/BestEffortFormReader`). Never throws: a parse failure ends the stream, a read failure skips the form. The generator's `getReturn()` is `true` when something was dropped.
 - `rejectSupersededForms(form)`: for callers that read forms outside `CodeCompiler`/`EvalCompiler` (diagnostics rule).
-- `withoutDeprecations` reads a source without reporting notices; `replayDeprecations` raises a cache hit's recorded notices.
+- `withoutDeprecations` reads a source without reporting notices; `withoutReferChecks` skips PHEL013 (`ReferCheckScope`) for a scan that reads only `ns` forms; `replayDeprecations` raises a cache hit's recorded notices.
 - `forgetProjectNamespaces(retainedNamespaces)` drops compiler and registry state outside the given stdlib list, plus the eval memo, for saved-source daemon analysis.
 - `findSimilarNames` is the one "did you mean" ranking (`SymbolSuggestionProvider`), shared with Build and Lint.
 
