@@ -12,6 +12,7 @@ use Phel\Shared\Parser\Node\Token;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+use function mb_chr;
 use function strlen;
 
 final class CharParserTest extends TestCase
@@ -134,9 +135,14 @@ final class CharParserTest extends TestCase
         self::assertSame(';', $this->parse('\\;')->getValue());
     }
 
-    public function test_parse_octal_highest_byte(): void
+    public function test_parse_octal_highest_value_is_a_code_point(): void
     {
-        self::assertSame("\xFF", $this->parse('\\o377')->getValue());
+        self::assertSame(mb_chr(0xFF, 'UTF-8'), $this->parse('\\o377')->getValue());
+    }
+
+    public function test_parse_octal_above_ascii_is_a_code_point(): void
+    {
+        self::assertSame(mb_chr(0200, 'UTF-8'), $this->parse('\\o200')->getValue());
     }
 
     public function test_parse_octal_above_a_byte_is_rejected(): void
