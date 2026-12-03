@@ -1383,7 +1383,7 @@ With one argument returns an infinite lazy sequence of calls to f."
   "Concatenates collections into a lazy sequence (expands to concat)."
   {:example "(lazy-cat [1 2] [3 4]) ; => (1 2 3 4)"}
   [& colls]
-  (apply list 'concat colls))
+  (apply list 'phel.core/concat colls))
 
 (defn iterate
   "Returns an infinite lazy sequence of x, (f x), (f (f x)), and so on."

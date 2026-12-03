@@ -1,0 +1,16 @@
+--PHEL--
+(ns my.docs "A docstring." (:require first.lib))
+--PHP--
+namespace my\docs;
+require_once __DIR__ . '/../phel/core.php';
+require_once __DIR__ . '/../first/lib.php';
+\Phel::addDefinition(
+  "phel.core",
+  "*file*",
+  "Ns/ns-docstring.test"
+);
+\Phel::addDefinition(
+  "phel.core",
+  "*ns*",
+  "my.docs"
+);

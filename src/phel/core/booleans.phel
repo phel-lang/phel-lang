@@ -50,7 +50,7 @@
     1 (first args)
     (let [v (gensym)]
       `(let [~v ~(first args)]
-         (if ~v ~v (or ~@(next args)))))))
+         (if ~v ~v (phel.core/or ~@(next args)))))))
 
 (defmacro and
   "Evaluates expressions left to right, returning the first falsy value or the last value."
@@ -61,7 +61,7 @@
     1 (first args)
     (let [v (gensym)]
       `(let [~v ~(first args)]
-         (if ~v (and ~@(next args)) ~v)))))
+         (if ~v (phel.core/and ~@(next args)) ~v)))))
 
 (defn keyword
   "Creates a new Keyword.

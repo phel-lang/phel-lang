@@ -145,7 +145,7 @@ final class NsSymbolTest extends TestCase
         $list = Phel::list([
             Symbol::create(Symbol::NAME_NS),
             Symbol::create('foo\\bar'),
-            'not-a-list',
+            42,
         ]);
 
         new NsSymbol($this->analyzer)->analyze($list, NodeEnvironment::empty());
@@ -1540,6 +1540,160 @@ final class NsSymbolTest extends TestCase
         ), NodeEnvironment::empty());
 
         self::assertSame('app.a', $this->globalEnv->getRefers('app.core')['f']->getName());
+    }
+
+    public function test_a_docstring_after_the_name_is_accepted(): void
+    {
+        $node = $this->analyzeNs(Symbol::create('app.core'), 'Docs.', Phel::list([Keyword::create('require'), Symbol::create('app.a')]));
+
+        self::assertSame('app.core', $node->getNamespace());
+        self::assertSame('app.a', $node->getRequireNs()[1]->getName());
+    }
+
+    public function test_an_attr_map_after_the_name_or_the_docstring_is_accepted(): void
+    {
+        $map = Phel::map(Keyword::create('author'), 'me');
+
+        self::assertSame('app.core', $this->analyzeNs(Symbol::create('app.core'), $map)->getNamespace());
+        self::assertSame('app.core', $this->analyzeNs(Symbol::create('app.core'), 'Docs.', $map)->getNamespace());
+    }
+
+    public function test_a_string_after_the_first_reference_fails(): void
+    {
+        $this->expectException(AnalyzerException::class);
+        $this->expectExceptionMessage("Import in 'ns must be Lists.");
+
+        $this->analyzeNs(Symbol::create('app.core'), Phel::list([Keyword::create('require'), Symbol::create('app.a')]), 'Docs.');
+    }
+
+    public function test_a_map_after_the_first_reference_fails(): void
+    {
+        $this->expectException(AnalyzerException::class);
+        $this->expectExceptionMessage("Import in 'ns must be Lists.");
+
+        $this->analyzeNs(Symbol::create('app.core'), Phel::list([Keyword::create('require'), Symbol::create('app.a')]), Phel::map(Keyword::create('a'), 1));
+    }
+
+    public function test_a_second_docstring_fails(): void
+    {
+        $this->expectException(AnalyzerException::class);
+
+        $this->analyzeNs(Symbol::create('app.core'), 'One.', 'Two.');
+    }
+
+    public function test_refer_clojure_exclude_hides_the_listed_core_names(): void
+    {
+        $this->analyzeNs(Symbol::create('app.core'), $this->referClojure('exclude', ['inc']));
+
+        self::assertFalse($this->globalEnv->isCoreNameReferred('app.core', 'inc'));
+        self::assertTrue($this->globalEnv->isCoreNameReferred('app.core', 'dec'));
+        self::assertTrue($this->globalEnv->isCoreNameReferred('other.ns', 'inc'));
+    }
+
+    public function test_refer_clojure_only_hides_every_unlisted_core_name(): void
+    {
+        $this->analyzeNs(Symbol::create('app.core'), $this->referClojure('only', ['inc']));
+
+        self::assertTrue($this->globalEnv->isCoreNameReferred('app.core', 'inc'));
+        self::assertFalse($this->globalEnv->isCoreNameReferred('app.core', 'dec'));
+    }
+
+    public function test_refer_clojure_applies_only_and_exclude_together(): void
+    {
+        $this->analyzeNs(Symbol::create('app.core'), Phel::list([
+            Keyword::create('refer-clojure'),
+            Keyword::create('only'),
+            Phel::vector([Symbol::create('inc'), Symbol::create('dec')]),
+            Keyword::create('exclude'),
+            Phel::vector([Symbol::create('inc')]),
+        ]));
+
+        self::assertFalse($this->globalEnv->isCoreNameReferred('app.core', 'inc'));
+        self::assertTrue($this->globalEnv->isCoreNameReferred('app.core', 'dec'));
+        self::assertFalse($this->globalEnv->isCoreNameReferred('app.core', 'first'));
+    }
+
+    public function test_refer_clojure_exclude_before_only_gives_the_same_result(): void
+    {
+        $this->analyzeNs(Symbol::create('app.core'), Phel::list([
+            Keyword::create('refer-clojure'),
+            Keyword::create('exclude'),
+            Phel::vector([Symbol::create('inc')]),
+            Keyword::create('only'),
+            Phel::vector([Symbol::create('inc'), Symbol::create('dec')]),
+        ]));
+
+        self::assertFalse($this->globalEnv->isCoreNameReferred('app.core', 'inc'));
+        self::assertTrue($this->globalEnv->isCoreNameReferred('app.core', 'dec'));
+    }
+
+    public function test_refer_clojure_without_options_keeps_every_core_name(): void
+    {
+        $this->analyzeNs(Symbol::create('app.core'), Phel::list([Keyword::create('refer-clojure')]));
+
+        self::assertTrue($this->globalEnv->isCoreNameReferred('app.core', 'inc'));
+    }
+
+    public function test_refer_clojure_rename_is_rejected(): void
+    {
+        $this->expectException(AnalyzerException::class);
+        $this->expectExceptionMessage(':rename is not supported');
+
+        $this->analyzeNs(Symbol::create('app.core'), Phel::list([
+            Keyword::create('refer-clojure'),
+            Keyword::create('rename'),
+            Phel::map(Symbol::create('inc'), Symbol::create('plus-one')),
+        ]));
+    }
+
+    public function test_refer_clojure_exclude_needs_a_vector_of_symbols(): void
+    {
+        $this->expectException(AnalyzerException::class);
+
+        $this->analyzeNs(Symbol::create('app.core'), Phel::list([
+            Keyword::create('refer-clojure'),
+            Keyword::create('exclude'),
+            Phel::vector(['inc']),
+        ]));
+    }
+
+    public function test_reevaluating_the_namespace_resets_the_exclusion(): void
+    {
+        $this->analyzeNs(Symbol::create('app.core'), $this->referClojure('exclude', ['inc']));
+        $this->analyzeNs(Symbol::create('app.core'));
+
+        self::assertTrue($this->globalEnv->isCoreNameReferred('app.core', 'inc'));
+    }
+
+    public function test_an_excluded_core_name_no_longer_resolves_bare(): void
+    {
+        $this->globalEnv->addDefinition('phel.core', Symbol::create('inc'));
+        $this->globalEnv->addDefinition('phel.core', Symbol::create('dec'));
+        $this->analyzeNs(Symbol::create('app.core'), $this->referClojure('exclude', ['inc']));
+
+        self::assertNotInstanceOf(GlobalVarNode::class, $this->globalEnv->resolve(Symbol::create('inc'), NodeEnvironment::empty()));
+        self::assertInstanceOf(GlobalVarNode::class, $this->globalEnv->resolve(Symbol::create('dec'), NodeEnvironment::empty()));
+        self::assertInstanceOf(GlobalVarNode::class, $this->globalEnv->resolve(Symbol::createForNamespace('phel.core', 'inc'), NodeEnvironment::empty()));
+    }
+
+    private function analyzeNs(mixed ...$args): NsNode
+    {
+        return new NsSymbol($this->analyzer)->analyze(
+            Phel::list([Symbol::create(Symbol::NAME_NS), ...$args]),
+            NodeEnvironment::empty(),
+        );
+    }
+
+    /**
+     * @param list<string> $names
+     */
+    private function referClojure(string $option, array $names): PersistentListInterface
+    {
+        return Phel::list([
+            Keyword::create('refer-clojure'),
+            Keyword::create($option),
+            Phel::vector(array_map(Symbol::create(...), $names)),
+        ]);
     }
 
     private function nsRequiring(mixed ...$entries): PersistentListInterface
