@@ -53,7 +53,8 @@
   Width is always measured on the plain readable output; `printer` only affects
   how leaves are rendered (ANSI codes would inflate the measured length)."
   [form indent width printer]
-  (let [t (type form)]
+  ;; The layout follows the value's shape, so `:type` meta is ignored here.
+  (let [t (type (if (get (meta form) :type) (vary-meta form dissoc :type) form))]
     (if (not (or (= t :vector) (= t :list) (= t :hash-map) (= t :set) (= t :struct)))
       ;; Leaves take no measurement. `flat` used to be computed before the
       ;; dispatch, so every scalar in the tree paid a full print that this

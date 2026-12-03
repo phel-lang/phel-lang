@@ -31,6 +31,7 @@ Compiler:
 
 Runtime:
 
+- **BREAKING**: `add-watch` keys watches by the key itself, as Clojure does: `:a/w` and `:b/w` are two watches, and the watch fn receives the key it was added with, so a string key arrives as a string instead of a keyword. `type` returns `:lazy-seq` for lazy seqs instead of `:php/object`, so `php-object?` is false for them; test with `seq?` instead. (#3961)
 - **BREAKING**: Sequence functions read maps, sorted maps and structs as `[key value]` entries, as `seq` does; use `(vals m)` for values. `compare` and `sort` compare seqs, ranges, map entries and queues element by element, and a seq equals a vector with the same elements. Comparing unequal maps, sets or transients throws; use `sort-by` for those. (#3556 #3570 #3567 #3555)
 - **BREAKING**: `rand-int` excludes its upper bound; use `(rand-int (inc n))` for the old range. `take`, `drop`, `take-last`, `drop-last`, `take-nth`, `split-at`, `repeatedly` and `nthnext` round ratio and big counts up; use `(int n)` for the old count. They and `bounded-count` throw `InvalidArgumentException` for a count that is not a number, such as `(drop "" xs)`. `partition` returns `()` for non-integer counts and rejects non-positive steps, and both it and `partition-all` reject non-positive sizes. (#3679 #3566 #3680 #3925)
 - **BREAKING**: `phel.http` builds request URIs with only `http` or `https` schemes and ignores `X-Forwarded-Proto` by default. Behind a trusted proxy that replaces the header, pass `{:trusted-proxy? true}` to `request-from-globals`, or as the options argument to `uri-from-globals` and `request-from-globals-args`. (#3859)
@@ -110,6 +111,7 @@ Collections and values:
 - Printing: `pr-str` and `str` keep full float precision. `pr-str` prints `##NaN` and `##Inf`, escapes control characters, and shows resources as `#<PHP Resource id #N>` and cyclic atoms as `#<cycle>`. `(symbol "/a")` keeps its name, `name` on nil raises a clear error, and `with-meta` accepts fn literals. (#3707 #3712 #3705 #3524 #3710 #3680 #3537)
 - Libraries: `phel.json/encode` writes `{0 :a 1 :b}` as an object and throws for values JSON cannot hold exactly, regex functions return nil for unmatched groups and find later alternatives, `phel.html` `when` renders every body form and a keyword child in a local renders like a literal one, a keyword with a NUL namespace stays distinct, and `parse-long` returns nil outside the int range. `phel.http/emit-response` sends integer header values and any sequence of values, replaces a header PHP already set (except `Set-Cookie`), throws for other value types instead of dropping them, and defaults a nil status to 200. (#3807 #3808 #3809 #3810 #3805 #3812 #3857 #3860 #3858)
 - HTTP and files: `phel.http-client` sends `:query-params` before a URL fragment, keeps credentials on same-origin redirects and accepts `:max-body-bytes`; `uri-from-string` throws its documented exception; `file-seq` stops at symlink cycles. On PHP 8.6, struct predicates, interface calls and object hashes emit no deprecations, and functions returning `(php/=& ...)` work with OPcache. (#3822 #3688 #3811 #3537 #3522)
+- Vars and types: `(meta #'inc)` includes `:name` and `:ns`, `type` honours a `:type` in the metadata, `(class nil)` is nil, and `instance?` accepts a class value such as `(class [])`. (#3961)
 
 Builds and caches:
 
@@ -133,6 +135,7 @@ Editors and diagnostics:
 
 PHP API:
 
+- **BREAKING (PHP API)**: `Atom::addWatch()`, `PhelVar::addWatch()` and their `removeWatch()` take any key and pass it to the watch fn unchanged, where a string key used to arrive as a keyword. `PhelVarStateRegistry::getWatches()` returns the watch map, or null when there is none. (#3961)
 - `Seq::range()` accepts any Phel number, and `SequenceGenerator::numericRange()` is public. (#3557)
 
 ## [0.54.0](https://github.com/phel-lang/phel-lang/compare/v0.53.0...v0.54.0) - 2026-10-04
