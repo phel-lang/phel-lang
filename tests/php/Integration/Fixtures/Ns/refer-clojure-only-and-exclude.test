@@ -1,0 +1,36 @@
+--PHEL--
+(ns my.only-exclude (:refer-clojure :only [defn + inc] :exclude [inc]))
+(defn plus [x] (+ x 2))
+--PHP--
+namespace my\only_exclude;
+require_once __DIR__ . '/../phel/core.php';
+\Phel::addDefinition(
+  "phel.core",
+  "*file*",
+  "Ns/refer-clojure-only-and-exclude.test"
+);
+\Phel::addDefinition(
+  "phel.core",
+  "*ns*",
+  "my.only-exclude"
+);
+\Phel::addDefinition(
+  "my.only_exclude",
+  "plus",
+  new class() extends \Phel\Lang\AbstractFn {
+    public const BOUND_TO = "my\\only_exclude\\plus";
+
+    public function __invoke($x) {
+      static $__phel_call_0;
+      return (\is_int($x) && \is_int($__phel_guard_1 = $x + 2) ? $__phel_guard_1 : ($__phel_call_0 ??= \Phel::fnSlot("phel.core", "+"))->invokeArity2($x, 2));
+    }
+  },
+  static fn() => \Phel::locationMeta(
+    \Phel::location("Ns/refer-clojure-only-and-exclude.test", 2, 0),
+    \Phel::location("Ns/refer-clojure-only-and-exclude.test", 2, 23),
+    \Phel\Lang\Keyword::create("doc"), "```phel\n(plus x)\n```\n",
+    "min-arity", 1,
+    "is-variadic", false,
+    "arglists", "[x]"
+  )
+);

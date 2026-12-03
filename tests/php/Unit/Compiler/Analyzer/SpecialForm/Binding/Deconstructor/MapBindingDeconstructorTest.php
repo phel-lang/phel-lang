@@ -481,7 +481,7 @@ final class MapBindingDeconstructorTest extends TestCase
                 Phel::list([
                     Symbol::create(Symbol::NAME_IF),
                     Phel::list([
-                        Symbol::create('contains?'),
+                        Symbol::createForNamespace('phel.core', 'contains?'),
                         Symbol::createGenerated('__phel_1'),
                         Keyword::create('b'),
                     ]),
@@ -532,7 +532,7 @@ final class MapBindingDeconstructorTest extends TestCase
                 Phel::list([
                     Symbol::create(Symbol::NAME_IF),
                     Phel::list([
-                        Symbol::create('contains?'),
+                        Symbol::createForNamespace('phel.core', 'contains?'),
                         Symbol::createGenerated('__phel_1'),
                         Keyword::create('a'),
                     ]),
@@ -871,7 +871,7 @@ final class MapBindingDeconstructorTest extends TestCase
             Symbol::createGenerated('__phel_2'),
             Phel::list([
                 Symbol::create(Symbol::NAME_IF),
-                Phel::list([Symbol::create('contains?'), Symbol::createGenerated('__phel_1'), $key]),
+                Phel::list([Symbol::createForNamespace('phel.core', 'contains?'), Symbol::createGenerated('__phel_1'), $key]),
                 Phel::list([Symbol::create(Symbol::NAME_PHP_ARRAY_GET), Symbol::createGenerated('__phel_1'), $key]),
                 1,
             ]),

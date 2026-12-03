@@ -210,7 +210,8 @@ final class StreamTransportRedirectTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Timed out reading response body');
 
-        StreamTransport::send('GET', self::$origin->url('/pause'), [], null, ['timeout' => 0.02]);
+        // The timeout also covers connecting and the headers, so a slow runner needs headroom before the pause.
+        StreamTransport::send('GET', self::$origin->url('/pause'), [], null, ['timeout' => 0.1]);
     }
 
     public function test_the_public_phel_request_forwards_body_limits_including_zero(): void

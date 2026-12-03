@@ -6,15 +6,19 @@ All notable changes to this project are documented in this file. Releases before
 
 ### Highlights
 
+- **BREAKING**: PHP 8.6 is the minimum supported version.
 - **BREAKING**: The compiler rejects code it used to accept with a different meaning, such as duplicate definitions, conflicting aliases, invalid bindings and malformed literals. Each case fails with a specific `PHEL` code.
 - **BREAKING**: Sequence functions read maps and structs as `[key value]` entries, and `compare` and `sort` compare seqs element by element, as in Clojure.
 - **BREAKING**: The command line has a stable contract: invalid invocations exit 2 with the error on stderr, machine output uses 1-based columns and environment switches are strict. Documented commands, options and machine output change only in major releases.
 - **BREAKING**: `phel lint` reports every compile error, so a file that does not compile fails lint.
 - Security: generated PHP lives in an owner-only temp directory, `phel.http` ignores untrusted forwarded schemes, `phel.http-client` drops credentials on cross-origin redirects, `phel cache:clear` refuses unsafe paths and nREPL limits its input.
 - Built apps reject a different Phel runtime version at startup instead of failing later.
-- Float literals keep their exact value, `BigInt` arithmetic survives overflow, and `take`, `drop` and `range` accept ratio and big numbers.
 
 ### Changed
+
+Platform:
+
+- **BREAKING**: PHP 8.6 is the minimum supported version. Upgrade PHP first; Composer refuses the update otherwise. Raising the minimum is major only once `1.x` starts, so it moves before `1.0.0`. (#3953)
 
 Compiler:
 
@@ -47,6 +51,7 @@ PHP API:
 
 Compiler:
 
+- `ns` accepts Clojure's optional docstring and attr-map after the name, as in `(ns app "Docs." {:author "me"} (:require ...))`; both are dropped, since a namespace keeps no metadata. `(:refer-clojure :exclude [inc])` and `:only [...]` hide `phel.core` names from bare use in that namespace, so it can define its own `inc`. Destructuring and the core macros keep working when a name they use is excluded. `:rename` fails with a located error. (#3957)
 - `declare` accepts several names, as in `(declare a b)`, and rejects non-symbol arguments. (#3524)
 
 Tooling:

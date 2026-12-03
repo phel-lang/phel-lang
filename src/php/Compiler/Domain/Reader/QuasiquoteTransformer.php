@@ -112,9 +112,9 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
     {
         return Phel::list([
             (Symbol::create(Symbol::NAME_APPLY))->copyLocationFrom($form),
-            (Symbol::create(Symbol::NAME_LIST))->copyLocationFrom($form),
+            (Symbol::createForNamespace(CompilerConstants::PHEL_CORE_NAMESPACE, Symbol::NAME_LIST))->copyLocationFrom($form),
             Phel::list([
-                (Symbol::create(Symbol::NAME_CONCAT))->copyLocationFrom($form),
+                (Symbol::createForNamespace(CompilerConstants::PHEL_CORE_NAMESPACE, Symbol::NAME_CONCAT))->copyLocationFrom($form),
                 ...$this->expandList($form, $context),
             ])->copyLocationFrom($form),
         ])->copyLocationFrom($form);
@@ -129,9 +129,9 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
     {
         return Phel::list([
             (Symbol::create(Symbol::NAME_APPLY))->copyLocationFrom($form),
-            (Symbol::create(Symbol::NAME_VECTOR))->copyLocationFrom($form),
+            (Symbol::createForNamespace(CompilerConstants::PHEL_CORE_NAMESPACE, Symbol::NAME_VECTOR))->copyLocationFrom($form),
             Phel::list([
-                (Symbol::create(Symbol::NAME_CONCAT))->copyLocationFrom($form),
+                (Symbol::createForNamespace(CompilerConstants::PHEL_CORE_NAMESPACE, Symbol::NAME_CONCAT))->copyLocationFrom($form),
                 ...$this->expandList($form, $context),
             ])->copyLocationFrom($form),
         ])->copyLocationFrom($form);
@@ -152,9 +152,9 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
 
         return Phel::list([
             (Symbol::create(Symbol::NAME_APPLY))->copyLocationFrom($form),
-            (Symbol::create(Symbol::NAME_MAP))->copyLocationFrom($form),
+            (Symbol::createForNamespace(CompilerConstants::PHEL_CORE_NAMESPACE, Symbol::NAME_MAP))->copyLocationFrom($form),
             Phel::list([
-                (Symbol::create(Symbol::NAME_CONCAT))->copyLocationFrom($form),
+                (Symbol::createForNamespace(CompilerConstants::PHEL_CORE_NAMESPACE, Symbol::NAME_CONCAT))->copyLocationFrom($form),
                 ...$this->expandList($kvs, $context),
             ])->copyLocationFrom($form),
         ])->copyLocationFrom($form);
@@ -171,7 +171,7 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
             (Symbol::create(Symbol::NAME_APPLY))->copyLocationFrom($form),
             (Symbol::createForNamespace(CompilerConstants::PHEL_CORE_NAMESPACE, 'hash-set'))->copyLocationFrom($form),
             Phel::list([
-                (Symbol::create(Symbol::NAME_CONCAT))->copyLocationFrom($form),
+                (Symbol::createForNamespace(CompilerConstants::PHEL_CORE_NAMESPACE, Symbol::NAME_CONCAT))->copyLocationFrom($form),
                 ...$this->expandList($form, $context),
             ])->copyLocationFrom($form),
         ])->copyLocationFrom($form);
@@ -190,7 +190,7 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
             if ($this->isUnquote($item)) {
                 /** @var PersistentListInterface<mixed> $item */
                 $xs[] = Phel::list([
-                    (Symbol::create(Symbol::NAME_LIST))->copyLocationFrom($item),
+                    (Symbol::createForNamespace(CompilerConstants::PHEL_CORE_NAMESPACE, Symbol::NAME_LIST))->copyLocationFrom($item),
                     $item->get(1),
                 ])->copyLocationFrom($item);
             } elseif ($this->isUnquoteSplicing($item)) {
@@ -198,7 +198,7 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
                 $xs[] = $item->get(1);
             } else {
                 $xs[] = Phel::list([
-                    (Symbol::create(Symbol::NAME_LIST))->copyLocationFrom($item),
+                    (Symbol::createForNamespace(CompilerConstants::PHEL_CORE_NAMESPACE, Symbol::NAME_LIST))->copyLocationFrom($item),
                     $this->doTransform($item, $context),
                 ])->copyLocationFrom($item);
             }
