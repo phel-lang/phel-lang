@@ -102,16 +102,16 @@
 * `:php/object`
 * `:unknown`
 
-A value whose metadata has a `:type` key returns that value instead, as in Clojure."
+A value whose metadata has a truthy `:type` returns that value instead, as in Clojure."
   {:example "(type [1 2]) ; => :vector\n(type :a) ; => :keyword\n(type (with-meta {} {:type :point})) ; => :point"
    :see-also ["vector?" "map?" "keyword?"]}
   [x]
   (let [meta-type (when (php/instanceof x MetaInterface)
                     (let [m (.getMeta x)]
                       (when m (php/aget m :type))))]
-    (if (nil? meta-type)
-      (builtin-type x)
-      meta-type)))
+    (if meta-type
+      meta-type
+      (builtin-type x))))
 
 (defn- throw-class-type-error [op-name expected-suffix x]
   (throw (new InvalidArgumentException
@@ -419,8 +419,8 @@ A value whose metadata has a `:type` key returns that value instead, as in Cloju
   "Returns true if `x` is an instance of class `c`, false otherwise.
   Mirrors Clojure's `clojure.core/instance?` argument order (class first,
   value second). `c` is a literal class reference such as `DateTime` or a
-  `:use`d short name, or any expression giving a `PhpClass` or class-name
-  string, such as `(class [])`."
+  `:use`d short name, or a call or local giving a `PhpClass` or class-name
+  string, such as `(class [])`. A bare global name is read as a class name."
   {:example "(instance? DateTime (new DateTime)) ; => true"
    :see-also ["type"]}
   [c x]

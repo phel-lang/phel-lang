@@ -638,14 +638,14 @@ When x is an object with no implementation for its exact type, dispatch looks fo
   An implementation for a parent class or an interface applies to every
   class that extends or implements it. See `defprotocol` for the order.
 
-  Note: `:struct` and `:php/object` cannot be used as type-specs because
-  protocol dispatch resolves these to their specific PHP class names.
+  Note: `:struct`, `:php/object` and `:lazy-seq` cannot be used as type-specs
+  because protocol dispatch resolves these to their specific PHP class names.
   Use a struct symbol or PHP class name string instead."
   {:example "(extend-type :string Stringable (to-string [s] s))"
    :see-also ["defprotocol" "satisfies?" "extends?" "protocol-type-key"]}
   [type-spec & specs]
   (when (and (keyword? type-spec)
-             (or (= type-spec :struct) (= type-spec :php/object)))
+             (or (= type-spec :struct) (= type-spec :php/object) (= type-spec :lazy-seq)))
     (throw (new InvalidArgumentException
                 (str "Cannot use " type-spec " as extend-type target. "
                      "Protocol dispatch resolves structs/objects to their PHP class name. "

@@ -67,3 +67,6 @@
   (is (= "vector" (shape-name (with-meta [] {:type :a}))))
   (is (true? (fn? (with-meta (fn [] 1) {:type :a}))))
   (is (false? (php-object? (range 3)))))
+
+(deftest test-type-falls-back-on-falsy-type-meta
+  (is (= :vector (type (with-meta [] {:type false})))))
