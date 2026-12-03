@@ -2,5 +2,5 @@
 (fn [] (deref (do 1)))
 --PHP--
 (function() {
-  return ((1)->deref());
+  return ((($__phel_ref_1 = 1) instanceof \Phel\Lang\Atom ? $__phel_ref_1 : \Phel\Lang\ReferenceCheck::requireMethod($__phel_ref_1, 'deref', 'deref'))->deref());
 });

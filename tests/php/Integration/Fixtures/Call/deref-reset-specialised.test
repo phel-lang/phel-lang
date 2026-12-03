@@ -3,7 +3,7 @@
 (fn [a v] (reset! a v))
 --PHP--
 (function($a) {
-  return ($a->deref());
+  return (($a instanceof \Phel\Lang\Atom ? $a : \Phel\Lang\ReferenceCheck::requireMethod($a, 'deref', 'deref'))->deref());
 });(function($a, $v) {
-  return ($a->set($v));
+  return (($a instanceof \Phel\Lang\Atom ? $a : \Phel\Lang\ReferenceCheck::requireMethod($a, 'set', 'reset!'))->set($v));
 });

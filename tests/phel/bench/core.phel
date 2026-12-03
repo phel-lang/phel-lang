@@ -102,3 +102,15 @@
 (defbench bench-closure-creation
   {:revs 200}
   (dotimes [_ 20] (make-callback ints 1)))
+
+(def- counter (atom 0))
+
+(defbench bench-atom-swap-local
+  {:revs 200}
+  (let [a (atom 0)]
+    (dotimes [_ 32] (swap! a inc))
+    (deref a)))
+
+(defbench bench-atom-deref-global
+  {:revs 200}
+  (dotimes [_ 32] (deref counter)))

@@ -1290,6 +1290,9 @@ final readonly class Phel\Lang\Reduced
   public function __construct(mixed $value)
   public function deref(): mixed
 
+final class Phel\Lang\ReferenceCheck
+  public static function requireMethod(mixed $x, string $method, string $fnName): object
+
 final class Phel\Lang\Registry
   public function addDefinition(string $ns, string $name, mixed $value, Closure|Phel\Lang\Collections\Map\PersistentMapInterface|null $metaData = null): Phel\Lang\PhelVar
   public function clear(): void

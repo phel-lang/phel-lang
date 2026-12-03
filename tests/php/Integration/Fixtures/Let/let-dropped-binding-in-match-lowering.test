@@ -1,0 +1,10 @@
+--PHEL--
+(fn [x] (let [a 1 g (do (php/print "") x)] (if (= g 1) :a (if (= g 2) :b :c))))
+--PHP--
+(function($x) {
+  static $__phel_const_0, $__phel_const_1, $__phel_const_2;
+  return match (($__phel_match_3 = (function() use($x,&$__phel_const_0,&$__phel_const_1,&$__phel_const_2) {
+    print("");
+    return $x;
+  })())) { 1 => ($__phel_const_0 ??= \Phel\Lang\Keyword::create("a")), 2 => ($__phel_const_1 ??= \Phel\Lang\Keyword::create("b")), default => ($__phel_match_3 instanceof \Phel\Lang\EqualsInterface ? match (true) { ($__phel_match_3 === 1 || ($__phel_match_3 instanceof \Phel\Lang\EqualsInterface && $__phel_match_3->equals(1))) => ($__phel_const_0 ??= \Phel\Lang\Keyword::create("a")), ($__phel_match_3 === 2 || ($__phel_match_3 instanceof \Phel\Lang\EqualsInterface && $__phel_match_3->equals(2))) => ($__phel_const_1 ??= \Phel\Lang\Keyword::create("b")), default => ($__phel_const_2 ??= \Phel\Lang\Keyword::create("c")) } : ($__phel_const_2 ??= \Phel\Lang\Keyword::create("c"))) };
+});
