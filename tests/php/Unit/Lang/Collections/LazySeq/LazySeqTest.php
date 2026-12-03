@@ -46,7 +46,7 @@ final class LazySeqTest extends TestCase
         $lazySeq = new LazySeq(
             $this->hasher,
             $this->equalizer,
-            fn(): ?ChunkedSeq => ChunkedSeq::fromGenerator(
+            fn(): ChunkedSeq => ChunkedSeq::fromGenerator(
                 $this->hasher,
                 $this->equalizer,
                 (static function (): Generator {
@@ -67,7 +67,7 @@ final class LazySeqTest extends TestCase
         $make = fn(): LazySeq => new LazySeq(
             $this->hasher,
             $this->equalizer,
-            fn(): ?ChunkedSeq => ChunkedSeq::fromGenerator(
+            fn(): ChunkedSeq => ChunkedSeq::fromGenerator(
                 $this->hasher,
                 $this->equalizer,
                 (static function (): Generator {

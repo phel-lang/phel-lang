@@ -7,6 +7,7 @@ namespace Phel\Lang\Collections\LazySeq;
 use Countable;
 use Generator;
 use IteratorAggregate;
+use LogicException;
 use NoDiscard;
 use Phel\Lang\AbstractType;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
@@ -14,6 +15,7 @@ use Phel\Lang\EqualizerInterface;
 use Phel\Lang\HasherInterface;
 use Phel\Lang\SeqInterface;
 
+use Throwable;
 use Traversable;
 
 use function array_slice;
@@ -33,6 +35,21 @@ use function count;
  */
 final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countable, IteratorAggregate
 {
+    /** @var Chunk<mixed>|null */
+    private static ?Chunk $emptyChunk = null;
+
+    /**
+     * Set while a seq built by {@see self::fromGenerator()} has not pulled its
+     * first chunk: the generator, or for a `withMeta` copy the seq it copied,
+     * so the generator is read once. `true` while that pull runs, and the
+     * error it threw if it failed, which every later read throws again.
+     *
+     * @var ChunkedSeq<T>|Generator<int, T>|Throwable|true|null
+     */
+    private Generator|self|Throwable|true|null $pending = null;
+
+    private int $pendingChunkSize = 0;
+
     /**
      * @param Chunk<T>                                  $chunk The current chunk of realized values
      * @param MemoizedThunk|null                        $thunk A memoized thunk that produces the rest of the sequence
@@ -41,20 +58,22 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
     public function __construct(
         private readonly HasherInterface $hasher,
         private readonly EqualizerInterface $equalizer,
-        private readonly Chunk $chunk,
-        private readonly ?MemoizedThunk $thunk,
+        private Chunk $chunk,
+        private ?MemoizedThunk $thunk,
         private readonly ?PersistentMapInterface $meta = null,
     ) {}
 
     /**
      * Creates a ChunkedSeq from a Generator, realizing elements in chunks.
+     * Nothing is pulled until the seq is first read, as in Clojure; an empty
+     * generator gives an empty seq.
      *
      * @template TValue
      *
      * @param Generator<int, TValue>                    $generator
      * @param PersistentMapInterface<mixed, mixed>|null $meta
      *
-     * @return ChunkedSeq<TValue>|null
+     * @return ChunkedSeq<TValue>
      */
     public static function fromGenerator(
         HasherInterface $hasher,
@@ -62,30 +81,14 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
         Generator $generator,
         int $chunkSize = LazySeqConfig::FIRST_CHUNK_SIZE,
         ?PersistentMapInterface $meta = null,
-    ): ?self {
-        $values = [];
+    ): self {
+        /** @var Chunk<TValue> $empty an empty chunk holds no value of any type */
+        $empty = self::$emptyChunk ??= new Chunk([]);
+        $seq = new self($hasher, $equalizer, $empty, null, $meta);
+        $seq->pending = $generator;
+        $seq->pendingChunkSize = $chunkSize;
 
-        while ($generator->valid() && count($values) < $chunkSize) {
-            /** @var TValue $value valid() was checked, so this is a yielded value. */
-            $value = $generator->current();
-            $values[] = $value;
-            $generator->next();
-        }
-
-        if ($values === []) {
-            return null;
-        }
-
-        $chunk = new Chunk($values);
-
-        // Only the first chunk is small. Anything that asks for a second one is
-        // being consumed rather than probed, so it goes straight to the full
-        // batch size instead of climbing towards it a chunk at a time.
-        $thunk = new MemoizedThunk(
-            static fn(): ?ChunkedSeq => self::fromGenerator($hasher, $equalizer, $generator, LazySeqConfig::CHUNK_SIZE),
-        );
-
-        return new self($hasher, $equalizer, $chunk, $thunk, $meta);
+        return $seq;
     }
 
     /**
@@ -125,8 +128,9 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
 
     public function isRealized(): bool
     {
-        // ChunkedSeq is always partially realized (at least the first chunk)
-        return true;
+        $pending = $this->pending;
+
+        return $pending === null || ($pending instanceof self && $pending->isRealized());
     }
 
     /**
@@ -134,6 +138,14 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
      */
     public function first(): mixed
     {
+        $first = $this->chunk->first();
+        if ($first !== null || $this->pending === null) {
+            return $first;
+        }
+
+        // A pending seq holds an empty chunk, so only a nil head gets here.
+        $this->start();
+
         return $this->chunk->first();
     }
 
@@ -151,6 +163,12 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
                 $this->thunk,
                 $this->meta,
             );
+        }
+
+        if ($this->pending !== null) {
+            $this->start();
+
+            return $this->cdr();
         }
 
         // Need to realize the next chunk
@@ -215,6 +233,10 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
     #[NoDiscard('the result is a new instance, the receiver is unchanged')]
     public function cons($x): self
     {
+        if ($this->pending !== null) {
+            $this->start();
+        }
+
         $newValues = array_merge([$x], $this->chunk->toArray());
         $newChunk = new Chunk($newValues);
 
@@ -244,6 +266,10 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
 
     public function getIterator(): Traversable
     {
+        if ($this->pending !== null) {
+            $this->start();
+        }
+
         $current = $this;
 
         // Iteratively process chunks to avoid deep recursion. `$current` only
@@ -289,7 +315,12 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
     #[NoDiscard('the result is a new instance, the receiver is unchanged')]
     public function withMeta(?PersistentMapInterface $meta): static
     {
-        return new self($this->hasher, $this->equalizer, $this->chunk, $this->thunk, $meta);
+        $seq = new self($this->hasher, $this->equalizer, $this->chunk, $this->thunk, $meta);
+        if ($this->pending !== null) {
+            $seq->pending = $this;
+        }
+
+        return $seq;
     }
 
     public function hash(): int
@@ -313,5 +344,115 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
         }
 
         return LazySeqEquality::walkPairwise($this->getIterator(), $otherIter, $this->equalizer);
+    }
+
+    /**
+     * @template TValue
+     *
+     * @param Generator<int, TValue> $generator
+     *
+     * @return ChunkedSeq<TValue>|null
+     */
+    private static function pullChunk(
+        HasherInterface $hasher,
+        EqualizerInterface $equalizer,
+        Generator $generator,
+        int $chunkSize,
+    ): ?self {
+        $values = self::pull($generator, $chunkSize);
+        if ($values === []) {
+            return null;
+        }
+
+        return new self($hasher, $equalizer, new Chunk($values), self::restOf($hasher, $equalizer, $generator));
+    }
+
+    /**
+     * @template TValue
+     *
+     * @param Generator<int, TValue> $generator
+     *
+     * @return list<TValue>
+     */
+    private static function pull(Generator $generator, int $chunkSize): array
+    {
+        $values = [];
+
+        while ($generator->valid() && count($values) < $chunkSize) {
+            /** @var TValue $value valid() was checked, so this is a yielded value. */
+            $value = $generator->current();
+            $values[] = $value;
+            $generator->next();
+        }
+
+        return $values;
+    }
+
+    /**
+     * Only the first chunk is small. Anything that asks for a second one is
+     * being consumed rather than probed, so it goes straight to the full
+     * batch size instead of climbing towards it a chunk at a time.
+     *
+     * @param Generator<int, mixed> $generator
+     */
+    private static function restOf(HasherInterface $hasher, EqualizerInterface $equalizer, Generator $generator): MemoizedThunk
+    {
+        return new MemoizedThunk(
+            static fn(): ?ChunkedSeq => self::pullChunk($hasher, $equalizer, $generator, LazySeqConfig::CHUNK_SIZE),
+        );
+    }
+
+    private function start(): void
+    {
+        $pending = $this->pending;
+        if ($pending instanceof Generator) {
+            $this->pending = true;
+            try {
+                // Inlined `pull()` and `restOf()`: this runs once per generator
+                // seq, and the two calls measured on short seqs.
+                $values = [];
+                $chunkSize = $this->pendingChunkSize;
+                while ($pending->valid() && count($values) < $chunkSize) {
+                    /** @var T $value valid() was checked, so this is a yielded value. */
+                    $value = $pending->current();
+                    $values[] = $value;
+                    $pending->next();
+                }
+            } catch (Throwable $throwable) {
+                $this->pending = $throwable;
+
+                throw $throwable;
+            }
+
+            $this->pending = null;
+            if ($values !== []) {
+                $this->chunk = new Chunk($values);
+                $hasher = $this->hasher;
+                $equalizer = $this->equalizer;
+                $this->thunk = new MemoizedThunk(
+                    static fn(): ?ChunkedSeq => self::pullChunk($hasher, $equalizer, $pending, LazySeqConfig::CHUNK_SIZE),
+                );
+            }
+
+            return;
+        }
+
+        if ($pending instanceof self) {
+            if ($pending->pending !== null) {
+                $pending->start();
+            }
+
+            $this->pending = null;
+            $this->chunk = $pending->chunk;
+            $this->thunk = $pending->thunk;
+
+            return;
+        }
+
+        if ($pending instanceof Throwable) {
+            throw $pending;
+        }
+
+        throw new LogicException('A generator-backed seq was read while its own first chunk was being pulled.');
     }
 }
