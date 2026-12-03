@@ -1,0 +1,34 @@
+(ns tests.handlers-test
+  (:require phel.test :refer [deftest is use-fixtures])
+  (:require phel.http :as h)
+  (:require phel.json :as json)
+  (:require todo-api.handlers :as hdl))
+
+(use-fixtures :each
+  (fn [t]
+    (let [path (php/tempnam (php/sys_get_temp_dir) "todos")]
+      (php/unlink path)
+      (php/putenv (str "TODO_DB=" path))
+      (let [result (t)]
+        (when (php/is_file path) (php/unlink path))
+        result))))
+
+(defn- with-id [id]
+  (h/request-from-map {:attributes {:match {:path-params {:id (str id)}}}}))
+
+(defn- body-of [resp]
+  (json/decode (get resp :body)))
+
+(deftest create-then-show
+  (let [created (body-of (hdl/create-todo (h/request-from-map {:parsed-body {:title "milk"}})))
+        resp (hdl/show-todo (with-id (get created :id)))]
+    (is (= 200 (get resp :status)))
+    (is (= "milk" (get (body-of resp) :title)))))
+
+(deftest create-rejects-blank-title
+  (is (= 400 (get (hdl/create-todo (h/request-from-map {:parsed-body {}})) :status))))
+
+(deftest delete-then-show-is-404
+  (let [created (body-of (hdl/create-todo (h/request-from-map {:parsed-body {:title "x"}})))]
+    (is (= 204 (get (hdl/delete-todo (with-id (get created :id))) :status)))
+    (is (= 404 (get (hdl/show-todo (with-id (get created :id))) :status)))))
