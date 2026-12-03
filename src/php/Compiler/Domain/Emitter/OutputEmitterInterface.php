@@ -31,6 +31,13 @@ interface OutputEmitterInterface
 
     public function exitFnFrame(): void;
 
+    /**
+     * @param list<string> $names emitted names of `let` bindings the analyzer dropped
+     */
+    public function enterElidedLocals(array $names): void;
+
+    public function exitElidedLocals(): void;
+
     public function emitConstantSlotPrefix(AbstractNode $node, ?SourceLocation $loc = null): bool;
 
     public function emitConstantSlotSuffix(?SourceLocation $loc = null): void;

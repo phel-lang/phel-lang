@@ -82,6 +82,7 @@ PHP API:
 - Generated PHP goes to an owner-only `<system temp>/phel-<uid>/tmp`, and Phel rejects temp directories another user owns or can replace. Public `PhelConfig::defaultTempDir()` and `Phel\Shared\CurrentUser` expose the directory and user. (#3532)
 - Public `Phel\Shared\Parser\Node\ReaderConditionalNode` exposes the selected reader-conditional branch. `Phel\Shared\SourceMap\InlineSourceMapComments` encodes and reads filename headers, and `SourcePathMarker` round-trips source paths through opaque comments. (#3669 #3882)
 
+- Public `Phel\Lang\ReferenceCheck`, since compiled `deref` and `reset!` call it. (#3958)
 ### Removed
 
 - **BREAKING (PHP API)**: The unused `DynamicScope::$anyActive` property, with no replacement. (#3521)
@@ -101,7 +102,7 @@ Language:
 - Definitions report a clear compiler error: duplicate arities, fields, interface methods and parameters, non-symbol type names, empty symbols, malformed member names, wrong interface implementations and non-var `binding` targets. `(fn foo)` reports `PHEL002`, `(try ())` works, and recursive macro expansion stops after 1,000 levels. (#3534 #3803 #3716 #3720 #3667 #3537 #3646 #3647 #3648 #3719)
 - Bindings keep their values when names repeat, share a PHP spelling or match superglobals; vector destructuring supports `:as`, and struct fields may contain an apostrophe. `:arglists` and documented signatures keep their source parameter names. A namespace's own definitions win over `:use` aliases in bare values and calls, same-namespace type tags work outside builds, and class names such as `PDO` no longer warn in constructor, static or callable positions. `^:dynamic` and `^:redef` core functions keep runtime dispatch under optimization. (#3534 #3576 #3666 #3721 #3722 #3717 #3654 #3537 #3886 #3885)
 - Anonymous functions capture only the enclosing locals their body uses, so a small callback no longer keeps a large value in memory. Creating one is also about 8% faster. (#3880)
-- Compiled code matches Clojure in more corners: `(aset arr i v)` inside an expression keeps the write, `(deref 1)` and `(reset! nil 2)` throw `InvalidArgumentException`, a discarded `(conj v x)` runs without a PHP warning, and `:post` conditions accept `%` for the return value. The reader treats a lone carriage return as a line break. (#3958)
+- Compiled code matches Clojure in more corners: `(aset arr i v)` inside an expression keeps the write, `deref`, `reset!` and `swap!` on a value that is not a reference throw `InvalidArgumentException`, a discarded `(conj v x)` and a `throw` after an unused `let` binding run without a PHP warning, and `:post` conditions accept `%` for the return value. The reader treats a lone carriage return as a line break. (#3958)
 
 Collections and values:
 

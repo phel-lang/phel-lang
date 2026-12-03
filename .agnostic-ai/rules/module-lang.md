@@ -10,7 +10,7 @@ Runtime types, persistent collections and language primitives. A leaf with no Ga
 
 ## Do not rename
 
-Generated PHP and cached artifacts call these FQNs: `Registry::readRoot` (`GlobalVarEmitter`), `GetIn` (`GetInCallEmitter`), `AssocIn` (`AssocInCallEmitter`), `Destructure` (`VectorBindingDeconstructor`), `LoadClasspath` (`LoadEmitter`). `LoadClasspath` lives here, not in Compiler, because its state is the `phel.core/*load-classpath*` slot in `Registry`.
+Generated PHP and cached artifacts call these FQNs: `Registry::readRoot` (`GlobalVarEmitter`), `GetIn` (`GetInCallEmitter`), `AssocIn` (`AssocInCallEmitter`), `Destructure` (`VectorBindingDeconstructor`), `LoadClasspath` (`LoadEmitter`), `ReferenceCheck` (`AtomMethodCallEmitter`). `LoadClasspath` lives here, not in Compiler, because its state is the `phel.core/*load-classpath*` slot in `Registry`.
 
 ## Boundaries
 
@@ -44,6 +44,7 @@ These answer exactly as the core fns they replace.
 
 - `GetIn::path(ds, keys, notFound)`: maps and vectors inline, other `coll?`/array/string levels via registry `phel.core/get`; a transient or scalar level gives `notFound`.
 - `AssocIn::path` / `AssocIn::update`: runtime's `get` down, `assoc` up order; a missing or nil level becomes `{}`. Maps and `int`-indexed vectors inline, other levels via registry `get`/`assoc`.
+- `ReferenceCheck::requireMethod(x, method, fnName)`: returns `x` when it has `method`, else throws `InvalidArgumentException` naming `fnName` and the Phel type, as `deref` and `reset!` do.
 - `Destructure::nthNext(v, n)`: exactly `n` `cdr()` calls, so the tail keeps its `SubVector`, metadata and `nil` when exhausted.
 
 ## Collections
