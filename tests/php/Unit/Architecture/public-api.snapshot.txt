@@ -1469,8 +1469,10 @@ final class Phel\Lang\TagRegistry
   public function allTags(array $reserved): array
   public function clear(): void
   public function get(string $tag): ?callable
+  public function getDefaultHandler(): ?callable
   public function has(string $tag): bool
   public function register(string $tag, callable $handler): void
+  public function setDefaultHandler(?callable $handler): void
   public function tags(): array
   public function unregister(string $tag): void
   public static function getInstance(): Phel\Lang\TagRegistry
@@ -2064,12 +2066,13 @@ interface Phel\Shared\Parser\Node\InnerNodeInterface implements Phel\Shared\Pars
 final class Phel\Shared\Parser\Node\KeywordNode extends Phel\Shared\Parser\Node\AbstractAtomNode
 
 final class Phel\Shared\Parser\Node\ListNode implements Phel\Shared\Parser\Node\InnerNodeInterface
-  public function __construct(int $tokenType, Phel\Lang\SourceLocation $startLocation, Phel\Lang\SourceLocation $endLocation, array $children)
+  public function __construct(int $tokenType, Phel\Lang\SourceLocation $startLocation, Phel\Lang\SourceLocation $endLocation, array $children, ?string $mapNamespace = null)
   public function getChildren(): array
   public function getCode(): string
   public function getCodePostfix(): string
   public function getCodePrefix(): string
   public function getEndLocation(): Phel\Lang\SourceLocation
+  public function getMapNamespace(): ?string
   public function getStartLocation(): Phel\Lang\SourceLocation
   public function getTokenType(): int
   public function replaceChildren(array $children): Phel\Shared\Parser\Node\InnerNodeInterface
@@ -2154,6 +2157,7 @@ final readonly class Phel\Shared\Parser\Node\Token
   public const int T_EOF = 100
   public const int T_HASH_FN = 19
   public const int T_HASH_OPEN_BRACE = 6
+  public const int T_NAMESPACED_MAP = 30
   public const int T_NEWLINE = 3
   public const int T_OPEN_BRACE = 12
   public const int T_OPEN_BRACKET = 10

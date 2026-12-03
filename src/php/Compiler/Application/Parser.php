@@ -194,6 +194,7 @@ final readonly class Parser implements ParserInterface
                 Token::T_OPEN_BRACKET => $this->parseListNode($token, $tokenStream, Token::T_CLOSE_BRACKET),
                 Token::T_OPEN_BRACE,
                 Token::T_HASH_OPEN_BRACE => $this->parseListNode($token, $tokenStream, Token::T_CLOSE_BRACE),
+                Token::T_NAMESPACED_MAP => $this->parseNamespacedMapNode($token, $tokenStream),
                 Token::T_CLOSE_PARENTHESIS,
                 Token::T_CLOSE_BRACKET,
                 Token::T_CLOSE_BRACE => throw $this->createUnexpectedCloserException($tokenStream, $token),
@@ -489,6 +490,23 @@ final readonly class Parser implements ParserInterface
         } finally {
             $this->openForms->pop();
         }
+    }
+
+    /**
+     * `#:foo{...}` is a map node that keeps `foo`, so the reader can qualify
+     * its keys and the formatter can print it back as written.
+     */
+    private function parseNamespacedMapNode(Token $openToken, TokenStream $tokenStream): ListNode
+    {
+        $node = $this->parseListNode($openToken, $tokenStream, Token::T_CLOSE_BRACE);
+
+        return new ListNode(
+            Token::T_OPEN_BRACE,
+            $node->getStartLocation(),
+            $node->getEndLocation(),
+            $node->getChildren(),
+            substr($openToken->getCode(), 2, -1),
+        );
     }
 
     private function parseQuoteNode(Token $token, TokenStream $tokenStream): QuoteNode
