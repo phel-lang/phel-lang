@@ -22,6 +22,7 @@ use function array_key_exists;
 use function array_key_last;
 use function array_pop;
 use function array_values;
+use function in_array;
 use function strtolower;
 
 /**
@@ -78,6 +79,14 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
 
     /** @var array<string, array<string, Symbol>> */
     private array $refers = [];
+
+    /**
+     * Per-namespace `(:refer-clojure ...)` filter over the bare `phel.core`
+     * names. A namespace without an entry sees all of them.
+     *
+     * @var array<string, array{only: bool, names: list<string>}>
+     */
+    private array $coreRestrictions = [];
 
     /** @var array<string, array<string, Symbol>> */
     private array $requireAliases = [];
@@ -178,6 +187,7 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
             $this->compileTimeMeta[$namespace],
             $this->defFnNodes[$namespace],
             $this->refers[$namespace],
+            $this->coreRestrictions[$namespace],
             $this->requireAliases[$namespace],
             $this->useAliases[$namespace],
             $this->interfaces[$namespace],
@@ -364,6 +374,32 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
         return $this->refers[$namespace] ?? [];
     }
 
+    public function setCoreRestriction(string $namespace, ?array $restriction): void
+    {
+        if ($restriction === null) {
+            unset($this->coreRestrictions[$namespace]);
+
+            return;
+        }
+
+        $this->coreRestrictions[$namespace] = $restriction;
+    }
+
+    public function getCoreRestriction(string $namespace): ?array
+    {
+        return $this->coreRestrictions[$namespace] ?? null;
+    }
+
+    public function isCoreNameReferred(string $namespace, string $name): bool
+    {
+        $restriction = $this->coreRestrictions[$namespace] ?? null;
+        if ($restriction === null) {
+            return true;
+        }
+
+        return in_array($name, $restriction['names'], true) === $restriction['only'];
+    }
+
     public function getRequireAliases(string $namespace): array
     {
         return $this->requireAliases[$namespace] ?? [];
@@ -533,6 +569,7 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
             'ns' => $this->ns,
             'definitions' => $this->definitions,
             'refers' => $this->refers,
+            'coreRestrictions' => $this->coreRestrictions,
             'requireAliases' => $this->requireAliases,
             'useAliases' => $this->useAliases,
             'interfaces' => $this->interfaces,
@@ -548,6 +585,7 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
         $this->ns = $snapshot['ns'];
         $this->definitions = $snapshot['definitions'];
         $this->refers = $snapshot['refers'];
+        $this->coreRestrictions = $snapshot['coreRestrictions'];
         $this->requireAliases = $snapshot['requireAliases'];
         $this->useAliases = $snapshot['useAliases'];
         $this->interfaces = $snapshot['interfaces'];

@@ -59,4 +59,29 @@ final class NamespaceEnvironmentSerializerTest extends TestCase
             Symbol::create('use'), Symbol::create(LazySeq::class),
         ]));
     }
+
+    public function test_core_restriction_survives_the_roundtrip(): void
+    {
+        $original = new GlobalEnvironment();
+        $original->setCoreRestriction('app.core', ['only' => false, 'names' => ['inc']]);
+
+        $data = new NamespaceEnvironmentSerializer($original)->capture('app.core');
+
+        $restored = new GlobalEnvironment();
+        new NamespaceEnvironmentSerializer($restored)->restore('app.core', $data);
+
+        self::assertFalse($restored->isCoreNameReferred('app.core', 'inc'));
+        self::assertTrue($restored->isCoreNameReferred('app.core', 'dec'));
+    }
+
+    public function test_a_namespace_without_a_restriction_restores_without_one(): void
+    {
+        $data = new NamespaceEnvironmentSerializer(new GlobalEnvironment())->capture('app.core');
+        unset($data['core_restriction']);
+
+        $restored = new GlobalEnvironment();
+        new NamespaceEnvironmentSerializer($restored)->restore('app.core', $data);
+
+        self::assertTrue($restored->isCoreNameReferred('app.core', 'inc'));
+    }
 }

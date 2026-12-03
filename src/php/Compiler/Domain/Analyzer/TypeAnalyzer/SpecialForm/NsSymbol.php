@@ -31,9 +31,11 @@ use function str_contains;
 use function str_replace;
 
 /**
- * (ns name (:require ...) (:use ...)).
+ * (ns name docstring? attr-map? (:require ...) (:use ...) (:refer-clojure ...)).
  *
- * Declares a namespace with optional requires and PHP class imports.
+ * Declares a namespace with optional requires and PHP class imports. The
+ * docstring and attr-map are accepted and dropped: a namespace keeps no
+ * metadata of its own.
  *
  * @internal
  */
@@ -92,6 +94,7 @@ TXT;
 
         $this->analyzer->setNamespace($ns);
         $this->analyzer->clearPhpClasses($ns);
+        $this->analyzer->setCoreRestriction($ns, null);
         DefaultLangAliasesRegistrar::register($this->analyzer, $ns);
 
         $this->aliasesInForm = [];
@@ -100,7 +103,7 @@ TXT;
         $requireNs = [];
         $requireFiles = [];
         $useAliasesInForm = [];
-        for ($forms = $list->rest()->cdr(); $forms !== null; $forms = $forms->cdr()) {
+        for ($forms = $this->skipDocstringAndAttrMap($list->rest()->cdr()); $forms !== null; $forms = $forms->cdr()) {
             $import = $forms->first();
 
             if (!($import instanceof PersistentListInterface)) {
@@ -116,9 +119,11 @@ TXT;
                 $requireNs = [...$requireNs, ...$this->analyzeRequire($ns, $import)];
             } elseif ($this->isKeywordWithName($value, 'require-file')) {
                 $requireFiles[] = $this->analyzeRequireFile($import);
+            } elseif ($this->isKeywordWithName($value, 'refer-clojure')) {
+                $this->analyzer->setCoreRestriction($ns, $this->analyzeReferClojure($import));
             } elseif ($value instanceof Keyword) {
                 throw AnalyzerException::withLocation(
-                    sprintf("Unexpected keyword %s encountered in 'ns. Expected :use or :require.", $value->getName()),
+                    sprintf("Unexpected keyword %s encountered in 'ns. Expected :use, :require or :refer-clojure.", $value->getName()),
                     $value,
                 );
             }
@@ -127,6 +132,78 @@ TXT;
         ReplReferInjector::injectIfReplMode($this->analyzer, $ns);
 
         return new NsNode($ns, $requireNs, $requireFiles, $list->getStartLocation());
+    }
+
+    /**
+     * @param PersistentListInterface<mixed>|null $forms the elements after the name
+     *
+     * @return PersistentListInterface<mixed>|null
+     */
+    private function skipDocstringAndAttrMap(?PersistentListInterface $forms): ?PersistentListInterface
+    {
+        if ($forms instanceof PersistentListInterface && is_string($forms->first())) {
+            $forms = $forms->cdr();
+        }
+
+        if ($forms !== null && $forms->first() instanceof PersistentMapInterface) {
+            return $forms->cdr();
+        }
+
+        return $forms;
+    }
+
+    /**
+     * @param PersistentListInterface<mixed> $import
+     *
+     * @return array{only: bool, names: list<string>}|null
+     */
+    private function analyzeReferClojure(PersistentListInterface $import): ?array
+    {
+        $restriction = null;
+        $elements = $import->toArray();
+        $count = count($elements);
+
+        for ($i = 1; $i < $count; $i += 2) {
+            $option = $elements[$i];
+            $name = $option instanceof Keyword ? $option->getName() : null;
+
+            if ($name === 'rename') {
+                throw AnalyzerException::withLocation(
+                    ':rename is not supported in :refer-clojure. Use :exclude and define or alias the new name.',
+                    $option,
+                    errorCode: ErrorCode::INVALID_SPECIAL_FORM,
+                );
+            }
+
+            if ($name !== 'exclude' && $name !== 'only') {
+                throw AnalyzerException::withLocation(
+                    'Unexpected argument in :refer-clojure. Expected :exclude or :only.',
+                    $option instanceof TypeInterface ? $option : $import,
+                    errorCode: ErrorCode::INVALID_SPECIAL_FORM,
+                );
+            }
+
+            $symbols = $elements[$i + 1] ?? null;
+            if (!$symbols instanceof PersistentVectorInterface) {
+                throw AnalyzerException::withLocation(
+                    sprintf(':%s in :refer-clojure must be followed by a vector of symbols.', $name),
+                    $import,
+                    errorCode: ErrorCode::INVALID_SPECIAL_FORM,
+                );
+            }
+
+            $names = [];
+            foreach ($this->extractRefer($symbols, $import) as $symbol) {
+                $names[] = $symbol->getName();
+            }
+
+            $restriction = [
+                'only' => $name === 'only',
+                'names' => [...($restriction['names'] ?? []), ...$names],
+            ];
+        }
+
+        return $restriction;
     }
 
     private function isKeywordWithName(mixed $x, string $name): bool

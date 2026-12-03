@@ -1,0 +1,14 @@
+(ns phel-test.ns-clojure-options
+  "A namespace docstring, as in Clojure."
+  {:author "tests"}
+  (:refer-clojure :exclude [inc])
+  (:require [phel.test :refer [deftest is]]))
+
+(defn inc [x] (+ x 2))
+
+(deftest excluded-core-name-is-defined-locally
+  (is (= 3 (inc 1)))
+  (is (= 2 (phel.core/inc 1))))
+
+(deftest other-core-names-still-resolve
+  (is (= 1 (dec 2))))

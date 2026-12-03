@@ -1,0 +1,3 @@
+--PHEL--
+(ns my.attrs {:author "me"} (:require first.lib))
+--PHP--
