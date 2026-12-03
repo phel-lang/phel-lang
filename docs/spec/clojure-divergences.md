@@ -340,6 +340,16 @@ the match and each group as separate arguments: `(replace "ab" #"(a)" f)` calls
 functions are written for that shape, so it stays. A map, set or keyword
 replacement gets the single `re-groups` value, as in Clojure.
 
+### Rest parameters
+
+A rest parameter is always a vector, empty when no extra arguments come:
+`((fn [& xs] xs))` is `[]` and `((fn [a & xs] xs) 1 2 3)` is `[2 3]`. Clojure
+binds `nil` when there are no extra arguments and a seq otherwise. So
+`(if xs ...)` takes the true branch in Phel even with no extra arguments; test
+with `(empty? xs)` or `(seq xs)`. Kept on purpose for 1.0 ([#3957](https://github.com/phel-lang/phel-lang/issues/3957)):
+code that `conj`s onto a rest vector appends at the end, and a seq would
+prepend.
+
 ## 9. Reader and core macros
 
 | Form | Behaviour |

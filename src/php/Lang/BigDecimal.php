@@ -13,6 +13,7 @@ use Phel\Lang\Collections\Map\PersistentMapInterface;
 
 use Stringable;
 
+use function abs;
 use function crc32;
 use function ltrim;
 use function preg_match;
@@ -37,6 +38,13 @@ final readonly class BigDecimal implements TypeInterface, Stringable
     use CopyLocationFromTrait;
 
     private const int MAX_DIVIDE_SCALE = 100;
+
+    /**
+     * A positive exponent is expanded into that many digits, so each digit
+     * of exponent range turns a few input bytes into kilobytes of memory.
+     * `1e1000M` is already far past the float range.
+     */
+    private const int MAX_EXPONENT = 1000;
 
     /**
      * @param PersistentMapInterface<mixed, mixed>|null $meta
@@ -75,6 +83,11 @@ final readonly class BigDecimal implements TypeInterface, Stringable
 
         $fracPart = $m[3] ?? '';
         $exp = isset($m[4]) ? (int) $m[4] : 0;
+        if (abs($exp) > self::MAX_EXPONENT) {
+            throw new InvalidArgumentException(
+                sprintf("BigDecimal exponent out of range (at most %d): '%s'", self::MAX_EXPONENT, $value),
+            );
+        }
 
         $digits = $intPart . $fracPart;
         $scale = strlen($fracPart) - $exp;

@@ -88,6 +88,30 @@
        (.has (Phel.Lang.TagRegistry/getInstance) "myapp/x"))
       "custom reader unregistered after call"))
 
+;; Untrusted EDN must fail with an exception the caller can catch, not end the
+;; process (GHSA-7g2f-94mh-xm4c).
+(deftest test-read-rejects-deep-nesting
+  (is (thrown-with-msg? \Exception #"nest deeper"
+                        (edn/read-string (str (php/str_repeat "[" 100000) (php/str_repeat "]" 100000))))))
+
+(deftest test-read-rejects-a-huge-bigdec-exponent
+  (is (thrown? \Exception (edn/read-string "1e99999999M"))))
+
+(deftest test-read-rejects-phel-only-syntax
+  (is (thrown-with-msg? \InvalidArgumentException #"does not support `\x60`"
+                        (edn/read-string (php/str_repeat "`" 12) )))
+  (is (thrown? \InvalidArgumentException (edn/read-string "[~a]")))
+  (is (thrown? \InvalidArgumentException (edn/read-string "[~@a]")))
+  (is (thrown? \InvalidArgumentException (edn/read-string "#?(:phel 1)")))
+  (is (thrown? \InvalidArgumentException (edn/read-string-all "1 #?@(:phel [2])")))
+  (is (thrown? \InvalidArgumentException (edn/read-string "#(%99999999999)")))
+  (is (= "`a ~b" (edn/read-string "\"`a ~b\"")) "inside a string is data"))
+
+(deftest test-read-rejects-a-long-chain-of-quoted-symbols
+  (is (thrown-with-msg? \InvalidArgumentException #"too many symbols"
+                        (edn/read-string (str "a" (php/str_repeat "\"b\"c" 100)))))
+  (is (= "x" (edn/read-string "#_foo\"x\"")) "a single split still reads"))
+
 (def- uuid-text "550e8400-e29b-41d4-a716-446655440000")
 
 (deftest test-read-options-first

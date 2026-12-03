@@ -28,6 +28,7 @@ use Phel\Shared\Parser\Node\Token;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+use function str_repeat;
 use function strlen;
 
 final class AtomParserTest extends TestCase
@@ -1228,5 +1229,46 @@ final class AtomParserTest extends TestCase
 
         self::assertInstanceOf(SymbolNode::class, $node);
         self::assertSame('+', $node->getValue()->getName());
+    }
+
+    public function test_a_radix_literal_past_the_digit_limit_is_rejected(): void
+    {
+        $this->expectException(NumberParserException::class);
+        $this->expectExceptionMessage('Number literal longer than 10240 digits');
+
+        $this->parseWord('0x' . str_repeat('f', 10_241));
+    }
+
+    public function test_a_ratio_part_past_the_digit_limit_is_rejected(): void
+    {
+        $this->expectException(NumberParserException::class);
+        $this->expectExceptionMessage('Number literal longer than 10240 digits');
+
+        $this->parseWord(str_repeat('9', 10_241) . '/7');
+    }
+
+    public function test_a_radix_literal_at_the_digit_limit_keeps_its_exact_value(): void
+    {
+        $value = $this->parseWord('0x1' . str_repeat('0', 10_239))->getValue();
+
+        self::assertInstanceOf(BigInt::class, $value);
+        self::assertTrue($value->equals(BigInt::fromInt(16)->pow(10_239)));
+    }
+
+    public function test_a_bigdec_exponent_past_the_limit_is_a_number_error(): void
+    {
+        $this->expectException(NumberParserException::class);
+        $this->expectExceptionMessage('exponent out of range');
+
+        $this->parseWord('1e1001M');
+    }
+
+    private function parseWord(string $word): NumberNode
+    {
+        $location = new SourceLocation('string', 0, 0);
+        $node = new AtomParser(new GlobalEnvironment())->parse(new Token(Token::T_ATOM, $word, $location, $location));
+        self::assertInstanceOf(NumberNode::class, $node);
+
+        return $node;
     }
 }
