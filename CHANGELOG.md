@@ -36,6 +36,7 @@ Tooling:
 
 - **BREAKING**: Invalid invocations exit 2 with the error on stderr; exit 1 means the command ran and found an issue. Environment switches accept `1`, `true`, `yes`, `on` and `0`, `false`, `no`, `off`; empty means unset and any other value exits 2. Lint, analyze, `api-daemon`, `Phel\Shared\Api\Diagnostic`, balance, mutate JSON and deprecation notices report 1-based columns (drop any `+ 1`), while the LSP stays 0-based. Analyze `uri` values are absolute paths and lint GitHub `file=` paths are relative; see `docs/cli-reference.md`. (#3525 #3691)
 - **BREAKING**: The new `phel/compile-error` lint rule reports every compile error, so a file that does not compile fails lint; turn it off with `{:rules {:phel/compile-error :off}}`. Wrong-arity calls to keyword, collection and fn literals report `phel/arity-mismatch`; for a default value use `(get m k default)`. (#3524 #3621)
+- `composer.json` requires the `filter`, `phar`, `tokenizer` and `zlib` PHP extensions, which Phel already called without a check. A PHP build without one now fails at `composer install` instead of with a fatal error at run time. (#3954)
 
 PHP API:
 

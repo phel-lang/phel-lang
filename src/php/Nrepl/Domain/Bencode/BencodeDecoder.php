@@ -83,7 +83,8 @@ final class BencodeDecoder
             return $this->decodeDict($input, $position, $depth + 1);
         }
 
-        if (ctype_digit($marker)) {
+        // `ctype_digit` here fails Psalm 7: the comparisons above narrow `$marker` past what it accepts.
+        if (is_numeric($marker)) {
             return $this->decodeString($input, $position);
         }
 
