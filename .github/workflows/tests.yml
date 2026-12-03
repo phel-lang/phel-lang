@@ -6,6 +6,10 @@ on:
   pull_request:
   push:
     branches: [ main ]
+  # Nightly drift check for the slow best-effort and compatibility jobs, which
+  # pull requests skip unless they touch what those jobs guard.
+  schedule:
+    - cron: '15 4 * * *'
 
 permissions:
   contents: read
@@ -15,6 +19,40 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # Decides whether the slow best-effort and compatibility jobs run. Pushes to
+  # main and the nightly schedule always run them; a pull request runs them only
+  # when it touches composer, the Console or Command modules, or this workflow
+  # (tools/slow-jobs-affected.sh). The gated jobs are skipped at job level, never
+  # by a workflow-level `paths` filter, so no check is left pending.
+  changes:
+    name: Check which slow jobs a change needs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      slow: ${{ steps.scope.outputs.affected }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+
+      - name: Check whether the change reaches a slow job
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ "$EVENT" != pull_request ]]; then
+            echo 'affected=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          result=$(bash tools/slow-jobs-affected.sh "$BASE_SHA" "$HEAD_SHA")
+          echo "$result" >> "$GITHUB_OUTPUT"
+          if [[ "$result" == 'affected=false' ]]; then
+            echo 'PHP 8.6 and symfony/console compat skipped: this pull request changes none of their inputs (see tools/slow-jobs-affected.sh). They run on every push to main and nightly.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   # Linux and macOS are the "Supported" tier in docs/stability.md: a failure here
   # blocks a release. Every PHP minor runs on Linux; macOS runs the minimum only,
   # because what it is guarding is the platform (paths, tempdirs, ext availability)
@@ -99,6 +137,8 @@ jobs:
   php86-tests:
     name: PHP 8.6 RC tests (best effort until GA)
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.slow == 'true'
     timeout-minutes: 20
     continue-on-error: true
     steps:
@@ -207,6 +247,9 @@ jobs:
   bench-tests:
     name: Bench tests
     runs-on: ubuntu-latest
+    # The nightly run would compare the last commit to its parent, which the
+    # push to main already did.
+    if: github.event_name != 'schedule'
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -303,6 +346,8 @@ jobs:
   symfony-console-compat:
     name: Compat tests on symfony/console ${{ matrix.console }}
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.slow == 'true'
     strategy:
       fail-fast: false
       matrix:
