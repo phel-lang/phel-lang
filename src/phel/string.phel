@@ -82,9 +82,16 @@
 (defn split
   "Splits string on a regular expression, returning a vector of parts. Without a `limit`, or with 0, trailing empty strings are dropped. A positive `limit` returns at most that many parts, and a negative one keeps trailing empty strings."
   {:example "(split \"hello world foo bar\" #\"\\s+\") ; => [\"hello\" \"world\" \"foo\" \"bar\"]"}
+  ;; The common call has no limit and no empty part at either end: one
+  ;; `preg_split` answers it. Anything else takes the full Java rules below.
   ([s re]
    (assert-string s)
-   (split-parts s re 0))
+   (let [parts (php/preg_split re s -1)]
+     (cond
+       (php/=== false parts)                                     (pattern-error re)
+       (php/=== "" (php/aget parts 0))                           (split-parts s re 0)
+       (php/=== "" (php/aget parts (php/- (php/count parts) 1))) (split-parts s re 0)
+       :else                                                     (Phel/vector parts))))
   ([s re limit]
    (assert-string s)
    (split-parts s re (or limit 0))))
