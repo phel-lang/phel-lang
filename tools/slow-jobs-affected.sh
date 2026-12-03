@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 
 # Prints `affected=true` when the diff between two revisions touches an input of
-# the slow best-effort and compatibility jobs (PHP 8.6 RC, symfony/console
-# range), `affected=false` otherwise. Those jobs run on every push to main and
-# nightly, so a change that skips them on its pull request is still covered.
+# the slow compatibility jobs (the symfony/console range), `affected=false`
+# otherwise. Those jobs run on every push to main and nightly, so a change that
+# skips them on its pull request is still covered.
 
 set -euo pipefail
 

@@ -22,7 +22,7 @@
     ],
     "homepage": "https://phel-lang.org/",
     "require": {
-        "php": ">=8.5",
+        "php": ">=8.6",
         "ext-filter": "*",
         "ext-phar": "*",
         "ext-tokenizer": "*",
@@ -72,7 +72,7 @@
             "infection/extension-installer": true
         },
         "platform": {
-            "php": "8.5.0"
+            "php": "8.6.0"
         },
         "sort-packages": true
     },
