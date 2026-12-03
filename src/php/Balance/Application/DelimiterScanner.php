@@ -42,6 +42,7 @@ final readonly class DelimiterScanner
         Token::T_OPEN_BRACKET => ']',
         Token::T_OPEN_BRACE => '}',
         Token::T_HASH_OPEN_BRACE => '}',
+        Token::T_NAMESPACED_MAP => '}',
     ];
 
     private const array TEXT_FOR_CLOSER = [

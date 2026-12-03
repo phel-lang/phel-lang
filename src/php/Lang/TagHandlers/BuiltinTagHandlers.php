@@ -8,8 +8,9 @@ use Phel\Lang\TagRegistry;
 
 /**
  * Registers Phel's built-in tagged-literal handlers with the global
- * `TagRegistry`. Safe to call multiple times — registration is
- * idempotent and last registration wins.
+ * `TagRegistry`. Safe to call multiple times: a tag that already has a
+ * handler keeps it, so `register-tag` and EDN `:readers` can override
+ * `#inst` and `#uuid`.
  */
 final class BuiltinTagHandlers
 {
@@ -25,8 +26,16 @@ final class BuiltinTagHandlers
 
     public static function registerAll(TagRegistry $registry): void
     {
-        $registry->register('inst', new InstTagHandler());
-        $registry->register('regex', new RegexTagHandler());
-        $registry->register('uuid', new UUIDTagHandler());
+        if (!$registry->has('inst')) {
+            $registry->register('inst', new InstTagHandler());
+        }
+
+        if (!$registry->has('regex')) {
+            $registry->register('regex', new RegexTagHandler());
+        }
+
+        if (!$registry->has('uuid')) {
+            $registry->register('uuid', new UUIDTagHandler());
+        }
     }
 }

@@ -14,6 +14,7 @@ use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 use Phel\Lang\Keyword;
 use Phel\Lang\Ratio;
 use Phel\Lang\Symbol;
+use Phel\Lang\UUID;
 use Phel\Shared\Exceptions\ErrorCode;
 use Phel\Shared\Parser\Node\NodeInterface;
 use Phel\Shared\Printer\Printer;
@@ -23,8 +24,8 @@ use function is_scalar;
 
 /**
  * Rejects a map or set literal whose keys repeat. A constant, a symbol (the
- * same binding twice) and a vector, map or set built from those compare as
- * written. A key holding a call can differ at runtime, so it keeps last-wins.
+ * same binding twice), a `#uuid` literal and a vector, map or set built from
+ * those compare as written. A key holding a call can differ at runtime, so it keeps last-wins.
  *
  * @internal
  */
@@ -90,6 +91,7 @@ final readonly class DuplicateKeyGuard
             || $key instanceof Keyword
             || $key instanceof Ratio
             || $key instanceof BigInt
-            || $key instanceof BigDecimal;
+            || $key instanceof BigDecimal
+            || $key instanceof UUID;
     }
 }

@@ -562,6 +562,16 @@ final class LexerTest extends TestCase
         self::assertSame(Token::T_HASH_OPEN_BRACE, $tokens[0]->getType());
     }
 
+    public function test_namespaced_map_opener_lexes_as_single_token(): void
+    {
+        $tokens = $this->lex('#:my.app{:a 1}');
+
+        self::assertSame(Token::T_NAMESPACED_MAP, $tokens[0]->getType());
+        self::assertSame('#:my.app{', $tokens[0]->getCode());
+        self::assertSame(Token::T_ATOM, $tokens[1]->getType());
+        self::assertSame(Token::T_CLOSE_BRACE, $tokens[4]->getType());
+    }
+
     public function test_hash_paren_still_anon_fn(): void
     {
         $tokens = $this->lex('#(+ % 1)');

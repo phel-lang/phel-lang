@@ -194,7 +194,7 @@ final class Reader implements ReaderInterface
             return $node;
         }
 
-        return new ListNode($node->getTokenType(), $node->getStartLocation(), $node->getEndLocation(), $children);
+        return new ListNode($node->getTokenType(), $node->getStartLocation(), $node->getEndLocation(), $children, $node->getMapNamespace());
     }
 
     /**

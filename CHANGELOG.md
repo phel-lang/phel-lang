@@ -52,6 +52,7 @@ PHP API:
 Compiler:
 
 - `declare` accepts several names, as in `(declare a b)`, and rejects non-symbol arguments. (#3524)
+- Namespaced map literals: `#:foo{:bar 1}` reads as `{:foo/bar 1}`. Keys with a namespace keep it, and `:_/k` drops it. (#3964)
 
 Tooling:
 
@@ -100,6 +101,7 @@ Collections and values:
 - Lazy seqs: `with-meta` copies share their values and run the body once, nested `lazy-seq` keeps its values, `iterate`, `repeatedly` and `cycle` realize only on demand, and `range` accepts ratio and big numbers. (#3806 #3678 #3557)
 - Maps, vectors and structs: colliding hash keys with nil values are found, `pop` works at trie boundaries, floats hash by full value, structs stay distinct from maps, struct lookup accepts string keys, and `(merge-with f)` returns nil. (#3804 #3672 #3673 #3677 #3674 #3675 #3680)
 - Printing: `pr-str` and `str` keep full float precision. `pr-str` prints `##NaN` and `##Inf`, escapes control characters, and shows resources as `#<PHP Resource id #N>` and cyclic atoms as `#<cycle>`. `(symbol "/a")` keeps its name, `name` on nil raises a clear error, and `with-meta` accepts fn literals. (#3707 #3712 #3705 #3524 #3710 #3680 #3537)
+- EDN: `phel.edn/read-string` takes options first, as `clojure.edn/read-string` does, and still accepts `(read-string s opts)`. It supports `:default` for unknown tags, lets `:readers` replace `#uuid` and `#inst`, returns nil for nil input, throws `InvalidArgumentException` for other non-strings, and with options first throws at end of input unless `:eof` is given. A read `nil` is no longer taken for end of input, so `read-string-all` keeps reading after it. It rejects `::foo`, `foo/`, `/foo` and `\o8`, and duplicate `#uuid` keys. The reader accepts `:/` and ratios such as `+02/03`, reads `\o377` as the character `ÿ`, and keeps a tag set with `register-tag` over the built-in `#inst` and `#uuid`. (#3964)
 - Libraries: `phel.json/encode` writes `{0 :a 1 :b}` as an object and throws for values JSON cannot hold exactly, regex functions return nil for unmatched groups and find later alternatives, `phel.html` `when` renders every body form and a keyword child in a local renders like a literal one, a keyword with a NUL namespace stays distinct, and `parse-long` returns nil outside the int range. `phel.http/emit-response` sends integer header values and any sequence of values, replaces a header PHP already set (except `Set-Cookie`), throws for other value types instead of dropping them, and defaults a nil status to 200. (#3807 #3808 #3809 #3810 #3805 #3812 #3857 #3860 #3858)
 - HTTP and files: `phel.http-client` sends `:query-params` before a URL fragment, keeps credentials on same-origin redirects and accepts `:max-body-bytes`; `uri-from-string` throws its documented exception; `file-seq` stops at symlink cycles. On PHP 8.6, struct predicates, interface calls and object hashes emit no deprecations, and functions returning `(php/=& ...)` work with OPcache. (#3822 #3688 #3811 #3537 #3522)
 
