@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Nrepl\Domain\Bencode;
 
+use function is_array;
 use function strlen;
 use function substr;
 
@@ -59,7 +60,7 @@ final class BencodeStreamDecoder
     /**
      * Pop all complete messages currently in the buffer.
      *
-     * @return list<array<string, mixed>|int|list<mixed>|string>
+     * @return list<array<array-key, mixed>>
      */
     public function drain(): array
     {
@@ -82,10 +83,21 @@ final class BencodeStreamDecoder
 
         while ($this->buffer !== '') {
             try {
+                // An nREPL message is a dictionary. Lists and empty
+                // dictionaries both decode to `[]`, so check the frame's
+                // first byte rather than the decoded value.
+                if ($this->buffer[0] !== 'd') {
+                    throw BencodeException::notADictionary($this->buffer[0]);
+                }
+
                 [$value, $consumed] = $this->decoder->decodeWithLength($this->buffer);
 
                 if ($consumed <= 0 || $consumed > strlen($this->buffer)) {
                     break;
+                }
+
+                if (!is_array($value)) {
+                    throw BencodeException::notADictionary($this->buffer[0]);
                 }
 
                 $messages[] = $value;

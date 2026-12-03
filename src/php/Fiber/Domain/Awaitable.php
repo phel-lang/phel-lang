@@ -28,8 +28,8 @@ interface Awaitable
      * exception its body threw (captured during execution), rather than
      * returning it as a value.
      *
-     * When called from inside a Fiber, suspends cooperatively. Outside a
-     * Fiber context, falls back to a bounded usleep poll.
+     * Waits through {@see Scheduler::waitUntil()}, which also runs the
+     * AMPHP event loop when called outside a scheduler fiber.
      */
     public function deref(): mixed;
 

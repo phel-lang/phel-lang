@@ -9,6 +9,7 @@ use Phel\Shared\Facade\BuildFacadeInterface;
 use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\NamespaceInformation;
 
+use function array_map;
 use function array_unique;
 use function array_values;
 use function realpath;
@@ -57,7 +58,7 @@ final readonly class NamespaceCollector
         $allInfos = $this->buildFacade->getNamespaceFromDirectories($allDirs);
 
         $pathInfos = $this->resolvePathInfos($paths);
-        $userNamespaces = $this->resolveUserNamespaces($pathInfos, $allInfos);
+        $userNamespaces = $this->resolveUserNamespaces($pathInfos);
         if ($userNamespaces === []) {
             throw CannotFindAnyTestsException::inPaths($paths);
         }
@@ -181,12 +182,16 @@ final readonly class NamespaceCollector
     }
 
     /**
+     * Without explicit paths, every test file runs. Their scan is strict: a
+     * test file whose `ns` form does not compile fails the run with its error,
+     * where the lenient scan of every directory skips it and the run passed
+     * without its tests (#3992).
+     *
      * @param list<NamespaceInformation> $pathInfos
-     * @param list<NamespaceInformation> $allInfos
      *
      * @return list<string>
      */
-    private function resolveUserNamespaces(array $pathInfos, array $allInfos): array
+    private function resolveUserNamespaces(array $pathInfos): array
     {
         if ($pathInfos !== []) {
             return array_map(
@@ -195,10 +200,11 @@ final readonly class NamespaceCollector
             );
         }
 
-        $testRoots = $this->resolveRoots($this->commandFacade->getTestDirectories());
+        $testDirectories = $this->commandFacade->getTestDirectories();
+        $testRoots = $this->resolveRoots($testDirectories);
 
         $namespaces = [];
-        foreach ($allInfos as $info) {
+        foreach ($this->buildFacade->getNamespaceFromDirectories($testDirectories, failOnInvalidNsForm: true) as $info) {
             if ($this->isFileUnderAny($info->getFile(), $testRoots)) {
                 $namespaces[$info->getNamespace()] = true;
             }

@@ -18,12 +18,11 @@ final class LazySeqConfig
     /**
      * Size of the *first* chunk a lazy sequence realizes.
      *
-     * `ChunkedSeq::fromGenerator` answers "is this sequence empty?" by
-     * returning null, which means construction has to pull at least one
-     * element. It does not have to pull {@see self::CHUNK_SIZE} of them, and
-     * doing so made construction cost proportional to the whole collection for
-     * anything up to 32 elements, whether or not the caller ever looked past
-     * the first (#3061).
+     * The first read of a `ChunkedSeq::fromGenerator` seq has to pull at least
+     * one element. It does not have to pull {@see self::CHUNK_SIZE} of them,
+     * and doing so made that read cost proportional to the whole collection
+     * for anything up to 32 elements, whether or not the caller ever looked
+     * past the first (#3061).
      *
      * Every later chunk is a full `CHUNK_SIZE`, so a sequence that is actually
      * consumed pays one extra chunk boundary and nothing more, while one that is

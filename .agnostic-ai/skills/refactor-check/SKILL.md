@@ -1,5 +1,5 @@
 ---
-description: read-only design review of a file or directory.
+description: Read-only SOLID and module-boundary review of a file or directory.
 argument-hint: "[file-or-directory]"
 context: fork
 agent: Explore
@@ -11,58 +11,23 @@ allowed-tools:
 
 # Refactor Check
 
-Read and analyze the specified file(s) from the argument.
+Read the files named in the argument and report design problems. Change nothing.
 
-## SOLID Violations
+## What to check
 
-| Principle | Key Symptoms |
-|-----------|--------------|
-| SRP | Class has many methods, hard to name without "And"/"Manager" |
-| OCP | Switch/if-else chains that grow with features |
-| LSP | `instanceof` checks, overridden methods that break behavior |
-| ISP | Empty method implementations, "not implemented" exceptions |
-| DIP | `new` in business logic, hard to test without file system |
+| Check | Symptoms |
+|---|---|
+| Single responsibility | A class hard to name without "And" or "Manager"; unrelated methods |
+| Open/closed | `switch` or `if` chains that grow with each feature |
+| Substitution | `instanceof` checks; overrides that change behavior |
+| Interface segregation | Empty or "not implemented" methods |
+| Dependency inversion | `new` in domain logic; code that needs the file system to test |
+| Errors | Generic exceptions; failures caught late |
 
-## Clean Code Issues
+Architecture: check the file against `.agnostic-ai/rules/module-map.md` and its module's `.agnostic-ai/rules/module-<name>.md`. Cross-module calls go through facade contracts, `Shared` holds only pure cross-cutting code, and no new dependency cycle appears. Compiler phases stay in the order in `.agnostic-ai/rules/module-compiler.md`.
 
-- **Naming**: Descriptive and intention-revealing?
-- **Functions**: Small (< 20 lines)? One responsibility? ≤ 3 args?
-- **Comments**: Explain "why" not "what"? No commented-out code?
-- **Errors**: Specific exceptions? Fail fast?
+Phel source (`src/phel/`): kebab-case names, `:doc` on every public definition, `:see-also` as strings, Clojure-aligned behavior. Conventions: `.agnostic-ai/rules/phel.md`.
 
-## Architecture Compliance
+## Report
 
-Check the file against `.agnostic-ai/rules/module-map.md` and its module's `.agnostic-ai/rules/module-<name>.md`: cross-module calls go through facade contracts, `Shared` holds only pure cross-cutting code, and no new dependency cycle appears. For compiler code, phases stay in order per `.agnostic-ai/rules/module-compiler.md`.
-
-## For Phel Source Files (`src/phel/`)
-
-- kebab-case naming?
-- `:doc` metadata present?
-- `:see-also` references as strings?
-- Clojure-aligned semantics?
-
-## Output Format
-
-```markdown
-# Refactor Analysis: <file/directory>
-
-## Summary
-- **SOLID Violations:** X issues
-- **Clean Code Issues:** X issues
-- **Architecture Issues:** X issues
-
-## Critical Issues (High Priority)
-### [SRP] <Class> has multiple responsibilities
-**File:** `src/php/Module/Class.php:10-50`
-**Problem:** ...
-**Suggestion:** ...
-
-## Moderate Issues (Medium Priority)
-...
-
-## Minor Issues (Low Priority)
-...
-
-## Recommended Refactoring Steps
-1. ...
-```
+Group findings as high, medium and low priority. For each: the principle or rule, `path:line`, the problem and a suggested change. End with refactoring steps in a safe order.

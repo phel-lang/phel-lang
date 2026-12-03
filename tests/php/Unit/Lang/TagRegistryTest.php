@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Lang;
 
+use Phel\Lang\Symbol;
+use Phel\Lang\TagHandlers\BuiltinTagHandlers;
 use Phel\Lang\TagRegistry;
 use PHPUnit\Framework\TestCase;
 
@@ -110,5 +112,34 @@ final class TagRegistryTest extends TestCase
     public function test_all_tags_returns_reserved_only_when_no_handlers(): void
     {
         self::assertSame(['php'], $this->registry->allTags(['php']));
+    }
+
+    public function test_it_has_no_default_handler_until_one_is_set(): void
+    {
+        self::assertNull($this->registry->getDefaultHandler());
+
+        $default = static fn(Symbol $tag, mixed $form): array => [$tag, $form];
+        $this->registry->setDefaultHandler($default);
+
+        self::assertSame($default, $this->registry->getDefaultHandler());
+    }
+
+    public function test_clear_removes_the_default_handler(): void
+    {
+        $this->registry->setDefaultHandler(static fn(Symbol $tag, mixed $form): mixed => $form);
+        $this->registry->clear();
+
+        self::assertNull($this->registry->getDefaultHandler());
+    }
+
+    public function test_builtin_handlers_keep_a_registered_override(): void
+    {
+        $override = static fn(mixed $_): string => 'override';
+        $this->registry->register('uuid', $override);
+
+        BuiltinTagHandlers::registerAll($this->registry);
+
+        self::assertSame($override, $this->registry->get('uuid'));
+        self::assertTrue($this->registry->has('inst'));
     }
 }

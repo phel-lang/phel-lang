@@ -78,9 +78,12 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
 
         // Indexing a file is not compiling it: its deprecations are reported
         // by the compile that loads it, never by a scan that only read its
-        // `ns` form while some other source was being compiled (#3381).
+        // `ns` form while some other source was being compiled (#3381). Its
+        // refers are checked by that compile too, once their namespaces load.
         return $this->compilerFacade->withoutDeprecations(
-            fn(): NamespaceInformation => $this->extractFromContent($content, $path),
+            fn(): NamespaceInformation => $this->compilerFacade->withoutReferChecks(
+                fn(): NamespaceInformation => $this->extractFromContent($content, $path),
+            ),
         );
     }
 
@@ -125,9 +128,12 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
 
             $readerResult = $this->compilerFacade->read($parseTree);
             $ast = $readerResult->getAst();
+            $globalEnvironment = $this->compilerFacade->getGlobalEnvironment();
+            $snapshot = $globalEnvironment->snapshot();
             try {
                 $node = $this->compilerFacade->analyze($ast, $this->compilerFacade->emptyNodeEnvironment());
             } catch (AnalyzerException $analyzerException) {
+                $globalEnvironment->restore($snapshot);
                 if (!$this->isNsForm($ast)) {
                     if ($analyzerException->isUnresolvedSymbol()) {
                         throw MissingNsFormException::inFile($path, $analyzerException);
@@ -203,7 +209,7 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
         try {
             $directoryIterator = new RecursiveDirectoryIterator($realpath);
             $iterator = new RecursiveIteratorIterator($directoryIterator);
-            $phelIterator = new RegexIterator($iterator, '/^.+\.(phel|cljc)$/i', RegexIterator::GET_MATCH);
+            $phelIterator = new RegexIterator($iterator, '/^.+\.(phel|cljc)$/is', RegexIterator::GET_MATCH);
 
             $result = [];
             foreach ($phelIterator as $file) {

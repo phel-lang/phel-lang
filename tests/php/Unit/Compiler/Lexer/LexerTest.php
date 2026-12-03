@@ -13,6 +13,8 @@ use Phel\Shared\Parser\Node\Token;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+use function array_map;
+use function array_values;
 use function strlen;
 
 final class LexerTest extends TestCase
@@ -135,6 +137,38 @@ final class LexerTest extends TestCase
                 new Token(Token::T_EOF, '', new SourceLocation('string', 2, 23), new SourceLocation('string', 2, 23)),
             ],
             $this->lex("; Mein Kommentar\n; Mein andere Kommentar"),
+        );
+    }
+
+    public function test_a_lone_carriage_return_is_a_newline(): void
+    {
+        self::assertSame(
+            [[Token::T_ATOM, '1'], [Token::T_NEWLINE, "\r"], [Token::T_ATOM, '2'], [Token::T_EOF, '']],
+            $this->typesAndCodes("1\r2"),
+        );
+    }
+
+    public function test_a_lone_carriage_return_starts_a_new_line(): void
+    {
+        $tokens = array_values($this->lex("1\r;c\r2"));
+
+        self::assertEquals(new SourceLocation('string', 2, 0), $tokens[2]->getStartLocation());
+        self::assertEquals(new SourceLocation('string', 3, 0), $tokens[3]->getStartLocation());
+    }
+
+    public function test_a_lone_carriage_return_ends_a_comment(): void
+    {
+        self::assertSame(
+            [[Token::T_COMMENT, ";foo\r"], [Token::T_ATOM, '3'], [Token::T_NEWLINE, "\n"], [Token::T_ATOM, '5'], [Token::T_EOF, '']],
+            $this->typesAndCodes(";foo\r3\n5"),
+        );
+    }
+
+    public function test_a_semicolon_ends_an_atom(): void
+    {
+        self::assertSame(
+            [[Token::T_ATOM, '1'], [Token::T_COMMENT, ";:b 2\n"], [Token::T_ATOM, ':c'], [Token::T_EOF, '']],
+            $this->typesAndCodes("1;:b 2\n:c"),
         );
     }
 
@@ -562,6 +596,16 @@ final class LexerTest extends TestCase
         self::assertSame(Token::T_HASH_OPEN_BRACE, $tokens[0]->getType());
     }
 
+    public function test_namespaced_map_opener_lexes_as_single_token(): void
+    {
+        $tokens = $this->lex('#:my.app{:a 1}');
+
+        self::assertSame(Token::T_NAMESPACED_MAP, $tokens[0]->getType());
+        self::assertSame('#:my.app{', $tokens[0]->getCode());
+        self::assertSame(Token::T_ATOM, $tokens[1]->getType());
+        self::assertSame(Token::T_CLOSE_BRACE, $tokens[4]->getType());
+    }
+
     public function test_hash_paren_still_anon_fn(): void
     {
         $tokens = $this->lex('#(+ % 1)');
@@ -985,6 +1029,17 @@ final class LexerTest extends TestCase
         self::assertSame(Token::T_COMMA, $tokens[0]->getType());
         self::assertSame(Token::T_DEREF, $tokens[1]->getType());
         self::assertSame(Token::T_ATOM, $tokens[2]->getType());
+    }
+
+    /**
+     * @return list<array{0: int, 1: string}>
+     */
+    private function typesAndCodes(string $string): array
+    {
+        return array_map(
+            static fn(Token $token): array => [$token->getType(), $token->getCode()],
+            array_values($this->lex($string)),
+        );
     }
 
     private function lex(string $string): array

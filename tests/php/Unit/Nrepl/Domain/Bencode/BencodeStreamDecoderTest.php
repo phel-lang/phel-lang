@@ -86,12 +86,31 @@ final class BencodeStreamDecoderTest extends TestCase
         $stream->feed('d2:op5:clonee');
     }
 
+    public function test_it_rejects_a_frame_that_is_not_a_dictionary(): void
+    {
+        $stream = new BencodeStreamDecoder();
+        $stream->feed('led2:op4:evale');
+
+        $this->expectException(BencodeException::class);
+        $stream->drain();
+    }
+
+    public function test_it_delivers_dictionaries_before_rejecting_a_list(): void
+    {
+        $stream = new BencodeStreamDecoder();
+        $stream->feed('d2:op5:cloneel4:spamed2:op4:evale');
+        self::assertSame([['op' => 'clone']], $stream->drain());
+
+        $this->expectException(BencodeException::class);
+        $stream->drain();
+    }
+
     public function test_it_rejects_an_oversized_pending_frame(): void
     {
         $stream = new BencodeStreamDecoder();
         $this->expectException(BencodeException::class);
         $this->expectExceptionMessage('buffer');
-        $stream->feed('33554432:' . str_repeat('a', 16 * 1024 * 1024));
+        $stream->feed('d4:code33554432:' . str_repeat('a', 16 * 1024 * 1024));
     }
 
     public function test_it_returns_nothing_until_a_frame_is_complete(): void

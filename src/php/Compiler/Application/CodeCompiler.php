@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Application;
 
+use Closure;
 use Phel\Compiler\Domain\Analyzer\AnalyzerInterface;
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
@@ -185,9 +186,31 @@ final readonly class CodeCompiler implements CodeCompilerInterface
         ?ProfilerHookInterface $hook,
         string $source,
     ): void {
-        $node = $this->timed($hook, 'analyze', $source, fn(): AbstractNode => $this->analyze($readerResult, $compileOptions));
+        $this->analyzeAndEmitForm($readerResult->getAst(), $readerResult, $compileOptions, $hook, $source);
+    }
+
+    /**
+     * Each form of a top-level `do` is analyzed, emitted and evaluated before
+     * the next one, so a macro defined in one form expands in the next.
+     *
+     * @throws CompilerException
+     * @throws CompiledCodeIsMalformedException
+     * @throws FileException
+     */
+    private function analyzeAndEmitForm(
+        mixed $form,
+        ReaderResult $readerResult,
+        CompileOptions $compileOptions,
+        ?ProfilerHookInterface $hook,
+        string $source,
+    ): void {
+        $compileForm = function (mixed $innerForm) use ($readerResult, $compileOptions, $hook, $source): void {
+            $this->analyzeAndEmitForm($innerForm, $readerResult, $compileOptions, $hook, $source);
+            $this->fileEmitter->endLine();
+        };
+        $node = $this->timed($hook, 'analyze', $source, fn(): AbstractNode => $this->analyze($form, $readerResult, $compileOptions, $compileForm));
         // We need to evaluate every statement because we may need it for macros.
-        $this->timed($hook, 'emit', $source, fn() => $this->emitNode($node, $compileOptions));
+        $this->timed($hook, 'emit', $source, fn() => $this->analyzer->outsideMacroExpansion(fn() => $this->emitNode($node, $compileOptions)));
     }
 
     /**
@@ -229,15 +252,19 @@ final readonly class CodeCompiler implements CodeCompilerInterface
     /**
      * @throws CompilerException
      */
-    private function analyze(ReaderResult $readerResult, CompileOptions $compileOptions): AbstractNode
+    private function analyze(mixed $form, ReaderResult $readerResult, CompileOptions $compileOptions, Closure $compileForm): AbstractNode
     {
         $env = NodeEnvironment::empty();
         if ($compileOptions->isEmitAsExpression()) {
-            $env = $env->withExpressionContext();
+            try {
+                return $this->analyzer->analyze($form, $env->withExpressionContext());
+            } catch (AbstractLocatedException $locatedException) {
+                throw new CompilerException($locatedException, $readerResult->getCodeSnippet());
+            }
         }
 
         try {
-            return $this->analyzer->analyze($readerResult->getAst(), $env);
+            return $this->analyzer->analyzeTopLevel($form, $env, $compileForm);
         } catch (AbstractLocatedException $locatedException) {
             throw new CompilerException($locatedException, $readerResult->getCodeSnippet());
         }

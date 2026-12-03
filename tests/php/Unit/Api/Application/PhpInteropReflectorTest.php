@@ -11,6 +11,7 @@ use PhelTest\Support\Fixtures\PhpInterop\HoverContract;
 use PhelTest\Support\Fixtures\PhpInterop\HoverEnum;
 use PhelTest\Support\Fixtures\PhpInterop\HoverFixture;
 use PhelTest\Support\Fixtures\PhpInterop\IntersectionReturnFixture;
+use PhelTest\Support\Fixtures\PhpInterop\PhpDocReturnFixture;
 use PhelTest\Support\Fixtures\PhpInterop\SignatureFixture;
 use PhelTest\Support\Fixtures\PhpInterop\StaticPropertyTarget;
 use PHPUnit\Framework\TestCase;
@@ -269,6 +270,21 @@ final class PhpInteropReflectorTest extends TestCase
         self::assertNotSame([], $info->parameters);
     }
 
+    public function test_phpdoc_fallback_preserves_native_precedence_and_rejects_unsupported_types(): void
+    {
+        self::assertSame('DateTimeImmutable', $this->reflector->methodReturnType(PhpDocReturnFixture::class, 'response'));
+        self::assertSame('DateTime', $this->reflector->methodReturnType(PhpDocReturnFixture::class, 'qualified'));
+
+        foreach (['fluent', 'lateStatic'] as $method) {
+            self::assertSame(PhpDocReturnFixture::class, $this->reflector->methodReturnType(PhpDocReturnFixture::class, $method));
+        }
+
+        self::assertSame(ChainFixture::class, $this->reflector->methodReturnType(PhpDocReturnFixture::class, 'nativeClass'));
+        foreach (['nativeScalar', 'nativeObject', 'unsupportedUnion', 'unsupportedGeneric', 'malformed', 'missing', 'conflictingReturns', 'invalidThenValidReturn'] as $method) {
+            self::assertSame('', $this->reflector->methodReturnType(PhpDocReturnFixture::class, $method), $method);
+        }
+    }
+
     public function test_method_return_type_resolves_self_to_declaring_class(): void
     {
         self::assertSame(ChainFixture::class, $this->reflector->methodReturnType(ChainFixture::class, 'make'));
@@ -283,11 +299,17 @@ final class PhpInteropReflectorTest extends TestCase
         self::assertSame('', $this->reflector->methodReturnType('\\Nope', 'foo'));
     }
 
+    public function test_intersection_property_hover_keeps_the_contributed_property(): void
+    {
+        $info = $this->reflector->instanceMemberInfo(ChainFixture::class . '&Stringable', 'name');
+        self::assertNotNull($info);
+        self::assertSame('string $name', $info->label);
+    }
+
     public function test_method_return_type_resolves_class_from_union_and_intersection(): void
     {
-        // `self|int` and `ChainFixture&Stringable`: the class member drives chain walking.
-        self::assertSame(ChainFixture::class, $this->reflector->methodReturnType(ChainFixture::class, 'orInt'));
-        self::assertSame(ChainFixture::class, $this->reflector->methodReturnType(IntersectionReturnFixture::class, 'andStringable'));
+        self::assertSame(ChainFixture::class . '|int', $this->reflector->methodReturnType(ChainFixture::class, 'orInt'));
+        self::assertSame(ChainFixture::class . '&Stringable', $this->reflector->methodReturnType(IntersectionReturnFixture::class, 'andStringable'));
     }
 
     public function test_class_names_include_interfaces(): void

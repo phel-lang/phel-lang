@@ -57,6 +57,29 @@
     (when (Phel/hasNamespace (core-munge-ns canonical))
       (display-ns canonical))))
 
+(defn the-ns
+  "Returns the namespace named by `x`, a symbol or string, in display form. A namespace in Phel is its name as a string, so a namespace value returns itself in display form. Throws `InvalidArgumentException` when no namespace of that name is loaded. The current namespace, `*ns*`, is always found."
+  {:example "(the-ns 'phel.core) ; => \"phel.core\""
+   :see-also ["ns-name" "find-ns" "loaded-namespaces"]}
+  [x]
+  (let [ns-str (cond
+                 (string? x) x
+                 (symbol? x) (str x)
+                 :else       (throw (\InvalidArgumentException.
+                               (str "the-ns expects a symbol or string, got " (pr-str x)))))]
+    (or (find-ns ns-str)
+        (if (= (canonical-ns ns-str) (canonical-ns *ns*))
+          (display-ns ns-str)
+          (throw (\InvalidArgumentException.
+                  (str "No namespace: " (display-ns ns-str) " found")))))))
+
+(defn ns-name
+  "Returns the name of the namespace `x` as a symbol. A string is read as a namespace value and is not looked up; a symbol must name a loaded namespace, as with `the-ns`."
+  {:example "(ns-name (find-ns \"phel.core\")) ; => phel.core"
+   :see-also ["the-ns" "find-ns" "*ns*"]}
+  [x]
+  (symbol (display-ns (if (string? x) x (the-ns x)))))
+
 (defn create-ns
   "Creates the given namespace if it does not already exist. Returns the namespace name in display form. Existing namespaces are left untouched."
   {:example "(create-ns \"my-app.tmp\") ; => \"my-app.tmp\""

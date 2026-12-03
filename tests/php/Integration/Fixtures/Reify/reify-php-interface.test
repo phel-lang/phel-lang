@@ -4,7 +4,8 @@
 --PHP--
 /** @var int $n_1 */
 $n_1 = 1;
-$reify__2_4 = new class($n_1) implements \JsonSerializable {
+$reify__2_4 = new class($n_1) implements \JsonSerializable, \Phel\Lang\MetaInterface {
+  private ?\Phel\Lang\Collections\Map\PersistentMapInterface $__phelMeta = null;
   private $n_1;
 
   public function __construct($n_1) {
@@ -15,6 +16,17 @@ $reify__2_4 = new class($n_1) implements \JsonSerializable {
     $n_1 = $this->n_1;
     $this_5 = $this;
     return $n_1;
+  }
+
+  public function getMeta(): ?\Phel\Lang\Collections\Map\PersistentMapInterface {
+    return $this->__phelMeta;
+  }
+
+  #[\NoDiscard('the result is a new instance, the receiver is unchanged')]
+  public function withMeta(?\Phel\Lang\Collections\Map\PersistentMapInterface $meta): static {
+    $copy = clone $this;
+    $copy->__phelMeta = $meta;
+    return $copy;
   }
 };
 $class__3_6 = get_class($reify__2_4);

@@ -1,0 +1,24 @@
+--PHEL--
+(do (defmacro m [] :x) (m))
+--PHP--
+\Phel::addDefinition(
+  "user",
+  "m",
+  new class() extends \Phel\Lang\AbstractFn {
+    public const BOUND_TO = "user\\m";
+
+    public function __invoke($_AMPERSAND_form, $_AMPERSAND_env) {
+      static $__phel_const_0;
+      return ($__phel_const_0 ??= \Phel\Lang\Keyword::create("x"));
+    }
+  },
+  static fn() => \Phel::locationMeta(
+    \Phel::location("Do/do-top-level-macro-defined-in-earlier-form.test", 1, 4),
+    \Phel::location("Do/do-top-level-macro-defined-in-earlier-form.test", 1, 22),
+    \Phel\Lang\Keyword::create("macro"), true,
+    \Phel\Lang\Keyword::create("doc"), "```phel\n(m)\n```\n",
+    "min-arity", 0,
+    "is-variadic", false,
+    "arglists", "[]"
+  )
+);

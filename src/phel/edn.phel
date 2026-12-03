@@ -1,5 +1,6 @@
 (ns phel.edn
   (:use Phel.Compiler.CompilerFacade)
+  (:use Phel.Shared.Parser.Node.Token)
   (:use Phel.Shared.Parser.Node.TriviaNodeInterface)
   (:use Phel.Lang.TagRegistry)
   (:use Phel.Shared.Printer.Printer))
@@ -15,15 +16,15 @@
 ;; runtimes without going through `eval`.
 ;;
 ;; Public API:
-;;   (read-string s)          (read-string s opts)
+;;   (read-string s)          (read-string opts s)     (read-string s opts)
 ;;   (read-string-all s)      (read-string-all s opts)
 ;;   (write-string v)
 ;;   (write-string-all xs)
 ;;
 ;; Options map:
 ;;   :readers  -> {tag-sym fn}   per-call reader tag handlers
+;;   :default  -> fn             (f tag value) for a tag with no handler
 ;;   :eof      -> any            value returned when input is empty
-;;                               (default nil)
 
 (defn- compiler-facade []
   (new CompilerFacade))
@@ -65,60 +66,126 @@
       (.register reg k handler))))
 
 (defn- with-readers*
-  "Runs `thunk` with `readers` temporarily installed on the tag registry. Restores prior state in a `finally` so exceptions still clean up."
-  [readers thunk]
-  (if (empty? readers)
+  "Runs `thunk` with `readers` and the `default-reader` temporarily installed on the tag registry. Restores prior state in a `finally` so exceptions still clean up."
+  [readers default-reader thunk]
+  (if (and (empty? readers) (nil? default-reader))
     (thunk)
-    (let [reg      (tag-registry)
-          tag-keys (for [tag :keys readers] (tag-key tag))
-          snapshot (snapshot-tags reg tag-keys)]
+    (let [reg              (tag-registry)
+          tag-keys         (for [tag :keys readers] (tag-key tag))
+          snapshot         (snapshot-tags reg tag-keys)
+          previous-default (.getDefaultHandler reg)]
       (install-readers reg readers)
+      (when default-reader
+        (.setDefaultHandler reg default-reader))
       (try
         (thunk)
         (finally
-          (restore-tags reg snapshot))))))
+          (restore-tags reg snapshot)
+          (.setDefaultHandler reg previous-default))))))
+
+(defn- invalid-edn-token?
+  "True for atoms the Phel reader accepts in source but EDN does not: auto-resolved keywords (`::foo`), symbols with an empty name or namespace (`foo/`, `/foo`) and backslash names (`\\o8`)."
+  [code]
+  (or (php/str_starts_with code "::")
+      (and (php/str_ends_with code "/")
+           (not (php/str_ends_with code "//"))
+           (php/!== code "/")
+           (php/!== code ":/"))
+      (and (php/str_starts_with code "/") (php/!== code "/"))
+      (and (php/str_starts_with code "\\") (php/> (php/strlen code) 1))))
+
+(defn- check-edn-atom
+  [code]
+  (when (invalid-edn-token? code)
+    (throw (new InvalidArgumentException (str "Invalid EDN token: " code))))
+  code)
+
+(defn- edn-source
+  "Returns `s` ready for the Phel reader, or throws when it holds a token EDN rejects. Phel's source reader keeps a `\"` inside a symbol (`say\"hi`), while EDN ends the symbol there, as Clojure does: `#_foo\"x\"` discards `foo` and reads `\"x\"`. A space before such a `\"` gives the Phel reader that split, and the result is checked again until nothing splits."
+  [cf s]
+  (let [out    (php/array)
+        split? (volatile! false)]
+    (foreach [token (.lexString cf s)]
+      (let [code (.getCode token)]
+        (if (php/=== Token/T_ATOM (.getType token))
+          (let [quote-at (php/strpos code "\"" 1)]
+            (if (php/=== false quote-at)
+              (php/apush out (check-edn-atom code))
+              (do
+                (vreset! split? true)
+                (php/apush out (check-edn-atom (php/substr code 0 quote-at)))
+                (php/apush out " ")
+                (php/apush out (php/substr code quote-at)))))
+          (php/apush out code))))
+    (if @split?
+      (edn-source cf (php/implode "" out))
+      s)))
+
+(def- end-of-input (new \stdClass))
 
 (defn- read-next
-  "Reads the next form from the open `token-stream` using `cf`. Skips whitespace, comments, and other trivia parser nodes that precede the next data form. Returns nil when the stream is exhausted."
+  "Reads the next form from the open `token-stream` using `cf`. Skips whitespace, comments, and other trivia parser nodes that precede the next data form. Returns `end-of-input` when the stream is exhausted, so a read `nil` stays distinct."
   [cf token-stream]
   (loop []
     (let [node (.parseNext cf token-stream)]
       (cond
-        (php/=== nil node)                        nil
+        (php/=== nil node)                        end-of-input
         (php/instanceof node TriviaNodeInterface) (recur)
         :else                                     (.getAst (.read cf node))))))
 
+(defn- ensure-input
+  [s]
+  (when-not (string? s)
+    (throw (new InvalidArgumentException
+                (str "EDN input must be a string, got: " (type s))))))
+
 (defn- parse-one [s]
-  (let [cf           (compiler-facade)
-        token-stream (.lexString cf s)]
-    (read-next cf token-stream)))
+  (ensure-input s)
+  (let [cf (compiler-facade)]
+    (read-next cf (.lexString cf (edn-source cf s)))))
 
 (defn- parse-all [s]
+  (ensure-input s)
   (let [cf           (compiler-facade)
-        token-stream (.lexString cf s)]
+        token-stream (.lexString cf (edn-source cf s))]
     (loop [acc (transient [])]
       (let [form (read-next cf token-stream)]
-        (if (php/=== form nil)
+        (if (php/=== form end-of-input)
           (persistent acc)
           (recur (conj! acc form)))))))
 
+(defn- read-one
+  "Reads the first form of `s`. At the end of input it returns the `:eof` option, or throws when `eof-required?` and `opts` has no `:eof`."
+  [s opts eof-required?]
+  (let [result (with-readers* (get opts :readers) (get opts :default) #(parse-one s))]
+    (cond
+      (php/!== result end-of-input)                   result
+      (and eof-required? (not (contains? opts :eof))) (throw (new InvalidArgumentException "EOF while reading EDN"))
+      :else                                           (get opts :eof))))
+
 (defn read-string
-  "Reads one EDN value from string `s`.
+  "Reads one EDN value from string `s`. A nil `s` returns nil.
+
+  Takes options first, as `clojure.edn/read-string` does: `(read-string opts s)`.
+  The earlier `(read-string s opts)` order still works; a string first
+  argument selects it.
 
   When `s` is empty or only whitespace/comments, returns the `:eof` value
-  from `opts` (default nil).
+  from `opts`. With `(read-string opts s)` and no `:eof` key, it throws, as
+  in Clojure; `(read-string s)` and `(read-string s opts)` return nil.
 
   Options:
     :readers  map of tag (symbol, keyword, or string) to 1-arg handler fn
+    :default  2-arg fn called with the tag symbol and value of a tag that
+              has no handler
     :eof      value returned for empty input"
-  {:example "(read-string \"{:a 1 :b 2}\") ; => {:a 1, :b 2}\n(read-string \"\" {:eof :default}) ; => :default"
+  {:example "(read-string \"{:a 1 :b 2}\") ; => {:a 1, :b 2}\n(read-string {:eof :done} \"\") ; => :done"
    :see-also ["read-string-all" "write-string"]}
-  ([s] (read-string s {}))
-  ([s opts]
-   (let [readers (get opts :readers)
-         eof     (get opts :eof)
-         result  (with-readers* readers #(parse-one s))]
-     (if (php/=== result nil) eof result))))
+  ([s] (when-not (nil? s) (read-one s {} false)))
+  ([opts-or-s s-or-opts]
+   (if (string? opts-or-s)
+     (read-one opts-or-s s-or-opts false)
+     (when-not (nil? s-or-opts) (read-one s-or-opts opts-or-s true)))))
 
 (defn read-string-all
   "Reads every EDN value from string `s` and returns them as a vector.
@@ -129,8 +196,7 @@
    :see-also ["read-string" "write-string-all"]}
   ([s] (read-string-all s {}))
   ([s opts]
-   (let [readers (get opts :readers)]
-     (with-readers* readers #(parse-all s)))))
+   (with-readers* (get opts :readers) (get opts :default) #(parse-all s))))
 
 (def- readable-printer (Printer/readable))
 

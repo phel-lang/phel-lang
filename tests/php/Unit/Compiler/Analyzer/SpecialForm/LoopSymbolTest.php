@@ -125,7 +125,7 @@ final class LoopSymbolTest extends TestCase
                         $this->intTagged('a'),
                         $this->withIntTag(Symbol::createGenerated('a_1')),
                         new LiteralNode(
-                            $env->withExpressionContext()->withDisallowRecurFrame()->withDisallowRecurFrame()->withBoundTo('.a'),
+                            $env->withExpressionContext()->withDisallowRecurFrame()->withDisallowRecurFrame()->withBoundToBinding('a'),
                             1,
                         ),
                     ),

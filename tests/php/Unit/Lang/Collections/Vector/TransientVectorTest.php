@@ -357,4 +357,30 @@ final class TransientVectorTest extends TestCase
         $this->assertFalse($vector->contains(Keyword::create('a')));
         $this->assertNull($vector[Keyword::create('a')] ?? null);
     }
+
+    /**
+     * @param callable(TransientVector<int>): mixed $read
+     */
+    #[DataProvider('readsAfterPersistent')]
+    public function test_reads_after_persistent_throw(callable $read): void
+    {
+        $transient = TransientVector::fromArray(new ModuloHasher(), new SimpleEqualizer(), [1]);
+        $transient->persistent();
+
+        $this->expectExceptionObject(new RuntimeException('Transient used after persistent! call'));
+
+        $read($transient);
+    }
+
+    /**
+     * @return iterable<string, array{callable(TransientVector<int>): mixed}>
+     */
+    public static function readsAfterPersistent(): iterable
+    {
+        yield 'get' => [static fn(TransientVector $v): mixed => $v->get(0)];
+        yield 'count' => [static fn(TransientVector $v): int => $v->count()];
+        yield 'contains' => [static fn(TransientVector $v): bool => $v->contains(0)];
+        yield 'offsetGet' => [static fn(TransientVector $v): mixed => $v[0]];
+        yield 'invoke' => [static fn(TransientVector $v): mixed => $v(0)];
+    }
 }

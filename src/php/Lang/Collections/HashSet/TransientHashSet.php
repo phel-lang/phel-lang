@@ -13,7 +13,7 @@ final readonly class TransientHashSet extends AbstractTransientSet
 {
     public function __toString(): string
     {
-        return '<TransientSet count=' . $this->transientMap->count() . '>';
+        return '<TransientSet count=' . $this->displayCount() . '>';
     }
 
     /**

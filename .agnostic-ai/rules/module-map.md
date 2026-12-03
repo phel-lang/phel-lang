@@ -8,7 +8,7 @@ scope: src/php
 
 Each directory under `src/php/` is a module (roles: `docs/internals/architecture.md`). These conventions apply to all; a module's own rule documents only deviations and what the code cannot tell you.
 
-Paths in a module rule are relative to the module directory, except those starting with `src/`, `tests/`, `docs/`, `.agnostic-ai/` or naming a root file.
+Paths in a module rule are relative to its `scope:` directory (the module directory unless the rule is split by folder), except those starting with `src/`, `tests/`, `docs/`, `.agnostic-ai/` or naming a root file.
 
 ## Gacela Convention
 
@@ -23,6 +23,7 @@ Unless a module says "No Gacela Pattern":
 ## Facade boundaries
 
 - Interfaces in `Shared/Facade/`: Api, Build, Command, Compiler, Console, Filesystem, Formatter, Interop, Run. No interface (extend `AbstractFacade`): Balance, Fiber, Lint, Lsp, Mutate, Nrepl, Profile, Watch. Add an interface once another module injects it (`phel.core` builds `FiberFacade` directly; `Console` wraps Balance's command, never its facade).
+- Internal CLI plumbing, outside public semver (ADR 0021, `docs/stability.md`): the Api, Balance, Fiber, Lint, Lsp, Mutate, Nrepl, Profile, Run and Watch facades, and the `ApiFacadeInterface` and `RunFacadeInterface` contracts. Module rules do not repeat this.
 - Cross-module access goes through facades; inject `*FacadeInterface`, never a concrete facade. The one exception is `LspFactory::getLintFacade()` (Lint has no contract); `SatelliteFactoryFacadeInjectionTest` fails on a second. A Provider body may name a concrete facade (the locator resolves by class) but binds it under the contract when one exists.
 - A Factory may only `new` classes from its own module or `Phel\Shared`. A wanted `createX()` passthrough on a neighbour facade means the class is a pure utility for `Phel\Shared`; stateful behaviour stays behind its owner's facade.
 - `module-rules.json` (repo root) encodes the boundaries: nothing imports `Console`; `Filesystem` and `Fiber` are leaves; `Compiler` reaches only `Filesystem` outside the shared kernel; `Command` reaches only `Compiler`. PHPStan (`DeclaredModuleDependencyRule`), Psalm (`<moduleRules>` in `psalm.xml`) and `tests/php/Unit/Architecture/ModuleRulesTest` (gacela's `ModuleAssertions`) enforce it. `phpstan.neon` also runs gacela's `CrossModuleViaFacadeRule`, `CrossModuleMethodCallRule` (the five compiler types `CompilerFacadeInterface` returns are `ignoreReceivers`) and `ServiceMapMissingRule`. Add a rule only once it holds; `Lang`, `Shared` and `Config` are shared kernels and cannot be governed.
@@ -30,11 +31,11 @@ Unless a module says "No Gacela Pattern":
 
 ## Keeping module rules current
 
-Each module has `.agnostic-ai/rules/module-<name>.md` scoped to its directory; a large module adds `module-<name>-<part>.md` scoped to a subdirectory. Edit these sources, never the generated copies, then run `agnostic-ai sync`.
+Each module has `.agnostic-ai/rules/module-<name>.md` scoped to its directory; a large module adds `module-<name>-<part>.md` scoped to a subdirectory.
 
 Update the rule when a change adds, removes or re-signs a Facade method, adds or drops a Provider dependency, adds or removes a subdirectory or key class, or changes a constraint. Skip internal refactors, fixes inside existing classes and private methods.
 
-Format: flat in `.agnostic-ai/rules/` with an explicit `scope:` (a subdirectory would override it). Sections: one-line purpose, Gacela pattern (or "No Gacela Pattern"), public API, dependencies, structure, key constraints. Scannable facts, not prose.
+Format: flat in `.agnostic-ai/rules/` with an explicit `scope:`. Sections: one-line purpose, Gacela pattern (or "No Gacela Pattern"), public API, dependencies, structure, key constraints. Scannable facts, not prose.
 
 ```markdown
 ---

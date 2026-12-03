@@ -14,7 +14,7 @@
    "SERVER_NAME" "phel-lang.org"
    "QUERY_STRING" "id=10&user=foo"
    "HTTP_HOST" "phel-lang.org"
-   "HTTPS" "1"
+   "HTTPS" "off"
    "SERVER_PORT" "80"
    "REQUEST_URI" "/doc/article.php?id=10&user=foo"))
 
@@ -25,8 +25,8 @@
    ["secure request"
     (h/uri "https" nil "phel-lang.org" 443 "/doc/article.php" "id=10&user=foo" nil)
     (php/array_merge uri-server-default (php-associative-array "HTTPS" "on" "SERVER_PORT" "443"))]
-   ["secure request via proxy"
-    (h/uri "https" nil "phel-lang.org" 80 "/doc/article.php" "id=10&user=foo" nil)
+   ["forwarded scheme is ignored by default"
+    (h/uri "http" nil "phel-lang.org" 80 "/doc/article.php" "id=10&user=foo" nil)
     (php/array_merge uri-server-default (php-associative-array "HTTP_X_FORWARDED_PROTO" "https" "SERVER_PORT" "80"))]
    ["http host missing"
     (h/uri "http" nil "phel-lang.org" 80 "/doc/article.php" "id=10&user=foo" nil)
@@ -47,12 +47,58 @@
     (h/uri "http" nil "::1" 8081 "/doc/article.php" "id=10&user=foo" nil)
     (php/array_merge uri-server-default (php-associative-array "SERVER_PORT" "8081" "HTTP_HOST" "::1:8081"))]
    ["empty server variable"
-    (h/uri nil nil nil 0 nil nil nil)
+    (h/uri "http" nil nil 0 nil nil nil)
     (php-indexed-array)]])
 
 (deftest test-url
   (foreach [[name uri server] uri-examples]
     (is (= uri (h/uri-from-globals server)) name)))
+
+(deftest uri-scheme-requires-explicit-proxy-trust
+  (foreach [forwarded ["https" "javascript" "file" "https,http" "" nil (php-indexed-array "https")]]
+    (let [server (php/array_merge uri-server-default
+                                  (php-associative-array "HTTP_X_FORWARDED_PROTO" forwarded))]
+      (is (= "http" (:scheme (h/uri-from-globals server))))
+      (is (= "http" (:scheme (h/uri-from-globals server {:trusted-proxy? false}))))))
+  (let [server (php/array_merge uri-server-default
+                                (php-associative-array "HTTP_X_FORWARDED_PROTO" "https"))]
+    (is (= "https" (:scheme (h/uri-from-globals server {:trusted-proxy? true}))))))
+
+(deftest uri-scheme-only-accepts-http-and-https
+  (foreach [trusted? [false true]]
+    (foreach [scheme ["javascript" "file" "https,http" "" nil (php-indexed-array "https")]]
+      (let [server (php/array_merge uri-server-default
+                                    (php-associative-array "HTTP_X_FORWARDED_PROTO" scheme
+                                                           "REQUEST_SCHEME" scheme
+                                                           "HTTPS" "on"))]
+        (is (= "https" (:scheme (h/uri-from-globals server {:trusted-proxy? trusted?})))))))
+  (foreach [[value expected] [["http" "http"] ["https" "https"] [" HTTPS " "https"]]]
+    (let [server (php/array_merge uri-server-default
+                                  (php-associative-array "REQUEST_SCHEME" value))]
+      (is (= expected (:scheme (h/uri-from-globals server))))))
+  (is (= "https" (:scheme (h/uri-from-globals (php-associative-array "HTTPS" "1"))))))
+
+(deftest request-builder-forwards-proxy-trust
+  (let [server     (php-associative-array "REQUEST_METHOD" "GET"
+                                          "HTTP_HOST" "example.com"
+                                          "HTTP_X_FORWARDED_PROTO" "https"
+                                          "REQUEST_SCHEME" "http")
+        empty-args (php-indexed-array)]
+    (is (= "http" (get-in (h/request-from-globals-args server empty-args empty-args empty-args empty-args)
+                          [:uri :scheme])))
+    (is (= "https" (get-in (h/request-from-globals-args server empty-args empty-args empty-args empty-args
+                                                        nil {:trusted-proxy? true})
+                           [:uri :scheme])))))
+
+(deftest request-from-globals-forwards-proxy-trust
+  (let [server php/$_SERVER]
+    (try
+      (php/aset php/$GLOBALS "_SERVER" (php-associative-array "REQUEST_METHOD" "GET"
+                                                              "HTTP_X_FORWARDED_PROTO" "https"
+                                                              "REQUEST_SCHEME" "http"))
+      (is (= "http" (get-in (h/request-from-globals) [:uri :scheme])))
+      (is (= "https" (get-in (h/request-from-globals {:trusted-proxy? true}) [:uri :scheme])))
+      (finally (php/aset php/$GLOBALS "_SERVER" server)))))
 
 (deftest uri-to-string
   (is (= "https://user:pass@example.com:8080/path/123?q=abc#test"
@@ -373,12 +419,47 @@
   (foreach [[name response result] send-response-examples]
     (is (output? result (h/emit-response response)) name)))
 
-;; NOTE: The actual header strings sent by `emit-response` (via php/header)
-;; cannot be asserted from a test, since php/header writes to the SAPI and
-;; exposes nothing capturable. The tests below cover the observable parts of
-;; `emit-response`: it always echoes the body and returns nil, even when
-;; multiple-, list-, and empty-valued headers exercise the `emit-headers`
-;; branches that `test-send-response` (single string header) does not.
+;; `php/header` writes to the SAPI and exposes nothing a CLI test can read, so
+;; the arguments it is given are checked through the private `header-calls`,
+;; and the tests after these cover what `emit-response` does observably: it
+;; echoes the body and returns nil.
+
+(def- header-calls (Phel/getDefinition "phel.http" "header-calls"))
+
+(defn- header-lines [headers]
+  (vec (for [[line replace] :in (header-calls {:status 200 :headers headers})] [line replace])))
+
+(deftest test-header-calls-send-integer-values
+  (is (= [["Content-Length: 12" true] ["X-Big: 99999999999999999999" true]]
+         (header-lines {:content-length 12 :x-big 99999999999999999999}))))
+
+(deftest test-header-calls-replace-except-set-cookie-later-values-and-repeated-names
+  (is (= [["Cache-Control: no-store" true]
+          ["Set-Cookie: a=1" false]
+          ["Set-Cookie: b=2" false]
+          ["Vary: Accept" true]
+          ["Vary: Origin" false]
+          ["VARY: Cookie" false]]
+         (header-lines {:cache-control "no-store" :set-cookie ["a=1" "b=2"] :vary ["Accept" "Origin"] "VARY" "Cookie"}))))
+
+(deftest test-header-calls-read-any-sequence-of-values
+  (is (= [["Set-Cookie: a=1" false] ["Set-Cookie: b=2" false]]
+         (header-lines {:set-cookie (map #(str % "=" (inc %2)) ["a" "b"] [0 1])})))
+  (is (= [["X-One: v" true]] (header-lines {:x-one #{"v"}}))))
+
+(deftest test-header-calls-skip-nil-values
+  (is (= [] (header-lines {:x-skip nil :x-list [nil]}))))
+
+(deftest test-header-calls-throw-for-other-values
+  (is (thrown-with-msg? \InvalidArgumentException #"Header X-Map must be a string, an integer or a list of them"
+                        (header-lines {:x-map {:a 1}})))
+  (is (thrown? \InvalidArgumentException (header-lines {:content-length 12.0})))
+  (is (thrown? \InvalidArgumentException (header-lines {:x-flag true})))
+  (is (thrown? \InvalidArgumentException (header-lines {:x ["ok" {:a 1}]}))))
+
+(deftest test-header-calls-default-a-nil-status-to-200
+  (is (= [["X-A: 1" true 200]] (header-calls {:status nil :headers {:x-a "1"}})))
+  (is (= [["X-A: 1" true 404]] (header-calls {:status 404 :headers {:x-a "1"}}))))
 
 (deftest test-emit-response-returns-nil
   ;; `emit-response` echoes the body straight to the SAPI; capture it in an
@@ -499,3 +580,7 @@
       "a missing host")
   (is (= "This is not a valid uri: http://[::1]:99999/x" (uri-error "http://[::1]:99999/x"))
       "an IPv6 host with an out-of-range port"))
+
+(deftest test-json-response-throws-for-a-body-json-cannot-hold
+  (is (thrown? \JsonException (h/json-response 200 {:name (php/hex2bin "636166e9")}))
+      "no 200 with an empty body"))

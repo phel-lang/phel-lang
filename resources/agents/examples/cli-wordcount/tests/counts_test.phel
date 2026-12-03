@@ -16,7 +16,7 @@
 
 (deftest counts-multiline
   (let [r (c/count-text "a b\nc d e\n")]
-    (is (= 3 (get r :lines)))
+    (is (= 2 (get r :lines)))
     (is (= 5 (get r :words)))))
 
 (deftest format-tabs-separated

@@ -31,6 +31,7 @@ final readonly class OpenForm
         Token::T_OPEN_BRACKET => ']',
         Token::T_OPEN_BRACE => '}',
         Token::T_HASH_OPEN_BRACE => '}',
+        Token::T_NAMESPACED_MAP => '}',
     ];
 
     private const array FORM_NAME_FOR_OPENER = [
@@ -39,6 +40,7 @@ final readonly class OpenForm
         Token::T_OPEN_BRACKET => 'vector',
         Token::T_OPEN_BRACE => 'map',
         Token::T_HASH_OPEN_BRACE => 'set',
+        Token::T_NAMESPACED_MAP => 'map',
     ];
 
     /** PHEL103 is spelled `UNTERMINATED_TABLE` from when `#{}` sets were still written as tables. */
@@ -48,6 +50,7 @@ final readonly class OpenForm
         Token::T_OPEN_BRACKET => ErrorCode::UNTERMINATED_VECTOR,
         Token::T_OPEN_BRACE => ErrorCode::UNTERMINATED_MAP,
         Token::T_HASH_OPEN_BRACE => ErrorCode::UNTERMINATED_TABLE,
+        Token::T_NAMESPACED_MAP => ErrorCode::UNTERMINATED_MAP,
     ];
 
     public function __construct(

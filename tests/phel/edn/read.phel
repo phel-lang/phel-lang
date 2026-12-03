@@ -87,3 +87,69 @@
   (is (false?
        (.has (Phel.Lang.TagRegistry/getInstance) "myapp/x"))
       "custom reader unregistered after call"))
+
+(def- uuid-text "550e8400-e29b-41d4-a716-446655440000")
+
+(deftest test-read-options-first
+  (is (= :e (edn/read-string {:eof :e} "")) "options first, as in Clojure")
+  (is (= :e (edn/read-string {:eof :e} " ;only a comment\n")))
+  (is (= 42 (edn/read-string {:eof :e} "42")))
+  (is (= :old (edn/read-string "" {:eof :old})) "string first still reads options second"))
+
+(deftest test-read-nil-is-not-end-of-input
+  (is (nil? (edn/read-string {:eof :e} "nil")))
+  (is (= [1 nil 2] (edn/read-string-all "1 nil 2"))))
+
+(deftest test-read-options-first-without-eof-throws-at-end-of-input
+  (is (thrown? \InvalidArgumentException (edn/read-string {} " ")))
+  (is (nil? (edn/read-string " ")) "one argument still returns nil"))
+
+(deftest test-read-non-string-input
+  (is (nil? (edn/read-string nil)))
+  (is (nil? (edn/read-string {} nil)))
+  (is (thrown? \InvalidArgumentException (edn/read-string :foo))))
+
+(deftest test-read-default-reader
+  (let [default (fn [tag v] [:default tag v])]
+    (is (= [:default 'foo 42] (edn/read-string {:default default} "#foo 42")))
+    (is (= [:default 'my/bar 42] (edn/read-string {:default default} "#my/bar 42")))
+    (is (php/instanceof (edn/read-string {:default default} (str "#uuid \"" uuid-text "\"")) Phel.Lang.UUID)
+        "a built-in tag keeps its reader")
+    (is (= [[:foo 1] [:default 'my/bar 2]]
+           (edn/read-string {:readers {'my/foo (fn [x] [:foo x])} :default default} "[#my/foo 1 #my/bar 2]"))))
+  (is (thrown? \Exception (edn/read-string "#foo 42")) "the default reader is removed after the call"))
+
+(deftest test-read-readers-override-built-in-tags
+  (is (= :override (edn/read-string {:readers {'uuid (constantly :override)}} (str "#uuid \"" uuid-text "\""))))
+  (is (= :override (edn/read-string {:readers {'inst (constantly :override)}} "#inst \"2010-11-12T13:14:15.666-05:00\"")))
+  (is (php/instanceof (edn/read-string (str "#uuid \"" uuid-text "\"")) Phel.Lang.UUID) "the built-in reader comes back"))
+
+(deftest test-read-tokens-edn-rejects
+  (is (thrown? \InvalidArgumentException (edn/read-string "::foo")))
+  (is (thrown? \InvalidArgumentException (edn/read-string "foo/")))
+  (is (thrown? \InvalidArgumentException (edn/read-string "/foo")))
+  (is (thrown? \InvalidArgumentException (edn/read-string "\\o18")))
+  (is (thrown? \InvalidArgumentException (edn/read-string "\\o8")))
+  (is (= '/ (edn/read-string "/")))
+  (is (= (symbol "foo//") (edn/read-string "foo//"))))
+
+(deftest test-read-reader-gaps
+  (is (= (keyword "/") (edn/read-string ":/")))
+  (is (= 2/3 (edn/read-string "+02/03")))
+  (is (= -2/3 (edn/read-string "-02/03")))
+  (is (= (php/mb_chr 255 "UTF-8") (edn/read-string "\\o377")))
+  (is (= {:foo/bar 1 :foo/baz {:buzz 2}} (edn/read-string "#:foo{:bar 1 :baz {:buzz 2}}")))
+  (is (thrown? \Exception (edn/read-string (str "#{#uuid \"" uuid-text "\" #uuid \"" uuid-text "\"}"))))
+  (is (thrown? \Exception (edn/read-string (str "{#uuid \"" uuid-text "\" 1 #uuid \"" uuid-text "\" 2}"))))
+  (is (= (edn/read-string (str "#uuid \"" uuid-text "\""))
+         (edn/read-string (str "#uuid  ;comment\r\n\t,#_foo\"" uuid-text "\"")))
+      "a comment and a discarded symbol may sit between a tag and its string"))
+
+(deftest test-read-lone-carriage-return
+  (is (= 1 (edn/read-string "1\r")) "a lone CR is whitespace")
+  (is (= nil (edn/read-string "  \r ")) "only whitespace reads as nil")
+  (is (= 3 (edn/read-string ";foo\r3\n5")) "a lone CR ends a comment"))
+
+(deftest test-read-comment-right-after-an-atom
+  (is (= {:a 1 :c 3} (edn/read-string "{:a 1;:b 2\n:c 3}")) "; ends a number")
+  (is (= [:a] (edn/read-string "[:a;x\n]")) "; ends a keyword"))

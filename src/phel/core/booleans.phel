@@ -50,7 +50,7 @@
     1 (first args)
     (let [v (gensym)]
       `(let [~v ~(first args)]
-         (if ~v ~v (or ~@(next args)))))))
+         (if ~v ~v (phel.core/or ~@(next args)))))))
 
 (defmacro and
   "Evaluates expressions left to right, returning the first falsy value or the last value."
@@ -61,7 +61,7 @@
     1 (first args)
     (let [v (gensym)]
       `(let [~v ~(first args)]
-         (if ~v (and ~@(next args)) ~v)))))
+         (if ~v (phel.core/and ~@(next args)) ~v)))))
 
 (defn keyword
   "Creates a new Keyword.
@@ -508,7 +508,14 @@
   (cond
     (nil? coll) false
     (php/instanceof coll ContainsInterface) (.contains coll key)
-    (php/is_array coll) (php/array_key_exists key coll)
+    (php/is_array coll) (cond
+                          (or (php/is_int key) (php/is_string key)) (php/array_key_exists key coll)
+                          ;; Clojure truncates any number key to an index.
+                          (php/is_float key)                        (php/array_key_exists (php/intval key) coll)
+                          (php/instanceof key BigInt)               false
+                          :else                                     (throw (new InvalidArgumentException
+                                                                                (str "contains? on a PHP array expects a number or string key, got "
+                                                                                     (php/get_debug_type key)))))
     (php/is_string coll) (and (php/is_int key) (php/>= key 0) (php/< key (php/mb_strlen coll)))
     (throw (new InvalidArgumentException
                 (str "cannot call 'contains?' on "

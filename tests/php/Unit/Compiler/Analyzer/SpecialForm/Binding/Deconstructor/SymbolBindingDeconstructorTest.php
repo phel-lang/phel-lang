@@ -40,8 +40,10 @@ final class SymbolBindingDeconstructorTest extends TestCase
 
         $this->deconstructor->deconstruct($bindings, $binding, self::EXAMPLE_VALUE);
 
-        self::assertEquals([
-            [Symbol::createGenerated('__phel_1'), self::EXAMPLE_VALUE],
-        ], $bindings);
+        self::assertCount(1, $bindings);
+        [$fresh, $value] = $bindings[0];
+        self::assertSame('__phel_1', $fresh->getName());
+        self::assertTrue($fresh->isGenerated());
+        self::assertSame(self::EXAMPLE_VALUE, $value);
     }
 }

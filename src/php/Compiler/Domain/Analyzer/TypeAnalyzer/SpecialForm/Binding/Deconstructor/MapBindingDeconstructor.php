@@ -18,6 +18,7 @@ use Phel\Lang\Keyword;
 use Phel\Lang\SourceLocation;
 use Phel\Lang\Symbol;
 use Phel\Lang\TypeInterface;
+use Phel\Shared\CompilerConstants;
 use Phel\Shared\Exceptions\ErrorCode;
 use Phel\Shared\Printer\Printer;
 
@@ -274,7 +275,7 @@ final class MapBindingDeconstructor implements BindingDeconstructorInterface
         float|bool|int|string|TypeInterface|null $default,
     ): PersistentListInterface {
         $containsCheck = Phel::list([
-            Symbol::create('contains?')->copyLocationFrom($binding),
+            Symbol::createForNamespace(CompilerConstants::PHEL_CORE_NAMESPACE, 'contains?')->copyLocationFrom($binding),
             $this->mapSymbol,
             $key,
         ])->copyLocationFrom($binding);

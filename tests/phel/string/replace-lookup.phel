@@ -1,0 +1,50 @@
+(ns phel-test.string.replace-lookup
+  (:require phel.test :refer [deftest is])
+  (:require phel.string :as s))
+
+;; In Clojure a map, keyword or set is a function, so `replace` looks each match
+;; up in it. Phel used to hand those to `preg_replace`, which printed the map
+;; once per match.
+
+(deftest test-replace-looks-each-match-up-in-a-map
+  (is (= "1 2 1" (s/replace "a b a" #"a|b" {"a" "1" "b" "2"}))))
+
+(deftest test-replace-first-looks-the-match-up-in-a-map
+  (is (= "1 b a" (s/replace-first "a b a" #"a|b" {"a" "1" "b" "2"}))))
+
+(deftest test-replace-with-groups-looks-up-the-group-vector
+  (is (= "x-y" (s/replace "ab-cd" #"(\w)(\w)" {["ab" "a" "b"] "x" ["cd" "c" "d"] "y"}))))
+
+(deftest test-replace-with-a-set-keeps-members
+  (is (= "a b" (s/replace "a b" #"a|b" #{"a" "b"}))))
+
+
+(deftest test-replace-with-a-literal-string-match-uses-the-map
+  (is (= "1b1" (s/replace "aba" "a" {"a" "1"}))))
+
+(deftest test-a-lookup-miss-throws
+  (is (thrown? \InvalidArgumentException (s/replace "a c" #"a|c" {"a" "1"})))
+  (is (thrown? \InvalidArgumentException (s/replace "x" #"x" :x))))
+
+(deftest test-a-string-replacement-is-unchanged
+  (is (= "lmostAay igPay atinLay" (s/replace "Almost Pig Latin" #"\b(\w)(\w+)\b" "$2$1ay")))
+  (is (= "yy" (s/replace "xx" "x" "y")))
+  (is (= "yx" (s/replace-first "xx" "x" "y"))))
+
+(deftest test-a-function-replacement-is-unchanged
+  (is (= "Hello World" (s/replace "hello world" #"\b." s/upper-case))))
+
+(deftest test-a-group-that-did-not-take-part-is-nil
+  (is (= "1 2" (s/replace "x c" #"x|(c)" {["x" nil] "1" ["c" "c"] "2"}))))
+
+(deftest test-a-looked-up-value-is-literal
+  (is (= "$0\\1x" (s/replace "a" #"(a)" {["a" "a"] "$0\\1x"}))))
+
+(deftest test-replace-first-looks-up-the-group-vector
+  (is (= "x-cd" (s/replace-first "ab-cd" #"(\w)(\w)" {["ab" "a" "b"] "x" ["cd" "c" "d"] "y"}))))
+
+(deftest test-named-groups-key-by-number-only
+  (is (= "1" (s/replace "a" #"(?<x>a)" {["a" "a"] "1"}))))
+
+(deftest test-a-vector-replacement-throws
+  (is (thrown? \InvalidArgumentException (s/replace "a" #"a" ["x"]))))

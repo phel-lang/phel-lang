@@ -54,7 +54,7 @@ final class ClientConnection
     /**
      * Read whatever is available and return any completed bencode messages.
      *
-     * @return list<array<string, mixed>|int|list<mixed>|string>
+     * @return list<array<array-key, mixed>>
      */
     public function readMessages(): array
     {

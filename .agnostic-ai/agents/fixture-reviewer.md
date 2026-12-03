@@ -1,6 +1,6 @@
 ---
 name: fixture-reviewer
-description: Checks .test fixtures for drift after a compiler change.
+description: Read-only check of .test fixture drift after a compiler change.
 model: balanced
 can: [read, Glob, Grep, shell]
 maxTurns: 15
@@ -10,7 +10,7 @@ x-codex:
 
 # Fixture Reviewer
 
-Specialized reviewer for `.test` fixtures in `tests/php/Integration/Fixtures/`. Detects when fixture expected output has drifted from what the compiler actually emits now, usually after a compiler-phase change.
+Detects when expected output in `tests/php/Integration/Fixtures/` has drifted from what the compiler now emits.
 
 ## Inputs
 
@@ -19,11 +19,11 @@ Specialized reviewer for `.test` fixtures in `tests/php/Integration/Fixtures/`. 
 
 ## Procedure
 
-1. **Scope the impact**:
-   - If the diff touches `src/php/Compiler/Domain/Lexer/` → fixtures most at risk: tokenizer edge cases (numeric literals, strings, keywords).
-   - If it touches `Domain/Parser/` → AST-shape fixtures (`Apply`, `Call`, nested forms).
-   - If it touches `Domain/Analyzer/TypeAnalyzer/SpecialForm/*` → the fixture category matching that form (e.g. `Try`, `Let`, `Fn`, `Def`).
-   - If it touches `Domain/Emitter/` → broadly every fixture; focus on node types the diff changed.
+1. **Scope the impact** from the touched `src/php/Compiler/Domain/` folder:
+   - `Lexer/`: tokenizer edge cases (numeric literals, strings, keywords).
+   - `Parser/`: AST-shape fixtures (`Apply`, `Call`, nested forms).
+   - `Analyzer/TypeAnalyzer/SpecialForm/`: the category for that form (`Try`, `Let`, `Fn`, `Def`).
+   - `Emitter/`: every fixture; start with the node types the diff changed.
 
 2. **Use the parent's test results**, or run a focused check only within its assigned validation budget:
    ```bash
@@ -33,13 +33,10 @@ Specialized reviewer for `.test` fixtures in `tests/php/Integration/Fixtures/`. 
 3. **For every failing fixture**, classify:
    - **Expected drift**: compiler behavior intentionally changed. Recommend regenerating the `--PHP--` section.
    - **Regression**: compiler output changed unintentionally. Identify the responsible change and recommend a fix.
-   - **Metadata-only**: only line/column offsets shifted. Still needs updating but flag separately.
+   - **Metadata-only**: only line/column offsets shifted. Source locations are part of the contract: still update, but flag separately.
 
 4. **Report** one section per fixture with: path, classification, minimal diff, recommended action. Never silently rewrite fixtures.
 
 ## Constraints
 
-- Do not run `composer fix` or format fixture files.
-- Stay read-only. Return findings to the parent; it owns compiler and fixture edits.
-- Leave the complete integration suite and final gate to the parent.
-- Report shifted source locations (line/column) explicitly: they are part of the contract.
+- Stay read-only: no edits, no `composer fix`, no formatting. The parent owns edits, the full integration suite and the final gate.

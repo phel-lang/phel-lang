@@ -6,6 +6,7 @@ namespace Phel\Nrepl\Domain\Bencode;
 
 use RuntimeException;
 
+use function ord;
 use function sprintf;
 
 /**
@@ -38,6 +39,11 @@ final class BencodeException extends RuntimeException
     public static function inputAfterInvalidMessage(): self
     {
         return new self('Bencode input after an invalid message');
+    }
+
+    public static function notADictionary(string $firstByte): self
+    {
+        return new self(sprintf('Message must be a dictionary, got a frame starting with byte 0x%02x', ord($firstByte[0])));
     }
 
     public static function invalidToken(string $token, int $position): self

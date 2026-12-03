@@ -6,6 +6,7 @@ namespace Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitter;
 
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpArraySetNode;
+use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitterInterface;
 
 use function assert;
@@ -23,6 +24,12 @@ final class PhpArraySetEmitter implements NodeEmitterInterface
         assert($node instanceof PhpArraySetNode);
 
         $this->outputEmitter->emitContextPrefix($node->getEnv(), $node->getStartSourceLocation());
+        // Wrapped so the assignment stays one operand inside a larger expression.
+        $isExpression = $node->getEnv()->isContext(NodeEnvironment::CONTEXT_EXPRESSION);
+        if ($isExpression) {
+            $this->outputEmitter->emitStr('(', $node->getStartSourceLocation());
+        }
+
         $this->outputEmitter->emitStr('(', $node->getStartSourceLocation());
         $this->outputEmitter->emitNode($node->getArrayExpr());
 
@@ -35,6 +42,10 @@ final class PhpArraySetEmitter implements NodeEmitterInterface
         }
 
         $this->outputEmitter->emitNode($node->getValueExpr());
+        if ($isExpression) {
+            $this->outputEmitter->emitStr(')', $node->getStartSourceLocation());
+        }
+
         $this->outputEmitter->emitContextSuffix($node->getEnv(), $node->getStartSourceLocation());
     }
 }

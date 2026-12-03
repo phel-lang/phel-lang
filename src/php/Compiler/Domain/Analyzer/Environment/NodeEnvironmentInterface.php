@@ -19,6 +19,11 @@ interface NodeEnvironmentInterface extends ContextualEnvironmentInterface
 
     public function hasLocal(Symbol $x): bool;
 
+    /**
+     * The innermost `_` local in scope, which a read of `_` refers to.
+     */
+    public function getUnderscoreLocal(): ?Symbol;
+
     public function getShadowed(Symbol $local): ?Symbol;
 
     public function isShadowed(Symbol $local): bool;
@@ -75,6 +80,24 @@ interface NodeEnvironmentInterface extends ContextualEnvironmentInterface
     public function withBoundTo(string $boundTo): self;
 
     /**
+     * Names a `let`/`loop` binding's init after the current boundTo
+     * (`ns\f.x`), keeping the def it belongs to for self-calls.
+     */
+    public function withBoundToBinding(string $name): self;
+
+    /**
+     * Marks a scope whose `$this` is not the def'd fn (a nested multi-arity
+     * fn's class, a reify or struct method), so a call to the def's name
+     * there is an ordinary call.
+     */
+    public function withoutSelfCall(): self;
+
+    /**
+     * The `ns\name` a call resolves to `$this` for, or null when none does.
+     */
+    public function getSelfCallTarget(): ?string;
+
+    /**
      * Marks the env of a `def`-owned single-arity fn whose return-type
      * inference is deferred to `DefSymbol`. Set so `FnSymbol::analyzeSingle`
      * skips its inline {@see \Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm\ReturnTypeInferrer}
@@ -85,6 +108,12 @@ interface NodeEnvironmentInterface extends ContextualEnvironmentInterface
     public function withReturnInferenceDeferred(bool $deferred): self;
 
     public function getCurrentRecurFrame(): ?RecurFrame;
+
+    /**
+     * Whether a fn body or `loop` opened between the form that set boundTo
+     * and this environment.
+     */
+    public function hasRecurFrameSinceBoundTo(): bool;
 
     public function getBoundTo(): string;
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm;
 
+use Closure;
+use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\DoNode;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
@@ -29,7 +31,7 @@ final class DoSymbol implements SpecialFormAnalyzerInterface
     /**
      * @param PersistentListInterface<mixed> $list
      */
-    public function analyze(PersistentListInterface $list, NodeEnvironmentInterface $env): DoNode
+    public function analyze(PersistentListInterface $list, NodeEnvironmentInterface $env): AbstractNode
     {
         $sym = $list->first();
         if (!$sym instanceof Symbol || $sym->getName() !== Symbol::NAME_DO) {
@@ -38,6 +40,18 @@ final class DoSymbol implements SpecialFormAnalyzerInterface
 
         /** @var PersistentListInterface<mixed>|null $forms */
         $forms = $list->cdr();
+
+        $compileForm = $this->analyzer->topLevelFormCompiler($list, $env);
+        if ($compileForm instanceof Closure && $forms !== null) {
+            $last = $forms->first();
+            for ($rest = $forms->cdr(); $rest !== null; $rest = $rest->cdr()) {
+                $compileForm($last);
+                $last = $rest->first();
+            }
+
+            return $this->analyzer->analyze($last, $env);
+        }
+
         $stmts = [];
         for (; $forms !== null; $forms = $forms->cdr()) {
             if ($forms->cdr() === null && $stmts === []) {

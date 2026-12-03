@@ -6,9 +6,9 @@ namespace Phel\Compiler\Domain\Analyzer\Environment;
 
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
-use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpClassNameNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpVarNode;
+use Phel\Compiler\Domain\Analyzer\Ast\SourcePathNode;
 use Phel\Compiler\Domain\Analyzer\BareHostClass;
 use Phel\Compiler\Domain\Analyzer\PhpClassLike;
 use Phel\Compiler\Domain\Analyzer\PhpIdentifier;
@@ -54,16 +54,20 @@ final readonly class SymbolResolver
         $strName = $name->getName();
 
         if ($strName === '__DIR__') {
-            return new LiteralNode(
+            return new SourcePathNode(
                 $env,
                 $this->magicConstantResolver->resolveDir($name->getStartLocation()),
+                true,
+                $name->getStartLocation(),
             );
         }
 
         if ($strName === '__FILE__') {
-            return new LiteralNode(
+            return new SourcePathNode(
                 $env,
                 $this->magicConstantResolver->resolveFile($name->getStartLocation()),
+                false,
+                $name->getStartLocation(),
             );
         }
 
@@ -207,7 +211,26 @@ final readonly class SymbolResolver
             return false;
         }
 
-        return $resolver->resolveBundledNamespace($namespace);
+        $callerNamespace = $this->globalEnv->getNs();
+        $registry = Registry::getInstance();
+        $callerDefinitions = [];
+        foreach (['*ns*', '*file*'] as $name) {
+            if ($registry->isDefined(CompilerConstants::PHEL_CORE_NAMESPACE, $name)) {
+                $callerDefinitions[$name] = [
+                    $registry->getDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, $name),
+                    $registry->getDefinitionMetaData(CompilerConstants::PHEL_CORE_NAMESPACE, $name),
+                ];
+            }
+        }
+
+        try {
+            return $resolver->resolveBundledNamespace($namespace);
+        } finally {
+            $this->globalEnv->setNs($callerNamespace);
+            foreach ($callerDefinitions as $name => [$value, $meta]) {
+                $registry->addDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, $name, $value, $meta);
+            }
+        }
     }
 
     /**
@@ -300,7 +323,16 @@ final readonly class SymbolResolver
             $referNs = $refers[$name->getName()]->getName();
 
             return $this->resolveInterfaceOrDefinition($name, $env, $referNs)
-                ?? $this->resolveInterfaceOrDefinition($name, $env, CompilerConstants::PHEL_CORE_NAMESPACE);
+                ?? $this->resolveCoreName($name, $env, $currentNs);
+        }
+
+        return $this->resolveCoreName($name, $env, $currentNs);
+    }
+
+    private function resolveCoreName(Symbol $name, NodeEnvironmentInterface $env, string $currentNs): ?AbstractNode
+    {
+        if (!$this->globalEnv->isCoreNameReferred($currentNs, $name->getName())) {
+            return null;
         }
 
         return $this->resolveInterfaceOrDefinition($name, $env, CompilerConstants::PHEL_CORE_NAMESPACE);

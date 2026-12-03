@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace Phel\Shared\Facade;
 
 use Gacela\Framework\Health\ModuleHealthCheckInterface;
+
 use Phel\Shared\CompiledFile;
+use Phel\Shared\Exceptions\CompilerException;
 use Phel\Shared\NamespaceInformation;
 
 interface BuildFacadeInterface
 {
+    public function refreshNamespaceScans(): void;
+
     /**
      * Extracts the namespace from a given file. It expects that the
      * first statement in the file is the 'ns statement.
@@ -23,11 +27,16 @@ interface BuildFacadeInterface
      * The result is topologically sorted. That means that file that have dependencies
      * to other files are sorted behind the files that have no dependencies.
      *
+     * A file whose `ns` form does not compile is skipped, unless
+     * `$failOnInvalidNsForm` is set: then its `CompilerException` is thrown.
+     *
      * @param list<string> $directories The list of the directories
+     *
+     * @throws CompilerException with `$failOnInvalidNsForm`, located on the bad `ns` form
      *
      * @return list<NamespaceInformation>
      */
-    public function getNamespaceFromDirectories(array $directories): array;
+    public function getNamespaceFromDirectories(array $directories, bool $failOnInvalidNsForm = false): array;
 
     /**
      * Gets a list of all dependencies for a given list of namespaces. It first extracts all

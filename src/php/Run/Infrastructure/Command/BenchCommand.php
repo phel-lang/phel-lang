@@ -83,7 +83,9 @@ final class BenchCommand extends Command
     private ?AbBenchRunner $abRunner = null;
 
     /**
-     * @return list<int>
+     * @phpstan-return list<int>
+     *
+     * @psalm-return list<\SIG*>
      */
     #[Override]
     public function getSubscribedSignals(): array

@@ -51,6 +51,24 @@ final class LiteralArithmeticFolderTest extends TestCase
         }
     }
 
+    public function test_int_arithmetic_above_two_pow_53_stays_exact(): void
+    {
+        self::assertSame(9_007_199_254_740_993, $this->folder->compute('inc', [9_007_199_254_740_992]));
+        self::assertSame(9_007_199_254_740_991, $this->folder->compute('dec', [9_007_199_254_740_992]));
+        self::assertSame(2_000_000_000_000_000_002, $this->folder->compute('+', [1_000_000_000_000_000_001, 1_000_000_000_000_000_001]));
+        self::assertSame(4_611_686_018_427_387_903, $this->folder->compute('-', [4_611_686_018_427_387_904, 1]));
+        self::assertSame(9_007_199_254_740_993, $this->folder->compute('*', [9_007_199_254_740_993, 1]));
+        self::assertSame(9_007_199_254_740_993, $this->folder->compute('+', [9_007_199_254_740_993]));
+    }
+
+    public function test_underflow_below_int_min_bails_to_null(): void
+    {
+        self::assertNull($this->folder->compute('-', [PHP_INT_MIN, 1]));
+        self::assertNull($this->folder->compute('dec', [PHP_INT_MIN]));
+        self::assertNull($this->folder->compute('+', [PHP_INT_MIN, -1]));
+        self::assertNull($this->folder->compute('*', [PHP_INT_MIN, -1]));
+    }
+
     public function test_equality_is_type_strict(): void
     {
         self::assertTrue($this->folder->compute('=', [1, 1]));
@@ -90,6 +108,11 @@ final class LiteralArithmeticFolderTest extends TestCase
         self::assertNull($this->folder->compute('abs', [PHP_INT_MIN]));
     }
 
+    public function test_negation_of_int_min_keeps_runtime_promotion(): void
+    {
+        self::assertNull($this->folder->compute('-', [PHP_INT_MIN]));
+    }
+
     public function test_min_with_nan_bails_to_null(): void
     {
         self::assertNull($this->folder->compute('min', [1, NAN]));
@@ -111,5 +134,27 @@ final class LiteralArithmeticFolderTest extends TestCase
     public function test_unknown_fn_is_not_folded(): void
     {
         self::assertNull($this->folder->compute('not-a-fold', [1, 2]));
+    }
+
+    public function test_quot_of_int_min_by_minus_one_is_not_folded(): void
+    {
+        self::assertNull($this->folder->compute('quot', [PHP_INT_MIN, -1]));
+    }
+
+    public function test_min_and_max_return_the_later_operand_on_a_tie(): void
+    {
+        self::assertSame(1.0, $this->folder->compute('min', [1, 1.0]));
+        self::assertSame(1, $this->folder->compute('min', [1.0, 1]));
+        self::assertSame(1.0, $this->folder->compute('max', [1, 1.0]));
+        self::assertSame(1.0, $this->folder->compute('max', [1, 1, 1.0]));
+        self::assertSame(-1, $this->folder->compute('min', [3, -1, 2]));
+    }
+
+    public function test_addition_keeps_negative_zero(): void
+    {
+        self::assertSame('-0', (string) $this->folder->compute('+', [-0.0]));
+        self::assertSame('-0', (string) $this->folder->compute('+', [-0.0, -0.0]));
+        self::assertSame(0, $this->folder->compute('+', []));
+        self::assertSame(1, $this->folder->compute('*', []));
     }
 }

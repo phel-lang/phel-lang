@@ -8,9 +8,9 @@ use Phel;
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\FnNode;
 use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
-use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpClassNameNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpVarNode;
+use Phel\Compiler\Domain\Analyzer\Ast\SourcePathNode;
 use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironment;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Analyzer\Exceptions\DuplicateDefinitionException;
@@ -77,10 +77,12 @@ final class GlobalEnvironmentTest extends TestCase
         $sym = Symbol::create('__DIR__');
         $sym->setStartLocation(new SourceLocation(__FILE__, 0, 0));
 
-        $this->assertEquals(
-            new LiteralNode($nodeEnv, __DIR__),
-            $env->resolve($sym, $nodeEnv),
-        );
+        $node = $env->resolve($sym, $nodeEnv);
+
+        self::assertInstanceOf(SourcePathNode::class, $node);
+        self::assertSame(__DIR__, $node->getValue());
+        self::assertTrue($node->isDirectory());
+        self::assertSame($sym->getStartLocation(), $node->getStartSourceLocation());
     }
 
     public function test_resolve_file(): void
@@ -90,10 +92,12 @@ final class GlobalEnvironmentTest extends TestCase
         $sym = Symbol::create('__FILE__');
         $sym->setStartLocation(new SourceLocation(__FILE__, 0, 0));
 
-        $this->assertEquals(
-            new LiteralNode($nodeEnv, __FILE__),
-            $env->resolve($sym, $nodeEnv),
-        );
+        $node = $env->resolve($sym, $nodeEnv);
+
+        self::assertInstanceOf(SourcePathNode::class, $node);
+        self::assertSame(__FILE__, $node->getValue());
+        self::assertFalse($node->isDirectory());
+        self::assertSame($sym->getStartLocation(), $node->getStartSourceLocation());
     }
 
     public function test_resolve_absolute_php_class(): void
@@ -457,6 +461,22 @@ final class GlobalEnvironmentTest extends TestCase
         self::assertNull($env->getDefinition('foo-bar', Symbol::create('other')));
     }
 
+    public function test_runtime_nil_definition_resolves_without_an_analyzer_registration(): void
+    {
+        $env = new GlobalEnvironment();
+        $env->setNs('from-file');
+
+        $symbol = Symbol::create('later');
+        $meta = Phel::map(Keyword::create('doc'), 'Forward declaration');
+        Phel::addDefinition('from_file', 'later', null, $meta);
+
+        self::assertTrue($env->hasDefinition('from-file', $symbol));
+        self::assertSame($meta, $env->getDefinition('from-file', $symbol));
+        self::assertInstanceOf(GlobalVarNode::class, $env->resolve($symbol, NodeEnvironment::empty()));
+        self::assertFalse($env->hasDefinition('from-file', Symbol::create('missing')));
+        self::assertNull($env->getDefinition('from-file', Symbol::create('missing')));
+    }
+
     public function test_add_duplicate_definition_points_at_the_redefinition_and_names_the_first_one(): void
     {
         $env = new GlobalEnvironment();
@@ -586,6 +606,45 @@ final class GlobalEnvironmentTest extends TestCase
         $env->leaveAnalysisMode();
 
         $this->assertFalse($env->isAnalysisMode());
+    }
+
+    public function test_rejected_namespaces_roll_back_at_the_outer_analysis_exit(): void
+    {
+        $env = new GlobalEnvironment();
+        $env->setNs('original');
+
+        $symbol = Symbol::create('value');
+
+        $env->enterAnalysisMode();
+        $env->setNs('rejected');
+        $env->addDefinition('rejected', $symbol);
+        $env->enterAnalysisMode();
+        $env->rejectNamespace();
+        $env->leaveAnalysisMode();
+        $this->assertTrue($env->hasDefinition('rejected', $symbol));
+        $this->assertSame('rejected', $env->getNs());
+
+        $env->leaveAnalysisMode();
+        $this->assertFalse($env->hasDefinition('rejected', $symbol));
+        $this->assertSame('original', $env->getNs());
+
+        $env->enterAnalysisMode();
+        $env->addDefinition('valid', $symbol);
+        $env->leaveAnalysisMode();
+        $this->assertTrue($env->hasDefinition('valid', $symbol));
+    }
+
+    public function test_rejecting_a_namespace_outside_analysis_does_not_taint_the_next_pass(): void
+    {
+        $env = new GlobalEnvironment();
+        $symbol = Symbol::create('value');
+
+        $env->rejectNamespace();
+        $env->enterAnalysisMode();
+        $env->addDefinition('valid', $symbol);
+        $env->leaveAnalysisMode();
+
+        $this->assertTrue($env->hasDefinition('valid', $symbol));
     }
 
     public function test_interface_methods_round_trip(): void

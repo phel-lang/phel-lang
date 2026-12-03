@@ -12,6 +12,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\DefNode;
 use Phel\Compiler\Domain\Analyzer\Ast\DoNode;
 use Phel\Compiler\Domain\Analyzer\Ast\FnNode;
 use Phel\Compiler\Domain\Analyzer\Ast\ForeachNode;
+use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\IfNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LetNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
@@ -48,6 +49,8 @@ use function array_slice;
  * global-fn call site when call-site caching is enabled. Stops at nested
  * function boundaries (FnNode / MultiFnNode / ReifyNode method bodies)
  * because each has its own static scope.
+ *
+ * @phpstan-import-type LoweredMatch from IfChainMatchLowerer
  *
  * @internal
  */
@@ -100,6 +103,16 @@ final readonly class BodyConstantScanner
             return;
         }
 
+        if ($node instanceof IfNode) {
+            $comparison = IfChainMatchLowerer::parseEqualityCall($node->getTestExpr());
+            if ($comparison !== null) {
+                $this->reserveKeywordValue($comparison[1], $scope);
+                $this->walk($node->getThenExpr(), $scope, $cacheCalls);
+                $this->walk($node->getElseExpr(), $scope, $cacheCalls);
+                return;
+            }
+        }
+
         if ($cacheCalls
             && $node instanceof CallNode
             && GlobalCallTarget::isCacheableGlobalFnCall($node)
@@ -107,6 +120,14 @@ final readonly class BodyConstantScanner
         ) {
             $scope->reserveCallSlot($node);
             // Fall through so child args are still scanned for nested literals/calls.
+        }
+
+        if ($cacheCalls
+            && $node instanceof GlobalVarNode
+            && GlobalCallTarget::isCacheableCoreFnValue($node)
+            && !$node->getEnv()->isContext(NodeEnvironment::CONTEXT_STATEMENT)
+        ) {
+            $scope->reserveCallSlot($node);
         }
 
         foreach ($this->children($node) as $child) {
@@ -158,7 +179,7 @@ final readonly class BodyConstantScanner
      * Only its matched init value still flows through the normal emit path;
      * the cond tests, arm keys and arm bodies are written from values.
      *
-     * @return array{init: AbstractNode, arms: list<array{key: mixed, expr: mixed}>, fallback: mixed}|null
+     * @return LoweredMatch|null
      */
     private function matchLoweredShape(AbstractNode $node): ?array
     {
@@ -235,7 +256,9 @@ final readonly class BodyConstantScanner
     private function children(AbstractNode $node): array
     {
         return match (true) {
-            $node instanceof CallNode => [$node->getFn(), ...$node->getArguments()],
+            $node instanceof CallNode => $node->getFn() instanceof GlobalVarNode
+                ? $node->getArguments()
+                : [$node->getFn(), ...$node->getArguments()],
             $node instanceof ApplyNode => [$node->getFn(), ...$node->getArguments()],
             $node instanceof IfNode => [$node->getTestExpr(), $node->getThenExpr(), $node->getElseExpr()],
             $node instanceof DoNode => [...$node->getStmts(), $node->getRet()],

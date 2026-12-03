@@ -1,0 +1,43 @@
+--PHEL--
+(defn nested-multi-walk [form]
+  (reduce (fn ([names x] (into names (nested-multi-walk x))) ([a] a)) [] form))
+--PHP--
+\Phel::addDefinition(
+  "user",
+  "nested-multi-walk",
+  new class() extends \Phel\Lang\AbstractFn {
+    public const BOUND_TO = "user\\nested_multi_walk";
+
+    public function __invoke($form) {
+      static $__phel_call_0;
+      return ($__phel_call_0 ??= \Phel::fnSlot("phel.core", "reduce"))->invokeArity3(new class() extends \Phel\Lang\AbstractFn {
+        public const BOUND_TO = "user\\nested_multi_walk";
+
+        public function __invoke($a0 = null, $a1 = null, ...$rest) {
+          return match (\func_num_args()) {
+            2 => $this->invokeArity2($a0, $a1),
+            1 => $this->invokeArity1($a0),
+            default => throw new \InvalidArgumentException("No matching function arity"),
+          };
+        }
+
+        public function invokeArity2($names, $x): mixed {
+          static $__phel_call_0;
+          return ($__phel_call_0 ??= \Phel::fnSlot("phel.core", "into"))->invokeArity2($names, (\Phel\Lang\Registry::readRoot("user", "nested-multi-walk"))($x));
+        }
+
+        public function invokeArity1($a): mixed {
+          return $a;
+        }
+      }, \Phel::vector([]), $form);
+    }
+  },
+  static fn() => \Phel::locationMeta(
+    \Phel::location("Fn/multi-fn-nested-calls-outer-defn.test", 1, 0),
+    \Phel::location("Fn/multi-fn-nested-calls-outer-defn.test", 2, 79),
+    \Phel\Lang\Keyword::create("doc"), "```phel\n(nested-multi-walk form)\n```\n",
+    "min-arity", 1,
+    "is-variadic", false,
+    "arglists", "[form]"
+  )
+);

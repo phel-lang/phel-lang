@@ -376,4 +376,64 @@ final class ChunkedSeqTest extends TestCase
         $this->assertIsInt($hash);
         $this->assertSame($hash, $chunkedSeq->hash());
     }
+
+    public function test_from_generator_pulls_nothing_until_read(): void
+    {
+        $pulled = 0;
+        $generator = (static function () use (&$pulled): Generator {
+            for ($i = 0; $i < 10; ++$i) {
+                ++$pulled;
+                yield $i;
+            }
+        })();
+
+        $chunkedSeq = ChunkedSeq::fromGenerator($this->hasher, $this->equalizer, $generator);
+
+        $this->assertSame(0, $pulled);
+        $this->assertFalse($chunkedSeq->isRealized());
+        $this->assertSame(0, $chunkedSeq->first());
+        $this->assertTrue($chunkedSeq->isRealized());
+        $this->assertGreaterThan(0, $pulled);
+        $this->assertLessThan(10, $pulled);
+    }
+
+    public function test_from_empty_generator_is_an_empty_seq(): void
+    {
+        $generator = (static function (): Generator {
+            yield from [];
+        })();
+
+        $chunkedSeq = ChunkedSeq::fromGenerator($this->hasher, $this->equalizer, $generator);
+
+        $this->assertNull($chunkedSeq->first());
+        $this->assertNull($chunkedSeq->cdr());
+        $this->assertSame([], $chunkedSeq->toArray());
+    }
+
+    public function test_with_meta_copy_of_a_pending_seq_reads_the_generator_once(): void
+    {
+        $generator = (static function (): Generator {
+            yield from [1, 2, 3, 4, 5, 6];
+        })();
+
+        $chunkedSeq = ChunkedSeq::fromGenerator($this->hasher, $this->equalizer, $generator);
+        $copy = $chunkedSeq->withMeta(null);
+
+        $this->assertFalse($copy->isRealized());
+        $this->assertSame([1, 2, 3, 4, 5, 6], $copy->toArray());
+        $this->assertSame([1, 2, 3, 4, 5, 6], $chunkedSeq->toArray());
+        $this->assertSame(1, $chunkedSeq->first());
+    }
+
+    public function test_cdr_of_a_pending_seq_starts_it(): void
+    {
+        $generator = (static function (): Generator {
+            yield from [1, 2];
+        })();
+
+        $rest = ChunkedSeq::fromGenerator($this->hasher, $this->equalizer, $generator)->cdr();
+
+        $this->assertInstanceOf(LazySeqInterface::class, $rest);
+        $this->assertSame(2, $rest->first());
+    }
 }

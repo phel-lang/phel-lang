@@ -172,6 +172,13 @@ final class TagResolverTest extends TestCase
         self::assertSame('Moment', TagResolver::normalizeScalar('Moment'));
     }
 
+    public function test_clojure_object_tag_is_no_type(): void
+    {
+        self::assertNull(TagResolver::fromMeta($this->tagMeta(Symbol::create('Object'))));
+        self::assertNull(TagResolver::normalizeScalar('java.lang.Object'));
+        self::assertSame('object', TagResolver::normalizeScalar('object'));
+    }
+
     private function tagMeta(mixed $value): PersistentMapInterface
     {
         return $this->meta(Keyword::create('tag'), $value);

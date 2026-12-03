@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Lang\Collections\Map;
 
+use Phel\Lang\Collections\Exceptions\MethodNotSupportedException;
 use Phel\Lang\Collections\Map\MapEntry;
 use Phel\Lang\TypeFactory;
 use PHPUnit\Framework\TestCase;
@@ -77,5 +78,28 @@ final class MapEntryTest extends TestCase
     public function test_equals_false_for_unrelated_value(): void
     {
         self::assertFalse(MapEntry::create('k', 1)->equals('k'));
+    }
+
+    public function test_indexes_zero_and_one_like_a_two_element_vector(): void
+    {
+        $entry = MapEntry::create('k', 1);
+
+        self::assertTrue($entry->contains(0));
+        self::assertTrue($entry->contains(1));
+        self::assertFalse($entry->contains(2));
+        self::assertFalse($entry->contains('0'));
+        self::assertSame('k', $entry[0]);
+        self::assertSame(1, $entry[1]);
+        self::assertNull($entry[2]);
+        self::assertTrue(isset($entry[1]));
+        self::assertFalse(isset($entry[2]));
+    }
+
+    public function test_offset_set_is_not_supported(): void
+    {
+        $this->expectException(MethodNotSupportedException::class);
+
+        $entry = MapEntry::create('k', 1);
+        $entry[0] = 'other';
     }
 }
