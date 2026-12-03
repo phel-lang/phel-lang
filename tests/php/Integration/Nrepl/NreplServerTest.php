@@ -12,6 +12,7 @@ use Phel\Nrepl\Domain\Bencode\BencodeStreamDecoder;
 use Phel\Nrepl\Infrastructure\NreplSocketServer;
 use Phel\Nrepl\NreplFacade;
 use PhelTest\Support\CapturesCompilerWarningsTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
@@ -200,6 +201,7 @@ final class NreplServerTest extends TestCase
             $responses = $this->readUntil($client, new BencodeStreamDecoder(), $server, 2);
             self::assertArrayHasKey('new-session', $responses[0]);
             self::assertContains('invalid-message', $responses[1]['status']);
+            $this->assertClosedByServer($client, $server);
         } finally {
             fclose($client);
             $server->stop();
@@ -217,7 +219,7 @@ final class NreplServerTest extends TestCase
         $client = $this->connect($server);
         $decoder = new BencodeStreamDecoder();
         try {
-            $this->writeMessage($client, '33554432:');
+            $this->writeMessage($client, 'd4:code33554432:');
             for ($i = 0; $i < 2049; ++$i) {
                 $this->writeMessage($client, str_repeat('a', 8192));
                 $this->pump($server);
@@ -243,25 +245,87 @@ final class NreplServerTest extends TestCase
 
     #[RunInSeparateProcess]
     #[PreserveGlobalState(false)]
-    public function test_it_recovers_after_malformed_and_deeply_nested_frames(): void
+    public function test_it_closes_the_connection_after_a_malformed_or_deeply_nested_frame(): void
+    {
+        Phel::bootstrap(__DIR__);
+        $server = new NreplFacade()->createSocketServer(0, '127.0.0.1');
+        $server->start();
+
+        try {
+            foreach (['x', str_repeat('l', 100), '999999999999999999999999:'] as $payload) {
+                $client = $this->connect($server);
+                try {
+                    $this->writeMessage($client, $payload);
+                    $error = $this->readUntil($client, new BencodeStreamDecoder(), $server, 1);
+                    self::assertCount(1, $error);
+                    self::assertContains('invalid-message', $error[0]['status']);
+                    $this->assertClosedByServer($client, $server);
+                } finally {
+                    fclose($client);
+                }
+            }
+
+            $other = $this->connect($server);
+            try {
+                $this->writeMessage($other, 'd2:op5:clonee');
+                $response = $this->readUntil($other, new BencodeStreamDecoder(), $server, 1);
+                self::assertArrayHasKey('new-session', $response[0]);
+            } finally {
+                fclose($other);
+            }
+        } finally {
+            $server->stop();
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function nonDictionaryFrames(): iterable
+    {
+        yield 'integer' => ['i1e'];
+        yield 'string' => ['4:spam'];
+        yield 'list' => ['l4:spame'];
+        yield 'empty list' => ['le'];
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    #[DataProvider('nonDictionaryFrames')]
+    public function test_a_frame_that_is_not_a_dictionary_closes_the_connection(string $frame): void
     {
         Phel::bootstrap(__DIR__);
         $server = new NreplFacade()->createSocketServer(0, '127.0.0.1');
         $server->start();
 
         $client = $this->connect($server);
-        $decoder = new BencodeStreamDecoder();
         try {
-            foreach (['x', str_repeat('l', 100), '999999999999999999999999:'] as $payload) {
-                $this->writeMessage($client, $payload);
-                $error = $this->readUntil($client, $decoder, $server, 1);
-                self::assertCount(1, $error);
-                self::assertContains('invalid-message', $error[0]['status']);
-                $this->writeMessage($client, 'd2:op5:clonee');
-                $response = $this->readUntil($client, $decoder, $server, 1);
-                self::assertCount(1, $response);
-                self::assertArrayHasKey('new-session', $response[0]);
-            }
+            $this->writeMessage($client, $frame . 'd4:code3:1232:id1:12:op4:evale');
+            $error = $this->readUntil($client, new BencodeStreamDecoder(), $server, 1);
+            self::assertContains('invalid-message', $error[0]['status']);
+            $this->assertClosedByServer($client, $server);
+        } finally {
+            fclose($client);
+            $server->stop();
+        }
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_an_http_request_cannot_smuggle_an_eval_after_its_headers(): void
+    {
+        Phel::bootstrap(__DIR__);
+        $server = new NreplFacade()->createSocketServer(0, '127.0.0.1');
+        $server->start();
+
+        $client = $this->connect($server);
+        try {
+            $this->writeMessage($client, "POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: text/plain\r\n\r\n");
+            $error = $this->readUntil($client, new BencodeStreamDecoder(), $server, 1);
+            self::assertContains('invalid-message', $error[0]['status']);
+
+            @fwrite($client, 'd4:code3:1232:id1:12:op4:evale');
+            $this->assertClosedByServer($client, $server);
         } finally {
             fclose($client);
             $server->stop();
@@ -848,6 +912,31 @@ final class NreplServerTest extends TestCase
         stream_set_timeout($client, 2);
 
         return $client;
+    }
+
+    /**
+     * Pumps the server until the client sees EOF, failing if any frame other
+     * than the already-read error arrives first.
+     *
+     * @param resource $client
+     */
+    private function assertClosedByServer($client, NreplSocketServer $server, int $timeoutMs = 3000): void
+    {
+        $start = (int) (microtime(true) * 1000);
+        while (true) {
+            $this->pump($server);
+            $chunk = @fread($client, 8192);
+            self::assertTrue($chunk === false || $chunk === '', 'Server answered after an invalid message: ' . $chunk);
+            if (feof($client)) {
+                return;
+            }
+
+            if ((int) (microtime(true) * 1000) - $start > $timeoutMs) {
+                self::fail('Server kept the connection open after an invalid message.');
+            }
+
+            usleep(1000);
+        }
     }
 
     private function writeMessage($client, string $message): void

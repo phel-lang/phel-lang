@@ -11,7 +11,7 @@ All notable changes to this project are documented in this file. Releases before
 - **BREAKING**: Sequence functions read maps and structs as `[key value]` entries, and `compare` and `sort` compare seqs element by element, as in Clojure.
 - **BREAKING**: The command line has a stable contract: invalid invocations exit 2 with the error on stderr, machine output uses 1-based columns and environment switches are strict. Documented commands, options and machine output change only in major releases.
 - **BREAKING**: `phel lint` reports every compile error, so a file that does not compile fails lint.
-- Security: generated PHP lives in an owner-only temp directory, `phel.http` ignores untrusted forwarded schemes, `phel.http-client` drops credentials on cross-origin redirects, `phel cache:clear` refuses unsafe paths, nREPL limits its input and `phel.edn/read-string` throws on input that used to exhaust memory or the stack.
+- Security: generated PHP lives in an owner-only temp directory, `phel.http` ignores untrusted forwarded schemes, `phel.http-client` drops credentials on cross-origin redirects, `phel cache:clear` refuses unsafe paths, nREPL limits its input and closes a connection on the first invalid message, so a web page can no longer run code through it, and `phel.edn/read-string` throws on input that used to exhaust memory or the stack.
 - Built apps reject a different Phel runtime version at startup instead of failing later.
 
 ### Changed
@@ -155,7 +155,7 @@ Editors and diagnostics:
 - Lint and analyze follow `load` files, so a require or `:use` used only in a loaded file is not reported unused. They skip quoted data, handle same-file macros and `#inst`, and report an arity error once. Lint counts `(Foo. x)` and a `^Foo` tag as uses of a `:use` import, and `phel/shadowed-binding` allows rebinding a name in one `let`, `loop` or `for` head, as in `(let [x 1 x (inc x)] x)`. (#3551 #3924 #3550 #3621 #3610 #3655 #3927 #3928)
 - `phel lint` and the `api-daemon` refresh diagnostics when a required namespace, a loaded file or an indexed definition changes, transitive dependencies included, and follow saved fixes, signature changes, deletion and recreation without a restart. Directory lint reports the same consumer errors for a provider with an invalid namespace, inside macros and loaded files too, whatever the file order or cache state. A rejected saved declaration keeps the earlier aliases. (#3900 #3912 #3918)
 - The LSP handles UTF-16 positions after non-ASCII text, CRLF files, unsaved edits, Windows file URIs and invalid UTF-8. `phel watch` reloads with the inotify, fswatch and polling backends. (#3821 #3683 #3685 #3686 #3684 #3818 #3819 #3820)
-- `phel format` keeps every reader-conditional branch and comment and aligns Unicode names by character. nREPL limits input, stops cleanly on SIGTERM and warns when bound outside loopback. (#3669 #3670 #3715 #3671 #3681 #3682 #3575 #3532)
+- `phel format` keeps every reader-conditional branch and comment and aligns Unicode names by character. nREPL limits input, closes a connection on the first invalid message, stops cleanly on SIGTERM and warns when bound outside loopback. (#3669 #3670 #3715 #3671 #3681 #3682 #3575 #3532 GHSA-q55g-89g9-6jw8)
 
 PHP API:
 
