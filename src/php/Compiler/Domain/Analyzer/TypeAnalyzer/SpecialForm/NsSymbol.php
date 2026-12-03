@@ -9,6 +9,7 @@ use Phel\Compiler\Domain\Analyzer\Environment\BackslashSeparatorDeprecator;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
 use Phel\Compiler\Domain\Analyzer\PhpClassLike;
+use Phel\Compiler\Domain\Analyzer\ReferCheckScope;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\WithAnalyzerTrait;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
@@ -558,7 +559,8 @@ TXT;
     /**
      * Only a loaded namespace can be checked. A file's dependencies load
      * before it compiles, so this covers `run`, `test` and `build`; a
-     * namespace the emitted `ns` form has yet to load is left alone.
+     * namespace the emitted `ns` form has yet to load is left alone, and so
+     * is every refer while a scan reads only the `ns` form ({@see ReferCheckScope}).
      *
      * @param list<Symbol>                          $referSymbols
      * @param PersistentVectorInterface<mixed>|null $referValue
@@ -573,7 +575,7 @@ TXT;
         $registry = Registry::getInstance();
         $munge = new Munge();
         $mungedNs = $munge->encodeRegistryKey($requiredNs);
-        if ($referSymbols === [] || !$registry->hasNamespace($mungedNs)) {
+        if ($referSymbols === [] || ReferCheckScope::isSuspended() || !$registry->hasNamespace($mungedNs)) {
             return;
         }
 

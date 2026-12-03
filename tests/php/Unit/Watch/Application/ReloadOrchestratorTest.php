@@ -230,7 +230,7 @@ final readonly class FakeBuildFacade implements BuildFacadeInterface
         throw new RuntimeException('not implemented');
     }
 
-    public function getNamespaceFromDirectories(array $directories): array
+    public function getNamespaceFromDirectories(array $directories, bool $failOnInvalidNsForm = false): array
     {
         return [];
     }

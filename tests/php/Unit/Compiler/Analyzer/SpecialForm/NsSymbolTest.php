@@ -13,6 +13,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\PhpClassNameNode;
 use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironment;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
+use Phel\Compiler\Domain\Analyzer\ReferCheckScope;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm\NsSymbol;
 use Phel\Lang\Collections\LazySeq\LazySeqInterface;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
@@ -382,6 +383,18 @@ final class NsSymbolTest extends TestCase
         new NsSymbol($this->analyzer)->analyze($this->nsReferring('not.loaded', ['anything']), NodeEnvironment::empty());
 
         self::assertSame(['anything'], array_keys($this->globalEnv->getRefers('app.core')));
+    }
+
+    public function test_refer_is_not_checked_while_a_scan_reads_the_ns_form(): void
+    {
+        Phel::addDefinition('app.util', '*flag*', true, Phel::map());
+
+        ReferCheckScope::without(
+            fn(): NsNode => new NsSymbol($this->analyzer)->analyze($this->nsReferring('app.util', ['f']), NodeEnvironment::empty()),
+        );
+
+        self::assertSame(['f'], array_keys($this->globalEnv->getRefers('app.core')));
+        self::assertFalse(ReferCheckScope::isSuspended(), 'The scope ends with its work');
     }
 
     public function test_require_vector_with_as_and_refer(): void

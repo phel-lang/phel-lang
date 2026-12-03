@@ -1,0 +1,6 @@
+(ns core-refer.good-test
+  (:require phel.test :refer [deftest is])
+  (:require [phel.core :refer [inc]]))
+
+(deftest refers-from-core
+  (is (= 2 (inc 1))))

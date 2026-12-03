@@ -204,7 +204,8 @@ Only if you implement a facade interface yourself, these gained methods:
 `CompilerFacadeInterface::emptyNodeEnvironment()`, `enableDeprecationWarnings()`
 and `replayDeprecations()` (0.51), `CommandFacadeInterface::getRuntimeErrorReport()`
 (0.52), `CompilerFacadeInterface::findSimilarNames()`, `rejectSupersededForms()`
-and `withoutDeprecations()` (0.54).
+and `withoutDeprecations()` (0.54), and `CompilerFacadeInterface::withoutReferChecks()`
+plus a `$failOnInvalidNsForm` parameter on `BuildFacadeInterface::getNamespaceFromDirectories()` (1.0).
 
 The four `FileIoInterface` renames of 0.50 sit under `Domain\` and were internal
 all along.

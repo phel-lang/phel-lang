@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Run\Domain\Runner;
 
+use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
+use Phel\Lang\SourceLocation;
 use Phel\Run\Domain\Runner\NamespaceCollector;
+use Phel\Shared\Exceptions\CompilerException;
 use Phel\Shared\Facade\BuildFacadeInterface;
 use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\NamespaceInformation;
+use Phel\Shared\Parser\ReadModel\CodeSnippet;
 use PHPUnit\Framework\TestCase;
 
 final class NamespaceCollectorTest extends TestCase
@@ -68,6 +72,31 @@ final class NamespaceCollectorTest extends TestCase
             ->getDependenciesFromPaths(['/elsewhere/my-test.phel']);
 
         self::assertSame([$outOfTree], $result);
+    }
+
+    public function test_without_paths_test_directories_are_scanned_strictly(): void
+    {
+        $buildFacade = $this->createStub(BuildFacadeInterface::class);
+        $commandFacade = $this->createStub(CommandFacadeInterface::class);
+
+        $commandFacade->method('getSourceDirectories')->willReturn(['/src']);
+        $commandFacade->method('getVendorSourceDirectories')->willReturn(['/vendor']);
+        $commandFacade->method('getTestDirectories')->willReturn(['/tests']);
+
+        $location = new SourceLocation('/tests/broken.phel', 1, 0);
+        $broken = new CompilerException(
+            new AnalyzerException('Alias must be a Symbol, got nil', $location, $location),
+            new CodeSnippet($location, $location, '(ns broken)'),
+        );
+        $buildFacade->method('getNamespaceFromDirectories')->willReturnCallback(
+            static fn(array $directories, bool $failOnInvalidNsForm = false): array => $failOnInvalidNsForm
+                ? throw $broken
+                : [],
+        );
+
+        $this->expectExceptionObject($broken);
+
+        new NamespaceCollector($buildFacade, $commandFacade)->getDependenciesFromPaths([]);
     }
 
     /**
