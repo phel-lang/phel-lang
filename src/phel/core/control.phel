@@ -81,7 +81,7 @@
       `(let [~v ~e]
          (if ~(case-match-test v (first pairs))
            ~(first (next pairs))
-           (case ~v ~@(next (next pairs))))))
+           (phel.core/case ~v ~@(next (next pairs))))))
     (first pairs)))
 
 (defn- condp-emit [gpred gexpr clauses]

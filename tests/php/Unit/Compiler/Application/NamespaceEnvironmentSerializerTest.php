@@ -63,7 +63,7 @@ final class NamespaceEnvironmentSerializerTest extends TestCase
     public function test_core_restriction_survives_the_roundtrip(): void
     {
         $original = new GlobalEnvironment();
-        $original->setCoreRestriction('app.core', ['only' => false, 'names' => ['inc']]);
+        $original->setCoreRestriction('app.core', ['only' => ['dec', 'inc'], 'exclude' => ['inc']]);
 
         $data = new NamespaceEnvironmentSerializer($original)->capture('app.core');
 
@@ -72,6 +72,7 @@ final class NamespaceEnvironmentSerializerTest extends TestCase
 
         self::assertFalse($restored->isCoreNameReferred('app.core', 'inc'));
         self::assertTrue($restored->isCoreNameReferred('app.core', 'dec'));
+        self::assertFalse($restored->isCoreNameReferred('app.core', 'first'));
     }
 
     public function test_a_namespace_without_a_restriction_restores_without_one(): void

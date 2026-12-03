@@ -84,7 +84,7 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
      * Per-namespace `(:refer-clojure ...)` filter over the bare `phel.core`
      * names. A namespace without an entry sees all of them.
      *
-     * @var array<string, array{only: bool, names: list<string>}>
+     * @var array<string, array{only: list<string>|null, exclude: list<string>}>
      */
     private array $coreRestrictions = [];
 
@@ -397,7 +397,11 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
             return true;
         }
 
-        return in_array($name, $restriction['names'], true) === $restriction['only'];
+        if (in_array($name, $restriction['exclude'], true)) {
+            return false;
+        }
+
+        return $restriction['only'] === null || in_array($name, $restriction['only'], true);
     }
 
     public function getRequireAliases(string $namespace): array

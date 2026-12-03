@@ -1598,6 +1598,35 @@ final class NsSymbolTest extends TestCase
         self::assertFalse($this->globalEnv->isCoreNameReferred('app.core', 'dec'));
     }
 
+    public function test_refer_clojure_applies_only_and_exclude_together(): void
+    {
+        $this->analyzeNs(Symbol::create('app.core'), Phel::list([
+            Keyword::create('refer-clojure'),
+            Keyword::create('only'),
+            Phel::vector([Symbol::create('inc'), Symbol::create('dec')]),
+            Keyword::create('exclude'),
+            Phel::vector([Symbol::create('inc')]),
+        ]));
+
+        self::assertFalse($this->globalEnv->isCoreNameReferred('app.core', 'inc'));
+        self::assertTrue($this->globalEnv->isCoreNameReferred('app.core', 'dec'));
+        self::assertFalse($this->globalEnv->isCoreNameReferred('app.core', 'first'));
+    }
+
+    public function test_refer_clojure_exclude_before_only_gives_the_same_result(): void
+    {
+        $this->analyzeNs(Symbol::create('app.core'), Phel::list([
+            Keyword::create('refer-clojure'),
+            Keyword::create('exclude'),
+            Phel::vector([Symbol::create('inc')]),
+            Keyword::create('only'),
+            Phel::vector([Symbol::create('inc'), Symbol::create('dec')]),
+        ]));
+
+        self::assertFalse($this->globalEnv->isCoreNameReferred('app.core', 'inc'));
+        self::assertTrue($this->globalEnv->isCoreNameReferred('app.core', 'dec'));
+    }
+
     public function test_refer_clojure_without_options_keeps_every_core_name(): void
     {
         $this->analyzeNs(Symbol::create('app.core'), Phel::list([Keyword::create('refer-clojure')]));

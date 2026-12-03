@@ -43,7 +43,7 @@ interface AnalyzerInterface
     /**
      * Applies or, with null, lifts the `(:refer-clojure ...)` filter of `$ns`.
      *
-     * @param array{only: bool, names: list<string>}|null $restriction
+     * @param array{only: list<string>|null, exclude: list<string>}|null $restriction
      */
     public function setCoreRestriction(string $ns, ?array $restriction): void;
 

@@ -155,11 +155,12 @@ TXT;
     /**
      * @param PersistentListInterface<mixed> $import
      *
-     * @return array{only: bool, names: list<string>}|null
+     * @return array{only: list<string>|null, exclude: list<string>}|null
      */
     private function analyzeReferClojure(PersistentListInterface $import): ?array
     {
-        $restriction = null;
+        $only = null;
+        $exclude = [];
         $elements = $import->toArray();
         $count = count($elements);
 
@@ -197,13 +198,14 @@ TXT;
                 $names[] = $symbol->getName();
             }
 
-            $restriction = [
-                'only' => $name === 'only',
-                'names' => [...($restriction['names'] ?? []), ...$names],
-            ];
+            if ($name === 'only') {
+                $only = [...($only ?? []), ...$names];
+            } else {
+                $exclude = [...$exclude, ...$names];
+            }
         }
 
-        return $restriction;
+        return $only === null && $exclude === [] ? null : ['only' => $only, 'exclude' => $exclude];
     }
 
     private function isKeywordWithName(mixed $x, string $name): bool
