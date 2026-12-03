@@ -222,10 +222,23 @@
    :see-also ["aget" "aclone" "object-array"]}
   [arr idx & more]
   (let [n       (.count more)
-        val-arg (.get more (php/- n 1))]
+        val-arg (.get more (php/- n 1))
+        ;; Only a symbol is checked: rereading it is free, while any other
+        ;; place expression would be evaluated twice. PHP would otherwise
+        ;; write one byte into a string or turn nil into a fresh array.
+        ;; `ArrayAccess` objects keep working, as they did before the check.
+        check   (if (php/instanceof arr Phel.Lang.Symbol)
+                  `(if (php/is_array ~arr)
+                     nil
+                     (if (php/instanceof ~arr \ArrayAccess)
+                       nil
+                       (throw (new InvalidArgumentException
+                                   (str "aset expects a PHP array, got " (php/get_debug_type ~arr))))))
+                  nil)]
     ;; `arr` stays unbound: PHP arrays are value types, so a `let` would assign a copy.
     (if (php/=== 1 n)
       `(let [value# ~val-arg]
+         ~check
          (php/aset ~arr ~idx value#)
          value#)
       (let [extra-keys (loop [i  0
@@ -234,5 +247,6 @@
                            (recur (php/+ i 1) (.push ks (.get more i)))
                            ks))]
         `(let [value# ~val-arg]
+           ~check
            (php/aset-in ~arr ~extra-keys value#)
            value#)))))

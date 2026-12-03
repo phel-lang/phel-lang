@@ -41,3 +41,21 @@
 (deftest test-ex-info-with-empty-data
   (let [ex (ex-info "empty" {})]
     (is (= {} (ex-data ex)) "ex-data returns empty map")))
+
+;; `ex-info` takes a nil message or nil data, as Clojure does.
+(deftest test-ex-info-nil-message-and-data
+  (is (= {} (ex-data (ex-info "m" nil))))
+  (is (nil? (ex-message (ex-info nil {:a 1}))))
+  (is (= {:a 1} (ex-data (ex-info nil {:a 1}))))
+  (is (nil? (ex-message (ex-info nil {} (new Exception "cause"))))))
+
+;; `ex-message` and `ex-cause` answer nil for anything that is not a Throwable.
+(deftest test-ex-accessors-on-non-throwables
+  (is (nil? (ex-message nil)))
+  (is (nil? (ex-message 0)))
+  (is (nil? (ex-message :k)))
+  (is (nil? (ex-message "s")))
+  (is (nil? (ex-message [])))
+  (is (nil? (ex-cause nil)))
+  (is (nil? (ex-cause "s")))
+  (is (nil? (ex-cause {:a 1}))))

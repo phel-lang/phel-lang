@@ -103,6 +103,8 @@ final class TransientVector implements TransientVectorInterface, Stringable
 
     public function count(): int
     {
+        $this->ensureTransientActive();
+
         return max(0, $this->count);
     }
 
@@ -190,6 +192,8 @@ final class TransientVector implements TransientVectorInterface, Stringable
      */
     public function get(int $i)
     {
+        $this->ensureTransientActive();
+
         $arr = $this->getArrayForIndex($i);
         return $arr[$i & self::INDEX_MASK];
     }
@@ -260,6 +264,8 @@ final class TransientVector implements TransientVectorInterface, Stringable
      */
     public function offsetExists(mixed $offset): bool
     {
+        $this->ensureTransientActive();
+
         return is_int($offset) && $offset >= 0 && $offset < $this->count;
     }
 

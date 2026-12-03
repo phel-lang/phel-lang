@@ -98,6 +98,7 @@ Collections and values:
 - Printing: `pr-str` and `str` keep full float precision. `pr-str` prints `##NaN` and `##Inf`, escapes control characters, and shows resources as `#<PHP Resource id #N>` and cyclic atoms as `#<cycle>`. `(symbol "/a")` keeps its name, `name` on nil raises a clear error, and `with-meta` accepts fn literals. (#3707 #3712 #3705 #3524 #3710 #3680 #3537)
 - Libraries: `phel.json/encode` writes `{0 :a 1 :b}` as an object and throws for values JSON cannot hold exactly, regex functions return nil for unmatched groups and find later alternatives, `phel.html` `when` renders every body form and a keyword child in a local renders like a literal one, a keyword with a NUL namespace stays distinct, and `parse-long` returns nil outside the int range. `phel.http/emit-response` sends integer header values and any sequence of values, replaces a header PHP already set (except `Set-Cookie`), throws for other value types instead of dropping them, and defaults a nil status to 200. (#3807 #3808 #3809 #3810 #3805 #3812 #3857 #3860 #3858)
 - HTTP and files: `phel.http-client` sends `:query-params` before a URL fragment, keeps credentials on same-origin redirects and accepts `:max-body-bytes`; `uri-from-string` throws its documented exception; `file-seq` stops at symlink cycles. On PHP 8.6, struct predicates, interface calls and object hashes emit no deprecations, and functions returning `(php/=& ...)` work with OPcache. (#3822 #3688 #3811 #3537 #3522)
+- Clean errors instead of raw PHP warnings: `aset` rejects a target that is not an array, `contains?` on a PHP array rejects a key that is not an int or string, and `re-find`, `re-matches`, `re-seq`, `slurp` and `spit` reject nil or non-string arguments, each with an `InvalidArgumentException`. Reading a transient after `persistent!` throws, as writing already did. `str` prints an object without `__toString` as `#<Class>`, and a map entry answers `contains?` and `get` by index. `ex-info` accepts a nil message or nil data, and `ex-message` and `ex-cause` return nil for anything that is not an exception. (#3962)
 
 Builds and caches:
 
@@ -122,6 +123,7 @@ Editors and diagnostics:
 PHP API:
 
 - `Seq::range()` accepts any Phel number, and `SequenceGenerator::numericRange()` is public. (#3557)
+- `Phel\Lang\ExceptionInfo` accepts a nil message and nil data, and `getMessageOrNull()` returns the message `ex-info` was given. `Phel\Lang\Collections\Map\MapEntry` implements `ArrayAccess` and `ContainsInterface` for indexes 0 and 1. (#3962)
 
 ## [0.54.0](https://github.com/phel-lang/phel-lang/compare/v0.53.0...v0.54.0) - 2026-10-04
 

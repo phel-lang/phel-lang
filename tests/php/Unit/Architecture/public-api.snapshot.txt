@@ -693,9 +693,10 @@ final class Phel\Lang\Collections\Map\IndexedNodeIterator implements Iterator
   public function rewind(): void
   public function valid(): bool
 
-final readonly class Phel\Lang\Collections\Map\MapEntry implements Countable, IteratorAggregate, Phel\Lang\CdrInterface, Phel\Lang\FirstInterface, Phel\Lang\TypeInterface, Stringable
+final readonly class Phel\Lang\Collections\Map\MapEntry implements ArrayAccess, Countable, IteratorAggregate, Phel\Lang\CdrInterface, Phel\Lang\ContainsInterface, Phel\Lang\FirstInterface, Phel\Lang\TypeInterface, Stringable
   public function __toString(): string
   public function cdr(): Phel\Lang\Collections\Vector\PersistentVectorInterface
+  public function contains(mixed $key): bool
   public function copyLocationFrom(mixed $other): static
   public function count(): int
   public function equals(mixed $other): bool
@@ -706,6 +707,10 @@ final readonly class Phel\Lang\Collections\Map\MapEntry implements Countable, It
   public function getStartLocation(): ?Phel\Lang\SourceLocation
   public function hash(): int
   public function key(): mixed
+  public function offsetExists(mixed $offset): bool
+  public function offsetGet(mixed $offset): mixed
+  public function offsetSet(mixed $offset, mixed $value): never
+  public function offsetUnset(mixed $offset): never
   public function setEndLocation(?Phel\Lang\SourceLocation $endLocation): static
   public function setStartLocation(?Phel\Lang\SourceLocation $startLocation): static
   public function value(): mixed
@@ -1034,8 +1039,9 @@ interface Phel\Lang\EqualsInterface
   public function equals(mixed $other): bool
 
 final class Phel\Lang\ExceptionInfo extends Exception
-  public function __construct(string $message, Phel\Lang\Collections\Map\PersistentMapInterface $data, ?Throwable $cause = null)
+  public function __construct(?string $message, ?Phel\Lang\Collections\Map\PersistentMapInterface $data, ?Throwable $cause = null)
   public function getData(): Phel\Lang\Collections\Map\PersistentMapInterface
+  public function getMessageOrNull(): ?string
 
 interface Phel\Lang\FirstInterface
   public function first()
