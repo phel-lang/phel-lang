@@ -4,7 +4,8 @@
 
 (defn- logging-mw [handler request]
   (let [response (handler request)]
-    (println (:method request) (get-in request [:uri :path]) "->" (:status response))
+    (php/file_put_contents "php://stderr"
+                           (str (:method request) " " (get-in request [:uri :path]) " -> " (:status response) "\n"))
     response))
 
 (def route-tree

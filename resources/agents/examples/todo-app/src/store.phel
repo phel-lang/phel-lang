@@ -1,25 +1,40 @@
-(ns todo-app.store)
+(ns todo-app.store
+  (:require phel.json :as json))
 
-(def store (atom {:next 1 :items {}}))
+;; `php -S` starts every request from scratch, so the todos live in a JSON file.
+(defn- db-path []
+  (php/getenv "TODO_DB"))
+
+(defn- load-db []
+  (if (php/is_file (db-path))
+    (json/decode (php/file_get_contents (db-path)))
+    {:next 1 :todos []}))
+
+(defn- save-db [db]
+  (let [dir (php/dirname (db-path))]
+    (when-not (php/is_dir dir)
+      (php/mkdir dir 0777 true)))
+  (php/file_put_contents (db-path) (json/encode db))
+  nil)
 
 (defn all []
-  (vec (vals (get @store :items))))
+  (vec (get (load-db) :todos)))
 
 (defn find-by-id [id]
-  (get-in @store [:items id]))
+  (first (filter (fn [t] (= id (get t :id))) (all))))
 
 (defn create [title]
-  (let [id (get @store :next)
-        todo {:id id :title title}]
-    (swap! store (fn [s]
-                   (-> s
-                       (update :next inc)
-                       (assoc-in [:items id] todo))))
+  (let [db (load-db)
+        todo {:id (get db :next) :title title}]
+    (save-db {:next (inc (get db :next))
+              :todos (conj (all) todo)})
     todo))
 
 (defn delete [id]
-  (swap! store update :items dissoc id)
+  (save-db (assoc (load-db) :todos (vec (remove (fn [t] (= id (get t :id))) (all)))))
   nil)
 
 (defn reset []
-  (reset! store {:next 1 :items {}}))
+  (when (php/is_file (db-path))
+    (php/unlink (db-path)))
+  nil)
