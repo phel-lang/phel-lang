@@ -329,7 +329,7 @@
     (is (= (s/pad-left h 20 " ") (s/pad-left h 20)))
     (is (= (s/pad-right h 20 " ") (s/pad-right h 20)))
     (is (= (s/pad-both h 21 " ") (s/pad-both h 21)))
-    (is (= (s/split h "/\\s+/" -1) (s/split h "/\\s+/")))))
+    (is (= (s/split h "/\\s+/" 0) (s/split h "/\\s+/")))))
 
 (deftest test-join-arities
   (is (= "abc" (s/join ["a" "b" "c"])))
