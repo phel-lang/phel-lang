@@ -99,7 +99,7 @@ Throws `InvalidArgumentException` for any other input (including functions, numb
       (Phel.Shared.FloatFormatter/format x))))
 
 (defn- val-to-str
-  "Converts a value to its string representation. Booleans become \"true\" or \"false\". Nil becomes an empty string. Integer-valued floats keep their `.0` suffix (so `(str 0.0)` is `\"0.0\"`, not `\"0\"`). An object PHP cannot cast prints as `#<Class>`, as `print-str` does. All other values use PHP string cast."
+  "Converts a value to its string representation. Booleans become \"true\" or \"false\". Nil becomes an empty string. Integer-valued floats keep their `.0` suffix (so `(str 0.0)` is `\"0.0\"`, not `\"0\"`). An object PHP cannot cast prints as `#<Class>`. All other values use PHP string cast."
   [x]
   (if (php/=== x true)      "true"
       (if (php/=== x false)   "false"
@@ -108,7 +108,7 @@ Throws `InvalidArgumentException` for any other input (including functions, numb
                   (if (php/is_object x)
                     (if (php/instanceof x \Stringable)
                       (php/. "" x)
-                      (php/. "#<" (php/get_class x) ">"))
+                      (php/. "#<" (php/get_debug_type x) ">"))
                     (php/. "" x)))))))
 
 (defn str

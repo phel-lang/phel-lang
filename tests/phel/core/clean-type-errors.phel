@@ -60,15 +60,17 @@
     (is (= :nf (get e 5 :nf)))
     (is (= :nf (get e :a :nf)))))
 
-;; `contains?` on a PHP array takes an int or string key. Any other key used to
+;; `contains?` on a PHP array takes a number or string key. Any other key used to
 ;; leak a PHP deprecation for nil or a `TypeError` for a keyword or vector.
 (deftest test-contains?-php-array-rejects-invalid-key
   (let [a (int-array [0 1 2])]
-    (is (thrown-with-msg? InvalidArgumentException "contains? on a PHP array expects an int or string key, got null"
+    (is (thrown-with-msg? InvalidArgumentException "contains? on a PHP array expects a number or string key, got null"
                           (contains? a nil)))
     (is (thrown? InvalidArgumentException (contains? a :a)))
     (is (thrown? InvalidArgumentException (contains? a [0 1 2])))
+    (is (thrown? InvalidArgumentException (contains? a true)))
     (is (true? (contains? a 1)))
+    (is (true? (contains? a 1.0)))
     (is (false? (contains? a 3)))
     (is (true? (contains? (php-associative-array "k" 1) "k")))))
 

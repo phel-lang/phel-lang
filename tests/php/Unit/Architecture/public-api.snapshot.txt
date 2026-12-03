@@ -454,6 +454,7 @@ abstract readonly class Phel\Lang\Collections\HashSet\AbstractTransientSet imple
   protected readonly ?Phel\Lang\Collections\Map\PersistentMapInterface $meta
   protected readonly Phel\Lang\Collections\Map\TransientMapInterface $transientMap
   protected readonly Phel\Lang\HasherInterface $hasher
+  protected function displayCount(): string
   public abstract function __toString(): string
   public abstract function persistent(): Phel\Lang\Collections\HashSet\PersistentHashSetInterface
   public function __construct(Phel\Lang\HasherInterface $hasher, Phel\Lang\Collections\Map\TransientMapInterface $transientMap, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta = null)

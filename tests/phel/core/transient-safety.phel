@@ -109,7 +109,8 @@
     (is (thrown? RuntimeException (get th :k1)))
     (is (thrown? RuntimeException (get tsm :a)))
     (is (thrown? RuntimeException (contains? ts :a)))
-    (is (thrown? RuntimeException (count ts)))))
+    (is (thrown? RuntimeException (count ts)))
+    (is (= "<TransientSet count=?>" (str ts)) "a spent set still prints")))
 
 (deftest test-reads-before-persistent-still-work
   (let [tv (transient [:a])
