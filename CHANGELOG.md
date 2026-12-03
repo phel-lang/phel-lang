@@ -51,7 +51,7 @@ PHP API:
 
 Compiler:
 
-- `ns` accepts Clojure's optional docstring and attr-map after the name, as in `(ns app "Docs." {:author "me"} (:require ...))`; both are dropped, since a namespace keeps no metadata. `(:refer-clojure :exclude [inc])` and `:only [...]` hide `phel.core` names from bare use in that namespace, so it can define its own `inc`; destructuring, quasiquote and the core macros named in the change refer to `phel.core` by qualified name, so excluding `first`, `next` or `or` does not break them; `:rename` fails with a located error. (#3957)
+- `ns` accepts Clojure's optional docstring and attr-map after the name, as in `(ns app "Docs." {:author "me"} (:require ...))`; both are dropped, since a namespace keeps no metadata. `(:refer-clojure :exclude [inc])` and `:only [...]` hide `phel.core` names from bare use in that namespace, so it can define its own `inc`. Destructuring and the core macros keep working when a name they use is excluded. `:rename` fails with a located error. (#3957)
 - `declare` accepts several names, as in `(declare a b)`, and rejects non-symbol arguments. (#3524)
 
 Tooling:
