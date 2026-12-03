@@ -1,0 +1,33 @@
+(ns phel-test.core.nested-self-call
+  (:require phel.test :refer [deftest is]))
+
+;; A call to a defn's name from a scope whose `$this` is another object
+;; (a struct, enum or reify method, a nested multi-arity fn) calls the defn.
+
+(definterface Stepper (step [this n]))
+
+(defn struct-count-up [x]
+  (if (> x 1)
+    :done
+    (do (defstruct CountUp [k] Stepper (step [this n] (struct-count-up n)))
+        (.step (CountUp 1) (inc x)))))
+
+(defn enum-count-up [x]
+  (if (> x 1)
+    :done
+    (do (defenum Suit :hearts Stepper (step [this n] (enum-count-up n)))
+        (.step Suit/hearts (inc x)))))
+
+(defn multi-walk [form]
+  (if (vector? form)
+    (reduce (fn ([names x] (into names (multi-walk x))) ([a] a)) [] form)
+    [form]))
+
+(deftest test-struct-method-calls-the-outer-defn
+  (is (= :done (struct-count-up 0))))
+
+(deftest test-enum-method-calls-the-outer-defn
+  (is (= :done (enum-count-up 0))))
+
+(deftest test-nested-multi-arity-fn-calls-the-outer-defn
+  (is (= [1 2 3] (multi-walk [1 [2 3]]))))
