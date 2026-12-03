@@ -317,6 +317,12 @@ final class CompilerFacade extends AbstractFacade implements CompilerFacadeInter
             ->withoutDeprecations($work);
     }
 
+    public function withoutReferChecks(callable $work): mixed
+    {
+        return $this->getFactory()
+            ->withoutReferChecks($work);
+    }
+
     public function findSimilarNames(string $typed, array $candidates): array
     {
         return $this->getFactory()

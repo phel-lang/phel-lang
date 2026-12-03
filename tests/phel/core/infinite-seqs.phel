@@ -132,12 +132,12 @@
       "realized? should return true for lists"))
 
 (deftest test-realized-with-lazy-sequence-from-iterate
-  (is (= true (realized? (take 5 (iterate inc 1))))
-      "realized? returns true for ChunkedSeq (first chunk is always realized)"))
+  (is (= false (realized? (take 5 (iterate inc 1))))
+      "realized? is false until the seq is read"))
 
 (deftest test-realized-with-lazy-sequence-from-repeat
-  (is (= true (realized? (take 3 (repeat :a))))
-      "realized? returns true for ChunkedSeq from repeat"))
+  (is (= false (realized? (take 3 (repeat :a))))
+      "realized? is false for a repeat seq until it is read"))
 
 (deftest test-realized-with-nil
   (is (= true (realized? nil))

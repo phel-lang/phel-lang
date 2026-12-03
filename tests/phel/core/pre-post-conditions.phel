@@ -56,3 +56,16 @@
          RuntimeException "Assert failed: (= method GET)"
          (request {:method "POST"}))
         "pre condition with destructuring failure")))
+
+(deftest test-post-condition-accepts-percent
+  (let [inc-checked (fn [x] {:post [(= 2 %)]} (inc x))
+        negate (fn [x] {:post [(pos? %)]} (- x))]
+    (is (= 2 (inc-checked 1)) "% names the return value, as in Clojure")
+    (is (thrown-with-msg?
+         RuntimeException "Assert failed: (pos? %)"
+         (negate 1))
+        "post failure with %")))
+
+(deftest test-post-condition-keeps-percent-in-call-position
+  (let [even-result (fn [x] {:post [(= 0 (% % 2))]} x)]
+    (is (= 4 (even-result 4)) "(% a b) still calls rem")))

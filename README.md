@@ -9,6 +9,9 @@
   <a href="https://github.com/phel-lang/phel-lang/actions/workflows/quality.yml">
     <img src="https://github.com/phel-lang/phel-lang/actions/workflows/quality.yml/badge.svg" alt="Quality">
   </a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/phel-lang/phel-lang">
+    <img src="https://api.scorecard.dev/projects/github.com/phel-lang/phel-lang/badge" alt="OpenSSF Scorecard">
+  </a>
   <a href="https://packagist.org/packages/phel-lang/phel-lang">
     <img src="https://img.shields.io/packagist/v/phel-lang/phel-lang" alt="Packagist Version">
   </a>
@@ -26,7 +29,7 @@ Phel is a Lisp that compiles to PHP. It has macros, persistent data structures a
 
 ## Requirements
 
-PHP 8.5 or newer, on Linux or macOS. CI runs the full test suite on both. Windows gets a smaller suite and best-effort support. The [stability policy](docs/stability.md) says what a version number promises.
+PHP 8.6 or newer, on Linux or macOS. CI runs the full test suite on both. Windows gets a smaller suite and best-effort support. The [stability policy](docs/stability.md) says what a version number promises.
 
 ## Get started
 

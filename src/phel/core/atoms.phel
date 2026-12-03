@@ -9,6 +9,7 @@
 (use Phel.Lang.PhelVar)
 (use Phel.Lang.Seq)
 (use Phel.Lang.Atom)
+(use Phel.Lang.ReferenceCheck)
 
 ;; Mutable reference cells (`atom`), first-class `Var` handles for global
 ;; definitions, their mutation protocol (`reset!`, `swap!`, `deref`,
@@ -64,7 +65,7 @@ Optional `:meta` and `:validator` keyword arguments may follow the value in any 
   {:example "(def x (atom 10))"
    :see-also ["atom" "deref" "swap!"]}
   [variable value]
-  (.set variable value))
+  (.set (ReferenceCheck/requireMethod variable "set" "reset!") value))
 
 (defn deref
   "Returns the current value inside an atom or var.
@@ -76,7 +77,7 @@ With three arguments, and when `variable` is a future or promise, blocks for at 
    :see-also ["atom" "reset!" "swap!" "future" "var-get"]}
   [variable & args]
   (case (count args)
-    0 (.deref variable)
+    0 (.deref (ReferenceCheck/requireMethod variable "deref" "deref"))
     2 (cond
         (php/instanceof variable Phel.Lang.Future)
         (.derefWithTimeout variable (first args) (get args 1))
@@ -98,11 +99,12 @@ Returns the new value after the swap."
    :see-also ["atom" "reset!" "deref"]}
   ;; Fixed arities: the rest argument was allocated and counted only to be
   ;; unpacked with `first` and `second` again (#2973, #3021).
-  ([variable f] (reset! variable (f (deref variable))))
-  ([variable f a] (reset! variable (f (deref variable) a)))
-  ([variable f a b] (reset! variable (f (deref variable) a b)))
+  ;; The current value is read first, so a non-reference fails in `deref`.
+  ([variable f] (let [current (deref variable)] (reset! variable (f current))))
+  ([variable f a] (let [current (deref variable)] (reset! variable (f current a))))
+  ([variable f a b] (let [current (deref variable)] (reset! variable (f current a b))))
   ([variable f a b & args]
-   (reset! variable (apply f (deref variable) a b args))))
+   (let [current (deref variable)] (reset! variable (apply f current a b args)))))
 
 (defn compare-and-set!
   "Atomically sets the value of the atom `variable` to `new-value` if and only if its current value is identical (via `identical?`) to `old-value`. Returns true when the swap happened, false otherwise."
@@ -153,7 +155,7 @@ Returns the new value after the swap."
   {:example "(add-watch my-var :logger (fn [key ref old new] (println old \"->\" new)))"
    :see-also ["remove-watch" "atom" "swap!"]}
   [variable key f]
-  (.addWatch variable (name key) f)
+  (.addWatch variable key f)
   variable)
 
 (defn alter-var-root
@@ -224,7 +226,7 @@ Returns the new value after the swap."
   "Removes a watch function from a variable by key."
   {:see-also ["add-watch"]}
   [variable key]
-  (.removeWatch variable (name key))
+  (.removeWatch variable key)
   variable)
 
 (defn set-validator!
@@ -247,7 +249,7 @@ Returns the new value after the swap."
 ;; --------
 
 (defn- lazy-seq-from-generator
-  "Wraps a PHP Generator in a ChunkedSeq for efficient lazy evaluation. ChunkedSeq realizes elements in batches for better performance."
+  "Wraps a PHP Generator in a ChunkedSeq, which pulls nothing until first read and then realizes elements in batches."
   [generator]
   (ChunkedSeq/fromGenerator
    (new Hasher)

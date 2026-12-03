@@ -7,8 +7,11 @@ namespace Phel\Fiber\Domain;
 use Fiber;
 use Throwable;
 
+use function Amp\delay;
 use function count;
-use function usleep;
+use function max;
+use function microtime;
+use function min;
 
 /**
  * Cooperative single-threaded scheduler for Phel fibers.
@@ -27,10 +30,18 @@ final class Scheduler
 {
     private static ?self $instance = null;
 
-    /** @var list<Fiber<mixed, mixed, mixed, mixed>> */
+    /** @var list<Fiber> */
     private array $ready = [];
 
     private int $sleepUsec = 500;
+
+    /** Shared by every instance: a fiber any scheduler runs must yield, never block. */
+    private static ?Fiber $running = null;
+
+    /** Fibers that went back to waiting, so a pass can tell polling from progress. */
+    private int $waitingSuspends = 0;
+
+    private float $lastEventLoopTurn = 0.0;
 
     public static function instance(): self
     {
@@ -63,8 +74,6 @@ final class Scheduler
     /**
      * Enqueue a suspended fiber for later resumption. Terminated fibers are
      * silently dropped so callers do not need to pre-filter.
-     *
-     * @param Fiber<mixed, mixed, mixed, mixed> $fiber
      */
     public function enqueue(Fiber $fiber): void
     {
@@ -120,39 +129,123 @@ final class Scheduler
 
     /**
      * Block until $awaitable is realized, then return its stored value.
-     *
-     * If called inside a Fiber, suspends cooperatively so other fibers can
-     * progress. Outside a Fiber, drains the ready queue then sleeps between
-     * checks to avoid burning CPU.
      */
     public function await(Awaitable $awaitable): mixed
     {
-        if (Fiber::getCurrent() instanceof Fiber) {
-            while (!$awaitable->isRealized()) {
-                Fiber::suspend();
-            }
-
-            return $awaitable->deref();
-        }
-
-        while (!$awaitable->isRealized()) {
-            if (!$this->tick()) {
-                usleep($this->sleepUsec);
-            }
-        }
+        $this->waitUntil($awaitable->isRealized(...));
 
         return $awaitable->deref();
     }
 
     /**
-     * @param Fiber<mixed, mixed, mixed, mixed> $fiber
+     * Wait until $isDone returns true or $deadline (a `microtime(true)`
+     * value) passes. Returns false on timeout.
+     *
+     * A fiber a scheduler runs yields with `Fiber::suspend()`. Anywhere
+     * else (the top level, or a fiber the AMPHP event loop runs) the ready
+     * queue is drained and the event loop gets a turn, so a `future` body
+     * running on AMPHP can deliver what this caller waits for.
+     *
+     * @param callable(): bool $isDone
      */
+    public function waitUntil(callable $isDone, ?float $deadline = null): bool
+    {
+        if ($this->isRunningSchedulerFiber()) {
+            while (!$isDone()) {
+                if ($deadline !== null && microtime(true) >= $deadline) {
+                    return false;
+                }
+
+                ++$this->waitingSuspends;
+                Fiber::suspend();
+            }
+
+            return true;
+        }
+
+        while (!$isDone()) {
+            if ($deadline !== null && microtime(true) >= $deadline) {
+                return false;
+            }
+
+            $progressed = $this->runReadyPass();
+            if ($this->checkAfterPass($isDone)) {
+                return true;
+            }
+
+            $this->yieldToEventLoop($progressed, $deadline);
+        }
+
+        return true;
+    }
+
+    /**
+     * Resume each fiber that is ready now once. Returns false when every
+     * resumed fiber only went back to waiting.
+     */
+    private function runReadyPass(): bool
+    {
+        $waitingBefore = $this->waitingSuspends;
+        $resumed = 0;
+        for ($pending = count($this->ready); $pending > 0 && $this->tick(); --$pending) {
+            ++$resumed;
+        }
+
+        return $this->waitingSuspends - $waitingBefore < $resumed;
+    }
+
+    /**
+     * Lets the AMPHP event loop run timers and fibers. While fibers of this
+     * scheduler make progress, the loop gets a turn at most once per sleep
+     * interval, so a long chain of them is not slowed by a turn per pass.
+     * When none can (all are waiting, or none is ready) it sleeps in the
+     * loop, never past the deadline.
+     */
+    private function yieldToEventLoop(bool $progressed, ?float $deadline): void
+    {
+        $interval = $this->sleepUsec / 1_000_000;
+        $now = microtime(true);
+        if ($progressed) {
+            if ($now - $this->lastEventLoopTurn < $interval) {
+                return;
+            }
+
+            $seconds = 0.0;
+        } else {
+            $seconds = $deadline === null ? $interval : max(0.0, min($interval, $deadline - $now));
+        }
+
+        delay($seconds);
+        $this->lastEventLoopTurn = microtime(true);
+    }
+
+    /**
+     * The pass may have run the fiber that delivers, which PHPStan cannot see.
+     *
+     * @param callable(): bool $isDone
+     *
+     * @phpstan-impure
+     */
+    private function checkAfterPass(callable $isDone): bool
+    {
+        return $isDone();
+    }
+
+    private function isRunningSchedulerFiber(): bool
+    {
+        $current = Fiber::getCurrent();
+
+        return $current instanceof Fiber && $current === self::$running;
+    }
+
     private function advance(Fiber $fiber): void
     {
         if ($fiber->isTerminated()) {
             return;
         }
 
+        $previous = self::$running;
+        self::$running = $fiber;
         try {
             if (!$fiber->isStarted()) {
                 $fiber->start();
@@ -164,6 +257,8 @@ final class Scheduler
             // captured the throwable. Drop the fiber here so the scheduler
             // does not re-enqueue it.
             return;
+        } finally {
+            self::$running = $previous;
         }
 
         if ($this->stillRunnable($fiber)) {
@@ -177,8 +272,6 @@ final class Scheduler
      * internally and PHPStan cannot see the mutation through the extension.
      *
      * @phpstan-impure
-     *
-     * @param Fiber<mixed, mixed, mixed, mixed> $fiber
      */
     private function stillRunnable(Fiber $fiber): bool
     {

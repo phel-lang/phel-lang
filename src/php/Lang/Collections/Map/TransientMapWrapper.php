@@ -24,7 +24,7 @@ final class TransientMapWrapper implements TransientMapInterface, Stringable
 
     public function __toString(): string
     {
-        return '<TransientMap count=' . $this->count() . '>';
+        return '<TransientMap count=' . $this->internal->count() . '>';
     }
 
     /**
@@ -43,6 +43,8 @@ final class TransientMapWrapper implements TransientMapInterface, Stringable
 
     public function contains($key): bool
     {
+        $this->ensureTransientActive();
+
         return $this->internal->contains($key);
     }
 
@@ -75,11 +77,15 @@ final class TransientMapWrapper implements TransientMapInterface, Stringable
 
     public function find($key)
     {
+        $this->ensureTransientActive();
+
         return $this->internal->find($key);
     }
 
     public function count(): int
     {
+        $this->ensureTransientActive();
+
         return $this->internal->count();
     }
 
@@ -100,6 +106,8 @@ final class TransientMapWrapper implements TransientMapInterface, Stringable
      */
     public function offsetGet(mixed $offset): mixed
     {
+        $this->ensureTransientActive();
+
         return $this->internal->offsetGet($offset);
     }
 
@@ -108,6 +116,8 @@ final class TransientMapWrapper implements TransientMapInterface, Stringable
      */
     public function offsetExists(mixed $offset): bool
     {
+        $this->ensureTransientActive();
+
         return $this->internal->offsetExists($offset);
     }
 

@@ -27,6 +27,9 @@ final class TagRegistry
     /** @var array<string, callable(mixed): mixed> */
     private array $handlers = [];
 
+    /** @var (callable(Symbol, mixed): mixed)|null */
+    private $defaultHandler;
+
     private static ?self $instance = null;
 
     private function __construct() {}
@@ -68,6 +71,25 @@ final class TagRegistry
     }
 
     /**
+     * The handler for a tag with no handler of its own, as `:default` in
+     * `clojure.edn/read-string`. Null restores the unknown-tag error.
+     *
+     * @param (callable(Symbol, mixed): mixed)|null $handler receives the tag and the read form
+     */
+    public function setDefaultHandler(?callable $handler): void
+    {
+        $this->defaultHandler = $handler;
+    }
+
+    /**
+     * @return (callable(Symbol, mixed): mixed)|null
+     */
+    public function getDefaultHandler(): ?callable
+    {
+        return $this->defaultHandler;
+    }
+
+    /**
      * @return list<string>
      */
     public function tags(): array
@@ -97,5 +119,6 @@ final class TagRegistry
     public function clear(): void
     {
         $this->handlers = [];
+        $this->defaultHandler = null;
     }
 }

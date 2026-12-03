@@ -16,7 +16,7 @@ final readonly class TransientSortedSet extends AbstractTransientSet
 {
     public function __toString(): string
     {
-        return '<TransientSortedSet count=' . $this->transientMap->count() . '>';
+        return '<TransientSortedSet count=' . $this->displayCount() . '>';
     }
 
     /**

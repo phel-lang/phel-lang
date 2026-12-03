@@ -1,0 +1,22 @@
+--PHEL--
+(defstruct* counter [label ^:volatile-mutable n ^:unsynchronized-mutable seen])
+--PHP--
+if (!class_exists('user\counter')) {
+final class counter extends \Phel\Lang\Collections\Struct\AbstractPersistentStruct {
+
+  protected const array ALLOWED_KEYS = ['label', 'n', 'seen'];
+  protected const array MUTABLE_KEYS = ['n', 'seen'];
+
+  protected $label;
+  protected $n;
+  protected $seen;
+
+  public function __construct($label, $n, $seen, $meta = null) {
+    parent::__construct();
+    $this->label = $label;
+    $this->n = $n;
+    $this->seen = $seen;
+    $this->meta = $meta;
+  }
+}
+}

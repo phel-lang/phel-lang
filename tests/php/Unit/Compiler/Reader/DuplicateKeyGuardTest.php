@@ -10,6 +10,7 @@ use Phel\Compiler\Domain\Reader\ExpressionReader\DuplicateKeyGuard;
 use Phel\Lang\Keyword;
 use Phel\Lang\SourceLocation;
 use Phel\Lang\Symbol;
+use Phel\Lang\UUID;
 use Phel\Shared\Exceptions\ErrorCode;
 use Phel\Shared\Parser\Node\SymbolNode;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -19,6 +20,8 @@ use function count;
 
 final class DuplicateKeyGuardTest extends TestCase
 {
+    private const string UUID = '550e8400-e29b-41d4-a716-446655440000';
+
     /**
      * @return iterable<string, array{list<mixed>, string}>
      */
@@ -30,6 +33,7 @@ final class DuplicateKeyGuardTest extends TestCase
         yield 'vector of symbols' => [[Phel::vector([Symbol::create('a')]), Phel::vector([Symbol::create('a')])], 'Duplicate key: [a]'];
         yield 'map' => [[Phel::map(Keyword::create('a'), 1), Phel::map(Keyword::create('a'), 1)], 'Duplicate key: {:a 1}'];
         yield 'set' => [[Phel::set([Symbol::create('a')]), Phel::set([Symbol::create('a')])], 'Duplicate key: #{a}'];
+        yield 'uuid' => [[UUID::fromString(self::UUID), UUID::fromString(self::UUID)], 'Duplicate key: #uuid "' . self::UUID . '"'];
     }
 
     /**

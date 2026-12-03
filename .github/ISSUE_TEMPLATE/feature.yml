@@ -1,0 +1,24 @@
+name: 🎉 Feature Request
+description: You have an idea that should be implemented.
+labels: [enhancement]
+type: Feature
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What can you not do today, or what is hard?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: What should Phel do? Add a code example.
+    validations:
+      required: true
+  - type: input
+    id: clojure
+    attributes:
+      label: Clojure reference
+      description: A link to Clojure's behavior, if this request mirrors it.

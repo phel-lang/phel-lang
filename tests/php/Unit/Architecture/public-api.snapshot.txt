@@ -56,7 +56,7 @@ final class Phel\Build\BuildFacade extends Gacela\Framework\AbstractFacade imple
   public function flushCompiledCodeCache(): void
   public function getDependenciesForNamespace(array $directories, array $ns): array
   public function getHealthCheck(): Gacela\Framework\Health\ModuleHealthCheckInterface
-  public function getNamespaceFromDirectories(array $directories): array
+  public function getNamespaceFromDirectories(array $directories, bool $failOnInvalidNsForm = false): array
   public function getNamespaceFromFile(string $filename): Phel\Shared\NamespaceInformation
   public function getOutputDirectory(): string
   public function refreshNamespaceScans(): void
@@ -123,6 +123,7 @@ final class Phel\Compiler\CompilerFacade extends Gacela\Framework\AbstractFacade
   public function restoreNamespaceEnvironmentData(string $namespace, array $envData): void
   public function setGlobalEnvironment(Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentInterface $env): void
   public function withoutDeprecations(callable $work): mixed
+  public function withoutReferChecks(callable $work): mixed
 
 final class Phel\Config\ConfigLoadException extends RuntimeException
   public static function wrapIfConfigError(Throwable $error, string $configPath): Throwable
@@ -334,14 +335,14 @@ final class Phel\Lang\AssocIn
 
 final class Phel\Lang\Atom extends Phel\Lang\AbstractType
   public function __construct(?Phel\Lang\Collections\Map\PersistentMapInterface $meta, mixed $value)
-  public function addWatch(string $key, callable $fn): void
+  public function addWatch(mixed $key, callable $fn): void
   public function alterMeta(callable $f, mixed ...$args): ?Phel\Lang\Collections\Map\PersistentMapInterface
   public function deref()
   public function equals(mixed $other): bool
   public function getMeta(): ?Phel\Lang\Collections\Map\PersistentMapInterface
   public function getValidator(): ?callable
   public function hash(): int
-  public function removeWatch(string $key): void
+  public function removeWatch(mixed $key): void
   public function resetMeta(?Phel\Lang\Collections\Map\PersistentMapInterface $meta): ?Phel\Lang\Collections\Map\PersistentMapInterface
   public function set(mixed $value): mixed
   public function setValidator(?callable $fn): void
@@ -454,6 +455,7 @@ abstract readonly class Phel\Lang\Collections\HashSet\AbstractTransientSet imple
   protected readonly ?Phel\Lang\Collections\Map\PersistentMapInterface $meta
   protected readonly Phel\Lang\Collections\Map\TransientMapInterface $transientMap
   protected readonly Phel\Lang\HasherInterface $hasher
+  protected function displayCount(): string
   public abstract function __toString(): string
   public abstract function persistent(): Phel\Lang\Collections\HashSet\PersistentHashSetInterface
   public function __construct(Phel\Lang\HasherInterface $hasher, Phel\Lang\Collections\Map\TransientMapInterface $transientMap, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta = null)
@@ -507,7 +509,7 @@ final class Phel\Lang\Collections\LazySeq\ChunkedSeq extends Phel\Lang\AbstractT
   public function toArray(): array
   public function withMeta(?Phel\Lang\Collections\Map\PersistentMapInterface $meta): static
   public static function fromArray(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, array $array, int $chunkSize = 32, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta = null): ?Phel\Lang\Collections\LazySeq\ChunkedSeq
-  public static function fromGenerator(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, Generator $generator, int $chunkSize = 4, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta = null): ?Phel\Lang\Collections\LazySeq\ChunkedSeq
+  public static function fromGenerator(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, Generator $generator, int $chunkSize = 4, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta = null): Phel\Lang\Collections\LazySeq\ChunkedSeq
 
 final class Phel\Lang\Collections\LazySeq\Cons extends Phel\Lang\AbstractType implements Countable, IteratorAggregate, Phel\Lang\SeqInterface
   public function __construct(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, mixed $first, Phel\Lang\Collections\LazySeq\LazySeqInterface $rest, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta = null)
@@ -624,6 +626,7 @@ abstract class Phel\Lang\Collections\Map\AbstractPersistentMap extends Phel\Lang
   protected ?Phel\Lang\Collections\Map\PersistentMapInterface $meta
   protected Phel\Lang\EqualizerInterface $equalizer
   protected Phel\Lang\HasherInterface $hasher
+  protected function forgetHash(): void
   public function __construct(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta)
   public function __invoke(mixed $key)
   public function equals(mixed $other): bool
@@ -693,9 +696,10 @@ final class Phel\Lang\Collections\Map\IndexedNodeIterator implements Iterator
   public function rewind(): void
   public function valid(): bool
 
-final readonly class Phel\Lang\Collections\Map\MapEntry implements Countable, IteratorAggregate, Phel\Lang\CdrInterface, Phel\Lang\FirstInterface, Phel\Lang\TypeInterface, Stringable
+final readonly class Phel\Lang\Collections\Map\MapEntry implements ArrayAccess, Countable, IteratorAggregate, Phel\Lang\CdrInterface, Phel\Lang\ContainsInterface, Phel\Lang\FirstInterface, Phel\Lang\TypeInterface, Stringable
   public function __toString(): string
   public function cdr(): Phel\Lang\Collections\Vector\PersistentVectorInterface
+  public function contains(mixed $key): bool
   public function copyLocationFrom(mixed $other): static
   public function count(): int
   public function equals(mixed $other): bool
@@ -706,6 +710,10 @@ final readonly class Phel\Lang\Collections\Map\MapEntry implements Countable, It
   public function getStartLocation(): ?Phel\Lang\SourceLocation
   public function hash(): int
   public function key(): mixed
+  public function offsetExists(mixed $offset): bool
+  public function offsetGet(mixed $offset): mixed
+  public function offsetSet(mixed $offset, mixed $value): never
+  public function offsetUnset(mixed $offset): never
   public function setEndLocation(?Phel\Lang\SourceLocation $endLocation): static
   public function setStartLocation(?Phel\Lang\SourceLocation $startLocation): static
   public function value(): mixed
@@ -861,8 +869,11 @@ final readonly class Phel\Lang\Collections\SortedSet\TransientSortedSet extends 
 
 abstract class Phel\Lang\Collections\Struct\AbstractPersistentStruct extends Phel\Lang\Collections\Map\AbstractPersistentMap
   protected const array ALLOWED_KEYS = []
+  protected const array MUTABLE_KEYS = []
   protected function validateKey(Phel\Lang\Keyword $key): string
   public function __construct()
+  public function __get(string $name)
+  public function __isset(string $name)
   public function asTransient(): never
   public function contains($key): bool
   public function count(): int
@@ -874,6 +885,7 @@ abstract class Phel\Lang\Collections\Struct\AbstractPersistentStruct extends Phe
   public function offsetGet(mixed $offset): mixed
   public function put($key, $value): Phel\Lang\Collections\Map\PersistentMapInterface
   public function remove($key): Phel\Lang\Collections\Map\PersistentMapInterface
+  public function setMutableField(string $field, mixed $value): mixed
   public function withMeta(?Phel\Lang\Collections\Map\PersistentMapInterface $meta): static
 
 final class Phel\Lang\Collections\ValueIdentity
@@ -1034,8 +1046,9 @@ interface Phel\Lang\EqualsInterface
   public function equals(mixed $other): bool
 
 final class Phel\Lang\ExceptionInfo extends Exception
-  public function __construct(string $message, Phel\Lang\Collections\Map\PersistentMapInterface $data, ?Throwable $cause = null)
+  public function __construct(?string $message, ?Phel\Lang\Collections\Map\PersistentMapInterface $data, ?Throwable $cause = null)
   public function getData(): Phel\Lang\Collections\Map\PersistentMapInterface
+  public function getMessageOrNull(): ?string
 
 interface Phel\Lang\FirstInterface
   public function first()
@@ -1201,7 +1214,7 @@ final readonly class Phel\Lang\PhelType
 final readonly class Phel\Lang\PhelVar implements Phel\Lang\EqualsInterface, Phel\Lang\FnInterface, Phel\Lang\HashableInterface, Phel\Lang\MetaInterface
   public function __construct(string $namespace, string $name)
   public function __invoke(mixed ...$args): mixed
-  public function addWatch(string $key, callable $fn): void
+  public function addWatch(mixed $key, callable $fn): void
   public function alterMeta(callable $f, mixed ...$args): ?Phel\Lang\Collections\Map\PersistentMapInterface
   public function alterRoot(callable $f, mixed ...$args): mixed
   public function deref(): mixed
@@ -1213,19 +1226,19 @@ final readonly class Phel\Lang\PhelVar implements Phel\Lang\EqualsInterface, Phe
   public function hash(): int
   public function isDynamic(): bool
   public function meta(): ?Phel\Lang\Collections\Map\PersistentMapInterface
-  public function removeWatch(string $key): void
+  public function removeWatch(mixed $key): void
   public function resetMeta(?Phel\Lang\Collections\Map\PersistentMapInterface $meta): ?Phel\Lang\Collections\Map\PersistentMapInterface
   public function withMeta(?Phel\Lang\Collections\Map\PersistentMapInterface $meta): static
 
 final class Phel\Lang\PhelVarStateRegistry
-  public function addWatch(string $ns, string $name, string $watchKey, callable $fn): void
+  public function addWatch(string $ns, string $name, mixed $watchKey, callable $fn): void
   public function clear(): void
   public function getMetaOverride(string $ns, string $name): ?Phel\Lang\Collections\Map\PersistentMapInterface
-  public function getWatches(string $ns, string $name): array
+  public function getWatches(string $ns, string $name): ?Phel\Lang\Collections\Map\PersistentMapInterface
   public function hasMetaOverride(string $ns, string $name): bool
   public function invalidateDynamicCache(string $ns, string $name): void
   public function isDynamic(string $ns, string $name): bool
-  public function removeWatch(string $ns, string $name, string $watchKey): void
+  public function removeWatch(string $ns, string $name, mixed $watchKey): void
   public function setMetaOverride(string $ns, string $name, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta): void
   public static function getInstance(): Phel\Lang\PhelVarStateRegistry
 
@@ -1282,6 +1295,9 @@ final readonly class Phel\Lang\Ratio implements Phel\Lang\TypeInterface, Stringa
 final readonly class Phel\Lang\Reduced
   public function __construct(mixed $value)
   public function deref(): mixed
+
+final class Phel\Lang\ReferenceCheck
+  public static function requireMethod(mixed $x, string $method, string $fnName): object
 
 final class Phel\Lang\Registry
   public function addDefinition(string $ns, string $name, mixed $value, Closure|Phel\Lang\Collections\Map\PersistentMapInterface|null $metaData = null): Phel\Lang\PhelVar
@@ -1466,8 +1482,10 @@ final class Phel\Lang\TagRegistry
   public function allTags(array $reserved): array
   public function clear(): void
   public function get(string $tag): ?callable
+  public function getDefaultHandler(): ?callable
   public function has(string $tag): bool
   public function register(string $tag, callable $handler): void
+  public function setDefaultHandler(?callable $handler): void
   public function tags(): array
   public function unregister(string $tag): void
   public static function getInstance(): Phel\Lang\TagRegistry
@@ -1872,7 +1890,7 @@ interface Phel\Shared\Facade\BuildFacadeInterface
   public function flushCompiledCodeCache(): void
   public function getDependenciesForNamespace(array $directories, array $ns): array
   public function getHealthCheck(): Gacela\Framework\Health\ModuleHealthCheckInterface
-  public function getNamespaceFromDirectories(array $directories): array
+  public function getNamespaceFromDirectories(array $directories, bool $failOnInvalidNsForm = false): array
   public function getNamespaceFromFile(string $filename): Phel\Shared\NamespaceInformation
   public function refreshNamespaceScans(): void
 
@@ -1928,6 +1946,7 @@ interface Phel\Shared\Facade\CompilerFacadeInterface
   public function restoreNamespaceEnvironmentData(string $namespace, array $envData): void
   public function setGlobalEnvironment(Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentInterface $env): void
   public function withoutDeprecations(callable $work): mixed
+  public function withoutReferChecks(callable $work): mixed
 
 interface Phel\Shared\Facade\ConsoleFacadeInterface
   public function getVersion(): string
@@ -2061,12 +2080,13 @@ interface Phel\Shared\Parser\Node\InnerNodeInterface implements Phel\Shared\Pars
 final class Phel\Shared\Parser\Node\KeywordNode extends Phel\Shared\Parser\Node\AbstractAtomNode
 
 final class Phel\Shared\Parser\Node\ListNode implements Phel\Shared\Parser\Node\InnerNodeInterface
-  public function __construct(int $tokenType, Phel\Lang\SourceLocation $startLocation, Phel\Lang\SourceLocation $endLocation, array $children)
+  public function __construct(int $tokenType, Phel\Lang\SourceLocation $startLocation, Phel\Lang\SourceLocation $endLocation, array $children, ?string $mapNamespace = null)
   public function getChildren(): array
   public function getCode(): string
   public function getCodePostfix(): string
   public function getCodePrefix(): string
   public function getEndLocation(): Phel\Lang\SourceLocation
+  public function getMapNamespace(): ?string
   public function getStartLocation(): Phel\Lang\SourceLocation
   public function getTokenType(): int
   public function replaceChildren(array $children): Phel\Shared\Parser\Node\InnerNodeInterface
@@ -2151,6 +2171,7 @@ final readonly class Phel\Shared\Parser\Node\Token
   public const int T_EOF = 100
   public const int T_HASH_FN = 19
   public const int T_HASH_OPEN_BRACE = 6
+  public const int T_NAMESPACED_MAP = 30
   public const int T_NEWLINE = 3
   public const int T_OPEN_BRACE = 12
   public const int T_OPEN_BRACKET = 10

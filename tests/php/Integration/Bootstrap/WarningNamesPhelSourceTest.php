@@ -66,8 +66,7 @@ final class WarningNamesPhelSourceTest extends TestCase
         $process = $this->runMain();
 
         self::assertSame(0, $process->exitCode, $process->stdout . $process->stderr);
-        // PHP 8.6 drops the argument from the message: `file_get_contents(): Failed to open stream`.
-        self::assertMatchesRegularExpression('#last: file_get_contents\((/nonexistent-phel-file)?\): Failed to open stream#', $process->stdout);
+        self::assertStringContainsString('last: file_get_contents(): Failed to open stream', $process->stdout);
         self::assertStringContainsString('src/main.phel on line 3', $process->stderr);
     }
 

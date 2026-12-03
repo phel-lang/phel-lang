@@ -71,7 +71,7 @@ final readonly class EvalCompiler implements EvalCompilerInterface
                 if (!$parseTree instanceof TriviaNodeInterface) {
                     $readerResult = $this->reader->read($parseTree);
                     $this->rejectSupersededForms($readerResult);
-                    $node = $this->analyze($readerResult);
+                    $node = $this->analyze($readerResult, $compileOptions);
 
                     $result = $this->evalNode($node, $compileOptions);
                 }
@@ -90,8 +90,24 @@ final readonly class EvalCompiler implements EvalCompilerInterface
         }
 
         $this->analyzer->setOptimizationLevel($compileOptions->getOptimizationLevel());
-        $node = $this->analyzer->analyze($form, NodeEnvironment::empty()->withReturnContext());
+        $node = $this->analyzeTopLevel($form, $compileOptions);
         return $this->evalNode($node, $compileOptions);
+    }
+
+    /**
+     * Each form of a top-level `do` but the last is evaluated before the next
+     * is analyzed; the caller evaluates the returned node of the last.
+     */
+    private function analyzeTopLevel(mixed $form, CompileOptions $compileOptions): AbstractNode
+    {
+        return $this->analyzer->analyzeTopLevel(
+            $form,
+            NodeEnvironment::empty()->withReturnContext(),
+            function (mixed $innerForm) use ($compileOptions): void {
+                $node = $this->analyzeTopLevel($innerForm, $compileOptions);
+                $this->analyzer->outsideMacroExpansion(fn(): mixed => $this->evalNode($node, $compileOptions));
+            },
+        );
     }
 
     /**
@@ -109,13 +125,10 @@ final readonly class EvalCompiler implements EvalCompilerInterface
     /**
      * @throws CompilerException
      */
-    private function analyze(ReaderResult $readerResult): AbstractNode
+    private function analyze(ReaderResult $readerResult, CompileOptions $compileOptions): AbstractNode
     {
         try {
-            return $this->analyzer->analyze(
-                $readerResult->getAst(),
-                NodeEnvironment::empty()->withReturnContext(),
-            );
+            return $this->analyzeTopLevel($readerResult->getAst(), $compileOptions);
         } catch (AbstractLocatedException $locatedException) {
             throw new CompilerException($locatedException, $readerResult->getCodeSnippet());
         }

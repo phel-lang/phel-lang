@@ -27,5 +27,12 @@ interface FileEmitterInterface
      */
     public function emitNodeCapturing(AbstractNode $node, bool $enableSourceMaps): ?EmitterResult;
 
+    /**
+     * Ends the line after one form of a split top-level `do` that emitted
+     * code, as the `do` block emitter does after each statement it keeps, so
+     * the file reads the same.
+     */
+    public function endLine(): void;
+
     public function endFile(bool $enableSourceMaps): EmitterResult;
 }

@@ -4,7 +4,14 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Domain\Emitter\OutputEmitter;
 
+use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
+use Phel\Compiler\Domain\Analyzer\Ast\FnNode;
+use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
+use Phel\Compiler\Domain\Analyzer\Ast\MapNode;
+use Phel\Compiler\Domain\Analyzer\Ast\QuoteNode;
+use Phel\Compiler\Domain\Analyzer\Ast\SetNode;
+use Phel\Compiler\Domain\Analyzer\Ast\VectorNode;
 
 use function count;
 
@@ -35,7 +42,11 @@ final readonly class AtomMethodSpecialization
             return null;
         }
 
-        $argc = count($node->getArguments());
+        $args = $node->getArguments();
+        $argc = count($args);
+        if ($argc > 0 && self::isLiteralValue($args[0])) {
+            return null;
+        }
 
         if ($name === 'deref' && $argc === 1) {
             return ['deref', []];
@@ -51,5 +62,19 @@ final readonly class AtomMethodSpecialization
     public static function isAtomMethodCall(CallNode $node): bool
     {
         return self::atomMethodCall($node) !== null;
+    }
+
+    /**
+     * A literal is never a reference, so the runtime fn handles it and throws
+     * a clean error. `1->deref()` would not even parse.
+     */
+    private static function isLiteralValue(AbstractNode $receiver): bool
+    {
+        return $receiver instanceof LiteralNode
+            || $receiver instanceof QuoteNode
+            || $receiver instanceof VectorNode
+            || $receiver instanceof MapNode
+            || $receiver instanceof SetNode
+            || $receiver instanceof FnNode;
     }
 }

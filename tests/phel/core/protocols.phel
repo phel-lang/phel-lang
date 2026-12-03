@@ -1,5 +1,5 @@
 (ns phel-test.core.protocols
-  (:require phel.test :refer [deftest is]))
+  (:require phel.test :refer [deftest is thrown? thrown-with-msg?]))
 
 ;; --- Protocol definition and basic dispatch ---
 
@@ -309,3 +309,41 @@
   (is (= "x:12" (depict "x" 1 2)) "single-arity method with docstring dispatches")
   (is (= "outline:x" (outline "x")) "multi-arity-with-docstring: one-arg")
   (is (= "outline:x:big" (outline "x" "big")) "multi-arity-with-docstring: two-arg"))
+
+;; --- #3959: docstrings and options ---
+
+(defprotocol DocumentedProto
+  "Protocol doc."
+  (documented-m [this] "Method doc."))
+
+(extend-type :int DocumentedProto (documented-m [n] (inc n)))
+
+(deftest test-defprotocol-docstrings
+  (is (= "Protocol doc." (get (meta (var DocumentedProto)) :doc)))
+  (is (php/str_contains (get (meta (var documented-m)) :doc) "Method doc."))
+  (is (= 2 (documented-m 1))))
+
+(defprotocol ViaMeta
+  :extend-via-metadata true
+  (via-meta [this]))
+
+(defrecord ViaMetaRec [])
+
+(extend-type ViaMetaRec ViaMeta (via-meta [_] :type))
+
+(defprotocol MarkerProto)
+
+(extend-type :string MarkerProto)
+
+(deftest test-extend-via-metadata
+  (is (= :meta (via-meta (with-meta (->ViaMetaRec) {`via-meta (fn [_] :meta)}))) "metadata wins")
+  (is (= :type (via-meta (->ViaMetaRec))) "falls back to the type")
+  (is (= :vec (via-meta (with-meta [] {`via-meta (fn [_] :vec)}))) "works on any value with metadata"))
+
+(deftest test-marker-protocol-extend-type
+  (is (satisfies? MarkerProto "s"))
+  (is (extends? MarkerProto :string))
+  (is (not (satisfies? MarkerProto 1))))
+
+(deftest test-marker-protocol-value-is-namespaced
+  (is (not (satisfies? {:name "MarkerProto" :dispatch []} "s")) "a same-named protocol elsewhere is distinct"))

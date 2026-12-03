@@ -53,6 +53,7 @@ final readonly class NamespaceEnvironmentSerializer
             'refers' => $toArray($this->globalEnvironment->getRefers($namespace)),
             'require_aliases' => $toArray($this->globalEnvironment->getRequireAliases($namespace)),
             'use_aliases' => $useAliases,
+            'core_restriction' => $this->globalEnvironment->getCoreRestriction($namespace),
         ];
     }
 
@@ -71,6 +72,8 @@ final readonly class NamespaceEnvironmentSerializer
                 Symbol::createForNamespace($item['ns'], $item['name']),
             );
         }
+
+        $this->globalEnvironment->setCoreRestriction($namespace, $envData['core_restriction'] ?? null);
 
         foreach ($envData['require_aliases'] as $key => $item) {
             $this->globalEnvironment->addRequireAlias(

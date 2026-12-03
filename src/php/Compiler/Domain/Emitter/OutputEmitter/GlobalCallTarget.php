@@ -8,8 +8,6 @@ use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
 use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
 use Phel\Shared\CompilerConstants;
 
-use function str_starts_with;
-
 /**
  * Predicates shared by the call-site cache scanner and the `CallEmitter`
  * to keep both sides aligned on which `CallNode` instances are eligible
@@ -72,19 +70,11 @@ final readonly class GlobalCallTarget
 
     /**
      * Matches {@see CallEmitter::isSelfCall()}: a global resolves to `$this`
-     * when its `<ns>\<name>` matches the current `boundTo`, including any
-     * `let`/`loop` suffix appended while analysing the body.
+     * when its `<ns>\<name>` is the def whose fn owns the current `$this`.
      */
     public static function isSelfCall(GlobalVarNode $fn, CallNode $node): bool
     {
-        $boundTo = $node->getEnv()->getBoundTo();
-        if ($boundTo === '') {
-            return false;
-        }
-
-        $expected = $fn->getNamespace() . '\\' . $fn->getName()->getName();
-        return $boundTo === $expected
-            || str_starts_with($boundTo, $expected . '.');
+        return $node->getEnv()->getSelfCallTarget() === $fn->getNamespace() . '\\' . $fn->getName()->getName();
     }
 
 }

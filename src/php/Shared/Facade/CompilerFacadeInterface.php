@@ -37,6 +37,7 @@ use Phel\Shared\ReaderResult;
  *     refers: array<string, SerializedSymbol>,
  *     require_aliases: array<string, SerializedSymbol>,
  *     use_aliases: array<string, SerializedUseAlias>,
+ *     core_restriction?: array{only: list<string>|null, exclude: list<string>}|null,
  * }
  * @phpstan-type DeprecationRecord array{message: string, announced: bool}
  */
@@ -264,6 +265,19 @@ interface CompilerFacadeInterface
      * @return T
      */
     public function withoutDeprecations(callable $work): mixed;
+
+    /**
+     * Run `$work` without checking that each `:refer` names a definition of
+     * its namespace. For reading a file's `ns` form before its dependencies
+     * load, when a namespace can hold a few entries without being loaded.
+     *
+     * @template T
+     *
+     * @param callable(): T $work
+     *
+     * @return T
+     */
+    public function withoutReferChecks(callable $work): mixed;
 
     /**
      * The "did you mean" candidates for `$typed`, most relevant first, as the

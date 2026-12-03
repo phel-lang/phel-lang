@@ -84,6 +84,12 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
         // they are analyzed in expression context rather than inheriting a
         // return context meant for the parent.
         $childEnv = $env->withReturnInferenceDeferred(false)->withExpressionContext();
+        // Nested in a def'd fn, this compiles to its own class, so `$this` in
+        // its arities is this fn, not the def: a call to the def's name must
+        // not resolve as a self-call (#3983).
+        if ($env->hasRecurFrameSinceBoundTo()) {
+            $childEnv = $childEnv->withoutSelfCall();
+        }
 
         $fnNodes = [];
         $fixedArities = [];
@@ -210,7 +216,11 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
 
         [$selfNs, $selfNameStr] = $this->splitBoundTo($env->getBoundTo());
 
+        // A fn nested in the def'd fn's body inherits its boundTo, but a call
+        // to the def name there is a call to the outer fn, not a jump in this
+        // one: rewriting it as `recur` loops forever (#3959).
         if ($this->analyzer->getOptimizationLevel() >= 2
+            && !$env->hasRecurFrameSinceBoundTo()
             && $selfNs !== null
             && $selfNameStr !== null
             && !$fnSymbolTuple->isVariadic()

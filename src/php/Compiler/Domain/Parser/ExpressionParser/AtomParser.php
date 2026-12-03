@@ -23,6 +23,7 @@ use Phel\Shared\Parser\Node\SymbolNode;
 use Phel\Shared\Parser\Node\Token;
 
 use function intval;
+use function ltrim;
 use function ord;
 use function sprintf;
 use function strlen;
@@ -35,7 +36,7 @@ final readonly class AtomParser
     // Anchored end-to-end so the whole token is consumed. The name part
     // allows `/` after its first char, matching Clojure: `:a/b/c` is
     // namespace `a` with name `b/c` (previously the trailing `/c` was
-    // silently dropped). A bare `:/` still fails (name cannot start with `/`).
+    // silently dropped). `:/` is handled before this regex; `:/foo` fails.
     private const string REGEX_KEYWORD = '/^:(?<second_colon>:?)((?<namespace>[^\/]+)\/)?(?<keyword>[^\/].*)$/';
 
     private const string REGEX_BINARY_NUMBER = '/^([+-])?0[bB]([01]+(?:_[01]+)*)$/';
@@ -61,7 +62,7 @@ final readonly class AtomParser
 
     private const string REGEX_DECIMAL_NUMBER = '/^[+-]?\d+(?:_\d+)*$/';
 
-    /** Ten times a 4096-bit key in hex; longer only slows the reader down. */
+    /** Ten times a 4096-bit key in hex; longer only slows the reader down. Also caps each ratio part. */
     private const int MAX_RADIX_DIGITS = 10_240;
 
     public function __construct(private GlobalEnvironmentInterface $globalEnvironment) {}
@@ -165,6 +166,10 @@ final readonly class AtomParser
     private function parseKeyword(Token $token): KeywordNode
     {
         $word = $token->getCode();
+        if ($word === ':/') {
+            return new KeywordNode($word, $token->getStartLocation(), $token->getEndLocation(), Keyword::create('/'));
+        }
+
         $isValid = preg_match(self::REGEX_KEYWORD, $word, $matches);
 
         if ($word === '::' || strpos($word, '/') === strlen($word) - 1 || $isValid === 0 || $isValid === false) {
@@ -404,8 +409,15 @@ final readonly class AtomParser
      */
     private function parseRatioLiteral(array $matches, string $word, Token $token): NumberNode
     {
-        $numerator = BigInt::fromString(str_replace('_', '', (string) $matches[1]));
-        $denominator = BigInt::fromString(str_replace('_', '', (string) $matches[2]));
+        $numeratorDigits = $this->ratioPart((string) $matches[1]);
+        $denominatorDigits = $this->ratioPart((string) $matches[2]);
+        // Reducing the ratio runs a gcd, which is slow on very long parts.
+        if (strlen($numeratorDigits) > self::MAX_RADIX_DIGITS || strlen($denominatorDigits) > self::MAX_RADIX_DIGITS) {
+            throw new NumberParserException(sprintf('Number literal longer than %d digits', self::MAX_RADIX_DIGITS));
+        }
+
+        $numerator = BigInt::fromString($numeratorDigits);
+        $denominator = BigInt::fromString($denominatorDigits);
 
         if ($denominator->isZero()) {
             throw new ZeroDenominatorRatioParserException(
@@ -416,5 +428,21 @@ final readonly class AtomParser
         $value = Ratio::create($numerator, $denominator);
 
         return new NumberNode($word, $token->getStartLocation(), $token->getEndLocation(), $value);
+    }
+
+    /**
+     * Ratio parts are decimal, as in Clojure: `+02/03` is `2/3`, so the plus
+     * sign and leading zeros go before BigInt sees them.
+     */
+    private function ratioPart(string $part): string
+    {
+        $negative = str_starts_with($part, '-');
+        $digits = ltrim(str_replace('_', '', $part), '+-');
+        $digits = ltrim($digits, '0');
+        if ($digits === '') {
+            return '0';
+        }
+
+        return $negative ? '-' . $digits : $digits;
     }
 }

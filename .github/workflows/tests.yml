@@ -6,6 +6,10 @@ on:
   pull_request:
   push:
     branches: [ main ]
+  # Nightly drift check for the slow compatibility jobs, which
+  # pull requests skip unless they touch what those jobs guard.
+  schedule:
+    - cron: '15 4 * * *'
 
 permissions:
   contents: read
@@ -15,6 +19,40 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # Decides whether the slow compatibility jobs run. Pushes to
+  # main and the nightly schedule always run them; a pull request runs them only
+  # when it touches composer, the Console or Command modules, or this workflow
+  # (tools/slow-jobs-affected.sh). The gated jobs are skipped at job level, never
+  # by a workflow-level `paths` filter, so no check is left pending.
+  changes:
+    name: Check which slow jobs a change needs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      slow: ${{ steps.scope.outputs.affected }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+
+      - name: Check whether the change reaches a slow job
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ "$EVENT" != pull_request ]]; then
+            echo 'affected=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          result=$(bash tools/slow-jobs-affected.sh "$BASE_SHA" "$HEAD_SHA")
+          echo "$result" >> "$GITHUB_OUTPUT"
+          if [[ "$result" == 'affected=false' ]]; then
+            echo 'symfony/console compat skipped: this pull request changes none of their inputs (see tools/slow-jobs-affected.sh). They run on every push to main and nightly.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   # Linux and macOS are the "Supported" tier in docs/stability.md: a failure here
   # blocks a release. Every PHP minor runs on Linux; macOS runs the minimum only,
   # because what it is guarding is the platform (paths, tempdirs, ext availability)
@@ -26,10 +64,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [ ubuntu-latest ]
-        php: [ '8.5' ]
+        php: [ '8.6' ]
         include:
           - os: macos-latest
-            php: '8.5'
+            php: '8.6'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: ./.github/actions/setup-phel
@@ -51,7 +89,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ ubuntu-latest, macos-latest ]
-        php: [ '8.5' ]
+        php: [ '8.6' ]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: ./.github/actions/setup-phel
@@ -71,6 +109,12 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: php ./bin/phel test --include=timing-sensitive
 
+      # PHP 8.6 OPcache corrupted a directly returned reference assignment, so
+      # one test runs with OPcache on and no file update protection.
+      - name: Check closure references with OPcache enabled
+        if: matrix.os == 'ubuntu-latest'
+        run: php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 ./bin/phel test tests/phel/core/update-literal-fn.phel
+
   # `optimizationLevel` defaults to 0, so without this job nothing in CI ever
   # runs `CallInliner` or `TailCallRewriter`. That is how -O2 came to fail five
   # core tests on main while every check stayed green (#3126). The level is a
@@ -86,7 +130,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: ./.github/actions/setup-phel
         with:
-          php-version: '8.5'
+          php-version: '8.6'
 
       - name: Run the core library compiled at optimizationLevel 2
         env:
@@ -95,55 +139,6 @@ jobs:
           rm -rf ./.phel/cache
           php ./bin/phel test --parallel=auto --exclude=timing-sensitive
           php ./bin/phel test --include=timing-sensitive
-
-  php86-tests:
-    name: PHP 8.6 RC tests (best effort until GA)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: ./.github/actions/setup-phel
-        with:
-          php-version: '8.6'
-          ini-values: 'error_reporting=E_ALL, display_errors=On, opcache.enable_cli=1'
-
-      - name: Run compiler unit tests
-        id: unit
-        continue-on-error: true
-        run: vendor/bin/phpunit --testsuite unit
-
-      - name: Run compiler integration tests
-        id: integration
-        continue-on-error: true
-        run: composer run-script test-integration
-
-      - name: Run core tests
-        id: core
-        continue-on-error: true
-        run: composer run-script test-core
-
-      - name: Check closure references with default OPcache optimization
-        id: opcache
-        continue-on-error: true
-        run: php -d opcache.file_update_protection=0 ./bin/phel test tests/phel/core/update-literal-fn.phel
-
-      - name: Report the outcome
-        if: always()
-        shell: bash
-        run: |
-          {
-            echo '### PHP 8.6 RC (best effort until GA)'
-            echo
-            echo '| Suite | Outcome |'
-            echo '|---|---|'
-            echo '| Compiler unit | ${{ steps.unit.outcome }} |'
-            echo '| Compiler integration | ${{ steps.integration.outcome }} |'
-            echo '| Core library | ${{ steps.core.outcome }} |'
-            echo '| OPcache closure references | ${{ steps.opcache.outcome }} |'
-            echo
-            echo 'Failures do not block a release until PHP 8.6 reaches GA.'
-          } >> "$GITHUB_STEP_SUMMARY"
 
   # Windows is the "Best effort" tier in docs/stability.md: bugs are accepted and
   # fixed, but a Windows-only failure does not block a release, so this job reports
@@ -161,7 +156,7 @@ jobs:
 
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
-          php-version: '8.5'
+          php-version: '8.6'
           coverage: none
           tools: composer
 
@@ -207,6 +202,9 @@ jobs:
   bench-tests:
     name: Bench tests
     runs-on: ubuntu-latest
+    # The nightly run would compare the last commit to its parent, which the
+    # push to main already did.
+    if: github.event_name != 'schedule'
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -303,6 +301,8 @@ jobs:
   symfony-console-compat:
     name: Compat tests on symfony/console ${{ matrix.console }}
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.slow == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -316,9 +316,11 @@ jobs:
       # the range we advertise. It is a dev-only mutation-testing tool that plays
       # no part in the compatibility claim under test here, and `require-dev` is
       # never installed by a consuming project, so it is dropped for this run
-      # rather than narrowing what we promise.
+      # rather than narrowing what we promise. `brianium/paratest` is dropped for
+      # the same reason: every release that accepts PHP 8.6 requires
+      # `symfony/console ^7.4.8`, so the integration suite runs serially here.
       - name: Drop dev-only tools that constrain symfony/console
-        run: composer remove --dev infection/infection --no-update --no-interaction --no-ansi
+        run: composer remove --dev infection/infection brianium/paratest --no-update --no-interaction --no-ansi
 
       - name: Pin symfony/console to ${{ matrix.console }} for this run
         run: composer update --with "symfony/console:${{ matrix.console }}" --with-all-dependencies --no-interaction --no-ansi --no-progress
@@ -330,4 +332,4 @@ jobs:
         run: composer run-script test-core
 
       - name: Run compiler integration tests
-        run: composer run-script test-integration
+        run: composer run-script test-integration:serial

@@ -13,10 +13,12 @@ use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
 use Phel\Compiler\Domain\Analyzer\Ast\FnNodeInterface;
 use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
+use Phel\Compiler\Domain\Analyzer\Ast\PhpVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\QuoteNode;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
 use Phel\Compiler\Domain\Analyzer\Exceptions\UnevaluatedDefinitionException;
+use Phel\Compiler\Domain\Analyzer\StructClass;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\ConstantFolder;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\CallInliner;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\UpdateLiteralFnLowering;
@@ -95,6 +97,10 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
         /** @var PersistentListInterface<mixed> $rest */
         $rest = $list->rest();
         $args = $this->arguments($rest, $env);
+
+        if ($f instanceof PhpVarNode && $f->getName() === 'instanceof' && count($args) === 2) {
+            $args[1] = StructClass::reread($args[1], $args[1]->getEnv()) ?? $args[1];
+        }
 
         if ($f instanceof GlobalVarNode) {
             $this->verifyArgsAgainstParamTags($f, $args, $list);
@@ -277,7 +283,10 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
         GlobalVarNode $f,
         NodeEnvironmentInterface $env,
     ): AbstractNode {
-        return $this->analyzer->analyzeMacro($this->macroExpand($list, $f, $env), $env);
+        $expansion = $this->macroExpand($list, $f, $env);
+        $this->analyzer->expandedTopLevelForm($list, $expansion);
+
+        return $this->analyzer->analyzeMacro($expansion, $env);
     }
 
     /**
@@ -459,7 +468,8 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
 
     /**
      * Builds the `&env` map passed to macro functions. Keys are symbols of the
-     * locals in scope at the macro call site; values mirror the keys. This
+     * locals in scope at the macro call site; each value is the symbol of the
+     * innermost binding of that name, carrying its metadata. This
      * mirrors Clojure's `&env` shape enough to support patterns like
      * `(contains? &env 'x)`, `(keys &env)`, and `(:ns &env)`.
      */
@@ -471,7 +481,7 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
         $kvs = [];
         foreach ($env->getLocals() as $local) {
             $kvs[] = $local;
-            $kvs[] = $local;
+            $kvs[] = $env->getShadowed($local) ?? $local;
         }
 
         return Phel::map(...$kvs);

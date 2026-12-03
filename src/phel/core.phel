@@ -146,7 +146,7 @@
                 (let [sliced (php/array_slice xs 1)]
                   (if (php/empty sliced)
                     nil
-                    sliced))
+                    (if (php/array_is_list xs) (Phel/vector sliced) sliced)))
                 (if (php/instanceof xs PersistentHashSetInterface)
                   (next-of-set xs)
                   (if (php/instanceof xs PersistentMapInterface)

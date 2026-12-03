@@ -135,7 +135,6 @@ final class StreamTransport
     {
         $context = self::buildContext($method, $headers, $body, $options);
 
-        $http_response_header = [];
         // Suppress the warning fopen emits on failure; the
         // precise reason is recovered via error_get_last() so the exception
         // carries an accurate message instead of a generic "request failed".
@@ -156,7 +155,7 @@ final class StreamTransport
             fclose($stream);
         }
 
-        $parsed = ResponseParser::parse($http_response_header);
+        $parsed = ResponseParser::parse(http_get_last_response_headers() ?? []);
 
         return [
             'status' => $parsed['status'],
@@ -177,9 +176,11 @@ final class StreamTransport
             $remaining = $maxBodyBytes === null ? 8192 : $maxBodyBytes - strlen($body);
             $chunk = @fread($stream, $remaining <= 0 ? 1 : min(8192, $remaining));
             $metadata = stream_get_meta_data($stream);
-            if ($chunk === false || $metadata['timed_out'] || ($chunk === '' && !feof($stream))) {
+            /** @psalm-suppress PossiblyUndefinedArrayOffset stream_get_meta_data() always sets it; Psalm 7's stub says it may not. */
+            $timedOut = $metadata['timed_out'];
+            if ($chunk === false || $timedOut || ($chunk === '' && !feof($stream))) {
                 $error = error_get_last();
-                $reason = $metadata['timed_out'] ? 'Timed out reading response body' : ($error['message'] ?? 'Unable to read response body');
+                $reason = $timedOut ? 'Timed out reading response body' : ($error['message'] ?? 'Unable to read response body');
                 throw new RuntimeException(sprintf('HTTP request to %s failed: %s', $url, $reason));
             }
 

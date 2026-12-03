@@ -1,5 +1,5 @@
 (ns phel-test.core.records
-  (:require phel.test :refer [deftest is]))
+  (:require phel.test :refer [deftest is thrown? thrown-with-msg?]))
 
 ;; --- defrecord: basic shape and constructors ---
 
@@ -132,3 +132,77 @@
           (is (= 2 (count values)))
           (is (= :plain (get values plain)))
           (is (= :struct (get values value))))))))
+
+;; --- #3959: inline methods see fields, recur skips `this`, class semantics ---
+
+(defprotocol FieldShape
+  (field-area [this])
+  (field-scaled [this k]))
+
+(deftype FieldSquare [side]
+  FieldShape
+  (field-area [_] (* side side))
+  (field-scaled [this side] (* side (get this :side))))
+
+(defrecord FieldRect [w h]
+  FieldShape
+  (field-area [this] (* w h))
+  (field-scaled [{:keys [w]} k] (* w h k)))
+
+(deftest test-inline-methods-see-fields
+  (is (= 9 (field-area (->FieldSquare 3))) "deftype field in scope with a `_` receiver")
+  (is (= 12 (field-area (->FieldRect 3 4))) "defrecord fields in scope")
+  (is (= 6 (field-scaled (->FieldSquare 3) 2)) "an arg shadows the field of the same name")
+  (is (= 24 (field-scaled (->FieldRect 3 4) 2)) "a destructured receiver still works"))
+
+(defprotocol Countdown
+  (countdown [this n])
+  (countdown-acc [this n acc]))
+
+(deftype Down [step]
+  Countdown
+  (countdown [_ n] (if (<= n 0) :done (recur (- n step))))
+  (countdown-acc [this n acc] (if (zero? n) acc (recur (dec n) (conj acc n)))))
+
+(deftest test-inline-method-recur-skips-this
+  (is (= :done (countdown (->Down 2) 5)))
+  (is (= [3 2 1] (countdown-acc (->Down 1) 3 []))))
+
+(deftest test-map-factory-ignores-unknown-keys
+  (is (= (Point 1 2) (map->Point {:x 1 :y 2 :z 3})) "kept divergence: no extension map"))
+
+(defprotocol ReceiverNamed
+  (receiver-class [this])
+  (receiver-pick [this]))
+
+(defrecord ShadowRec [x w h]
+  ReceiverNamed
+  (receiver-class [x] (php/get_class x))
+  (receiver-pick [{w :h}] w))
+
+(deftype TaggedArg [lim]
+  Countdown
+  (countdown [this ^int n] (+ lim n))
+  (countdown-acc [this n acc] acc))
+
+(deftest test-receiver-shadows-fields
+  (is (php/str_ends_with (receiver-class (->ShadowRec 1 2 3)) "ShadowRec") "receiver named like a field")
+  (is (= 4 (receiver-pick (->ShadowRec 1 3 4))) "destructured receiver binds over the field"))
+
+(deftest test-field-rewrite-keeps-param-tags
+  (is (= 5 (countdown (->TaggedArg 1) 4)))
+  (is (thrown? \TypeError (countdown (->TaggedArg 1) "x")) "a ^int param still rejects a string"))
+
+(deftest test-type-name-in-class-positions
+  (let [p (->TypePoint 1 2)]
+    (is (= 1 (.-x p)) "field read with .-x")
+    (is (instance? TypePoint p) "instance? takes the type name")
+    (is (not (instance? Point p)) "instance? rejects another type")
+    (is (= (TypePoint 3 4) (new TypePoint 3 4)) "new builds an instance")
+    (is (instance? Point (new Point 1 2)) "defrecord name works with new")
+    (is (thrown? \Error (.-bogus p)) "a missing property still fails")))
+
+(deftest test-marker-protocols-on-types
+  (is (satisfies? TypeMarker (->MarkerType)) "deftype marker")
+  (is (satisfies? RecordMarker (->MarkerRecord)) "defrecord marker")
+  (is (not (satisfies? TypeMarker (->MarkerRecord))) "other type is not marked"))

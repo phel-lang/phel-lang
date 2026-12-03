@@ -151,4 +151,13 @@ abstract class AbstractPersistentMap extends AbstractType implements PersistentM
     {
         throw new MethodNotSupportedException('Method offsetUnset is not supported on PersistentMap');
     }
+
+    /**
+     * For a subclass whose entries can change in place, such as a struct
+     * field marked mutable.
+     */
+    protected function forgetHash(): void
+    {
+        $this->hashCache = null;
+    }
 }

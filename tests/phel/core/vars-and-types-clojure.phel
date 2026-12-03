@@ -1,0 +1,72 @@
+(ns phel-test.core.vars-and-types-clojure
+  (:require phel.test :refer [deftest is]))
+
+;; Watches are keyed by the value given to `add-watch`, not by its name.
+(deftest test-add-watch-keys-are-values
+  (let [a     (atom 0)
+        calls (atom [])]
+    (add-watch a :a/w (fn [k _ _ n] (swap! calls conj [k n])))
+    (add-watch a :b/w (fn [k _ _ n] (swap! calls conj [k n])))
+    (add-watch a "str" (fn [k _ _ n] (swap! calls conj [k n])))
+    (add-watch a [:v 1] (fn [k _ _ n] (swap! calls conj [k n])))
+    (reset! a 1)
+    (is (= #{[:a/w 1] [:b/w 1] ["str" 1] [[:v 1] 1]} (set (deref calls))))
+    (remove-watch a :a/w)
+    (remove-watch a [:v 1])
+    (reset! calls [])
+    (reset! a 2)
+    (is (= #{[:b/w 2] ["str" 2]} (set (deref calls))))))
+
+(def watched-var 0)
+
+(deftest test-var-watch-keys-are-values
+  (let [calls (atom [])]
+    (add-watch #'watched-var ::w (fn [k _ _ n] (swap! calls conj [k n])))
+    (alter-var-root #'watched-var inc)
+    (remove-watch #'watched-var ::w)
+    (is (= [[::w 1]] (deref calls)))))
+
+;; A var's meta names the var and its namespace.
+(def ^{:doc "a var"} named-var 1)
+
+(deftest test-var-meta-name-and-ns
+  (is (= 'inc (:name (meta #'inc))))
+  (is (= "phel.core" (:ns (meta #'inc))))
+  (is (= 'named-var (:name (meta #'named-var))))
+  (is (= "phel-test.core.vars-and-types-clojure" (:ns (meta #'named-var))))
+  (is (= "a var" (:doc (meta #'named-var)))))
+
+(deftest test-type-of-lazy-seqs
+  (is (= :lazy-seq (type (range 3))))
+  (is (= :lazy-seq (type (lazy-seq nil))))
+  (is (= :lazy-seq (type (map inc [1 2])))))
+
+(deftest test-type-honours-type-meta
+  (is (= :a (type (with-meta [] {:type :a}))))
+  (is (= :point (type (with-meta {:x 1} {:type :point}))))
+  (is (= :vector (type (with-meta [] {:other 1}))))
+  (is (= :vector (type []))))
+
+(deftest test-class-nil
+  (is (nil? (class nil))))
+
+(deftest test-instance?-with-runtime-class
+  (is (true? (instance? (class []) [])))
+  (is (false? (instance? (class []) {})))
+  (is (true? (instance? "stdClass" (new \stdClass))))
+  (let [k (class {})]
+    (is (true? (instance? k {:a 1}))))
+  (is (true? (instance? \DateTime (new \DateTime))))
+  (is (false? (instance? \DateTime "now"))))
+
+;; `:type` meta does not change protocol dispatch or the type predicates.
+(defprotocol Shape (shape-name [x]))
+(extend-type :vector Shape (shape-name [_] "vector"))
+
+(deftest test-type-meta-keeps-dispatch-and-predicates
+  (is (= "vector" (shape-name (with-meta [] {:type :a}))))
+  (is (true? (fn? (with-meta (fn [] 1) {:type :a}))))
+  (is (false? (php-object? (range 3)))))
+
+(deftest test-type-falls-back-on-falsy-type-meta
+  (is (= :vector (type (with-meta [] {:type false})))))

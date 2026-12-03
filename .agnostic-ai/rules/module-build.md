@@ -30,7 +30,7 @@ Non-facade edge, **Config**: `BuildConfig` and `Domain/Compile/Output/EntryPoint
 
 - First form not `ns`/`in-ns` and fails on an unresolved symbol: asking for that file throws `Shared\Exceptions\MissingNsFormException`; `phel run <file>` still gets the hint.
 - Rejected namespace analysis restores the compiler environment, so a failed saved declaration cannot replace aliases before source analysis starts.
-- An `ns` form the analyzer rejects (`(:require [x :refer :all])`) throws `CompilerException` with its snippet. `ProjectCompiler` passes `failOnInvalidNsForm: true`, so `build` fails naming the file.
+- An `ns` form the analyzer rejects (`(:require [x :refer :all])`) throws `CompilerException` with its snippet. `ProjectCompiler` passes `failOnInvalidNsForm: true`, so `build` fails naming the file; so does `phel test` with no paths for its test directories (`BuildFacade::getNamespaceFromDirectories`).
 - A directory scan (`NamespaceExtractor`, `CachedNamespaceExtractor`) skips both cases and unparseable files: one stray `.cljc` must not stop `eval`, `run`, `lint` or the REPL. The scan index stamps a skipped file's mtime, so it is reread only after a change.
 
 ## Dependency resolution
@@ -58,7 +58,7 @@ Non-facade edge, **Config**: `BuildConfig` and `Domain/Compile/Output/EntryPoint
 ## Compiled-code cache
 
 - `CompiledCodeCache` keys on `CompiledSourceHash::of(source, optimizationLevel, envFingerprint)` under an index stamped with the running Phel version. `SourceFilePath` canonicalizes parent dirs for index keys and emitted source paths but keeps file-symlink identity (source-relative loads can differ). Bump `CacheIndexFile::INDEX_FORMAT_VERSION` when entry shape or keys change.
-- An entry stores its compile's deprecation notices; `FileEvaluator` replays them on every hit via `CompilerFacadeInterface::replayDeprecations()`, so `--warn-deprecations` matches warm and cold. Never key the cache on the flag. `NamespaceExtractor` reads `ns` forms inside `withoutDeprecations()`.
+- An entry stores its compile's deprecation notices; `FileEvaluator` replays them on every hit via `CompilerFacadeInterface::replayDeprecations()`, so `--warn-deprecations` matches warm and cold. Never key the cache on the flag. `NamespaceExtractor` reads `ns` forms inside `withoutDeprecations()` and `withoutReferChecks()`: a scan runs before dependencies load, when `phel.core` already holds `*build-mode*`.
 - `put`/`invalidate` mutate the in-memory index only; it flushes once per process at shutdown (`DeferredFlushTrait`), keeping cold-build index I/O O(N). `CacheIndexFile::save()` does atomic write, `flock` and disk merge, so concurrent test workers lose no entries. Compiled `.php` files and `clear()` write eagerly.
 - Test gotcha: a test needing cross-instance disk persistence in one process must call `save()`.
 - `put` over a file this process `require`d keeps its old header in `Shared\SourceMap\SupersededSourceMaps`, and `get` stops serving that path, so one path never runs two versions. `FileEvaluator` caches `getCodeWithSourceMap()` so cached errors map to `.phel`.

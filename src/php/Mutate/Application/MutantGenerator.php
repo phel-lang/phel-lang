@@ -385,7 +385,7 @@ final readonly class MutantGenerator
         }
 
         $context = $parent instanceof ListNode
-            ? new ListNode($parent->getTokenType(), $parent->getStartLocation(), $parent->getEndLocation(), array_column($sources, 'child'))
+            ? new ListNode($parent->getTokenType(), $parent->getStartLocation(), $parent->getEndLocation(), array_column($sources, 'child'), $parent->getMapNamespace())
             : $parent;
         $sites = [];
         foreach ($sources as $position => $source) {
@@ -412,7 +412,7 @@ final readonly class MutantGenerator
             $children[] = $child instanceof ListNode ? $this->semanticView($child, $views) : $child;
         }
 
-        $view = new ListNode($node->getTokenType(), $node->getStartLocation(), $node->getEndLocation(), $children);
+        $view = new ListNode($node->getTokenType(), $node->getStartLocation(), $node->getEndLocation(), $children, $node->getMapNamespace());
         $views->put($node, $view);
         return $view;
     }

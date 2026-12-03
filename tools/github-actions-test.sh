@@ -8,6 +8,8 @@ ACTION_FIXTURE=""
 function set_up() {
     ACTION_FIXTURE=$(mktemp -d)
     export ACTION_FIXTURE
+    # The extracted step starts with `cd "$RUNNER_TEMP"`, which GitHub sets and a local run does not.
+    export RUNNER_TEMP="$ACTION_FIXTURE"
     mkdir "$ACTION_FIXTURE/bin"
     printf 'corrupt release archive\n' > "$ACTION_FIXTURE/payload"
     : > "$ACTION_FIXTURE/events"

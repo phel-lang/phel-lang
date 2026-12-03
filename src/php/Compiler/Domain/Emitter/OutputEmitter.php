@@ -108,6 +108,23 @@ final class OutputEmitter implements OutputEmitterInterface
     }
 
     /**
+     * Marks the emitted names of `let` bindings that were dropped as unused:
+     * no PHP variable holds them, so a wrap inside the `let` must not `use`
+     * them. Pair with {@see exitElidedLocals()}.
+     *
+     * @param list<string> $names
+     */
+    public function enterElidedLocals(array $names): void
+    {
+        $this->uncapturedLocalsPerFrame[] = (array_last($this->uncapturedLocalsPerFrame) ?? []) + array_flip($names);
+    }
+
+    public function exitElidedLocals(): void
+    {
+        array_pop($this->uncapturedLocalsPerFrame);
+    }
+
+    /**
      * Opens a constant-cache wrap for `$node` and returns `true` when a
      * slot was reserved for it. Callers must pair a `true` return with a
      * matching {@see emitConstantSlotSuffix()} call after the inner

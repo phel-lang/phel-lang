@@ -78,9 +78,12 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
 
         // Indexing a file is not compiling it: its deprecations are reported
         // by the compile that loads it, never by a scan that only read its
-        // `ns` form while some other source was being compiled (#3381).
+        // `ns` form while some other source was being compiled (#3381). Its
+        // refers are checked by that compile too, once their namespaces load.
         return $this->compilerFacade->withoutDeprecations(
-            fn(): NamespaceInformation => $this->extractFromContent($content, $path),
+            fn(): NamespaceInformation => $this->compilerFacade->withoutReferChecks(
+                fn(): NamespaceInformation => $this->extractFromContent($content, $path),
+            ),
         );
     }
 

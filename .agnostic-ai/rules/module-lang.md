@@ -10,7 +10,7 @@ Runtime types, persistent collections and language primitives. A leaf with no Ga
 
 ## Do not rename
 
-Generated PHP and cached artifacts call these FQNs: `Registry::readRoot` (`GlobalVarEmitter`), `GetIn` (`GetInCallEmitter`), `AssocIn` (`AssocInCallEmitter`), `Destructure` (`VectorBindingDeconstructor`), `LoadClasspath` (`LoadEmitter`). `LoadClasspath` lives here, not in Compiler, because its state is the `phel.core/*load-classpath*` slot in `Registry`.
+Generated PHP and cached artifacts call these FQNs: `Registry::readRoot` (`GlobalVarEmitter`), `GetIn` (`GetInCallEmitter`), `AssocIn` (`AssocInCallEmitter`), `Destructure` (`VectorBindingDeconstructor`), `LoadClasspath` (`LoadEmitter`), `ReferenceCheck` (`AtomMethodCallEmitter`), `AbstractPersistentStruct::setMutableField` (the `set!` expansion for a mutable `deftype` field; `DefStructEmitter` emits `MUTABLE_KEYS`). `LoadClasspath` lives here, not in Compiler, because its state is the `phel.core/*load-classpath*` slot in `Registry`.
 
 ## Boundaries
 
@@ -44,13 +44,14 @@ These answer exactly as the core fns they replace.
 
 - `GetIn::path(ds, keys, notFound)`: maps and vectors inline, other `coll?`/array/string levels via registry `phel.core/get`; a transient or scalar level gives `notFound`.
 - `AssocIn::path` / `AssocIn::update`: runtime's `get` down, `assoc` up order; a missing or nil level becomes `{}`. Maps and `int`-indexed vectors inline, other levels via registry `get`/`assoc`.
+- `ReferenceCheck::requireMethod(x, method, fnName)`: returns `x` when it has `method`, else throws `InvalidArgumentException` naming `fnName` and the Phel type, as `deref` and `reset!` do.
 - `Destructure::nthNext(v, n)`: exactly `n` `cdr()` calls, so the tail keeps its `SubVector`, metadata and `nil` when exhausted.
 
 ## Collections
 
 - `ValueIdentity::isSame()` is the unchanged-value test behind keyed writes that return the receiver (map `put`, vector `update`, struct `put`). It is identity with signed zero counted as a change, never `=`: an equal but distinguishable value (`-0.0`, a `BigInt`, a vector with other metadata) must still be written. A PHP array is never "same": `===` walks arrays, throws on recursive ones and misses references. An inline `===` before the call must check `is_array` first.
 - `MapEntry` equals a 2-element vector both ways.
-- `TransientStateTrait` (`persistent()` invalidates; mutators call `ensureTransientActive()`) sits on the object Phel code holds: `TransientVector`, `TransientMapWrapper` (returned by every `PersistentMap*::asTransient()`) and, redundantly, `TransientSortedMap`. Sets inherit it from their wrapper. Never add it to `TransientHashMap`/`TransientArrayMap`: user code never reaches them, and `TransientArrayMap::put()` must hand its contents to a fresh `TransientHashMap` on overflow. `tests/phel/core/transient-safety.phel` pins reuse-after-`persistent!` for all six flavors.
+- `TransientStateTrait` (`persistent()` invalidates; mutators and reads call `ensureTransientActive()`) sits on the object Phel code holds: `TransientVector`, `TransientMapWrapper` (returned by every `PersistentMap*::asTransient()`) and, redundantly, `TransientSortedMap`. Sets inherit it from their wrapper. Never add it to `TransientHashMap`/`TransientArrayMap`: user code never reaches them, and `TransientArrayMap::put()` must hand its contents to a fresh `TransientHashMap` on overflow. `tests/phel/core/transient-safety.phel` pins reuse-after-`persistent!`, reads included, for all six flavors.
 - A transient keeps its source's metadata and returns it on `persistent()` (`TransientMetaRoundTripTest`); `TransientArrayMap` copies it into the `TransientHashMap` it promotes to. Transients built from scratch have none. Map `merge`, vector/set `concat` and the compiler's `assoc`/`conj` specialization rely on this.
 - Every transient is callable like its persistent counterpart (`__invoke` on the concrete class, not the interface).
 - Sets share `HashSet\AbstractTransientSet` and `HashSet\AbstractPersistentSet`, both delegating to a map keyed by member.

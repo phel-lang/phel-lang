@@ -33,14 +33,14 @@ final class ReifySymbolTest extends TestCase
 
     public function test_with_no_methods(): void
     {
-        $this->expectException(AbstractLocatedException::class);
-        $this->expectExceptionMessage("At least one method is required for 'reify*");
-
         $list = Phel::list([
             Symbol::create(Symbol::NAME_REIFY),
         ]);
 
-        $this->createSymbol()->analyze($list, NodeEnvironment::empty());
+        $node = $this->createSymbol()->analyze($list, NodeEnvironment::empty());
+
+        self::assertSame([], $node->getMethods());
+        self::assertSame([], $node->getInterfaceNames());
     }
 
     public function test_method_not_a_list(): void

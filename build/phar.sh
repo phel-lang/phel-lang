@@ -17,6 +17,7 @@ WORK_DIR="$SCRIPT_DIR/workdir"
 CACHE_DIR="$SCRIPT_DIR/.phar-cache"
 VENDOR_CACHE_DIR="$CACHE_DIR/vendor"
 LOCK_FILE_CACHE="$CACHE_DIR/composer.lock"
+ROOT_VERSION_CACHE="$CACHE_DIR/root-version"
 OUTPUT_DIR="$SCRIPT_DIR/out"
 PHAR_FILE="$OUTPUT_DIR/phel.phar"
 BUILD_SCRIPT="$SCRIPT_DIR/build-phar.php"
@@ -82,9 +83,9 @@ check_file "$BUILD_SCRIPT"
 check_dir "$REPO_ROOT"
 
 # Validate PHP version against the project minimum declared in composer.json
-php_version=$(php -r 'echo version_compare(PHP_VERSION, "8.5", ">=") ? "OK" : "FAIL";')
+php_version=$(php -r 'echo version_compare(PHP_VERSION, "8.6", ">=") ? "OK" : "FAIL";')
 if [[ "$php_version" != "OK" ]]; then
-    error "PHP 8.5 or higher is required"
+    error "PHP 8.6 or higher is required"
 fi
 
 # ============================================================================
@@ -92,6 +93,22 @@ fi
 # ============================================================================
 SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$REPO_ROOT" log -1 --format=%ct)}"
 export SOURCE_DATE_EPOCH
+
+# Composer otherwise reads the root package version and commit from git, so the
+# root entry of vendor/composer/installed.php would differ between a branch, a
+# tag checkout and a detached HEAD of the same commit. A release pins it, which
+# also writes `'reference' => null`. Other builds keep the git commit, which
+# `--version` prints as the `-beta#<hash>` suffix.
+ROOT_VERSION=""
+case "$(printf '%s' "$OFFICIAL_RELEASE" | tr '[:upper:]' '[:lower:]')" in
+    1|true|yes)
+        VERSION_FINDER="$REPO_ROOT/src/php/Shared/VersionFinder.php"
+        check_file "$VERSION_FINDER"
+        ROOT_VERSION=$(php -r 'require $argv[1]; echo Phel\Shared\VersionFinder::LATEST_VERSION;' "$VERSION_FINDER") \
+            || error "Cannot read VersionFinder::LATEST_VERSION"
+        export COMPOSER_ROOT_VERSION="$ROOT_VERSION"
+        ;;
+esac
 
 if [[ -d "$WORK_DIR" ]]; then
     printf 'Removing PHAR workdir: %s\n' "$WORK_DIR"
@@ -144,7 +161,10 @@ pushd "$WORK_DIR" >/dev/null
 
 VENDOR_CACHE_VALID=0
 if [[ $SKIP_CACHE -eq 0 ]] && [[ -d "$VENDOR_CACHE_DIR" ]] && [[ -f "$LOCK_FILE_CACHE" ]]; then
-    if cmp -s composer.lock "$LOCK_FILE_CACHE" 2>/dev/null; then
+    # installed.php in the cache records the root version, so a version bump
+    # must refill the cache even when composer.lock is unchanged.
+    if cmp -s composer.lock "$LOCK_FILE_CACHE" 2>/dev/null \
+        && [[ "$(cat "$ROOT_VERSION_CACHE" 2>/dev/null)" == "$ROOT_VERSION" ]]; then
         cp -a "$VENDOR_CACHE_DIR" ./vendor
         VENDOR_CACHE_VALID=1
     fi
@@ -163,8 +183,10 @@ if [[ $VENDOR_CACHE_VALID -eq 0 ]]; then
 
     printf 'Removing PHAR vendor cache: %s\n' "$VENDOR_CACHE_DIR"
     rm -rf "$VENDOR_CACHE_DIR"
+    rm -f "$ROOT_VERSION_CACHE"
     cp -a ./vendor "$VENDOR_CACHE_DIR"
     cp composer.lock "$LOCK_FILE_CACHE"
+    printf '%s' "$ROOT_VERSION" > "$ROOT_VERSION_CACHE"
 else
     # Vendor cache is keyed on composer.lock only, but the classmap-authoritative
     # autoloader indexes project sources too. Regenerate the autoloader so new or

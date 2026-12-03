@@ -1,0 +1,71 @@
+name: 🐞 Bug Report
+description: Something is broken.
+labels: [bug]
+type: Bug
+body:
+  - type: dropdown
+    id: install
+    attributes:
+      label: How is Phel installed?
+      description: This decides where the bug lives.
+      options:
+        - phel.phar
+        - Composer (vendor/bin/phel)
+        - Source checkout
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: Paste the output of `phel --version` and `php -v`.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: phel doctor
+      description: Paste everything `phel doctor` prints, even when it reports a problem.
+      placeholder: |
+        Checking requirements:
+         - json extension: OK
+         - mbstring extension: OK
+         - readline extension: OK
+
+        Checking installation:
+         - Phel: 1.0.0-rc3-beta#bea1b4b from a source checkout (/path/to/phel-lang)
+         - Project autoloader: OK vendor/autoload.php loaded
+         - Phel libraries in vendor/: none
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: The smallest `.phel` code that shows the bug, and the command that runs it.
+      render: clojure
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should happen?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happens? Include the full error text, with the `PHEL` code.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: macOS 15, Ubuntu 24.04, Windows 11

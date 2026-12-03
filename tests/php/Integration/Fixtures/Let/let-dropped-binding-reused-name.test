@@ -1,0 +1,11 @@
+--PHEL--
+(fn [] (let [a 1 a (do (php/print "") 2)] a))
+--PHP--
+(function(): int {
+  /** @var int $a_2 */
+  $a_2 = (function() {
+    print("");
+    return 2;
+  })();
+  return $a_2;
+});

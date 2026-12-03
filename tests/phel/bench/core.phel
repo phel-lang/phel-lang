@@ -102,3 +102,47 @@
 (defbench bench-closure-creation
   {:revs 200}
   (dotimes [_ 20] (make-callback ints 1)))
+
+(def- counter (atom 0))
+
+(defbench bench-atom-swap-local
+  {:revs 200}
+  (let [a (atom 0)]
+    (dotimes [_ 32] (swap! a inc))
+    (deref a)))
+
+(defbench bench-atom-deref-global
+  {:revs 200}
+  (dotimes [_ 32] (deref counter)))
+
+;; Generator-backed seqs (`take`, `keep`, `range`, `partition`, ...). The
+;; `-unrealized` subject measures construction alone; the others consume the
+;; seq, which is what a lazy start must not slow down (#3960).
+
+(defbench bench-take-small-of-range
+  {:revs 200}
+  (vec (take 3 (range 1000))))
+
+(defbench bench-keep-realized
+  {:revs 200}
+  (count (keep #(when (odd? %) %) ints)))
+
+(defbench bench-keep-unrealized
+  {:revs 200}
+  (keep identity ints))
+
+(defbench bench-take-while-realized
+  {:revs 200}
+  (count (take-while #(< % 9) ints)))
+
+(defbench bench-range-reduce
+  {:revs 200}
+  (reduce + 0 (range 32)))
+
+(defbench bench-partition-realized
+  {:revs 200}
+  (count (partition 2 ints)))
+
+(defbench bench-drop-first
+  {:revs 200}
+  (first (drop 3 ints)))

@@ -91,7 +91,8 @@ These return `nil` or a benign value where Clojure throws.
 |---|---|
 | `first`, `ffirst` | `nil` for a non-seqable scalar: `(first 5)` and `(first true)` are `nil`. A keyword still throws |
 | `last` | `(last 0)` is `nil`. Other scalars, such as `5`, `1.5`, `true` or a keyword, throw |
-| `nth` | `(nth nil _)` is `nil` for any index. Out of bounds on a real vector still throws |
+| `nth` | `(nth nil _)` is `nil` for any index. A map or set is walked in its seq order, so `(nth {:a 1} 0)` is `[:a 1]` where Clojure throws. Out of bounds, an empty list included, still throws |
+| `reduce-kv` | a set, list, string or lazy seq is reduced with ordinal keys: `(reduce-kv f [] #{:x})` calls `(f [] 0 :x)` where Clojure throws |
 | `key` | `nil` for empty or non-pair collections; the first element for sequential pairs |
 | `val` | calls `next` and returns the second element; only a non-seqable scalar like `0` throws |
 | `keys`, `vals` | `(keys 0)` and `(vals 0)` are `nil`, because `(empty? 0)` is `true`. Other scalars, such as `5`, `0.0` or `true`, throw |
@@ -134,8 +135,8 @@ and `if-let` without a guard. Clojure throws on a non-string.
 ## 5. Stricter than Clojure
 
 The one place Phel is *less* permissive. `phel.string` functions require a
-string: `capitalize`, `lower-case`, `upper-case`, `starts-with?` and `ends-with?`
-throw on a non-string rather than coercing through `str`. This matches
+string: `capitalize`, `lower-case`, `upper-case`, `starts-with?`, `ends-with?`,
+`replace` and `replace-first` throw on a non-string rather than coercing through `str`. This matches
 ClojureScript, Basilisp and ClojureCLR; the JVM's coercing `:default` branch is
 the outlier.
 
@@ -333,6 +334,12 @@ body. And PHP passes callbacks more arguments than they declare by design:
 `array_walk` passes the key, `set_error_handler` four values. A runtime throw
 would break working interop code with no way to opt out.
 
+A function replacement in `phel.string/replace` and `replace-first` receives
+the match and each group as separate arguments: `(replace "ab" #"(a)" f)` calls
+`(f "a" "a")`, where Clojure calls `(f ["a" "a"])`. Existing replacement
+functions are written for that shape, so it stays. A map, set or keyword
+replacement gets the single `re-groups` value, as in Clojure.
+
 ## 9. Reader and core macros
 
 | Form | Behaviour |
@@ -341,6 +348,10 @@ would break working interop code with no way to opt out.
 | string literals | an unknown escape keeps its backslash, as in PHP: `"a\qb"` is four characters. Clojure's reader rejects it |
 | `[a &]` | a parameter vector ending in a bare `&` is accepted, where Clojure's `fn` spec requires a binding after `&`. `(fn [a &] a)` compiles and behaves as a variadic fn that binds no rest: `((fn [a &] [a]) 1 2 3)` is `[1]`, and `((fn [a &] a))` fails with `PHEL002`, "Expected: at least 1". Kept lenient on purpose ([#3524](https://github.com/phel-lang/phel-lang/issues/3524)): the form does nothing wrong at run time, so a compile error buys little against the [stability promise](../stability.md#three-promises) |
 | `letfn` | a repeated name is accepted and the last definition wins everywhere, earlier bodies included: `(letfn [(f [] 1) (f [] 2)] (f))` is `2`, and in `(letfn [(f [] 1) (g [] (f)) (f [] 2)] [(f) (g)])` both calls give `2`. Phel does not reject the repeat; kept lenient for the same reason as `[a &]` ([#3524](https://github.com/phel-lang/phel-lang/issues/3524)) |
+| `phel.edn/read-string` | takes options first, as Clojure does, and also the older `(read-string s opts)` order: a string first argument selects it. That order keeps returning `nil` (or `:eof`) for empty input where `(read-string {} "")` throws ([#3964](https://github.com/phel-lang/phel-lang/issues/3964)) |
+| `"` inside a symbol | source code may use it, as in the struct field `say"hi`; Clojure ends the symbol at `"`. `phel.edn` follows Clojure, so `#_foo"x"` reads as `"x"` there ([#3964](https://github.com/phel-lang/phel-lang/issues/3964)) |
+| `#_` and tagged literals | a discarded tagged element never runs its tag reader, so `#_ #inst "not-an-instant"` reads as nothing and a throwing `:readers` handler under `#_` is not called. Clojure reads the element, and runs its reader, before discarding it |
+| syntax-quote | a symbol is qualified only once it resolves: in `(ns a)`, `` `later `` reads as `later` until `later` is defined, then as `a/later`. Clojure qualifies every unqualified symbol to the current namespace. Phel macros rely on bare template symbols, so qualifying an undefined one would change what they expand to. A form read before the definition it names keeps the bare symbol, as when `defprotocol` runs inside a form already read |
 | `for` | each binding is a `binding :verb expr` triple, with `:in`, `:range`, `:keys` or `:pairs`. The Clojure pair form `(for [x [1 2 3]] x)` fails to expand with `PHEL005`; write `(for [x :in [1 2 3]] x)`. `doseq` accepts the pair form |
 
 The suite has no file for `cond`, `for` or the string reader, so these rows are
@@ -357,6 +368,10 @@ pinned in this repository instead: `tests/phel/core/control-structures.phel`
 | Class objects (`string?` on a class) | classes are represented as strings |
 | refs and agents | not implemented: `ref` and `agent` do not resolve, so `add-watch` takes an atom or a var |
 | Pattern objects | a regex literal is its PHP pattern string, so `(= #"a" #"a")` is `true` (matches Basilisp) |
+| `deftype` and `defrecord` names as class objects | the name is the positional constructor fn, so `(Point 1 2)` builds one, as every `defstruct` user relies on. In a class position it reads as the class: `(new Point 1 2)`, `(instance? Point p)` and `(php/instanceof p Point)` work. As a value it stays the fn ([#3959](https://github.com/phel-lang/phel-lang/issues/3959)) |
+| record extension map | a record holds only its fields. `(assoc r :z 1)` throws `InvalidArgumentException` and `(map->R {:a 1 :z 2})` ignores `:z`; Clojure keeps the extra key in the record's extension map. `map->R` keeps ignoring it because code passes wider maps, such as database rows ([#3959](https://github.com/phel-lang/phel-lang/issues/3959)) |
+| `:extend-via-metadata` order | a metadata implementation wins over every other one. Clojure tries an inline `deftype`/`reify` method first; Phel registers inline methods the same way as `extend-type`, so it cannot tell them apart ([#3959](https://github.com/phel-lang/phel-lang/issues/3959)) |
+| Unbound vars | `declare` and `(def x)` bind `nil`, so `(bound? #'x)` is `true` and a later `(defonce x v)` keeps `nil`. Write `(def x v)` after a `declare`. A declared name keeps its value when the namespace loads again, which is what `defonce` relies on, and telling "declared" from "defined as nil" would need a var state the registry does not have ([#3961](https://github.com/phel-lang/phel-lang/issues/3961)) |
 
 ## 11. Known gaps, not decisions
 

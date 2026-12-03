@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Lang\Collections\Struct;
 
+use Error;
 use InvalidArgumentException;
 use Phel;
 use Phel\Lang\Collections\Map\PersistentArrayMap;
@@ -213,6 +214,26 @@ final class StructTest extends TestCase
 
         $this->assertNotInstanceOf(PersistentMapInterface::class, $s->getMeta());
         $this->assertEquals($meta, $sWithMeta->getMeta());
+    }
+
+    public function test_field_reads_as_a_property(): void
+    {
+        $s = FakeStruct::fromKVs(Keyword::create('a'), 1, Keyword::create('b'), null);
+
+        self::assertSame(1, $s->a);
+        self::assertTrue(isset($s->a));
+        self::assertFalse(isset($s->b));
+        self::assertFalse(isset($s->meta));
+    }
+
+    public function test_non_field_property_read_throws(): void
+    {
+        $s = FakeStruct::fromKVs(Keyword::create('a'), 1, Keyword::create('b'), 2);
+
+        $this->expectException(Error::class);
+        $this->expectExceptionMessage('Undefined property: ' . FakeStruct::class . '::$meta');
+
+        $s->meta;
     }
 
     private function toKeyValueList(PersistentMapInterface $struct): array

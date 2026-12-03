@@ -1,0 +1,50 @@
+(ns phel-test.core.emit-position-semantics
+  (:require phel.test :refer [deftest is thrown?])
+  (:use InvalidArgumentException))
+
+(deftest test-aset-in-expression-position-keeps-the-write
+  (let [a (object-array [1 2])]
+    (is (= :x (aset a 0 :x)) "returns the value")
+    (is (= [:x 2] (vec a)) "the write reaches the array"))
+  (let [a (to-array [(to-array [1 2]) (to-array [3 4])])]
+    (is (= :y (aset a 1 0 :y)) "nested aset returns the value")
+    (is (= :y (aget a 1 0)) "the nested write reaches the array")))
+
+(deftest test-deref-and-reset-on-a-non-reference-throw
+  (is (thrown? InvalidArgumentException (deref 1)))
+  (is (thrown? InvalidArgumentException (deref 1.5)))
+  (is (thrown? InvalidArgumentException (deref nil)))
+  (is (thrown? InvalidArgumentException (deref "s")))
+  (is (thrown? InvalidArgumentException (deref [1])))
+  (is (thrown? InvalidArgumentException (reset! 1 2)))
+  (is (thrown? InvalidArgumentException (reset! 1.5 2)))
+  (is (thrown? InvalidArgumentException (reset! nil 2))))
+
+(defn- doto-conj [] (doto [] (conj 1)))
+
+(deftest test-discarded-conj-in-statement-position
+  (is (= [] (doto-conj)) "the discarded conj leaves the vector unchanged"))
+
+(defn- deref-local [x] (deref x))
+
+(defn- reset-local [x] (reset! x 2))
+
+(deftest test-deref-reset-swap-on-a-runtime-non-reference-throw
+  (is (thrown? InvalidArgumentException (deref-local nil)))
+  (is (thrown? InvalidArgumentException (deref-local [1])))
+  (is (thrown? InvalidArgumentException (reset-local nil)))
+  (is (thrown? InvalidArgumentException (reset-local "s")))
+  (is (thrown? InvalidArgumentException (swap! (identity 1) inc)))
+  (is (thrown? InvalidArgumentException (deref (php/+ 1 2)))))
+
+(deftest test-deref-on-runtime-references
+  (is (= 1 (deref-local (atom 1))) "atom")
+  (is (= 3 (deref-local (volatile! 3))) "volatile")
+  (is (= 5 (deref-local (delay 5))) "delay")
+  (is (= 7 (deref-local (doto (promise) (deliver 7)))) "promise")
+  (is (= 4 (let [a (atom 1)] (reset-local a) (swap! a + 2))) "reset! and swap! on an atom"))
+
+(defn- throw-through-as-> [] (doto 1 (as-> _ (throw (ex-info "boom" {})))))
+
+(deftest test-a-throw-after-a-dropped-binding-raises-no-warning
+  (is (thrown? \Phel\Lang\ExceptionInfo (throw-through-as->))))

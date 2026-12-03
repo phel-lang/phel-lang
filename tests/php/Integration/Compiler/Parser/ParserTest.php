@@ -395,6 +395,21 @@ final class ParserTest extends TestCase
         );
     }
 
+    public function test_read_namespaced_map(): void
+    {
+        $node = $this->parse('#:foo{:a 1}');
+
+        self::assertEquals(
+            new ListNode(Token::T_OPEN_BRACE, $this->loc(1, 0), $this->loc(1, 11), [
+                new KeywordNode(':a', $this->loc(1, 6), $this->loc(1, 8), Keyword::create('a')),
+                new WhitespaceNode(' ', $this->loc(1, 8), $this->loc(1, 9)),
+                new NumberNode('1', $this->loc(1, 9), $this->loc(1, 10), 1),
+            ], 'foo'),
+            $node,
+        );
+        self::assertSame('#:foo{:a 1}', $node->getCode());
+    }
+
     public function test_meta_keyword(): void
     {
         self::assertEquals(

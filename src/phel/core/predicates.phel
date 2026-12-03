@@ -40,6 +40,37 @@
 ;; Type operation
 ;; --------------
 
+(defn- builtin-type
+  [x]
+  (cond
+    (php/instanceof x PersistentVectorInterface)  :vector
+    (php/instanceof x PersistentListInterface)    :list
+    (php/instanceof x AbstractPersistentStruct)   :struct
+    (php/instanceof x PersistentMapInterface)     :hash-map
+    (php/instanceof x MapEntry)                   :map-entry
+    (php/instanceof x PersistentHashSetInterface) :set
+    (php/instanceof x PersistentQueue)            :queue
+    (php/instanceof x Keyword)                    :keyword
+    (php/instanceof x Symbol)                     :symbol
+    (php/instanceof x Atom)                       :atom
+    (php/instanceof x PhelVar)                    :var
+    (php/instanceof x Ratio)                   :ratio
+    (php/instanceof x BigInt)                 :bigint
+    (php/instanceof x BigDecimal)                 :bigdec
+    (php/instanceof x UUID)                       :uuid
+    (php/instanceof x PhpClass)                   :php/class
+    (php/instanceof x LazySeqInterface)           :lazy-seq
+    (php/is_int x)                                :int
+    (php/is_float x)                              :float
+    (php/is_string x)                             :string
+    (php/is_null x)                               :nil
+    (php/is_bool x)                               :boolean
+    (php/is_callable x)                           :function
+    (php/is_array x)                              :php/array
+    (php/is_resource x)                           :php/resource
+    (php/is_object x)                             :php/object
+    :unknown))
+
 (defn type
   "Returns the type of `x`. The following types can be returned:
 
@@ -61,6 +92,7 @@
 * `:uuid`
 * `:php/class`
 * `:queue`
+* `:lazy-seq`
 * `:string`
 * `:nil`
 * `:boolean`
@@ -68,37 +100,18 @@
 * `:php/array`
 * `:php/resource`
 * `:php/object`
-* `:unknown`"
-  {:example "(type [1 2]) ; => :vector\n(type :a) ; => :keyword"
+* `:unknown`
+
+A value whose metadata has a truthy `:type` returns that value instead, as in Clojure."
+  {:example "(type [1 2]) ; => :vector\n(type :a) ; => :keyword\n(type (with-meta {} {:type :point})) ; => :point"
    :see-also ["vector?" "map?" "keyword?"]}
   [x]
-  (cond
-    (php/instanceof x PersistentVectorInterface)  :vector
-    (php/instanceof x PersistentListInterface)    :list
-    (php/instanceof x AbstractPersistentStruct)   :struct
-    (php/instanceof x PersistentMapInterface)     :hash-map
-    (php/instanceof x MapEntry)                   :map-entry
-    (php/instanceof x PersistentHashSetInterface) :set
-    (php/instanceof x PersistentQueue)            :queue
-    (php/instanceof x Keyword)                    :keyword
-    (php/instanceof x Symbol)                     :symbol
-    (php/instanceof x Atom)                       :atom
-    (php/instanceof x PhelVar)                    :var
-    (php/instanceof x Ratio)                   :ratio
-    (php/instanceof x BigInt)                 :bigint
-    (php/instanceof x BigDecimal)                 :bigdec
-    (php/instanceof x UUID)                       :uuid
-    (php/instanceof x PhpClass)                   :php/class
-    (php/is_int x)                                :int
-    (php/is_float x)                              :float
-    (php/is_string x)                             :string
-    (php/is_null x)                               :nil
-    (php/is_bool x)                               :boolean
-    (php/is_callable x)                           :function
-    (php/is_array x)                              :php/array
-    (php/is_resource x)                           :php/resource
-    (php/is_object x)                             :php/object
-    :unknown))
+  (let [meta-type (when (php/instanceof x MetaInterface)
+                    (let [m (.getMeta x)]
+                      (when m (php/aget m :type))))]
+    (if meta-type
+      meta-type
+      (builtin-type x))))
 
 (defn- throw-class-type-error [op-name expected-suffix x]
   (throw (new InvalidArgumentException
@@ -113,11 +126,12 @@
   (php/instanceof x PhpClass))
 
 (defn class
-  "Returns a `Phel\\Lang\\PhpClass` for `x`. With an object argument returns the class of the object. With a string argument resolves the named class or interface FQN. Throws `InvalidArgumentException` for any other input."
+  "Returns a `Phel\\Lang\\PhpClass` for `x`, or nil for nil. With an object argument returns the class of the object. With a string argument resolves the named class or interface FQN. Throws `InvalidArgumentException` for any other input."
   {:example "(class (new stdClass)) ; => stdClass"
    :see-also ["class?" "class-name" "type"]}
   [x]
   (cond
+    (nil? x)                    nil
     (php/instanceof x PhpClass) x
     (php/is_object x)           (PhpClass/ofValue x)
     (php/is_string x)           (PhpClass/fromName x)
@@ -291,6 +305,13 @@
   [x]
   (and (keyword? x) (some? (.getNamespace x))))
 
+(defn qualified-ident?
+  "Returns true if `x` is a symbol or keyword with a namespace."
+  {:example "(qualified-ident? :foo/bar) ; => true\n(qualified-ident? 'a) ; => false"
+   :see-also ["simple-ident?" "qualified-symbol?" "qualified-keyword?"]}
+  [x]
+  (or (qualified-symbol? x) (qualified-keyword? x)))
+
 (defn inst?
   "Returns true if `x` is a date-time instant, the value an `#inst` literal reads to. Any PHP `DateTimeInterface` counts."
   {:example "(inst? #inst \"2026-03-04\") ; => true\n(inst? \"2026-03-04\") ; => false"
@@ -322,7 +343,7 @@
   {:example "(fn? inc) ; => true\n(fn? 42) ; => false"
    :see-also ["ifn?"]}
   [x]
-  (= (type x) :function))
+  (= (builtin-type x) :function))
 
 (defn ifn?
   "Returns true if `x` can be invoked as a function. This includes functions, keywords, maps, vectors, sets, and lists."
@@ -404,13 +425,19 @@
 (defmacro instance?
   "Returns true if `x` is an instance of class `c`, false otherwise.
   Mirrors Clojure's `clojure.core/instance?` argument order (class first,
-  value second). `c` should be a literal class reference such as
-  `DateTime` or a `:use`d short name; for runtime class names use
-  `(php/is_a x class-name)`."
+  value second). `c` is a literal class reference such as `DateTime` or a
+  `:use`d short name, or a call or local giving a `PhpClass` or class-name
+  string, such as `(class [])`. A bare global name is read as a class name."
   {:example "(instance? DateTime (new DateTime)) ; => true"
    :see-also ["type"]}
   [c x]
-  `(php/instanceof ~x ~c))
+  ;; A class name compiles to PHP's `instanceof`. Any other form, or a local,
+  ;; is a value known only at runtime: a `PhpClass` such as `(class [])`, or a
+  ;; class-name string.
+  (if (and (symbol? c) (not (contains? &env c)))
+    `(php/instanceof ~x ~c)
+    `(let [c# ~c]
+       (php/is_a ~x (if (php/instanceof c# \Phel\Lang\PhpClass) (.name c#) c#)))))
 
 (defn php-array?
   "Returns true if `x` is a PHP Array, false otherwise."
@@ -429,7 +456,7 @@
   {:example "(php-object? (new stdClass)) ; => true"
    :see-also ["php-array?" "php-resource?"]}
   [x]
-  (= (type x) :php/object))
+  (= (builtin-type x) :php/object))
 
 (defn seq?
   "Returns true if `x` is a seq (a list, a lazy sequence, or a realized

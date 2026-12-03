@@ -59,7 +59,7 @@
   {:example "(flatten-routes [\"/api\" {:middleware [:auth]}\n                 [\"/ping\" {:handler :ping}]] \"\" {})\n; => [[\"/api/ping\" {:middleware [:auth] :handler :ping}]]"
    :see-also ["router" "compiled-router"]}
   [raw-routes path-prefix common-data]
-  (walk-one raw-routes path-prefix common-data))
+  (vec (walk-one raw-routes path-prefix common-data)))
 
 (defn- normalize-routes
   "Parses router `options` (`:path` prefix, `:data` shared-data) and flattens

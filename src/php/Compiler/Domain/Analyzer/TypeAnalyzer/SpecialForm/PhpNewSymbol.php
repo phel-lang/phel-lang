@@ -10,6 +10,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\PhpNewNode;
 use Phel\Compiler\Domain\Analyzer\BareHostClass;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
+use Phel\Compiler\Domain\Analyzer\StructClass;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\WithAnalyzerTrait;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Symbol;
@@ -66,6 +67,11 @@ final class PhpNewSymbol implements SpecialFormAnalyzerInterface
         $bareClass = BareHostClass::reread($classExpr, $resolvedClassExpr, $env, $this->analyzer);
         if ($bareClass instanceof PhpClassNameNode) {
             return $bareClass;
+        }
+
+        $structClass = StructClass::reread($resolvedClassExpr, $env);
+        if ($structClass instanceof PhpClassNameNode) {
+            return $structClass;
         }
 
         if ($resolvedClassExpr instanceof AbstractNode) {
