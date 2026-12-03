@@ -140,4 +140,16 @@
   (is (= (php/mb_chr 255 "UTF-8") (edn/read-string "\\o377")))
   (is (= {:foo/bar 1 :foo/baz {:buzz 2}} (edn/read-string "#:foo{:bar 1 :baz {:buzz 2}}")))
   (is (thrown? \Exception (edn/read-string (str "#{#uuid \"" uuid-text "\" #uuid \"" uuid-text "\"}"))))
-  (is (thrown? \Exception (edn/read-string (str "{#uuid \"" uuid-text "\" 1 #uuid \"" uuid-text "\" 2}")))))
+  (is (thrown? \Exception (edn/read-string (str "{#uuid \"" uuid-text "\" 1 #uuid \"" uuid-text "\" 2}"))))
+  (is (= (edn/read-string (str "#uuid \"" uuid-text "\""))
+         (edn/read-string (str "#uuid  ;comment\r\n\t,#_foo\"" uuid-text "\"")))
+      "a comment and a discarded symbol may sit between a tag and its string"))
+
+(deftest test-read-lone-carriage-return
+  (is (= 1 (edn/read-string "1\r")) "a lone CR is whitespace")
+  (is (= nil (edn/read-string "  \r ")) "only whitespace reads as nil")
+  (is (= 3 (edn/read-string ";foo\r3\n5")) "a lone CR ends a comment"))
+
+(deftest test-read-comment-right-after-an-atom
+  (is (= {:a 1 :c 3} (edn/read-string "{:a 1;:b 2\n:c 3}")) "; ends a number")
+  (is (= [:a] (edn/read-string "[:a;x\n]")) "; ends a keyword"))

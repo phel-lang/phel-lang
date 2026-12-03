@@ -44,11 +44,11 @@ final class QuasiquoteTest extends TestCase
         self::assertEquals(
             Phel::list([
                 Symbol::create(Symbol::NAME_APPLY),
-                Symbol::create(Symbol::NAME_LIST),
+                Symbol::createForNamespace('phel.core', Symbol::NAME_LIST),
                 Phel::list([
-                    Symbol::create(Symbol::NAME_CONCAT),
-                    Phel::list([Symbol::create(Symbol::NAME_LIST), 1]),
-                    Phel::list([Symbol::create(Symbol::NAME_LIST), 2]),
+                    Symbol::createForNamespace('phel.core', Symbol::NAME_CONCAT),
+                    Phel::list([Symbol::createForNamespace('phel.core', Symbol::NAME_LIST), 1]),
+                    Phel::list([Symbol::createForNamespace('phel.core', Symbol::NAME_LIST), 2]),
                 ]),
             ]),
             $q->transform(Phel::list([1, 2])),
@@ -61,10 +61,10 @@ final class QuasiquoteTest extends TestCase
         self::assertEquals(
             Phel::list([
                 Symbol::create(Symbol::NAME_APPLY),
-                Symbol::create(Symbol::NAME_LIST),
+                Symbol::createForNamespace('phel.core', Symbol::NAME_LIST),
                 Phel::list([
-                    Symbol::create(Symbol::NAME_CONCAT),
-                    Phel::list([Symbol::create(Symbol::NAME_LIST), 1]),
+                    Symbol::createForNamespace('phel.core', Symbol::NAME_CONCAT),
+                    Phel::list([Symbol::createForNamespace('phel.core', Symbol::NAME_LIST), 1]),
                     2,
                 ]),
             ]),
@@ -84,11 +84,11 @@ final class QuasiquoteTest extends TestCase
         self::assertEquals(
             Phel::list([
                 Symbol::create(Symbol::NAME_APPLY),
-                Symbol::create(Symbol::NAME_LIST),
+                Symbol::createForNamespace('phel.core', Symbol::NAME_LIST),
                 Phel::list([
-                    Symbol::create(Symbol::NAME_CONCAT),
-                    Phel::list([Symbol::create(Symbol::NAME_LIST), 1]),
-                    Phel::list([Symbol::create(Symbol::NAME_LIST), 2]),
+                    Symbol::createForNamespace('phel.core', Symbol::NAME_CONCAT),
+                    Phel::list([Symbol::createForNamespace('phel.core', Symbol::NAME_LIST), 1]),
+                    Phel::list([Symbol::createForNamespace('phel.core', Symbol::NAME_LIST), 2]),
                 ]),
             ]),
             $q->transform(Phel::list([
@@ -107,11 +107,11 @@ final class QuasiquoteTest extends TestCase
         self::assertEquals(
             Phel::list([
                 Symbol::create(Symbol::NAME_APPLY),
-                Symbol::create(Symbol::NAME_VECTOR),
+                Symbol::createForNamespace('phel.core', Symbol::NAME_VECTOR),
                 Phel::list([
-                    Symbol::create(Symbol::NAME_CONCAT),
-                    Phel::list([Symbol::create(Symbol::NAME_LIST), 1]),
-                    Phel::list([Symbol::create(Symbol::NAME_LIST), 2]),
+                    Symbol::createForNamespace('phel.core', Symbol::NAME_CONCAT),
+                    Phel::list([Symbol::createForNamespace('phel.core', Symbol::NAME_LIST), 1]),
+                    Phel::list([Symbol::createForNamespace('phel.core', Symbol::NAME_LIST), 2]),
                 ]),
             ]),
             $q->transform(Phel::vector([1, 2])),
@@ -124,13 +124,13 @@ final class QuasiquoteTest extends TestCase
         self::assertEquals(
             Phel::list([
                 Symbol::create(Symbol::NAME_APPLY),
-                Symbol::create(Symbol::NAME_MAP),
+                Symbol::createForNamespace('phel.core', Symbol::NAME_MAP),
                 Phel::list([
-                    Symbol::create(Symbol::NAME_CONCAT),
-                    Phel::list([Symbol::create(Symbol::NAME_LIST), 'a']),
-                    Phel::list([Symbol::create(Symbol::NAME_LIST), 1]),
-                    Phel::list([Symbol::create(Symbol::NAME_LIST), 'b']),
-                    Phel::list([Symbol::create(Symbol::NAME_LIST), 2]),
+                    Symbol::createForNamespace('phel.core', Symbol::NAME_CONCAT),
+                    Phel::list([Symbol::createForNamespace('phel.core', Symbol::NAME_LIST), 'a']),
+                    Phel::list([Symbol::createForNamespace('phel.core', Symbol::NAME_LIST), 1]),
+                    Phel::list([Symbol::createForNamespace('phel.core', Symbol::NAME_LIST), 'b']),
+                    Phel::list([Symbol::createForNamespace('phel.core', Symbol::NAME_LIST), 2]),
                 ]),
             ]),
             $q->transform(Phel::map('a', 1, 'b', 2)),

@@ -55,7 +55,7 @@ final class SequentialBindingForms
                 Symbol::createGenerated($value),
                 $index,
             ]),
-            Phel::list([Symbol::create('first'), self::walk($value, $walk)]),
+            Phel::list([Symbol::createForNamespace('phel.core', 'first'), self::walk($value, $walk)]),
         );
     }
 
@@ -69,7 +69,7 @@ final class SequentialBindingForms
         return self::guard(
             $test,
             null,
-            Phel::list([Symbol::create('next'), self::walk($value, $walk)]),
+            Phel::list([Symbol::createForNamespace('phel.core', 'next'), self::walk($value, $walk)]),
         );
     }
 

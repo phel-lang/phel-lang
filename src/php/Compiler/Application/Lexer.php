@@ -16,6 +16,7 @@ use function count;
 use function mb_strlen;
 use function preg_match;
 use function rtrim;
+use function str_ends_with;
 use function strlen;
 use function strpos;
 use function strrpos;
@@ -35,9 +36,9 @@ final class Lexer implements LexerInterface
      */
     private const array REGEXPS = [
         "([ \t]+)", // Whitespace (index: 2)
-        "(\r?\n)", // Newline (index: 3)
+        "(\r?\n|\r)", // Newline (index: 3); a lone CR is a line break, as in Clojure
         '(#_)', // Inline comment (index: 4)
-        "(;[^\n]*\n?|\\#![^\r\n]*)", // Comment (index: 5)
+        "(;[^\r\n]*(?:\r?\n|\r)?|\\#![^\r\n]*)", // Comment (index: 5)
         '(#\{)', // open hash brace (index: 6)
         '(~@)', // unquote-splicing (index: 7)
         "(\()", // open parenthesis (index: 8)
@@ -54,7 +55,7 @@ final class Lexer implements LexerInterface
         '(#\()', // hash fn (index: 19)
         '("(?:[^"\\\\]++|\\\\.)*+")', // String (index: 20)
         '(\\\\(?:space|newline|tab|formfeed|backspace|return|u[0-9a-fA-F]{4}|o[0-7]{1,3}|(?>[\xC2-\xDF][\x80-\xBF]|\xE0[\xA0-\xBF][\x80-\xBF]|[\xE1-\xEC\xEE-\xEF][\x80-\xBF]{2}|\xED[\x80-\x9F][\x80-\xBF]|\xF0[\x90-\xBF][\x80-\xBF]{2}|[\xF1-\xF3][\x80-\xBF]{3}|\xF4[\x80-\x8F][\x80-\xBF]{2}|[^\s]))(?![A-Za-z0-9_\-\\\\]))', // Character literal (index: 21); atomic Unicode matching preserves the fallback to namespace names.
-        "([^\(\)\[\]\{\},`@ \n\r\t\#]+[^\(\)\[\]\{\},`@ \n\r\t]*)", // Atom (index: 22); a leading # belongs to reader dispatch.
+        "([^\(\)\[\]\{\},`@; \n\r\t\#]+[^\(\)\[\]\{\},`@; \n\r\t]*)", // Atom (index: 22); a leading # belongs to reader dispatch, a ; starts a comment.
         '(@)', // deref (index: 23)
         '(#"(?:[^"\\\\]++|\\\\.)*+")', // regex literal (index: 24)
         '(#\?\()', // reader conditional (index: 25 = T_READER_COND)
@@ -114,6 +115,11 @@ final class Lexer implements LexerInterface
         while ($this->cursor < $end) {
             if (preg_match($this->combinedRegex, $code, $matches, 0, $this->cursor)) {
                 $this->moveCursor($matches[0]);
+                if ($this->endsWithLoneCarriageReturn(count($matches), $matches[0])) {
+                    ++$this->line;
+                    $this->column = 0;
+                }
+
                 $endLocation = $this->createSourceLocation($source);
 
                 yield new Token(count($matches), $matches[0], $startLocation, $endLocation);
@@ -202,6 +208,12 @@ final class Lexer implements LexerInterface
         } else {
             $this->column += $this->isAscii ? strlen($str) : mb_strlen($str, 'UTF-8');
         }
+    }
+
+    private function endsWithLoneCarriageReturn(int $type, string $code): bool
+    {
+        return ($type === Token::T_NEWLINE || $type === Token::T_COMMENT)
+            && str_ends_with($code, "\r");
     }
 
     private function createSourceLocation(string $source): SourceLocation

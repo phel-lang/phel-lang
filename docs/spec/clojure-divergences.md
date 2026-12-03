@@ -91,7 +91,8 @@ These return `nil` or a benign value where Clojure throws.
 |---|---|
 | `first`, `ffirst` | `nil` for a non-seqable scalar: `(first 5)` and `(first true)` are `nil`. A keyword still throws |
 | `last` | `(last 0)` is `nil`. Other scalars, such as `5`, `1.5`, `true` or a keyword, throw |
-| `nth` | `(nth nil _)` is `nil` for any index. Out of bounds on a real vector still throws |
+| `nth` | `(nth nil _)` is `nil` for any index. A map or set is walked in its seq order, so `(nth {:a 1} 0)` is `[:a 1]` where Clojure throws. Out of bounds, an empty list included, still throws |
+| `reduce-kv` | a set, list, string or lazy seq is reduced with ordinal keys: `(reduce-kv f [] #{:x})` calls `(f [] 0 :x)` where Clojure throws |
 | `key` | `nil` for empty or non-pair collections; the first element for sequential pairs |
 | `val` | calls `next` and returns the second element; only a non-seqable scalar like `0` throws |
 | `keys`, `vals` | `(keys 0)` and `(vals 0)` are `nil`, because `(empty? 0)` is `true`. Other scalars, such as `5`, `0.0` or `true`, throw |
@@ -342,6 +343,7 @@ would break working interop code with no way to opt out.
 | `[a &]` | a parameter vector ending in a bare `&` is accepted, where Clojure's `fn` spec requires a binding after `&`. `(fn [a &] a)` compiles and behaves as a variadic fn that binds no rest: `((fn [a &] [a]) 1 2 3)` is `[1]`, and `((fn [a &] a))` fails with `PHEL002`, "Expected: at least 1". Kept lenient on purpose ([#3524](https://github.com/phel-lang/phel-lang/issues/3524)): the form does nothing wrong at run time, so a compile error buys little against the [stability promise](../stability.md#three-promises) |
 | `letfn` | a repeated name is accepted and the last definition wins everywhere, earlier bodies included: `(letfn [(f [] 1) (f [] 2)] (f))` is `2`, and in `(letfn [(f [] 1) (g [] (f)) (f [] 2)] [(f) (g)])` both calls give `2`. Phel does not reject the repeat; kept lenient for the same reason as `[a &]` ([#3524](https://github.com/phel-lang/phel-lang/issues/3524)) |
 | `phel.edn/read-string` | takes options first, as Clojure does, and also the older `(read-string s opts)` order: a string first argument selects it. That order keeps returning `nil` (or `:eof`) for empty input where `(read-string {} "")` throws ([#3964](https://github.com/phel-lang/phel-lang/issues/3964)) |
+| `"` inside a symbol | source code may use it, as in the struct field `say"hi`; Clojure ends the symbol at `"`. `phel.edn` follows Clojure, so `#_foo"x"` reads as `"x"` there ([#3964](https://github.com/phel-lang/phel-lang/issues/3964)) |
 | `#_` and tagged literals | a discarded tagged element never runs its tag reader, so `#_ #inst "not-an-instant"` reads as nothing and a throwing `:readers` handler under `#_` is not called. Clojure reads the element, and runs its reader, before discarding it |
 | `for` | each binding is a `binding :verb expr` triple, with `:in`, `:range`, `:keys` or `:pairs`. The Clojure pair form `(for [x [1 2 3]] x)` fails to expand with `PHEL005`; write `(for [x :in [1 2 3]] x)`. `doseq` accepts the pair form |
 

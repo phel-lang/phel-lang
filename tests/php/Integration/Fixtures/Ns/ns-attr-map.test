@@ -1,0 +1,16 @@
+--PHEL--
+(ns my.attrs {:author "me"} (:require first.lib))
+--PHP--
+namespace my\attrs;
+require_once __DIR__ . '/../phel/core.php';
+require_once __DIR__ . '/../first/lib.php';
+\Phel::addDefinition(
+  "phel.core",
+  "*file*",
+  "Ns/ns-attr-map.test"
+);
+\Phel::addDefinition(
+  "phel.core",
+  "*ns*",
+  "my.attrs"
+);

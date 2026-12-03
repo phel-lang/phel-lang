@@ -1,0 +1,11 @@
+--PHEL--
+(fn [] (deref 1))
+(fn [] (reset! nil 2))
+--PHP--
+(function() {
+  static $__phel_call_0;
+  return ($__phel_call_0 ??= \Phel::getDefinition("phel.core", "deref"))->__invoke(1);
+});(function() {
+  static $__phel_call_0;
+  return ($__phel_call_0 ??= \Phel::getDefinition("phel.core", "reset!"))->__invoke(null, 2);
+});
