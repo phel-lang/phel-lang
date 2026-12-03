@@ -178,4 +178,5 @@ final class SameFileArityCheckTest extends TestCase
             $this->projectDir,
         );
     }
+
 }

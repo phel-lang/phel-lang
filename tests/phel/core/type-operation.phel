@@ -137,8 +137,7 @@
   (is (false? (class? nil)) "class? rejects nil"))
 
 (deftest test-class-rejects-bad-input
-  (is (thrown? InvalidArgumentException (class nil))
-      "(class nil) throws")
+  (is (nil? (class nil)) "(class nil) is nil, as in Clojure")
   (is (thrown? InvalidArgumentException (class 42))
       "(class int) throws")
   (is (thrown? InvalidArgumentException (class "Phel\\Lang\\NoSuch"))
@@ -592,7 +591,8 @@
 (deftest test-symbol
   (is (= "Phel\\Lang\\Symbol" (php/get_class (symbol "abc"))) "symbol returns Symbol class instance")
   (is (= 'abc (symbol "abc")) "symbol on simple string")
-  (is (= '*_.%;!:+-? (symbol "*_.%;!:+-?")) "symbol on complex string")
+  (is (= '*_.%!:+-? (symbol "*_.%!:+-?")) "symbol on complex string")
+  (is (= "a;b" (name (symbol "a;b"))) "a ; is kept in a symbol built from a string")
   (is (= 'foo/bar (symbol "foo" "bar")) "symbol on string with namespace")
   (is (= "foo" (.getNamespace (symbol "foo" "bar"))) "symbol on string with namespace using getNamespace")
   (is (= nil (.getNamespace (symbol "bar"))) "symbol on string without namespace using getNamespace")

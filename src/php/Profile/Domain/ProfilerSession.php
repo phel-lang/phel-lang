@@ -122,9 +122,6 @@ final class ProfilerSession implements ProfilerHookInterface
         );
     }
 
-    /**
-     * @param Fiber<mixed, mixed, mixed, mixed> $fiber
-     */
     private function fiberStack(Fiber $fiber): CallStack
     {
         $stack = $this->fiberStacks[$fiber] ?? null;

@@ -104,6 +104,7 @@ These Shared classes are internal despite their namespace:
 - `Phel\Shared\Performance\*`
 - `Phel\Shared\SourceMap\SupersededSourceMaps`
 - `Phel\Shared\Lint\LintRuleExplainerInterface`
+- `Phel\Shared\LoadedSourceLocator`
 - `Phel\Shared\InvocationError`
 - `Phel\Shared\StandardError`
 - `Phel\Shared\EnvVar`
@@ -241,7 +242,7 @@ the `Gacela\` and `Phel\Config\` rows drop out and `Phel\Shared\` falls to 3.
 
 ## PHP support policy
 
-- `1.x` requires **PHP >= 8.5**. Raising the minimum is breaking, major only.
+- `1.x` requires **PHP >= 8.6**. Raising the minimum is breaking, major only.
 - Every PHP minor from the minimum to the newest stable runs the full compiler
   and core suites in CI, added within one Phel minor of its release.
 - Support for a PHP minor is never dropped inside a major, including after it

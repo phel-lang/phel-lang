@@ -27,6 +27,8 @@ final class ComposerVendorDirectoriesFinder implements VendorDirectoriesFinderIn
 {
     use ServiceResolverAwareTrait;
 
+    private const string PHEL_PACKAGE = 'phel-lang/phel-lang';
+
     public function __construct(
         private readonly string $vendorDirectory,
     ) {}
@@ -44,6 +46,14 @@ final class ComposerVendorDirectoriesFinder implements VendorDirectoriesFinderIn
         $configPaths = glob($pattern) ?: [];
 
         foreach ($configPaths as $phelConfigPath) {
+            // Phel's own package: under Composer it is the running Phel, already
+            // scanned as the internal source dir; under a PHAR it is a second
+            // copy whose stdlib would override the bundled one. `phel doctor`
+            // reports it; a warning here would repeat on every command.
+            if ($phelConfigPath === $vendorDir . '/' . self::PHEL_PACKAGE . '/' . Phel::PHEL_CONFIG_FILE_NAME) {
+                continue;
+            }
+
             try {
                 $config = $this->getFacade()->readPhelConfig($phelConfigPath);
             } catch (RuntimeException) {

@@ -116,3 +116,14 @@
     (is (= "<div class=\"w-1/2\" id=\"a=b\"></div>" (h/html el))))
   (let [el [:my-element.x [:svg:rect]]]
     (is (= "<my-element class=\"x\"><svg:rect></svg:rect></my-element>" (h/html el)))))
+
+(deftest test-invalid-names-in-a-literal-form-fail-to-compile
+  (is (thrown? \Exception (eval '(phel.html/html ["a b"]))) "literal tag")
+  (is (thrown? \Exception (eval '(phel.html/html [:p {"a b" 1}]))) "literal attribute map")
+  (let [v 1]
+    (is (thrown? \InvalidArgumentException (h/html [:p {"on x" v}])) "attribute map with a runtime value")))
+
+(deftest test-an-omitted-attribute-is-not-checked
+  (doseq [attrs [{"a b" nil} {"a b" false} {nil nil}]]
+    (let [element [:p attrs "t"]]
+      (is (= "<p>t</p>" (h/html element)) (pr-str attrs)))))

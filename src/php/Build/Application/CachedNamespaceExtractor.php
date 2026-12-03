@@ -57,6 +57,11 @@ final class CachedNamespaceExtractor implements NamespaceExtractorInterface
         $this->scanIndexCache = $scanIndexCache ?? new NullScanIndexCache();
     }
 
+    public function resetDirectoryScans(): void
+    {
+        $this->directoriesScanCache = [];
+    }
+
     public function getNamespaceFromFile(string $path): NamespaceInformation
     {
         $realPath = SourcePathResolver::resolve($path);
@@ -279,7 +284,7 @@ final class CachedNamespaceExtractor implements NamespaceExtractorInterface
 
         return new RegexIterator(
             $iterator,
-            '/^.+\.(phel|cljc)$/i',
+            '/^.+\.(phel|cljc)$/is',
             RegexIterator::GET_MATCH,
         );
     }

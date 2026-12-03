@@ -8,11 +8,11 @@
 ;; --- Side-effect loops ---
 
 (defn run!
-  "Calls `(f x)` for each element in `coll` for side effects. Returns nil."
+  "Calls `(f x)` for each element in `coll` for side effects. Stops early when `f` returns a `reduced` value. Returns nil."
   {:example "(run! println [1 2 3])"
-   :see-also ["doseq" "map"]}
+   :see-also ["doseq" "map" "reduced"]}
   [f coll]
-  (doseq [x :in coll] (f x))
+  (reduce (fn [_ x] (f x)) nil coll)
   nil)
 
 (defmacro dotimes

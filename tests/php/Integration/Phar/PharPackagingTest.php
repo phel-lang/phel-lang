@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PhelTest\Integration\Phar;
 
 use Phar;
+use Phel\Shared\VersionFinder;
 use PhelTest\Support\RemoveDirTrait;
 use PhelTest\Support\Subprocess;
 use PHPUnit\Framework\TestCase;
@@ -34,7 +35,17 @@ final class PharPackagingTest extends TestCase
         file_put_contents($this->root . '/runtime.txt', 'tracked original');
         file_put_contents($this->root . '/src/phel/core.phel', '');
         file_put_contents($this->root . '/bin/phel', '<?php');
-        file_put_contents($this->root . '/stubs/composer', "#!/usr/bin/env bash\nmkdir -p vendor\nprintf '<?php' > vendor/autoload.php\n");
+        mkdir($this->root . '/src/php/Shared', 0755, true);
+        copy(dirname(__DIR__, 4) . '/src/php/Shared/VersionFinder.php', $this->root . '/src/php/Shared/VersionFinder.php');
+        file_put_contents($this->root . '/stubs/composer', <<<'BASH'
+            #!/usr/bin/env bash
+            mkdir -p vendor
+            printf '<?php' > vendor/autoload.php
+            if [[ "$1" == install ]]; then
+                printf '%s' "${COMPOSER_ROOT_VERSION-unset}" > vendor/root-version.txt
+            fi
+
+            BASH);
         chmod($this->root . '/stubs/composer', 0755);
         $this->command(['git', 'init', '--quiet']);
         $this->command(['git', 'add', 'build', 'bin', 'src', 'composer.lock', 'runtime.txt']);
@@ -164,9 +175,48 @@ final class PharPackagingTest extends TestCase
         self::assertSame(trim($commit->stdout), (string) $phar['runtime.txt']->getMTime());
     }
 
-    private function build(): void
+    public function test_release_build_pins_the_composer_root_version(): void
     {
-        $this->command(['bash', 'build/phar.sh']);
+        $this->build(['OFFICIAL_RELEASE' => 'true']);
+
+        self::assertSame(VersionFinder::LATEST_VERSION, $this->rootVersionInPhar());
+    }
+
+    public function test_development_build_leaves_the_root_version_to_composer(): void
+    {
+        $this->build();
+
+        self::assertSame('unset', $this->rootVersionInPhar());
+    }
+
+    public function test_vendor_cache_is_refilled_when_the_root_version_changes(): void
+    {
+        $this->build();
+        $this->build(['OFFICIAL_RELEASE' => 'true']);
+        self::assertSame(VersionFinder::LATEST_VERSION, $this->rootVersionInPhar());
+
+        $this->build();
+        self::assertSame('unset', $this->rootVersionInPhar());
+    }
+
+    /**
+     * @param array<string, string> $environment
+     */
+    private function build(array $environment = []): void
+    {
+        $this->command(['bash', 'build/phar.sh'], $environment);
+    }
+
+    /**
+     * Reads a copy: PHP caches an opened archive by path, so reopening the
+     * rebuilt file would return the previous build's entries.
+     */
+    private function rootVersionInPhar(): string
+    {
+        $copy = $this->root . '/inspect-' . bin2hex(random_bytes(4)) . '.phar';
+        copy($this->root . '/build/out/phel.phar', $copy);
+
+        return new Phar($copy)['vendor/root-version.txt']->getContent();
     }
 
     /**
@@ -191,11 +241,17 @@ final class PharPackagingTest extends TestCase
     }
 
     /**
-     * @param list<string> $command
+     * @param list<string>          $command
+     * @param array<string, string> $extraEnvironment
      */
-    private function command(array $command): void
+    private function command(array $command, array $extraEnvironment = []): void
     {
-        $environment = getenv();
+        $environment = [...getenv(), ...$extraEnvironment];
+        unset($environment['COMPOSER_ROOT_VERSION']);
+        if (!isset($extraEnvironment['OFFICIAL_RELEASE'])) {
+            unset($environment['OFFICIAL_RELEASE']);
+        }
+
         $environment['PATH'] = $this->root . '/stubs:' . $environment['PATH'];
         $environment['PHEL_NO_OPCACHE_REEXEC'] = '1';
         $environment['SOURCE_DATE_EPOCH'] = '1700000000';

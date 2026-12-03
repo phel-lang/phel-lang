@@ -22,6 +22,7 @@ use Phel\Shared\Parser\Node\SymbolNode;
 use Phel\Shared\Parser\Node\Token;
 
 use function is_int;
+use function ltrim;
 use function ord;
 use function sprintf;
 use function strlen;
@@ -34,7 +35,7 @@ final readonly class AtomParser
     // Anchored end-to-end so the whole token is consumed. The name part
     // allows `/` after its first char, matching Clojure: `:a/b/c` is
     // namespace `a` with name `b/c` (previously the trailing `/c` was
-    // silently dropped). A bare `:/` still fails (name cannot start with `/`).
+    // silently dropped). `:/` is handled before this regex; `:/foo` fails.
     private const string REGEX_KEYWORD = '/^:(?<second_colon>:?)((?<namespace>[^\/]+)\/)?(?<keyword>[^\/].*)$/';
 
     private const string REGEX_BINARY_NUMBER = '/^([+-])?0[bB]([01]+(?:_[01]+)*)$/';
@@ -161,6 +162,10 @@ final readonly class AtomParser
     private function parseKeyword(Token $token): KeywordNode
     {
         $word = $token->getCode();
+        if ($word === ':/') {
+            return new KeywordNode($word, $token->getStartLocation(), $token->getEndLocation(), Keyword::create('/'));
+        }
+
         $isValid = preg_match(self::REGEX_KEYWORD, $word, $matches);
 
         if ($word === '::' || strpos($word, '/') === strlen($word) - 1 || $isValid === 0 || $isValid === false) {
@@ -380,8 +385,8 @@ final readonly class AtomParser
      */
     private function parseRatioLiteral(array $matches, string $word, Token $token): NumberNode
     {
-        $numerator = BigInt::fromString(str_replace('_', '', (string) $matches[1]));
-        $denominator = BigInt::fromString(str_replace('_', '', (string) $matches[2]));
+        $numerator = BigInt::fromString($this->ratioPart((string) $matches[1]));
+        $denominator = BigInt::fromString($this->ratioPart((string) $matches[2]));
 
         if ($denominator->isZero()) {
             throw new ZeroDenominatorRatioParserException(
@@ -392,5 +397,21 @@ final readonly class AtomParser
         $value = Ratio::create($numerator, $denominator);
 
         return new NumberNode($word, $token->getStartLocation(), $token->getEndLocation(), $value);
+    }
+
+    /**
+     * Ratio parts are decimal, as in Clojure: `+02/03` is `2/3`, so the plus
+     * sign and leading zeros go before BigInt sees them.
+     */
+    private function ratioPart(string $part): string
+    {
+        $negative = str_starts_with($part, '-');
+        $digits = ltrim(str_replace('_', '', $part), '+-');
+        $digits = ltrim($digits, '0');
+        if ($digits === '') {
+            return '0';
+        }
+
+        return $negative ? '-' . $digits : $digits;
     }
 }

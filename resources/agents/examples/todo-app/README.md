@@ -1,6 +1,6 @@
 # Todo app
 
-Minimal HTTP todo API. In-memory atom store. Shows routing, middleware, JSON responses, and tests. Flat layout, no `phel-config.php` (auto-detected).
+Minimal HTTP todo API. Todos persist in a JSON file (`var/todos.json`). Shows routing, middleware, JSON responses, and tests. Flat layout, no `phel-config.php` (auto-detected).
 
 ## Run
 
@@ -23,8 +23,8 @@ php -S localhost:8000 -t public
 
 ```
 composer.json              # phel-lang/phel-lang only
-public/index.php           # \Phel::run bootstraps and runs the entry ns
-src/store.phel             # atom-backed CRUD
+public/index.php           # sets TODO_DB, then \Phel::run bootstraps and runs the entry ns
+src/store.phel             # JSON-file-backed CRUD
 src/handlers.phel          # request to response fns
 src/routes.phel            # route tree + app-handler
 src/entry.phel             # build request, call handler, emit response
@@ -34,7 +34,7 @@ tests/store_test.phel
 
 ## Design notes
 
-- Atom `(def store (atom {:next 1 :items {}}))` — single source of state.
+- `php -S` runs every request from a fresh state, so an atom would forget todos. The store reads and writes `var/todos.json` (path in `TODO_DB`, set in `public/index.php`; git ignores `var/`).
 - Handlers read `(get request :parsed-body {})`; production would add a JSON-decode middleware.
 - Route tree is data, no macros at call site.
-- Middleware logs method and status per request.
+- Middleware logs method and status per request to stderr, so response bodies stay JSON.

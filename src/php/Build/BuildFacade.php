@@ -93,6 +93,11 @@ final class BuildFacade extends AbstractFacade implements BuildFacadeInterface
         ) === true;
     }
 
+    public function refreshNamespaceScans(): void
+    {
+        $this->getFactory()->createNamespaceScanRefresher()->refresh();
+    }
+
     /**
      * Extracts the namespace from a given file. It expects that the
      * first statement in the file is the 'ns statement.
@@ -112,11 +117,11 @@ final class BuildFacade extends AbstractFacade implements BuildFacadeInterface
      *
      * @return list<NamespaceInformation>
      */
-    public function getNamespaceFromDirectories(array $directories): array
+    public function getNamespaceFromDirectories(array $directories, bool $failOnInvalidNsForm = false): array
     {
         return $this->getFactory()
             ->createNamespaceExtractor()
-            ->getNamespacesFromDirectories($directories);
+            ->getNamespacesFromDirectories($directories, $failOnInvalidNsForm);
     }
 
     /**

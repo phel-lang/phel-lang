@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Rector\CodeQuality\Rector\Isset_\IssetOnPropertyObjectToPropertyExistsRector;
 use Rector\CodingStyle\Rector\String_\UseClassKeywordForClassNameResolutionRector;
 use Rector\Config\RectorConfig;
 use Rector\DeadCode\Rector\Cast\RecastingRemovalRector;
@@ -14,6 +15,7 @@ use Rector\Renaming\Rector\MethodCall\RenameMethodRector;
 use Rector\Privatization\Rector\Property\PrivatizeFinalClassPropertyRector;
 use Rector\Set\ValueObject\LevelSetList;
 use Rector\Set\ValueObject\SetList;
+use Rector\TypeDeclaration\Rector\ClassMethod\KnownMagicClassMethodTypeRector;
 use Rector\TypeDeclaration\Rector\ClassMethod\ReturnTypeFromReturnNewRector;
 use Rector\TypeDeclaration\Rector\ClassMethod\ReturnTypeFromStrictConstantReturnRector;
 
@@ -79,6 +81,15 @@ return RectorConfig::configure()
             __DIR__ . '/src/php/Compiler/Domain/Emitter/OutputEmitter/NodeEmitter/VectorEmitter.php',
             __DIR__ . '/tests/php/Unit/Compiler/Domain/Emitter/OutputEmitter/NodeEmitter/ApplyEmitterTest.php',
             __DIR__ . '/tests/php/Unit/Compiler/Domain/Emitter/OutputEmitter/NodeEmitter/FnAsClassEmitterTest.php',
+        ],
+        // A native return type on the base `__get`/`__isset` would make every
+        // struct's own untyped `:php` override a fatal signature mismatch.
+        KnownMagicClassMethodTypeRector::class => [
+            __DIR__ . '/src/php/Lang/Collections/Struct/AbstractPersistentStruct.php',
+        ],
+        // The test exercises `__isset`, which `property_exists` bypasses.
+        IssetOnPropertyObjectToPropertyExistsRector::class => [
+            __DIR__ . '/tests/php/Unit/Lang/Collections/Struct/StructTest.php',
         ],
         PrivatizeFinalClassPropertyRector::class => [
             __DIR__ . '/tests/php/Unit/Printer/TypePrinter/StubStruct.php',

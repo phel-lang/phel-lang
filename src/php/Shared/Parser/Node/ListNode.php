@@ -11,12 +11,14 @@ final class ListNode implements InnerNodeInterface
 {
     /**
      * @param list<NodeInterface> $children
+     * @param ?string             $mapNamespace the `foo` of a `#:foo{...}` map, which qualifies its bare keys
      */
     public function __construct(
         private readonly int $tokenType,
         private readonly SourceLocation $startLocation,
         private readonly SourceLocation $endLocation,
         private array $children,
+        private readonly ?string $mapNamespace = null,
     ) {}
 
     /**
@@ -49,6 +51,10 @@ final class ListNode implements InnerNodeInterface
 
     public function getCodePrefix(): string
     {
+        if ($this->mapNamespace !== null) {
+            return '#:' . $this->mapNamespace . '{';
+        }
+
         return match ($this->tokenType) {
             Token::T_OPEN_PARENTHESIS => '(',
             Token::T_HASH_FN => '#(',
@@ -82,5 +88,10 @@ final class ListNode implements InnerNodeInterface
     public function getTokenType(): int
     {
         return $this->tokenType;
+    }
+
+    public function getMapNamespace(): ?string
+    {
+        return $this->mapNamespace;
     }
 }

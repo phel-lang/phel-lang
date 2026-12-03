@@ -10,10 +10,23 @@ use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Symbol;
 
 /**
+ * @phpstan-type EnvironmentSnapshot array{
+ *     ns: string,
+ *     definitions: array<string, array<string, bool>>,
+ *     refers: array<string, array<string, Symbol>>,
+ *     coreRestrictions: array<string, array{only: list<string>|null, exclude: list<string>}>,
+ *     requireAliases: array<string, array<string, Symbol>>,
+ *     useAliases: array<string, array<string, Symbol>>,
+ *     interfaces: array<string, array<string, Symbol>>,
+ *     phpClasses: array<string, array<string, Symbol>>,
+ * }
+ *
  * @internal
  */
 interface GlobalEnvironmentInterface
 {
+    public function forgetNamespace(string $namespace): void;
+
     public function getNs(): string;
 
     public function setNs(string $ns): void;
@@ -35,6 +48,8 @@ interface GlobalEnvironmentInterface
     public function leaveAnalysisMode(): void;
 
     public function isAnalysisMode(): bool;
+
+    public function rejectNamespace(): void;
 
     /**
      * Open the compile of one source. A build recompiles namespaces this
@@ -85,6 +100,21 @@ interface GlobalEnvironmentInterface
      * @return array<string, Symbol>
      */
     public function getRefers(string $namespace): array;
+
+    /**
+     * Limits the bare `phel.core` names `$namespace` sees: a name resolves when it
+     * is in `only` (if given) and not in `exclude`. Null lifts it.
+     *
+     * @param array{only: list<string>|null, exclude: list<string>}|null $restriction
+     */
+    public function setCoreRestriction(string $namespace, ?array $restriction): void;
+
+    /**
+     * @return array{only: list<string>|null, exclude: list<string>}|null
+     */
+    public function getCoreRestriction(string $namespace): ?array;
+
+    public function isCoreNameReferred(string $namespace, string $name): bool;
 
     /**
      * @return array<string, Symbol>
@@ -160,33 +190,12 @@ interface GlobalEnvironmentInterface
     public function getPublicDefinitionNames(string $namespace): array;
 
     /**
-     * Takes a snapshot of the current environment state.
-     * Used by the REPL to rollback on eval errors.
-     *
-     * @return array{
-     *     ns: string,
-     *     definitions: array<string, array<string, bool>>,
-     *     refers: array<string, array<string, Symbol>>,
-     *     requireAliases: array<string, array<string, Symbol>>,
-     *     useAliases: array<string, array<string, Symbol>>,
-     *     interfaces: array<string, array<string, Symbol>>,
-     *     phpClasses: array<string, array<string, Symbol>>,
-     * }
+     * @return EnvironmentSnapshot
      */
     public function snapshot(): array;
 
     /**
-     * Restores the environment state from a previously taken snapshot.
-     *
-     * @param array{
-     *     ns: string,
-     *     definitions: array<string, array<string, bool>>,
-     *     refers: array<string, array<string, Symbol>>,
-     *     requireAliases: array<string, array<string, Symbol>>,
-     *     useAliases: array<string, array<string, Symbol>>,
-     *     interfaces: array<string, array<string, Symbol>>,
-     *     phpClasses: array<string, array<string, Symbol>>,
-     * } $snapshot
+     * @param EnvironmentSnapshot $snapshot
      */
     public function restore(array $snapshot): void;
 }

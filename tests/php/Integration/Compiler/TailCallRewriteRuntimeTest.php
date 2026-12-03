@@ -68,4 +68,37 @@ final class TailCallRewriteRuntimeTest extends AbstractCompilerRuntimeTestCase
 
         self::assertSame(120, $result);
     }
+
+    public function test_call_to_the_def_name_inside_a_nested_fn_stays_a_call(): void
+    {
+        $options = new CompileOptions()->setOptimizationLevel(2);
+        $this->compilerFacade->eval(
+            '(def nested-walk-calls (atom 0))
+             (defn nested-walk [form acc]
+               (if (vector? form)
+                 (reduce (fn [names x]
+                           (when (> (swap! nested-walk-calls inc) 100) (throw (ex-info "looped" {})))
+                           (nested-walk x names))
+                         acc form)
+                 (conj acc form)))',
+            $options,
+        );
+
+        $result = $this->compilerFacade->eval('(nested-walk [1 [2 3]] [])', $options);
+
+        self::assertSame([1, 2, 3], $result->toArray());
+    }
+
+    public function test_defn_nested_in_a_fn_still_rewrites_its_tail_calls(): void
+    {
+        $options = new CompileOptions()->setOptimizationLevel(2);
+        $this->compilerFacade->eval(
+            '((fn [] (defn nested-count-down [n] (if (zero? n) (count (php/debug_backtrace)) (nested-count-down (dec n))))))',
+            $options,
+        );
+
+        $stackDepth = $this->compilerFacade->eval('(nested-count-down 1000)', $options);
+
+        self::assertLessThan(1000, $stackDepth);
+    }
 }

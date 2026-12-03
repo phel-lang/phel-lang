@@ -16,7 +16,7 @@ first announced itself in advance.
 
 | | 0.49 | 1.0 | Since |
 |---|---|---|---|
-| PHP | `>=8.4` | `>=8.5` | 0.53 |
+| PHP | `>=8.4` | `>=8.6` | after 0.54 |
 | `symfony/console` | `^6.0\|^7.0\|^8.0` | `^7.3\|^8.0` | 0.50 |
 | `gacela-project/gacela` | `^1.18` | `^2.6` | 0.50 |
 
@@ -69,6 +69,7 @@ Each of these used to compile. The error names the file, line and code.
 | Before | Error | Fix | Since |
 |---|---|---|---|
 | `(php/new DateTime "2024-01-01")`, `(php/-> o (m))`, `(php/:: C (m))` | `PHEL012` | `(new DateTime "2024-01-01")`, `(.m o)`, `(C/m)` ([details](deprecated-surface.md#redundant-interop-forms-phpnew-php--php)) | 0.52 |
+| `php/PDO::ATTR_ERRMODE`, `(php/DateTime::createFromFormat "U" "0")`, `php/Vendor\Foo::$bar` | `PHEL007` Invalid PHP identifier | `PDO/ATTR_ERRMODE`, `(DateTime/createFromFormat "U" "0")`, `Vendor.Foo/$bar`; the error names the spelling | after 0.54 |
 | `(set-var *x* 3)` | `PHEL012` | `(alter-var-root (var *x*) (fn [_] 3))` | 0.52 |
 | `(push [] 1)`, `put`, `unset`, `put-in`, `unset-in`, `values`, `function?`, `hash-map?`, `id`, `str-contains?` | `PHEL001` | [removed-deprecated-core-fns.md](removed-deprecated-core-fns.md) | 0.50 |
 | `{:a 1 :a 2}`, `#{1 1}` | `PHEL203` Duplicate key | drop the repeated key; `{:a 1 :a 2}` used to read as `{:a 2}` | 0.54 |
@@ -84,6 +85,7 @@ Each of these used to compile. The error names the file, line and code.
 | `(defprotocol P (m [this]) (m [this x]))`, one method in two forms | `PHEL005`, `Function m in protocol P was redefined` | list every arity in one form: `(m [this] [this x])`; the second form used to replace the first | after 0.54 |
 | A `defstruct` or `defrecord` method named like one every struct has, such as `find` or `merge` | `PHEL007` | rename the method; `find` used to replace the struct's own lookup, so `get` and `=` broke | after 0.54 |
 | `(defstruct is [a])`, a type named `let` or `is`, an interface constant named `let`, `is` or `namespace` | compile error | choose another name; PHP 8.6 reserves them | after 0.54 |
+| `(recur this (dec n))` in an inline `deftype` or `defrecord` method | `PHEL010` | drop `this`: `(recur (dec n))`. As in Clojure, `recur` rebinds the args after the receiver ([#3959](https://github.com/phel-lang/phel-lang/issues/3959)) | after 0.54 |
 
 ## Step 4: code that compiles and behaves differently
 
@@ -103,6 +105,8 @@ Each of these used to compile. The error names the file, line and code.
 | Sequence functions walk a map, sorted map or struct as `[key value]` entries | `(take 1 {:a 1 :b 2})` was `(1)`, `(set {:a 1})` was `#{1}` | `([:a 1])`, `#{[:a 1]}`, as in Clojure and as `seq` and `into` already did. Covers `take`, `drop`, `filter`, `remove`, `keep`, `reduce` with an init, `last`, `rest`, `partition`, `distinct`, `frequencies`, `group-by` and the rest of the list in the changelog. Use `(vals m)` where you relied on the values | after 0.54 |
 | `take`, `drop`, `take-last`, `drop-last`, `take-nth`, `split-at` with a count that is not a whole number | `(drop 2.5 xs)` dropped 2; a ratio threw | the count rounds up, as in Clojure: drops 3. Pass `(int n)` to keep the old count | after 0.54 |
 | `partition` with a count that is not an integer, `2.0` included | returned chunks | returns `()`, as in Clojure | after 0.54 |
+| Empty results of `take`, `drop`, `take-while`, `drop-while`, `keep`, `keep-indexed`, `partition-by`, `dedupe` | `[]` (nil for `partition-by` and `dedupe`), so `(conj (take 2 []) 1 2)` was `[1 2]` and `(str (take 2 []))` was `"[]"` | `()`, as in Clojure: `(2 1)` and `"()"`. Pour into a vector with `vec` or `into []` where the vector matters | after 0.54 |
+| Generator-backed seqs (`take`, `keep`, `range`, `partition` and the others above) pull nothing until first read | an error from the source or a bad argument threw at the call, and the first elements ran at once | both happen at first read, as in Clojure; a seq that reads itself while it pulls throws `LogicException` | after 0.54 |
 | `compare` and `sort` on lazy seqs, maps and sets | `(compare (range 5) (range 5))` was `1`; maps and sets had an arbitrary order | seqs compare element-wise, so it is `0`; two unequal maps or sets throw. Sort them with `sort-by` and a key fn | after 0.54 |
 | `phel.http-client` URLs and redirects | `file://`, `php://` and `data://` URLs read local data; custom headers followed a redirect to another origin | only `http` and `https`; a cross-origin redirect keeps only standard headers | after 0.54 |
 | `phel.json/encode` and `decode` when PHP reports an error | `NAN`, invalid UTF-8 or too deep data encoded to `false`; malformed JSON decoded to nil, like `"null"` | both throw `JsonException` with PHP's message; wrap the call in `try` where bad input is expected | after 0.54 |
@@ -202,7 +206,8 @@ Only if you implement a facade interface yourself, these gained methods:
 `CompilerFacadeInterface::emptyNodeEnvironment()`, `enableDeprecationWarnings()`
 and `replayDeprecations()` (0.51), `CommandFacadeInterface::getRuntimeErrorReport()`
 (0.52), `CompilerFacadeInterface::findSimilarNames()`, `rejectSupersededForms()`
-and `withoutDeprecations()` (0.54).
+and `withoutDeprecations()` (0.54), and `CompilerFacadeInterface::withoutReferChecks()`
+plus a `$failOnInvalidNsForm` parameter on `BuildFacadeInterface::getNamespaceFromDirectories()` (1.0).
 
 The four `FileIoInterface` renames of 0.50 sit under `Domain\` and were internal
 all along.

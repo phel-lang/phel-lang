@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Phel\Lang\Collections\Map;
 
+use ArrayAccess;
 use Countable;
 use IteratorAggregate;
 use NoDiscard;
 use Phel\Lang\CdrInterface;
+use Phel\Lang\Collections\Exceptions\MethodNotSupportedException;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
+use Phel\Lang\ContainsInterface;
 use Phel\Lang\CopyLocationFromTrait;
 use Phel\Lang\EqualsInterface;
 use Phel\Lang\FirstInterface;
@@ -34,10 +37,12 @@ use function sprintf;
  * 2-vector.
  *
  * @implements IteratorAggregate<int, mixed>
+ * @implements ArrayAccess<int, mixed>
+ * @implements ContainsInterface<mixed>
  * @implements FirstInterface<mixed>
  * @implements CdrInterface<PersistentVectorInterface<mixed>>
  */
-final readonly class MapEntry implements TypeInterface, Stringable, Countable, IteratorAggregate, FirstInterface, CdrInterface
+final readonly class MapEntry implements TypeInterface, Stringable, Countable, IteratorAggregate, ArrayAccess, ContainsInterface, FirstInterface, CdrInterface
 {
     use CopyLocationFromTrait;
 
@@ -75,6 +80,39 @@ final readonly class MapEntry implements TypeInterface, Stringable, Countable, I
     public function count(): int
     {
         return 2;
+    }
+
+    /**
+     * Index 0 is the key and index 1 the value, as on `[k v]`. Any other
+     * key, a non-int one included, is absent.
+     */
+    public function contains(mixed $key): bool
+    {
+        return $key === 0 || $key === 1;
+    }
+
+    public function offsetExists(mixed $offset): bool
+    {
+        return $this->contains($offset);
+    }
+
+    public function offsetGet(mixed $offset): mixed
+    {
+        return match ($offset) {
+            0 => $this->key,
+            1 => $this->value,
+            default => null,
+        };
+    }
+
+    public function offsetSet(mixed $offset, mixed $value): never
+    {
+        throw new MethodNotSupportedException('Method offsetSet is not supported on MapEntry');
+    }
+
+    public function offsetUnset(mixed $offset): never
+    {
+        throw new MethodNotSupportedException('Method offsetUnset is not supported on MapEntry');
     }
 
     /**

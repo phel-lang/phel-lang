@@ -123,15 +123,14 @@ release once it is tagged. Background: [#3535](https://github.com/phel-lang/phel
 | Library | How to tag |
 |---|---|
 | phel-log, phel-sql, phel-pdo | `./release.sh --dry-run <version>`, then without `--dry-run`. Pass the version: phel-sql bumps the minor by default, phel-pdo the patch. |
-| phel-schema | No script. Tag `vX.Y.Z` and publish a GitHub release by hand, as for `v0.1.0`. |
-| cli-skeleton, web-skeleton | No tags: Packagist only has `dev-main`. Merging the PR is the release. |
+| cli-skeleton, web-skeleton | No script. Tag `v1.0.0` and publish a GitHub release by hand, so `composer create-project` works without a stability flag. |
 
 - [ ] For every library, `composer require phel-lang/phel-lang:^1.0 phel-lang/<lib>` resolves the new tag in an empty project.
-- [ ] `composer create-project --stability dev phel-lang/<skeleton> x` exits 0 and installs 1.0.0, for cli-skeleton and web-skeleton.
+- [ ] `composer create-project phel-lang/<skeleton> x` exits 0 and installs 1.0.0, for cli-skeleton and web-skeleton.
 - [ ] IntelliJ plugin: refresh the completion registry (`update-registry` command in [phel-intellij-plugin](https://github.com/phel-lang/phel-intellij-plugin)).
 - [ ] VS Code extension: regenerate the bundled core docs (`scripts/regen-core-docs.cjs`).
 - [ ] Site at 1.0.0: flip the pre-1.0 copy in `content/_index.md`, the FAQ, the stability page and `PRODUCT.md`, and add a `## 1.0` section to the upgrading page.
-- [ ] nixpkgs: bump `phel` by hand. The package has no maintainer.
+- [ ] nixpkgs: the update bot bumps `phel` after the tag. Check `nix run nixpkgs#phel -- --version` once nixpkgs-unstable has it.
 
 ---
 

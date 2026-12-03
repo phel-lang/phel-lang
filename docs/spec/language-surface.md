@@ -293,6 +293,13 @@ behaviour listed there is a decision, not a bug.
   that shadows a loadable class becomes an error
   ([ADR 0015](../adr/0015-a-php-class-is-named-with-dots.md)).
 - `phel.core` is always loaded and must never be `:require`d explicitly.
+- `ns` takes Clojure's shape, `(ns name docstring? attr-map? references*)`. The
+  docstring and attr-map are accepted and dropped: a namespace keeps no
+  metadata. `(:refer-clojure :exclude [sym ...])` and `:only [sym ...]` limit
+  which `phel.core` names resolve bare in that namespace, so it can define its
+  own `inc`; a bare use of an excluded name it does not define is an
+  unresolved symbol. `:rename` is rejected. A qualified `phel.core/inc` always
+  resolves.
 - The `.phel/` state directory and the `phel-config.php` keys are frozen; see
   [the configuration surface](../stability.md#configuration-surface) and
   [project-layout.md](../project-layout.md).

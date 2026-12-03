@@ -125,3 +125,33 @@
 (deftest test-ns-refers-accepts-dot-form
   (is (= (ns-refers "phel\\core") (ns-refers "phel.core"))
       "ns-refers dot form parity"))
+
+(deftest test-ns-name-returns-a-symbol
+  (is (= 'phel.core (ns-name (find-ns "phel.core"))) "a namespace value")
+  (is (= 'phel.core (ns-name "phel\\core")) "a backslash-separated name")
+  (is (= 'phel.core (ns-name 'phel.core)) "a symbol naming a loaded namespace")
+  (is (symbol? (ns-name *ns*)) "the current namespace")
+  (is (= 'not.loaded.ns (ns-name "not.loaded.ns")) "a string is a namespace value, not looked up"))
+
+(deftest test-ns-name-of-var-meta
+  (is (= "phel.core" (name (ns-name (:ns (meta #'inc)))))))
+
+(deftest test-ns-name-rejects-an-unknown-symbol
+  (is (thrown? \InvalidArgumentException (ns-name 'no-such-ns.nope))))
+
+(deftest test-the-ns-finds-a-loaded-namespace
+  (is (= "phel.core" (the-ns 'phel.core)) "a symbol")
+  (is (= "phel.core" (the-ns "phel\\core")) "a backslash-separated string")
+  (is (= (find-ns "phel.core") (the-ns (find-ns "phel.core"))) "a namespace value"))
+
+(deftest test-the-ns-accepts-the-current-namespace
+  (is (= *ns* (the-ns *ns*)))
+  ;; A namespace with no definitions yet is not in the registry, but is current.
+  (with-redefs [*ns* "phel-test.fresh.no-defs"]
+    (is (nil? (find-ns "phel-test.fresh.no-defs")))
+    (is (= "phel-test.fresh.no-defs" (the-ns "phel-test\\fresh\\no-defs")))))
+
+(deftest test-the-ns-rejects-an-unknown-name
+  (is (thrown-with-msg? \InvalidArgumentException #"no-such-ns\.nope" (the-ns 'no-such-ns.nope)))
+  (is (thrown? \InvalidArgumentException (the-ns "no-such-ns.nope")))
+  (is (thrown? \InvalidArgumentException (the-ns 42))))

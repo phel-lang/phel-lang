@@ -9,6 +9,7 @@ use Phel\Compiler\Domain\Analyzer\Environment\BackslashSeparatorDeprecator;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
 use Phel\Compiler\Domain\Analyzer\PhpClassLike;
+use Phel\Compiler\Domain\Analyzer\ReferCheckScope;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\WithAnalyzerTrait;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
@@ -31,9 +32,11 @@ use function str_contains;
 use function str_replace;
 
 /**
- * (ns name (:require ...) (:use ...)).
+ * (ns name docstring? attr-map? (:require ...) (:use ...) (:refer-clojure ...)).
  *
- * Declares a namespace with optional requires and PHP class imports.
+ * Declares a namespace with optional requires and PHP class imports. The
+ * docstring and attr-map are accepted and dropped: a namespace keeps no
+ * metadata of its own.
  *
  * @internal
  */
@@ -63,6 +66,19 @@ TXT;
 
     public function analyze(PersistentListInterface $list, NodeEnvironmentInterface $env): NsNode
     {
+        try {
+            return $this->analyzeNamespace($list);
+        } catch (AnalyzerException $analyzerException) {
+            $this->analyzer->rejectNamespace();
+            throw $analyzerException;
+        }
+    }
+
+    /**
+     * @param PersistentListInterface<mixed> $list
+     */
+    private function analyzeNamespace(PersistentListInterface $list): NsNode
+    {
         $this->assertArityAtLeast($list, 2, '(ns name)');
 
         $nsSymbol = $list->get(1);
@@ -79,6 +95,7 @@ TXT;
 
         $this->analyzer->setNamespace($ns);
         $this->analyzer->clearPhpClasses($ns);
+        $this->analyzer->setCoreRestriction($ns, null);
         DefaultLangAliasesRegistrar::register($this->analyzer, $ns);
 
         $this->aliasesInForm = [];
@@ -87,7 +104,7 @@ TXT;
         $requireNs = [];
         $requireFiles = [];
         $useAliasesInForm = [];
-        for ($forms = $list->rest()->cdr(); $forms !== null; $forms = $forms->cdr()) {
+        for ($forms = $this->skipDocstringAndAttrMap($list->rest()->cdr()); $forms !== null; $forms = $forms->cdr()) {
             $import = $forms->first();
 
             if (!($import instanceof PersistentListInterface)) {
@@ -103,9 +120,11 @@ TXT;
                 $requireNs = [...$requireNs, ...$this->analyzeRequire($ns, $import)];
             } elseif ($this->isKeywordWithName($value, 'require-file')) {
                 $requireFiles[] = $this->analyzeRequireFile($import);
+            } elseif ($this->isKeywordWithName($value, 'refer-clojure')) {
+                $this->analyzer->setCoreRestriction($ns, $this->analyzeReferClojure($import));
             } elseif ($value instanceof Keyword) {
                 throw AnalyzerException::withLocation(
-                    sprintf("Unexpected keyword %s encountered in 'ns. Expected :use or :require.", $value->getName()),
+                    sprintf("Unexpected keyword %s encountered in 'ns. Expected :use, :require or :refer-clojure.", $value->getName()),
                     $value,
                 );
             }
@@ -114,6 +133,80 @@ TXT;
         ReplReferInjector::injectIfReplMode($this->analyzer, $ns);
 
         return new NsNode($ns, $requireNs, $requireFiles, $list->getStartLocation());
+    }
+
+    /**
+     * @param PersistentListInterface<mixed>|null $forms the elements after the name
+     *
+     * @return PersistentListInterface<mixed>|null
+     */
+    private function skipDocstringAndAttrMap(?PersistentListInterface $forms): ?PersistentListInterface
+    {
+        if ($forms instanceof PersistentListInterface && is_string($forms->first())) {
+            $forms = $forms->cdr();
+        }
+
+        if ($forms !== null && $forms->first() instanceof PersistentMapInterface) {
+            return $forms->cdr();
+        }
+
+        return $forms;
+    }
+
+    /**
+     * @param PersistentListInterface<mixed> $import
+     *
+     * @return array{only: list<string>|null, exclude: list<string>}|null
+     */
+    private function analyzeReferClojure(PersistentListInterface $import): ?array
+    {
+        $only = null;
+        $exclude = [];
+        $elements = $import->toArray();
+        $count = count($elements);
+
+        for ($i = 1; $i < $count; $i += 2) {
+            $option = $elements[$i];
+            $name = $option instanceof Keyword ? $option->getName() : null;
+
+            if ($name === 'rename') {
+                throw AnalyzerException::withLocation(
+                    ':rename is not supported in :refer-clojure. Use :exclude and define or alias the new name.',
+                    $option,
+                    errorCode: ErrorCode::INVALID_SPECIAL_FORM,
+                );
+            }
+
+            if ($name !== 'exclude' && $name !== 'only') {
+                throw AnalyzerException::withLocation(
+                    'Unexpected argument in :refer-clojure. Expected :exclude or :only.',
+                    $option instanceof TypeInterface ? $option : $import,
+                    errorCode: ErrorCode::INVALID_SPECIAL_FORM,
+                );
+            }
+
+            $symbols = $elements[$i + 1] ?? null;
+            if (!$symbols instanceof PersistentVectorInterface) {
+                throw AnalyzerException::withLocation(
+                    sprintf(':%s in :refer-clojure must be followed by a vector of symbols.', $name),
+                    $import,
+                    errorCode: ErrorCode::INVALID_SPECIAL_FORM,
+                );
+            }
+
+            $names = [];
+            foreach ($this->extractRefer($symbols, $import) as $symbol) {
+                $names[] = $symbol->getName();
+            }
+
+            if ($name === 'only') {
+                $only = [...($only ?? []), ...$names];
+            } else {
+                $exclude = [...$exclude, ...$names];
+            }
+        }
+
+        return $only === null && $exclude === [] ? null : ['only' => $only, 'exclude' => $exclude];
     }
 
     private function isKeywordWithName(mixed $x, string $name): bool
@@ -466,7 +559,8 @@ TXT;
     /**
      * Only a loaded namespace can be checked. A file's dependencies load
      * before it compiles, so this covers `run`, `test` and `build`; a
-     * namespace the emitted `ns` form has yet to load is left alone.
+     * namespace the emitted `ns` form has yet to load is left alone, and so
+     * is every refer while a scan reads only the `ns` form ({@see ReferCheckScope}).
      *
      * @param list<Symbol>                          $referSymbols
      * @param PersistentVectorInterface<mixed>|null $referValue
@@ -481,7 +575,7 @@ TXT;
         $registry = Registry::getInstance();
         $munge = new Munge();
         $mungedNs = $munge->encodeRegistryKey($requiredNs);
-        if ($referSymbols === [] || !$registry->hasNamespace($mungedNs)) {
+        if ($referSymbols === [] || ReferCheckScope::isSuspended() || !$registry->hasNamespace($mungedNs)) {
             return;
         }
 

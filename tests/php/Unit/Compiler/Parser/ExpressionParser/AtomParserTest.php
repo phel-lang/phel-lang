@@ -228,6 +228,14 @@ final class AtomParserTest extends TestCase
         );
     }
 
+    public function test_parse_slash_keyword(): void
+    {
+        $location = new SourceLocation('string', 0, 0);
+        $node = new AtomParser(new GlobalEnvironment())->parse(new Token(Token::T_ATOM, ':/', $location, $location));
+
+        self::assertSame(Keyword::create('/'), $node->getValue());
+    }
+
     public function test_parse_invalid_keyword(): void
     {
         $this->expectException(KeywordParserException::class);
@@ -236,7 +244,7 @@ final class AtomParserTest extends TestCase
         $start = new SourceLocation('string', 0, 0);
         $end = new SourceLocation('string', 0, 5);
         $parser->parse(
-            new Token(Token::T_ATOM, ':/', $start, $end),
+            new Token(Token::T_ATOM, ':/foo', $start, $end),
         );
     }
 
@@ -992,6 +1000,24 @@ final class AtomParserTest extends TestCase
         self::assertInstanceOf(Ratio::class, $value);
         self::assertSame('-3', (string) $value->numerator());
         self::assertSame('4', (string) $value->denominator());
+    }
+
+    #[DataProvider('signedRatiosWithLeadingZeros')]
+    public function test_parse_ratio_literal_reads_parts_as_decimal(string $word, string $numerator): void
+    {
+        $location = new SourceLocation('string', 0, 0);
+        $value = new AtomParser(new GlobalEnvironment())->parse(new Token(Token::T_ATOM, $word, $location, $location))->getValue();
+
+        self::assertInstanceOf(Ratio::class, $value);
+        self::assertSame($numerator, (string) $value->numerator());
+        self::assertSame('3', (string) $value->denominator());
+    }
+
+    public static function signedRatiosWithLeadingZeros(): iterable
+    {
+        yield 'plus sign and leading zeros' => ['+02/03', '2'];
+        yield 'minus sign and leading zeros' => ['-02/03', '-2'];
+        yield 'leading zeros only' => ['02/03', '2'];
     }
 
     public function test_parse_ratio_literal_normalises_to_int_when_integral(): void

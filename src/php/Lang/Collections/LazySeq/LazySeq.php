@@ -61,7 +61,7 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
     /**
      * @template TValue
      *
-     * @param Generator<int, TValue>                    $generator
+     * @param Generator<mixed, TValue>                  $generator
      * @param PersistentMapInterface<mixed, mixed>|null $meta
      *
      * @return self<TValue>
@@ -88,6 +88,7 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
                     return null;
                 }
 
+                /** @var TValue $value valid() was checked, so this is a yielded value. */
                 $value = $generator->current();
                 $generator->next();
 
@@ -125,6 +126,7 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
         Traversable $traversable,
         ?PersistentMapInterface $meta = null,
     ): self {
+        /** @var Generator<mixed, TValue> $generator */
         $generator = $traversable instanceof Generator
             ? $traversable
             : (static function () use ($traversable): Generator {
@@ -156,8 +158,10 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
         }
 
         if ($iterable instanceof Generator) {
+            /** @var Generator<mixed, TValue> $generator */
+            $generator = $iterable;
             /** @var self<TValue> $result */
-            $result = self::fromGenerator($hasher, $equalizer, $iterable, $meta);
+            $result = self::fromGenerator($hasher, $equalizer, $generator, $meta);
 
             return $result;
         }
@@ -353,12 +357,10 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
             // Handle both LazySeq and other SeqInterface implementations
             if ($next instanceof self) {
                 $seq = $next;
-            } elseif ($next instanceof SeqInterface) {
+            } else {
                 // Realize remaining non-lazy sequence
                 $remaining = $next->toArray();
                 $result = array_merge($result, $remaining);
-                break;
-            } else {
                 break;
             }
         }

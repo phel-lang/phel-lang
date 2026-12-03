@@ -66,6 +66,7 @@ final class RunCommandTest extends AbstractTestCommand
         self::assertStringContainsString("required by 'missing-require-script'", $output);
         self::assertStringContainsString('missing-require-script.phel:2', $output);
         self::assertStringContainsString('searched: ', $output);
+        self::assertStringContainsString("hint: if 'some.nonexistent.ns' comes from a library, install it with composer require <vendor/package>. Phel reads libraries from the vendor directory.", $output);
         self::assertStringNotContainsString('must not reach here', $output);
     }
 
@@ -90,6 +91,7 @@ final class RunCommandTest extends AbstractTestCommand
             "Cannot find namespace 'phel.strng' required by 'misspelled-phel-require-script'. Did you mean 'phel.string'?",
             $output,
         );
+        self::assertStringNotContainsString('composer require', $output);
         self::assertStringNotContainsString('must not reach here', $output);
     }
 
@@ -224,7 +226,7 @@ final class RunCommandTest extends AbstractTestCommand
         // Must live outside the configured src/test dirs: parallel workers scan
         // those for namespaces and would race with this file's deletion.
         $tmpFile = sys_get_temp_dir() . '/phel-outside-script-' . bin2hex(random_bytes(4)) . '.phel';
-        file_put_contents($tmpFile, "(ns outside\script)\n(php/print \"hello world\\n\")");
+        file_put_contents($tmpFile, "(ns outside.script)\n(php/print \"hello world\\n\")");
 
         try {
             $this->expectOutputRegex('~hello world~');
@@ -429,7 +431,7 @@ final class RunCommandTest extends AbstractTestCommand
         $tmpFile = $tmpDir . '/macro-error-script.phel';
 
         file_put_contents($tmpFile, <<<'PHEL'
-(ns test\macro-error-script)
+(ns test.macro-error-script)
 
 (defmacro broken-macro [x]
   (throw (new \RuntimeException "macro exploded")))
@@ -467,6 +469,42 @@ PHEL);
 
         self::assertStringContainsString("[PHEL013] 'nope' is referred from refer-util, which does not define it.", $output);
         self::assertStringContainsString('main.phel:2', $output);
+        self::assertStringNotContainsString('must not reach here', $output);
+    }
+
+    public function test_referring_core_names_runs(): void
+    {
+        $dir = sys_get_temp_dir() . '/phel-core-refer-' . uniqid();
+        mkdir($dir);
+        file_put_contents(
+            $dir . '/main.phel',
+            "(ns core-refer-main\n  (:require [phel.core :refer [inc str]])\n  (:require [clojure.set :refer [subset?]]))\n\n(println (str (inc 1) (subset? #{1} #{1 2})))\n",
+        );
+
+        try {
+            $output = $this->captureRunOutput($dir . '/main.phel');
+        } finally {
+            unlink($dir . '/main.phel');
+            rmdir($dir);
+        }
+
+        self::assertSame("2true\n", $output);
+    }
+
+    public function test_referring_a_name_core_does_not_define_fails(): void
+    {
+        $dir = sys_get_temp_dir() . '/phel-core-refer-typo-' . uniqid();
+        mkdir($dir);
+        file_put_contents($dir . '/main.phel', "(ns core-refer-typo\n  (:require [phel.core :refer [no-such-fn]]))\n\n(println \"must not reach here\")\n");
+
+        try {
+            $output = $this->captureRunOutput($dir . '/main.phel');
+        } finally {
+            unlink($dir . '/main.phel');
+            rmdir($dir);
+        }
+
+        self::assertStringContainsString("[PHEL013] 'no-such-fn' is referred from phel.core, which does not define it.", $output);
         self::assertStringNotContainsString('must not reach here', $output);
     }
 

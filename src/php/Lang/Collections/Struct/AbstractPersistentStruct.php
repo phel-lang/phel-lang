@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Lang\Collections\Struct;
 
+use Error;
 use InvalidArgumentException;
 use NoDiscard;
 use Override;
@@ -33,6 +34,12 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
 {
     protected const array ALLOWED_KEYS = [];
 
+    /**
+     * The fields marked `^:volatile-mutable` or `^:unsynchronized-mutable`,
+     * which `setMutableField` may write.
+     */
+    protected const array MUTABLE_KEYS = [];
+
     private MungeInterface $keyEncoder;
 
     public function __construct()
@@ -43,6 +50,30 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
             null,
         );
         $this->keyEncoder = new Munge();
+    }
+
+    /**
+     * Reads a field from outside the class, as `(.-x p)` does. The fields
+     * stay protected, so PHP still refuses to write them. Left without a
+     * return type so a struct's own `__get` can still override it.
+     *
+     * @return mixed
+     */
+    public function __get(string $name)
+    {
+        if ($this->isField($name)) {
+            return $this->{$name};
+        }
+
+        throw new Error(sprintf('Undefined property: %s::$%s', static::class, $name));
+    }
+
+    /**
+     * @return bool
+     */
+    public function __isset(string $name)
+    {
+        return $this->isField($name) && $this->{$name} !== null;
     }
 
     /**
@@ -154,6 +185,23 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
     }
 
     /**
+     * Writes a field marked mutable in place, as `set!` does inside a
+     * `deftype` method, and returns the value. Every other field stays
+     * immutable. Do NOT rename: compiled `deftype` methods call it.
+     */
+    public function setMutableField(string $field, mixed $value): mixed
+    {
+        if (!in_array($field, static::MUTABLE_KEYS, true)) {
+            throw new InvalidArgumentException(sprintf('Field %s of %s is not mutable', $field, static::class));
+        }
+
+        $this->{$this->keyEncoder->encode($field)} = $value;
+        $this->forgetHash();
+
+        return $value;
+    }
+
+    /**
      * @return list<Keyword>
      */
     public function getAllowedKeys(): array
@@ -172,6 +220,11 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
 
         $structName = static::class;
         throw new InvalidArgumentException(sprintf("This key '%s' is not allowed for struct %s", (string) $key, $structName));
+    }
+
+    private function isField(string $propertyName): bool
+    {
+        return array_any(static::ALLOWED_KEYS, fn(string $key): bool => $this->keyEncoder->encode($key) === $propertyName);
     }
 
     /**

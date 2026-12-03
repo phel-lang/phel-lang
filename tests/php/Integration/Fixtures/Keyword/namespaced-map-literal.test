@@ -1,0 +1,12 @@
+--PHEL--
+(def m #:foo{:bar 1 :_/baz 2})
+--PHP--
+\Phel::addDefinition(
+  "user",
+  "m",
+  \Phel::map(
+    \Phel\Lang\Keyword::create("bar", "foo"), 1,
+    \Phel\Lang\Keyword::create("baz"), 2
+  ),
+  static fn() => \Phel::locationMeta(\Phel::location("Keyword/namespaced-map-literal.test", 1, 0), \Phel::location("Keyword/namespaced-map-literal.test", 1, 30))
+);

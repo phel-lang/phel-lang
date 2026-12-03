@@ -53,7 +53,12 @@ final readonly class TaggedLiteralReader
         $handler = $registry->get($tag);
 
         if ($handler === null) {
-            throw ReaderException::forNode($node, $root, $this->unknownTagMessage($tag, $registry));
+            $defaultHandler = $registry->getDefaultHandler();
+            if ($defaultHandler === null) {
+                throw ReaderException::forNode($node, $root, $this->unknownTagMessage($tag, $registry));
+            }
+
+            $handler = static fn(mixed $form): mixed => $defaultHandler(Symbol::create($tag), $form);
         }
 
         $formValue = $this->reader->readExpression($node->getForm(), $root);

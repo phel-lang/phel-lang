@@ -181,6 +181,28 @@ final class NodeEnvironmentTest extends TestCase
         self::assertSame('', $env->getBoundTo());
     }
 
+    public function test_self_call_target_is_the_def_through_binding_suffixes(): void
+    {
+        $env = NodeEnvironment::empty()->withBoundTo('user\\foo')->withBoundToBinding('x');
+
+        self::assertSame('user\\foo.x', $env->getBoundTo());
+        self::assertSame('user\\foo', $env->getSelfCallTarget());
+    }
+
+    public function test_without_self_call_blocks_the_target_until_a_new_def(): void
+    {
+        $blocked = NodeEnvironment::empty()->withBoundTo('user\\foo')->withoutSelfCall();
+
+        self::assertNull($blocked->getSelfCallTarget());
+        self::assertSame('user\\foo', $blocked->getBoundTo());
+        self::assertSame('user\\foo', $blocked->withBoundTo('user\\foo')->getSelfCallTarget());
+    }
+
+    public function test_self_call_target_is_null_without_a_def(): void
+    {
+        self::assertNull(NodeEnvironment::empty()->getSelfCallTarget());
+    }
+
     public function test_return_inference_deferred_defaults_to_false(): void
     {
         $env = NodeEnvironment::empty();

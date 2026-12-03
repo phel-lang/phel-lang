@@ -9,6 +9,9 @@
   <a href="https://github.com/phel-lang/phel-lang/actions/workflows/quality.yml">
     <img src="https://github.com/phel-lang/phel-lang/actions/workflows/quality.yml/badge.svg" alt="Quality">
   </a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/phel-lang/phel-lang">
+    <img src="https://api.scorecard.dev/projects/github.com/phel-lang/phel-lang/badge" alt="OpenSSF Scorecard">
+  </a>
   <a href="https://packagist.org/packages/phel-lang/phel-lang">
     <img src="https://img.shields.io/packagist/v/phel-lang/phel-lang" alt="Packagist Version">
   </a>
@@ -26,7 +29,7 @@ Phel is a Lisp that compiles to PHP. It has macros, persistent data structures a
 
 ## Requirements
 
-PHP 8.5 or newer, on Linux or macOS. CI runs the full test suite on both. Windows gets a smaller suite and best-effort support. The [stability policy](docs/stability.md) says what a version number promises.
+PHP 8.6 or newer, on Linux or macOS. CI runs the full test suite on both. Windows gets a smaller suite and best-effort support. The [stability policy](docs/stability.md) says what a version number promises.
 
 ## Get started
 
@@ -154,6 +157,8 @@ echo "$expected  phel.phar" | shasum -a 256 -c -   # or: sha256sum -c -
 `phel.phar: OK` means the file matches. On any other output, delete the file. Without `gh`, copy the digest from the release page and compare it with `shasum -a 256 phel.phar`.
 
 Release tags are GPG-signed. In a clone, `git tag -v "$tag"` checks the signature once you import the maintainer's public key.
+
+The PHAR runs Phel; Composer still installs libraries. `composer require <vendor/package>` puts a library in `vendor/`, and `php phel.phar` reads its Phel sources and PHP classes from there. `php phel.phar doctor` shows what it found.
 
 ## Documentation
 

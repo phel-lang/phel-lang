@@ -7,6 +7,7 @@ namespace Phel\Lang\Collections\HashSet;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\Map\TransientMapInterface;
 use Phel\Lang\HasherInterface;
+use RuntimeException;
 use Stringable;
 
 /**
@@ -90,4 +91,17 @@ abstract readonly class AbstractTransientSet implements TransientHashSetInterfac
      * @return PersistentHashSetInterface<TValue>
      */
     abstract public function persistent(): PersistentHashSetInterface;
+
+    /**
+     * The count `__toString` shows. Printing must not throw, because error
+     * reports print a set that `persistent()` has already spent.
+     */
+    protected function displayCount(): string
+    {
+        try {
+            return (string) $this->transientMap->count();
+        } catch (RuntimeException) {
+            return '?';
+        }
+    }
 }

@@ -432,8 +432,10 @@ Maintained in parallel with `derive`'s class -> proto-class-string entry so hier
     (php/is_float x)   :float
     (php/is_bool x)    :boolean
     (php/is_array x)   :php/array
-    (php/is_object x)  (let [t (type x)]
-                         (if (or (= t :struct) (= t :php/object))
+    ;; `builtin-type`, not `type`: `:type` meta must not change protocol
+    ;; dispatch, and a lazy seq dispatches on its class as it always has.
+    (php/is_object x)  (let [t (builtin-type x)]
+                         (if (or (= t :struct) (= t :php/object) (= t :lazy-seq))
                            (php/get_class x)
                            t))
     :unknown))
@@ -506,17 +508,31 @@ Maintained in parallel with `derive`'s class -> proto-class-string entry so hier
         (protocol-class-impl dispatch-table (php/get_class x)))
       (get dispatch-table :default)))
 
+(defn- protocol-options
+  "Splits the args after a protocol name into `[doc options method-specs]`:
+  an optional docstring, then keyword/value option pairs, then the specs."
+  [args]
+  (let [doc  (when (php/is_string (first args)) (first args))
+        args (if doc (next args) args)]
+    (loop [args args, opts {}]
+      (if (keyword? (first args))
+        (recur (next (next args)) (assoc opts (first args) (second args)))
+        [doc opts args]))))
+
 (defmacro defprotocol
-  "Defines a protocol with the given method signatures. Each method signature is a list of (method-name [args]).
+  "Defines a protocol with the given method signatures. Each method signature is a list of (method-name [args]), optionally followed by a docstring.
 
 Creates a dispatching function for each method that dispatches on the type of the first argument. Use `extend-type` to add implementations.
 
-When x is an object with no implementation for its exact type, dispatch looks for one registered for a parent class of x, nearest first, then for an interface x implements. A `:default` type can be registered via `extend-type` as the last fallback."
+An optional docstring after the name becomes the protocol's `:doc`. Options follow as keyword/value pairs. With `:extend-via-metadata true`, a value whose metadata maps the method's namespace-qualified symbol to a fn uses that fn before any other implementation.
+
+When x is an object with no implementation for its exact type, dispatch looks for one registered for a parent class of x, nearest first, then for an interface x implements. A `:default` type can be registered via `extend-type` as the last fallback. A protocol with no methods is a marker: `extend-type`, `deftype` or `reify` naming it make `satisfies?` true."
   {:example "(defprotocol Stringable (to-string [this]))"
    :see-also ["extend-type" "satisfies?" "extends?" "protocol-type-key"]}
-  [protocol-name & method-specs]
+  [protocol-name & opts+sigs]
   (if (php/instanceof protocol-name Symbol)
-    (do
+    (let [[doc opts method-specs] (protocol-options opts+sigs)
+          via-meta?               (get opts :extend-via-metadata)]
       (loop [specs method-specs, seen #{}]
         (when specs
           (let [spec  (first specs)
@@ -529,35 +545,44 @@ When x is an object with no implementation for its exact type, dispatch looks fo
       (let [pname-str (.getName protocol-name)
         ;; `arglists` holds every declared arity vector, so a multi-arity
         ;; method like `(say [this] [this name])` dispatches on all of them.
-        ;; Keep only the arity vectors: a spec may carry a trailing docstring
-        ;; (`(bar [this a b] "doc")`), which must not be treated as an arity.
             methods   (for [spec :in method-specs
                             :let [mname (first spec)
                                   mname-str (.getName mname)
                                   arglists (filter vector? (rest spec))
+                                  mdoc (first (filter php/is_string (rest spec)))
                                   dsym (Symbol/create (php/. pname-str "--" mname-str "--dispatch"))]]
-                        [mname mname-str arglists dsym])]
+                        [mname mname-str arglists dsym mdoc])]
         `(do
            ~@(for [[_ _ _ dsym] :in methods]
                `(def ~dsym {:private true} (atom {})))
            (def ~protocol-name
+             ~@(if doc [{:doc doc}] [])
              {:name ~pname-str
+              :ns ~*ns*
               :dispatch [~@(for [[_ _ _ dsym] :in methods] dsym)]})
-           ~@(for [[mname mname-str arglists dsym] :in methods]
+           ~@(for [[mname mname-str arglists dsym mdoc] :in methods]
                `(defn ~mname
+                  ~@(if mdoc [mdoc] [])
                   ~@(for [margs :in arglists]
-                      `(~margs
-                        (let [dk             (protocol-type-key ~(first margs))
-                              dispatch-table (deref ~dsym)
-                              impl           (get dispatch-table dk)]
-                          (if impl
-                            (impl ~@margs)
-                            (let [fallback-impl (protocol-fallback-impl dispatch-table ~(first margs))]
-                              (if fallback-impl
-                                (fallback-impl ~@margs)
-                                (throw (new InvalidArgumentException
-                                            (str "No implementation of '" ~mname-str
-                                                 "' for type: " dk))))))))))))))
+                      (let [target  (first margs)
+                            by-type `(let [dk             (protocol-type-key ~target)
+                                           dispatch-table (deref ~dsym)
+                                           impl           (get dispatch-table dk)]
+                                       (if impl
+                                         (impl ~@margs)
+                                         (let [fallback-impl (protocol-fallback-impl dispatch-table ~target)]
+                                           (if fallback-impl
+                                             (fallback-impl ~@margs)
+                                             (throw (new InvalidArgumentException
+                                                         (str "No implementation of '" ~mname-str
+                                                              "' for type: " dk)))))))]
+                        `(~margs
+                          ~(if via-meta?
+                             `(let [meta-impl (get (meta ~target) '~(Symbol/createForNamespace *ns* mname-str))]
+                                (if meta-impl
+                                  (meta-impl ~@margs)
+                                  ~by-type))
+                             by-type)))))))))
     `(def ~protocol-name nil)))
 
 (defn- group-protocol-specs
@@ -636,14 +661,14 @@ When x is an object with no implementation for its exact type, dispatch looks fo
   An implementation for a parent class or an interface applies to every
   class that extends or implements it. See `defprotocol` for the order.
 
-  Note: `:struct` and `:php/object` cannot be used as type-specs because
-  protocol dispatch resolves these to their specific PHP class names.
+  Note: `:struct`, `:php/object` and `:lazy-seq` cannot be used as type-specs
+  because protocol dispatch resolves these to their specific PHP class names.
   Use a struct symbol or PHP class name string instead."
   {:example "(extend-type :string Stringable (to-string [s] s))"
    :see-also ["defprotocol" "satisfies?" "extends?" "protocol-type-key"]}
   [type-spec & specs]
   (when (and (keyword? type-spec)
-             (or (= type-spec :struct) (= type-spec :php/object)))
+             (or (= type-spec :struct) (= type-spec :php/object) (= type-spec :lazy-seq)))
     (throw (new InvalidArgumentException
                 (str "Cannot use " type-spec " as extend-type target. "
                      "Protocol dispatch resolves structs/objects to their PHP class name. "
@@ -679,15 +704,29 @@ When x is an object with no implementation for its exact type, dispatch looks fo
                   groups)]
     `(do ~@swaps)))
 
+(defn- marker-implemented?
+  "Whether `extend-type`, `deftype` or `reify` registered the method-less
+  `protocol` for `type-key`, or for a parent class or interface of it."
+  [protocol type-key]
+  (let [implements? (fn [k] (contains? (protocol-relations k) protocol))]
+    (or (implements? type-key)
+        (and (php/is_string type-key)
+             (php-class-like? type-key)
+             (some? implements?
+                    (concat (php/array_values (php/class_parents type-key))
+                            (php/array_values (php/class_implements type-key))))))))
+
 (defn satisfies?
-  "Returns true if x's type implements all methods of the given protocol, directly or through a parent class or interface of x."
+  "Returns true if x's type implements all methods of the given protocol, directly or through a parent class or interface of x. For a protocol with no methods, returns true when x's type was extended to it."
   {:example "(satisfies? Stringable \"hello\")"
    :see-also ["extends?" "defprotocol" "extend-type"]}
   [protocol x]
   (let [key   (protocol-type-key x)
         dvars (get protocol :dispatch)]
-    (if (or (nil? dvars) (empty? dvars))
-      false
+    (cond
+      (nil? dvars)   false
+      (empty? dvars) (marker-implemented? protocol key)
+      :else
       (every? (fn [dv]
                 (let [table (deref dv)]
                   (not (nil? (or (get table key)
@@ -696,14 +735,16 @@ When x is an object with no implementation for its exact type, dispatch looks fo
               dvars))))
 
 (defn extends?
-  "Returns true if the given type-key has implementations for all methods of the protocol. type-key should match what protocol-type-key returns. A PHP class name also counts implementations for its parent classes and interfaces."
+  "Returns true if the given type-key has implementations for all methods of the protocol. type-key should match what protocol-type-key returns. A PHP class name also counts implementations for its parent classes and interfaces. For a protocol with no methods, returns true when the type was extended to it."
   {:example "(extends? Stringable :string)"
    :see-also ["satisfies?" "defprotocol" "extend-type"]}
   [protocol type-key]
   (let [dvars (get protocol :dispatch)
         key   (if (php/is_string type-key) (canonical-class-key type-key) type-key)]
-    (if (or (nil? dvars) (empty? dvars))
-      false
+    (cond
+      (nil? dvars)   false
+      (empty? dvars) (marker-implemented? protocol key)
+      :else
       (every? (fn [dv]
                 (let [table (deref dv)]
                   (not (nil? (or (get table key)
@@ -768,38 +809,120 @@ Equivalent to multiple `extend-type` calls."
         interface-groups       (get by-kind :interface [])
         protocol-methods-valid (foreach [group proto-groups]
                                  (assert-protocol-methods! "reify" (first group) (second group)))
+        ;; PHP has one method per name, so each arity of a multi-arity
+        ;; protocol method becomes its own `name--arityN` method.
+        proto-arity-groups     (for [group :in proto-groups]
+                                 [(first group)
+                                  (for [[mname-str arities] :pairs (group-by (fn [m] (.getName (first m))) (second group))]
+                                    [mname-str
+                                     (if (= 1 (count arities))
+                                       arities
+                                       (for [m :in arities]
+                                         (cons (Symbol/create (str mname-str "--arity" (count (second m))))
+                                               (rest m))))])])
         ;; Protocol methods lead, then each interface followed by its methods,
         ;; which is the order reify* reads them in.
-        proto-methods          (reduce (fn [acc group] (concat acc (second group))) [] proto-groups)
+        proto-methods          (for [group :in proto-arity-groups
+                                     [_ arities] :in (second group)
+                                     m :in arities]
+                                 m)
         interface-specs        (reduce (fn [acc group] (concat acc [(first group)] (second group))) [] interface-groups)
         ;; For each protocol method, register a dispatch entry that delegates
         ;; to the PHP method on the object. This way each instance's closed-over
-        ;; state is accessed via $this->property inside the PHP method.
+        ;; state is accessed via $this->property inside the PHP method. The
+        ;; entry takes fresh params: a `_` param is not a local to call with.
+        reify-call             (fn [m]
+                                 (let [syms (vec (map (fn [_] (gensym "arg__")) (second m)))]
+                                   `(~syms (~(Symbol/create (str "." (.encode munge (.getName (first m))))) ~@syms))))
         dispatch-registrations
-        (reduce
-         (fn [acc group]
-           (let [proto     (first group)
-                 methods   (second group)
-                 proto-str (.getName proto)]
-             (reduce
-              (fn [inner method]
-                (let [mname           (first method)
-                      mname-str       (.getName mname)
-                      margs           (second method)
-                      dispatch-var    (Symbol/create (php/. proto-str "--" mname-str "--dispatch"))
-                      dot-call-symbol (Symbol/create (str "." (.encode munge mname-str)))]
-                  (conj inner
-                        `(swap! ~dispatch-var assoc ~class-name-sym
-                                (fn ~margs
-                                  (~dot-call-symbol ~@margs))))))
-              acc
-              methods)))
-         []
-         proto-groups)]
+        (for [group :in proto-arity-groups
+              :let [proto     (first group)
+                    proto-str (.getName proto)]
+              [mname-str arities] :in (second group)
+              :let [dispatch-var (Symbol/create (php/. proto-str "--" mname-str "--dispatch"))]]
+          `(swap! ~dispatch-var assoc ~class-name-sym
+                  (fn ~@(map reify-call arities))))
+        marker-registrations   (for [group :in proto-groups
+                                     :when (empty? (second group))
+                                     :let [proto (first group)]]
+                                 `(register-protocol-implementor!
+                                   ~class-name-sym ~proto
+                                   ~(if (.getNamespace proto) (.getFullName proto) (php/. *ns* "\\" (.getName proto)))))
+        form-meta              (meta &form)
+        instance-form          (if form-meta `(with-meta ~instance-sym ~form-meta) instance-sym)]
     `(let [~instance-sym   (reify* ~@proto-methods ~@interface-specs)
            ~class-name-sym (php/get_class ~instance-sym)]
        ~@dispatch-registrations
-       ~instance-sym)))
+       ~@marker-registrations
+       ~instance-form)))
+
+;; A deftype/defrecord method body sees the type's fields as locals, and
+;; its `recur` rebinds the args after `this`, as in Clojure. `extend-type`
+;; builds a plain fn of `this`, so the inline methods are rewritten first.
+
+(defn- form-symbol-names
+  "Adds to `acc` the name of every symbol in `form`, nested forms included."
+  [form acc]
+  (cond
+    (php/instanceof form Symbol)                    (conj acc (.getName form))
+    (map? form)                                     (form-symbol-names (concat (keys form) (vals form)) acc)
+    (coll? form)                                    (reduce (fn [names x] (form-symbol-names x names)) acc form)
+    :else                                           acc))
+
+(defn- mutable-field?
+  [field]
+  (let [m (meta field)]
+    (or (true? (get m :volatile-mutable)) (true? (get m :unsynchronized-mutable)))))
+
+(defn- type-field-binding
+  "Binds `field` for a method body. The mark names the receiver, so `set!`
+  can write the field; a read of a mutable field goes to the object, so it
+  sees a write made earlier, and its local only holds the mark."
+  [this-sym field]
+  (let [mutable? (mutable-field? field)
+        marked   (with-meta field (assoc (or (meta field) {})
+                                         :phel/field-of this-sym
+                                         :phel/field-mutable mutable?))]
+    [marked (if mutable? nil `(get ~this-sym ~(keyword (.getName field))))]))
+
+(defn- type-method-with-fields
+  "Rewrites the inline method `(name [this & args] & body)` so `body` sees each
+  field it names, unless an arg shadows it, and so its `recur` skips `this`."
+  [fields method]
+  (let [mname         (first method)
+        params        (second method)
+        body          (next (next method))
+        body-names    (form-symbol-names body #{})
+        arg-params    (vec (rest params))
+        param-names   (form-symbol-names params #{})
+        used-fields   (filter (fn [f]
+                                (let [n (.getName f)]
+                                  (and (contains? body-names n) (not (contains? param-names n)))))
+                              fields)
+        recur?        (contains? body-names "recur")]
+    (if (and (empty? used-fields) (not recur?))
+      method
+      (let [this-param  (first params)
+            this-sym    (gensym "this__")
+            arg-syms    (vec (map (fn [p]
+                                    (cond
+                                      (= p '&)                  p
+                                      (php/instanceof p Symbol) (with-meta (gensym "arg__") (meta p))
+                                      :else                     (gensym "arg__")))
+                                  arg-params))
+            this-bind   (if (or (nil? this-param) (= this-param '_)) [] [this-param this-sym])
+            field-binds (mapcat (fn [f] (type-field-binding this-sym f)) used-fields)
+            arg-binds   (mapcat (fn [p s] (if (= p '&) [] [p s])) arg-params arg-syms)]
+        `(~mname [~this-sym ~@arg-syms]
+          (let [~@this-bind ~@field-binds]
+            (~(if recur? 'loop 'let) [~@arg-binds]
+             ~@body)))))))
+
+(defn- type-impls-with-fields
+  "Applies `type-method-with-fields` to every method form of an inline
+  deftype/defrecord protocol tail, leaving the protocol names alone."
+  [fields impls]
+  (map (fn [impl] (if (list? impl) (type-method-with-fields fields impl) impl)) impls))
 
 (defmacro defrecord
   "Defines a record type with the given fields, matching Clojure's `defrecord`.
@@ -808,12 +931,16 @@ Equivalent to multiple `extend-type` calls."
   - `Name` — positional constructor (from `defstruct`)
   - `Name?` — type predicate (from `defstruct`)
   - `->Name` — positional factory, identical to `Name`
-  - `map->Name` — map factory that takes `{:field value ...}`
+  - `map->Name` — map factory that takes `{:field value ...}`; a key that is
+    not a field is ignored, since a record cannot hold extra keys
 
   An optional tail of protocol/method forms is spliced into an `extend-type`
-  call, so inline protocol implementations work exactly like Clojure's
-  `defrecord` body. Only Phel protocols are supported in the inline tail;
-  PHP interface implementations remain on `defstruct`."
+  call. As in Clojure, method bodies see the fields as locals and `recur`
+  rebinds the args after `this`. Only Phel protocols are supported in the
+  inline tail; PHP interface implementations remain on `defstruct`.
+
+  The name is the constructor fn, and reads as the class in `new` and
+  `instance?`."
   {:example "(defrecord Point [x y] Drawable (draw [this canvas] ...))"
    :see-also ["deftype" "defstruct" "defprotocol" "extend-type"]}
   [name fields & impls]
@@ -828,7 +955,7 @@ Equivalent to multiple `extend-type` calls."
                       `(defn ~arrow-ctor ~(php/. "Positional factory function for " name-str ".") ~fields (~name ~@fields))
                       `(defn ~map-ctor ~(php/. "Map factory function for " name-str ".") [~m-sym] (~name ~@get-calls))]
           all-forms  (if (seq impls)
-                       (conj forms `(extend-type ~name ~@impls))
+                       (conj forms `(extend-type ~name ~@(type-impls-with-fields fields impls)))
                        forms)]
       `(do ~@all-forms))
     `(defstruct* ~name ~fields ~@impls)))
@@ -844,7 +971,12 @@ Equivalent to multiple `extend-type` calls."
   Unlike `defrecord`, no `map->Name` factory is generated.
 
   An optional tail of protocol/method forms is spliced into an `extend-type`
-  call. Only Phel protocols are supported in the inline tail.
+  call. As in Clojure, method bodies see the fields as locals and `recur`
+  rebinds the args after `this`. Only Phel protocols are supported in the
+  inline tail. The name is the constructor fn, and reads as the class in
+  `new` and `instance?`; `(.-x p)` reads a field. A field marked
+  `^:volatile-mutable` or `^:unsynchronized-mutable` can be written with
+  `(set! x v)` inside the type's methods; other fields are immutable.
 
   Deviation from Clojure: Phel's `deftype` shares the map-backed
   `defstruct` infrastructure, so instances remain map-like (keys are
@@ -859,7 +991,7 @@ Equivalent to multiple `extend-type` calls."
           forms      [`(defstruct ~name ~fields)
                       `(defn ~arrow-ctor ~(php/. "Positional factory function for " name-str ".") ~fields (~name ~@fields))]
           all-forms  (if (seq impls)
-                       (conj forms `(extend-type ~name ~@impls))
+                       (conj forms `(extend-type ~name ~@(type-impls-with-fields fields impls)))
                        forms)]
       `(do ~@all-forms))
     `(defstruct* ~name ~fields ~@impls)))
@@ -998,7 +1130,8 @@ Equivalent to multiple `extend-type` calls."
         methods-name (Symbol/createForNamespace
                       multi-ns
                       (php/. (.getName multi-name) "-methods"))]
-    `(swap! ~methods-name assoc ~dispatch-val (fn ~@fn-tail))))
+    `(do (swap! ~methods-name assoc ~dispatch-val (fn ~@fn-tail))
+         ~multi-name)))
 
 (defmacro prefer-method
   "Causes the multimethod to prefer matches of `dispatch-val-x` over
@@ -1044,7 +1177,7 @@ Equivalent to multiple `extend-type` calls."
   "If test is true, evaluates then with binding-form bound to the value of test, if not, yields else"
   {:example "(if-let [x (get {:a 1} :a)] x :none) ; => 1"
    :see-also ["when-let" "if-some"]}
-  ([bindings then] `(if-let ~bindings ~then nil))
+  ([bindings then] `(phel.core/if-let ~bindings ~then nil))
   ([bindings then else]
    (let [err #(throw (new InvalidArgumentException %))]
      (when-not
@@ -1088,7 +1221,7 @@ Equivalent to multiple `extend-type` calls."
   "Binds name to the value of test. If test is not nil, evaluates then with binding-form bound to the value of test, if not, yields else. Unlike if-let, false and 0 are not treated as falsy — only nil triggers the else branch."
   {:example "(if-some [x false] :yes :no) ; => :yes"
    :see-also ["if-let" "when-some"]}
-  ([bindings then] `(if-some ~bindings ~then nil))
+  ([bindings then] `(phel.core/if-some ~bindings ~then nil))
   ([bindings then else]
    (let [err #(throw (new InvalidArgumentException %))]
      (when-not
@@ -1112,7 +1245,7 @@ Equivalent to multiple `extend-type` calls."
   {:example "(when-some [x 0] (inc x)) ; => 1"
    :see-also ["when-let" "if-some"]}
   [bindings & body]
-  `(if-some ~bindings (do ~@body) nil))
+  `(phel.core/if-some ~bindings (do ~@body) nil))
 
 (defmacro when-first
   "Binds name to the first element of coll. When the collection is non-empty
@@ -1139,7 +1272,7 @@ Equivalent to multiple `extend-type` calls."
 (defmacro letfn
   "Defines mutually recursive local functions.
 
-bindings is a vector of function specs: (letfn [(f [params] body) (g [params] body)] expr) All function names are in scope within all function bodies and the body expression, enabling mutual recursion."
+bindings is a vector of function specs: (letfn [(f [params] body) (g [params] body)] expr). A spec may also be multi-arity: (f ([x] ...) ([x y] ...)). All function names are in scope within all function bodies and the body expression, enabling mutual recursion."
   {:example "(letfn [(my-even? [n] (if (zero? n) true (my-odd? (dec n))))
         (my-odd? [n] (if (zero? n) false (my-even? (dec n))))]
   (my-even? 10))"}
@@ -1149,16 +1282,21 @@ bindings is a vector of function specs: (letfn [(f [params] body) (g [params] bo
                          (assoc acc n (gensym)))
         var-decls      (apply concat
                               (for [n :in names]
-                                [(get refs n) '(atom nil)]))
+                                [(get refs n) '(phel.core/atom nil)]))
         deref-bindings (apply concat
                               (for [n :in names]
                                 [n `(deref ~(get refs n))]))
+        with-locals    (fn [params fn-body]
+                         `(~params (let [~@deref-bindings] ~@fn-body)))
+        ;; A spec is `(f [params] body)` or, multi-arity, `(f ([x] ...) ([x y] ...))`.
         assignments    (for [spec :in bindings
                              :let [n (first spec)
-                                   params (second spec)
-                                   fn-body (nnext spec)]]
+                                   fn-tail (next spec)]]
                          `(reset! ~(get refs n)
-                                  (fn ~params (let [~@deref-bindings] ~@fn-body))))]
+                                  (fn ~@(if (vector? (first fn-tail))
+                                          (with-locals (first fn-tail) (next fn-tail))
+                                          (map (fn [arity] (with-locals (first arity) (next arity)))
+                                               fn-tail)))))]
     `(let [~@var-decls]
        ~@assignments
        (let [~@deref-bindings]
@@ -1175,7 +1313,7 @@ bindings is a vector of function specs: (letfn [(f [params] body) (g [params] bo
 (defmacro assert
   "Throws an exception if expr is falsy. Optional message string. Used for precondition checking in application code. When `*assert*` is logical false at macroexpansion time, `assert` expands to nil and performs no runtime check."
   {:see-also ["when" "throw" "*assert*"]}
-  ([expr] `(assert ~expr nil))
+  ([expr] `(phel.core/assert ~expr nil))
   ([expr message]
    (when *assert*
      (let [msg (if message

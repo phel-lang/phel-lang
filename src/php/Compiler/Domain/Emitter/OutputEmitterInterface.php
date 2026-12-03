@@ -24,6 +24,20 @@ interface OutputEmitterInterface
 
     public function currentConstantScope(): ?ConstantScope;
 
+    /**
+     * @param list<string> $names emitted names of enclosing locals the fn did not capture
+     */
+    public function enterFnFrame(array $names): void;
+
+    public function exitFnFrame(): void;
+
+    /**
+     * @param list<string> $names emitted names of `let` bindings the analyzer dropped
+     */
+    public function enterElidedLocals(array $names): void;
+
+    public function exitElidedLocals(): void;
+
     public function emitConstantSlotPrefix(AbstractNode $node, ?SourceLocation $loc = null): bool;
 
     public function emitConstantSlotSuffix(?SourceLocation $loc = null): void;

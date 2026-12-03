@@ -39,11 +39,23 @@
       s
       (str "/" s "/"))))
 
+(defn- check-regex-args
+  "Throws unless `re` is a pattern string and `s` a string or Stringable
+  object. PHP would read nil or a number as a string and only warn."
+  [fn-name re s]
+  (when-not (php/is_string re)
+    (throw (new InvalidArgumentException
+                (str fn-name " expects a regex pattern string, got " (php/get_debug_type re)))))
+  (when-not (or (php/is_string s) (php/instanceof s \Stringable))
+    (throw (new InvalidArgumentException
+                (str fn-name " expects a string, got " (php/get_debug_type s))))))
+
 (defn re-seq
   "Returns a sequence of successive matches of pattern in string."
   {:example "(re-seq #\"\\d+\" \"a1b2c3\") ; => [\"1\" \"2\" \"3\"]"
    :see-also ["re-find" "re-matches"]}
   [re s]
+  (check-regex-args "re-seq" re s)
   (let [matches (php-indexed-array)
         _       (php/preg_match_all re s matches php/PREG_UNMATCHED_AS_NULL) ; fills `matches` by reference
         matches (php->phel matches)]
@@ -56,6 +68,7 @@
   {:example "(re-find #\"\\d+\" \"abc123def\") ; => \"123\""
    :see-also ["re-seq" "re-matches"]}
   [re s]
+  (check-regex-args "re-find" re s)
   (let [matches (php-indexed-array)]
     ;; PREG_UNMATCHED_AS_NULL keeps every group slot, trailing unmatched ones
     ;; included, so a one-element result means the pattern has no groups.
@@ -98,6 +111,7 @@
   {:example "(re-matches #\"(\\d+)-(\\d+)\" \"12-34\") ; => [\"12-34\" \"12\" \"34\"]"
    :see-also ["re-find" "re-seq"]}
   [re s]
+  (check-regex-args "re-matches" re s)
   ;; The equality check still matters after anchoring: `\\K` and `(*ACCEPT)`
   ;; can report less than the whole subject, and an unparsed pattern is used as is.
   (let [result (re-find (anchor-whole-subject re) s)]
@@ -367,6 +381,9 @@
   {:example "(slurp \"file.txt\") ; => \"file contents\""
    :see-also ["spit" "line-seq" "read-file-lazy"]}
   [path & [opts]]
+  (when-not (or (php/is_string path) (php/instanceof path \Stringable))
+    (throw (new InvalidArgumentException
+                (str "slurp expects a path string, got " (php/get_debug_type path)))))
   ;; Only a path on disk can be checked ahead of the read; a stream wrapper
   ;; answers to neither `is_dir` nor `is_file`, so rejecting one on that
   ;; evidence would refuse a target the read itself handles.
@@ -393,6 +410,9 @@
 
 See PHP's [file_put_contents](https://www.php.net/manual/en/function.file-put-contents.php) for more information."
   [filename data & [opts]]
+  (when-not (or (php/is_string filename) (php/instanceof filename \Stringable))
+    (throw (new InvalidArgumentException
+                (str "spit expects a path string, got " (php/get_debug_type filename)))))
   (when (php/is_dir filename)
     (throw (new InvalidArgumentException
                 "Argument filename should be a valid path to a file, directory given.")))
@@ -406,13 +426,13 @@ See PHP's [file_put_contents](https://www.php.net/manual/en/function.file-put-co
   "Returns a lazy sequence of lines from a file."
   {:example "(take 10 (line-seq \"large-file.txt\")) ; => [\"line1\" \"line2\" ...]"}
   [filename]
+  ;; The file fns read their first chunk at the call, as Clojure's `line-seq`
+  ;; reads its first line: a missing file throws here, not at first use.
   (let [result (lazy-seq-from-generator
                 (php/call_user_func_array
                  (php-indexed-array "\\Phel\\Lang\\Seq" "fileLines")
                  (php-indexed-array filename)))]
-    (if (php/=== nil result)
-      '()
-      result)))
+    (if (seq result) result '())))
 
 (defn file-seq
   "Returns a lazy sequence of all files and directories in a directory tree."
@@ -422,9 +442,7 @@ See PHP's [file_put_contents](https://www.php.net/manual/en/function.file-put-co
                 (php/call_user_func_array
                  (php-indexed-array "\\Phel\\Lang\\Seq" "fileSeq")
                  (php-indexed-array path)))]
-    (if (php/=== nil result)
-      '()
-      result)))
+    (if (seq result) result '())))
 
 (defn read-file-lazy
   "Returns a lazy sequence of byte chunks from a file."
@@ -436,9 +454,7 @@ See PHP's [file_put_contents](https://www.php.net/manual/en/function.file-put-co
                  (php/call_user_func_array
                   (php-indexed-array "\\Phel\\Lang\\Seq" "readFileChunks")
                   (php-indexed-array filename chunk-size)))]
-     (if (php/=== nil result)
-       '()
-       result))))
+     (if (seq result) result '()))))
 
 (defn csv-seq
   "Returns a lazy sequence of rows from a CSV file."
@@ -453,9 +469,7 @@ See PHP's [file_put_contents](https://www.php.net/manual/en/function.file-put-co
                     (php/call_user_func_array
                      (php-indexed-array "\\Phel\\Lang\\Seq" "csvLines")
                      (php-indexed-array filename separator enclosure escape)))]
-     (if (php/=== nil result)
-       '()
-       result))))
+     (if (seq result) result '()))))
 
 (defn- close-resource
   "Close dispatch used by `with-open`: objects with a `close` method are
@@ -489,7 +503,7 @@ See PHP's [file_put_contents](https://www.php.net/manual/en/function.file-put-co
     `(do ~@body)
     `(let [~(bindings 0) ~(bindings 1)]
        (try
-         (with-open ~(vec (drop 2 bindings)) ~@body)
+         (phel.core/with-open ~(vec (drop 2 bindings)) ~@body)
          (finally
            (close-resource ~(bindings 0)))))))
 
@@ -684,7 +698,15 @@ See PHP's [file_put_contents](https://www.php.net/manual/en/function.file-put-co
   `^:dynamic` vars."
   [bindings & body]
   (assert-binding-pairs "with-redefs" bindings)
-  (emit-binding-form 'openRedefsFrame bindings body))
+  ;; Every value is evaluated before any var changes, as Clojure does: a
+  ;; redef takes effect at once, so `[x :new y x]` would otherwise bind `y`
+  ;; to the new `x`.
+  (let [pairs  (php/array_chunk (apply php/array bindings) 2)
+        values (map (fn [_] (gensym "redef__")) pairs)]
+    `(let [~@(mapcat (fn [pair v] [v (aget pair 1)]) pairs values)]
+       ~(emit-binding-form 'openRedefsFrame
+                           (mapcat (fn [pair v] [(aget pair 0) v]) pairs values)
+                           body))))
 
 (defmacro with-bindings
   "Like `binding` but takes a map of `Var -> value` instead of a binding vector. Same dynamic-only enforcement: throws when any key resolves to a non-dynamic var."

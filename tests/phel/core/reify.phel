@@ -1,5 +1,5 @@
 (ns phel-test.core.reify
-  (:require phel.test :refer [deftest is])
+  (:require phel.test :refer [deftest is thrown? thrown-with-msg?])
   (:use Countable))
 
 ;; --- Protocol definitions ---
@@ -142,3 +142,42 @@
   (let [obj (reify \Countable (count [this] 2))
         rt  (.getReturnType (new \ReflectionMethod obj "count"))]
     (is (= "int" (.getName rt)) "the method declares the interface's tentative return type")))
+
+;; --- #3959: Clojure reify shapes ---
+
+(defprotocol ReifyMarker)
+
+(defprotocol ReifyG
+  (reify-g [this]))
+
+(defprotocol ReifyArities
+  (reify-m [this] [this a] [this a b]))
+
+(defprotocol ReifyGreet
+  (reify-greet [this name]))
+
+(deftest test-reify-with-no-specs
+  (is (php/is_object (reify)) "an empty reify is an object"))
+
+(deftest test-reify-marker-protocol
+  (is (satisfies? ReifyMarker (reify ReifyMarker)))
+  (is (not (satisfies? ReifyMarker (reify ReifyG (reify-g [_] 1))))))
+
+(deftest test-reify-underscore-receiver
+  (is (= :x (reify-g (reify ReifyG (reify-g [_] :x))))))
+
+(deftest test-reify-multi-arity-method
+  (let [r (reify ReifyArities
+            (reify-m [this] 0)
+            (reify-m [this a] a)
+            (reify-m [_ a b] (+ a b)))]
+    (is (= [0 5 7] [(reify-m r) (reify-m r 5) (reify-m r 3 4)]))))
+
+(deftest test-reify-metadata
+  (is (= {:k :v} (meta ^{:k :v} (reify ReifyG (reify-g [_] 1)))) "reader metadata on the form")
+  (let [r (with-meta (reify ReifyG (reify-g [_] 2)) {:a 1})]
+    (is (= {:a 1} (meta r)) "with-meta sets metadata")
+    (is (= 2 (reify-g r)) "the copy still implements the protocol")))
+
+(deftest test-reify-object-tag-is-untyped
+  (is (= "n" (reify-greet (reify ReifyGreet (reify-greet [this ^Object name] name)) "n"))))

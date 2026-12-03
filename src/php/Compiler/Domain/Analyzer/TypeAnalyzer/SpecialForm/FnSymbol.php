@@ -10,16 +10,21 @@ use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\FnNode;
 use Phel\Compiler\Domain\Analyzer\Ast\MultiFnNode;
 use Phel\Compiler\Domain\Analyzer\Ast\RecurFrame;
+use Phel\Compiler\Domain\Analyzer\Ast\Reference\LocalVarReferences;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\TailCallRewriter;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm\ReadModel\FnSymbolTuple;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
+use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
 use Phel\Shared\Exceptions\ErrorCode;
 use Phel\Shared\TagResolver;
 
+use function array_any;
+use function array_filter;
+use function array_flip;
 use function count;
 use function in_array;
 use function sprintf;
@@ -79,6 +84,12 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
         // they are analyzed in expression context rather than inheriting a
         // return context meant for the parent.
         $childEnv = $env->withReturnInferenceDeferred(false)->withExpressionContext();
+        // Nested in a def'd fn, this compiles to its own class, so `$this` in
+        // its arities is this fn, not the def: a call to the def's name must
+        // not resolve as a self-call (#3983).
+        if ($env->hasRecurFrameSinceBoundTo()) {
+            $childEnv = $childEnv->withoutSelfCall();
+        }
 
         $fnNodes = [];
         $fixedArities = [];
@@ -205,11 +216,16 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
 
         [$selfNs, $selfNameStr] = $this->splitBoundTo($env->getBoundTo());
 
+        // A fn nested in the def'd fn's body inherits its boundTo, but a call
+        // to the def name there is a call to the outer fn, not a jump in this
+        // one: rewriting it as `recur` loops forever (#3959).
         if ($this->analyzer->getOptimizationLevel() >= 2
+            && !$env->hasRecurFrameSinceBoundTo()
             && $selfNs !== null
             && $selfNameStr !== null
             && !$fnSymbolTuple->isVariadic()
             && !$name instanceof Symbol
+            && !array_any($fnSymbolTuple->params(), static fn(Symbol $param): bool => in_array(TagResolver::fromMeta($param->getMeta()), ['int', 'float'], true))
         ) {
             [$body] = $this->tailCallRewriter->rewrite(
                 $body,
@@ -219,6 +235,21 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
                 count($fnSymbolTuple->params()),
                 $fnSymbolTuple->isVariadic(),
             );
+        }
+
+        $declaredTypes = [];
+        foreach ($fnSymbolTuple->params() as $param) {
+            $tag = TagResolver::fromMeta($param->getMeta());
+            if (in_array($tag, ['int', 'float'], true)) {
+                $declaredTypes[$param->getName()] = $tag;
+            }
+        }
+
+        $stableTypes = new BindingTypeInferrer()->stableRecurTypes($body, $fnSymbolTuple->params(), $declaredTypes);
+        foreach ($body->getEnv()->getLocals() as $local) {
+            if (isset($stableTypes[$local->getName()])) {
+                $body->getEnv()->publishInferredType($local, $stableTypes[$local->getName()]);
+            }
         }
 
         // For a `def`-owned single-arity fn the return-type inference is
@@ -243,12 +274,13 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
             $env,
             $fnSymbolTuple->params(),
             $body,
-            $this->buildUsesFromEnv($env, $fnSymbolTuple, $effectiveName),
+            $this->buildUsesFromEnv($env, $fnSymbolTuple, $body, $effectiveName),
             $fnSymbolTuple->isVariadic(),
             $recurFrame->isActive(),
             $list->getStartLocation(),
             $effectiveName,
             $returnType,
+            $paramVector,
         );
     }
 
@@ -395,7 +427,17 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
                 : $this->createLetTupleWithBody($fnSymbolTuple, $strippedBody),
         );
 
-        $locals = $fnSymbolTuple->params();
+        $locals = [];
+        foreach ($fnSymbolTuple->params() as $param) {
+            $tag = TagResolver::fromMeta($param->getMeta());
+            if (in_array($tag, ['int', 'float'], true)) {
+                // Parameter types hold at entry; recur can rebind a promoted value.
+                $param = $param->withMeta($param->getMeta()?->remove(Keyword::create('tag')));
+            }
+
+            $locals[] = $param;
+        }
+
         if ($name instanceof Symbol) {
             // Bind the fn's own name as a local inside the body so self-recursion
             // resolves to a LocalVarNode (which the emitter turns into the
@@ -449,6 +491,7 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
     private function buildUsesFromEnv(
         NodeEnvironmentInterface $env,
         FnSymbolTuple $fnSymbolTuple,
+        AbstractNode $body,
         ?Symbol $name = null,
     ): array {
         $excluded = $fnSymbolTuple->params();
@@ -459,7 +502,24 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
             $excluded = [$name, ...$excluded];
         }
 
-        return array_values(array_diff($env->getLocals(), $excluded));
+        $candidates = array_values(array_diff($env->getLocals(), $excluded));
+
+        // A captured value lives as long as the closure, so capture only the
+        // locals the body names. A body with a node the scanner cannot read
+        // keeps every local. A reference to a shadowed local carries the
+        // shadow's name, not the source name.
+        $referenced = LocalVarReferences::collect($body);
+        if ($referenced === null) {
+            return $candidates;
+        }
+
+        $referenced = array_flip($referenced);
+
+        return array_values(array_filter(
+            $candidates,
+            static fn(Symbol $local): bool => isset($referenced[$local->getName()])
+                || isset($referenced[$env->getShadowed($local)?->getName() ?? '']),
+        ));
     }
 
 }

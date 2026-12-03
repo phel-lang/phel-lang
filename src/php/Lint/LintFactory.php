@@ -8,7 +8,9 @@ use Composer\InstalledVersions;
 use Gacela\Framework\AbstractFactory;
 use Gacela\Framework\ServiceResolver\ServiceMap;
 use Phel\Lint\Application\Cache\LintCache;
+use Phel\Lint\Application\Cache\LintCacheDependencies;
 use Phel\Lint\Application\Cache\LintCacheFingerprint;
+use Phel\Lint\Application\Cache\LintCacheLoadedSources;
 use Phel\Lint\Application\Config\ConfigLoader;
 use Phel\Lint\Application\Config\RuleSettings;
 use Phel\Lint\Application\FileCollector;
@@ -17,6 +19,7 @@ use Phel\Lint\Application\Formatter\GithubFormatter;
 use Phel\Lint\Application\Formatter\JsonFormatter;
 use Phel\Lint\Application\Formatter\TextFormatter;
 use Phel\Lint\Application\LintRunner;
+use Phel\Lint\Application\LoadedFormsReader;
 use Phel\Lint\Application\Rule\ArityMismatchRule;
 use Phel\Lint\Application\Rule\CommentStyleRule;
 use Phel\Lint\Application\Rule\CompileErrorRule;
@@ -66,6 +69,11 @@ final class LintFactory extends AbstractFactory
             $this->createSourceReader(),
             $this->createRulePipeline(),
             $cache,
+            $cache instanceof LintCache ? new LintCacheDependencies(
+                $this->getRunFacade(),
+                $this->getCommandFacade()->getAllPhelDirectories(),
+                new LintCacheLoadedSources($this->getCompilerFacade()),
+            ) : null,
         );
     }
 
@@ -122,7 +130,7 @@ final class LintFactory extends AbstractFactory
 
     public function createSourceReader(): SourceReader
     {
-        return new SourceReader($this->getCompilerFacade());
+        return new SourceReader($this->getCompilerFacade(), new LoadedFormsReader($this->getCompilerFacade()));
     }
 
     public function createFileCollector(): FileCollector

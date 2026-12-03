@@ -21,7 +21,7 @@
           (if (php/instanceof node GlobalVarNode)
             (let [meta (.getMeta node)]
               (if (:macro meta)
-                (let [ns       (.getNamespace node)
+                (let [ns       (php/str_replace "-" "_" (.getNamespace node)) ; registry keys are munged
                       name     (.getName (.getName node))
                       macro-fn (Phel/getDefinition ns name)
                       args     (rest form)]

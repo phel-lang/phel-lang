@@ -76,6 +76,7 @@ final class MessageReader
                 }
             }
 
+            /** @psalm-suppress PossiblyUndefinedArrayOffset stream_get_meta_data() always sets it; Psalm 7's stub says it may not. */
             $wasBlocking = $metadata['blocked'];
             if ($wasBlocking) {
                 stream_set_blocking($stream, false);

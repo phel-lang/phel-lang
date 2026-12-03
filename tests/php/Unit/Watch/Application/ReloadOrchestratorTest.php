@@ -213,6 +213,8 @@ final readonly class FakeBuildFacade implements BuildFacadeInterface
         private array $dependencies,
     ) {}
 
+    public function refreshNamespaceScans(): void {}
+
     public function getDependenciesForNamespace(array $directories, array $ns): array
     {
         return $this->dependencies;
@@ -228,7 +230,7 @@ final readonly class FakeBuildFacade implements BuildFacadeInterface
         throw new RuntimeException('not implemented');
     }
 
-    public function getNamespaceFromDirectories(array $directories): array
+    public function getNamespaceFromDirectories(array $directories, bool $failOnInvalidNsForm = false): array
     {
         return [];
     }
@@ -273,6 +275,8 @@ final class FakeRunFacade implements RunFacadeInterface
     public function __construct(
         private readonly int $throwOnCall = 0,
     ) {}
+
+    public function prepareSourceAnalysis(): void {}
 
     public function evalFile(NamespaceInformation $info): void
     {

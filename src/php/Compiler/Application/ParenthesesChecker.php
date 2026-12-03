@@ -39,6 +39,7 @@ final readonly class ParenthesesChecker
                         break;
                     case Token::T_OPEN_BRACE:
                     case Token::T_HASH_OPEN_BRACE:
+                    case Token::T_NAMESPACED_MAP:
                         ++$braces;
                         break;
                     case Token::T_CLOSE_BRACE:

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Domain\Analyzer;
 
+use Closure;
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\FnNodeInterface;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
@@ -23,11 +24,51 @@ interface AnalyzerInterface
 
     public function analyzeMacro(mixed $x, NodeEnvironmentInterface $env): AbstractNode;
 
+    /**
+     * Analyzes a top-level form, as Clojure does: each form of a `do` it is
+     * or macroexpands to, but the last, goes to `$compileForm`, which compiles
+     * and evaluates it before the next is analyzed. So `(do (defmacro m [] 1)
+     * (m))` works. The node of the last form is returned.
+     *
+     * @param Closure(mixed): void $compileForm
+     */
+    public function analyzeTopLevel(mixed $x, NodeEnvironmentInterface $env, Closure $compileForm): AbstractNode;
+
+    /**
+     * The `$compileForm` of {@see analyzeTopLevel()} when `$form` is that
+     * top-level form, or what it macroexpanded to, otherwise null. A `do`
+     * nested in an `if` or a `let` is not top-level.
+     *
+     * @return (Closure(mixed): void)|null
+     */
+    public function topLevelFormCompiler(mixed $form, NodeEnvironmentInterface $env): ?Closure;
+
+    /**
+     * Records that `$form` macroexpanded to `$expansion`, which is the
+     * top-level form from now on when `$form` was.
+     */
+    public function expandedTopLevelForm(mixed $form, mixed $expansion): void;
+
+    /**
+     * Runs `$fn` as code outside any macro expansion: a top-level form that a
+     * macro expanded is evaluated this way, so what it compiles at run time
+     * gets no private access from the expansion.
+     *
+     * @template T
+     *
+     * @param Closure(): T $fn
+     *
+     * @return T
+     */
+    public function outsideMacroExpansion(Closure $fn): mixed;
+
     public function resolve(Symbol $name, NodeEnvironmentInterface $env): ?AbstractNode;
 
     public function getNamespace(): string;
 
     public function setNamespace(string $ns): void;
+
+    public function rejectNamespace(): void;
 
     public function addUseAlias(string $ns, Symbol $alias, Symbol $nsSymbol): void;
 
@@ -37,6 +78,13 @@ interface AnalyzerInterface
      * @param list<Symbol> $referSymbols
      */
     public function addRefers(string $ns, array $referSymbols, Symbol $nsSymbol): void;
+
+    /**
+     * Applies or, with null, lifts the `(:refer-clojure ...)` filter of `$ns`.
+     *
+     * @param array{only: list<string>|null, exclude: list<string>}|null $restriction
+     */
+    public function setCoreRestriction(string $ns, ?array $restriction): void;
 
     /**
      * The refer table of `$ns`, keyed by the referred name.

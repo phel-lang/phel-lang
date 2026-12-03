@@ -41,7 +41,8 @@ final readonly class MethodBodyAnalyzer
     {
         $methodName = $this->extractMethodName($list);
         $arguments = $this->extractArguments($list);
-        $fnNode = $this->analyzeBody($list, $arguments, $env, $returnType);
+        // `$this` in a method is the object, never a def'd fn around it.
+        $fnNode = $this->analyzeBody($list, $arguments, $env->withoutSelfCall(), $returnType);
 
         return new DefStructMethod($methodName, $fnNode);
     }

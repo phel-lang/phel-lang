@@ -76,6 +76,7 @@ final class FileGenerator
                             FilesystemIterator::SKIP_DOTS | FilesystemIterator::FOLLOW_SYMLINKS,
                         ),
                         static function (mixed $current, string $pathname) use (&$visited): bool {
+                            /** @var array<string, true> $visited Psalm 7 widens a by-reference capture to array<string, bool>. */
                             return self::firstVisit($pathname, $visited);
                         },
                     ),

@@ -10,15 +10,26 @@ use Throwable;
 
 final class ExceptionInfo extends Exception
 {
+    /** @var PersistentMapInterface<mixed, mixed> */
+    private readonly PersistentMapInterface $data;
+
     /**
-     * @param PersistentMapInterface<mixed, mixed> $data
+     * PHP keeps an exception message as a string, so a nil message is
+     * remembered here for `ex-message` to answer nil, as Clojure does.
+     */
+    private readonly bool $hasMessage;
+
+    /**
+     * @param PersistentMapInterface<mixed, mixed>|null $data
      */
     public function __construct(
-        string $message,
-        private readonly PersistentMapInterface $data,
+        ?string $message,
+        ?PersistentMapInterface $data,
         ?Throwable $cause = null,
     ) {
-        parent::__construct($message, 0, $cause);
+        parent::__construct($message ?? '', 0, $cause);
+        $this->hasMessage = $message !== null;
+        $this->data = $data ?? TypeFactory::getInstance()->persistentMapFromKVs();
     }
 
     /**
@@ -27,5 +38,10 @@ final class ExceptionInfo extends Exception
     public function getData(): PersistentMapInterface
     {
         return $this->data;
+    }
+
+    public function getMessageOrNull(): ?string
+    {
+        return $this->hasMessage ? $this->getMessage() : null;
     }
 }

@@ -24,7 +24,9 @@
 
   A property access (`(.-prop obj)`) assigns the property, as does any other
   place `php/oset` accepts. A **qualified symbol naming a member of a PHP
-  class** (`Foo/slot`) assigns that static property. Any other **symbol**
+  class** (`Foo/slot`) assigns that static property. Inside a `deftype`
+  method, a field marked `^:volatile-mutable` or `^:unsynchronized-mutable`
+  is written in place. Any other **symbol**
   names a dynamic var and assigns its current thread-local binding, throwing
   when no `binding` frame is active, so it never writes the root by accident;
   `alter-var-root` is the way to change a root.
@@ -40,7 +42,19 @@
        value#)
 
     (symbol? place)
-    `(var-set (var ~place) ~value)
+    (let [binding  (get &env place)
+          owner    (when binding (get (meta binding) :phel/field-local-of))]
+      (cond
+        (nil? owner)
+        `(var-set (var ~place) ~value)
+
+        (get (meta binding) :phel/field-local-mutable)
+        `(.setMutableField ~owner ~(name place) ~value)
+
+        :else
+        (throw (new InvalidArgumentException
+                    (str "Cannot set! the immutable field " (name place)
+                         ": mark it ^:volatile-mutable or ^:unsynchronized-mutable to write it in a method")))))
 
     :else
     `(let [value# ~value]
