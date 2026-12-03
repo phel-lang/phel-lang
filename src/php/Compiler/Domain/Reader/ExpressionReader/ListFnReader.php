@@ -5,17 +5,26 @@ declare(strict_types=1);
 namespace Phel\Compiler\Domain\Reader\ExpressionReader;
 
 use Phel;
+use Phel\Compiler\Domain\Reader\Exceptions\ReaderException;
 use Phel\Compiler\Domain\Reader\ReaderInterface;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Symbol;
 use Phel\Shared\Parser\Node\ListNode;
 use Phel\Shared\Parser\Node\NodeInterface;
 
+use function sprintf;
+
 /**
  * @internal
  */
 final readonly class ListFnReader
 {
+    /**
+     * `%n` makes a fn of n params, so an unbounded index such as `%99999999999`
+     * would build that many symbols from a few bytes of input.
+     */
+    public const int MAX_ARG_INDEX = 255;
+
     public function __construct(private ReaderInterface $reader) {}
 
     /**
@@ -28,6 +37,14 @@ final readonly class ListFnReader
     public function read(ListNode $node, ?array &$fnArgs, NodeInterface $root): PersistentListInterface
     {
         $body = new ListReader($this->reader)->read($node, $root);
+        if ($fnArgs !== null && $fnArgs !== [] && max(array_keys($fnArgs)) > self::MAX_ARG_INDEX) {
+            throw ReaderException::forNode(
+                $node,
+                $root,
+                sprintf('Anonymous fn argument index is above the limit of %d', self::MAX_ARG_INDEX),
+            );
+        }
+
         $params = $this->extractParams($fnArgs);
         $fnArgs = null;
 
