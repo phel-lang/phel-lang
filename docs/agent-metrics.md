@@ -15,7 +15,7 @@ tools/agent-eval.sh codex without
 
 Each run:
 
-1. Installs this checkout into a temp project through a Composer path repository, so unreleased changes count. It is a copy, not a symlink, so the agent cannot read `tests/` or the rest of the checkout.
+1. Installs this checkout into a temp project through a Composer path repository, so unreleased changes count. It is a copy, not a symlink, so `vendor/` leaves out `tests/` and the other paths `.gitattributes` keeps out of a release.
 2. Runs `./vendor/bin/phel agent-install <agent>` for `with`, nothing for `without`.
 3. Starts the agent headless (`claude -p`, `codex exec`) in the project with an empty agent home (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), so your own instructions, skills, plugins and MCP servers stay out.
 4. Stops the agent after `AGENT_EVAL_TIMEOUT` seconds (default 900). Claude also stops at `AGENT_EVAL_MAX_BUDGET_USD` (default 5).
@@ -60,6 +60,7 @@ Each CLI uses its default model, so the table shows what a user gets. The JSON l
 ## Known limits
 
 - `resources/agents/` ships in every install, so the `without` arm can still find it under `vendor/phel-lang/phel-lang/`. A real user has the same files.
+- The agent can still read the checkout by its path, which is in the project's `composer.json`; nothing blocks reads outside the project. The copy also holds files a release leaves out, such as the checkout's own `vendor/`.
 - Local runs only. A CI workflow that runs the matrix is a later step, once local runs show the cost.
 
 ## Why this matters

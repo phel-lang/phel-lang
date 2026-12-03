@@ -27,8 +27,8 @@ agent_eval_claude_tools() {
 }
 
 # composer.json that installs phel-lang from a local checkout. A copy, not a
-# symlink, so the agent sees what a release ships (no tests/) and cannot read
-# the rest of the checkout through vendor/.
+# symlink, so vendor/ leaves out tests/ and the other export-ignore paths
+# instead of exposing the whole checkout.
 agent_eval_composer_json() {
   cat <<JSON
 {

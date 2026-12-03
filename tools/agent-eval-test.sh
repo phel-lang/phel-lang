@@ -22,7 +22,7 @@ function set_up() {
     TEMP_ROOT="$(cd "${TMPDIR:-/tmp}" && pwd -P)"
     TEMP_DIR="$(mktemp -d "$TEMP_ROOT/agent-eval-test.XXXXXX")"
     ORIGINAL_PATH="$PATH"
-    unset CLAUDE_CONFIG_DIR CODEX_HOME ANTHROPIC_API_KEY CODEX_API_KEY
+    unset CLAUDE_CONFIG_DIR CODEX_HOME ANTHROPIC_API_KEY CODEX_API_KEY AGENT_EVAL_UNSAFE AGENT_EVAL_AGENT_CMD
     export AGENT_EVAL_TIMEOUT=60
 
     mkdir -p "$TEMP_DIR/bin" "$TEMP_DIR/agents" "$TEMP_DIR/log"
@@ -43,7 +43,7 @@ ls -A \"\${CLAUDE_CONFIG_DIR:-\$CODEX_HOME}\" > '$TEMP_DIR/log/home.txt'"
 
 function tear_down() {
     PATH="$ORIGINAL_PATH"
-    unset AGENT_EVAL_TIMEOUT AGENT_EVAL_AGENT_CMD
+    unset AGENT_EVAL_TIMEOUT AGENT_EVAL_AGENT_CMD AGENT_EVAL_UNSAFE
     local pidfile
     for pidfile in "$TEMP_DIR"/log/*.pid; do
         [[ -f "$pidfile" ]] && kill "$(cat "$pidfile")" 2>/dev/null || true
@@ -211,6 +211,63 @@ function test_api_key_never_reaches_the_output() {
 
     assert_equals "0" "$(cat "$TEMP_DIR/log/rc")"
     assert_not_contains "SENTINEL" "$(cat "$TEMP_DIR/log/out" "$TEMP_DIR/log/err")"
+}
+
+# Stand-ins for the real CLIs: log argv, stdin and the agent home.
+function _fake_cli() {
+    cat > "$TEMP_DIR/bin/$1" <<STUB
+#!/usr/bin/env bash
+if [[ "\${1:-}" == --version ]]; then echo "$1 9.9.9"; exit 0; fi
+printf '%s\n' "\$@" > '$TEMP_DIR/log/argv.txt'
+cat > '$TEMP_DIR/log/stdin.txt'
+printf '%s' "\${CLAUDE_CONFIG_DIR:-\${CODEX_HOME:-}}" > '$TEMP_DIR/log/home-var.txt'
+STUB
+    chmod +x "$TEMP_DIR/bin/$1"
+}
+
+function test_claude_gets_the_prompt_on_stdin_with_permission_checks_on() {
+    _fake_cli claude
+    export ANTHROPIC_API_KEY="sk-test-SENTINEL"
+
+    _eval claude without
+
+    local argv
+    argv="$(cat "$TEMP_DIR/log/argv.txt")"
+    assert_equals "0" "$(cat "$TEMP_DIR/log/rc")"
+    assert_contains "--max-budget-usd" "$argv"
+    assert_contains "--allowedTools" "$argv"
+    assert_not_contains "--dangerously" "$argv"
+    assert_not_contains "SENTINEL" "$argv"
+    assert_contains "Build a todo HTTP API" "$(cat "$TEMP_DIR/log/stdin.txt")"
+    assert_matches "agent-eval\..*/home$" "$(cat "$TEMP_DIR/log/home-var.txt")"
+    assert_contains '"agent_version":"claude 9.9.9"' "$(cat "$TEMP_DIR/log/out")"
+}
+
+function test_codex_runs_in_the_workspace_sandbox_and_reads_stdin() {
+    _fake_cli codex
+    export CODEX_API_KEY="sk-test-SENTINEL"
+
+    _eval codex without
+
+    local argv
+    argv="$(cat "$TEMP_DIR/log/argv.txt")"
+    assert_equals "0" "$(cat "$TEMP_DIR/log/rc")"
+    assert_contains "workspace-write" "$argv"
+    assert_equals "-" "$(tail -n 1 "$TEMP_DIR/log/argv.txt")"
+    assert_not_contains "--dangerously" "$argv"
+    assert_not_contains "SENTINEL" "$argv"
+    assert_contains "Build a todo HTTP API" "$(cat "$TEMP_DIR/log/stdin.txt")"
+}
+
+function test_unsafe_mode_is_opt_in() {
+    _fake_cli claude
+    export ANTHROPIC_API_KEY="sk-test-SENTINEL"
+    export AGENT_EVAL_UNSAFE=1
+
+    _eval claude without
+
+    assert_contains "--dangerously-skip-permissions" "$(cat "$TEMP_DIR/log/argv.txt")"
+    assert_not_contains "--allowedTools" "$(cat "$TEMP_DIR/log/argv.txt")"
 }
 
 function test_scripts_never_trace_commands() {

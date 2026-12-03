@@ -14,8 +14,8 @@ Artifact-producing scripts (PHAR builder) live in [`build/`](../build/).
 | [`upgrade-ecosystem-lib.sh`](upgrade-ecosystem-lib.sh) | Pure helpers for `upgrade-ecosystem.sh` (version normalize, caret derivation, composer.json parsing, portable timeout). | — |
 | [`validate-agents.sh`](validate-agents.sh) | Sanity checks for `resources/agents/`. Wired to `composer test-agents`. | — |
 | [`agent-eval.sh`](agent-eval.sh) | Run a coding agent on a scenario in an empty project, with or without the Phel skill, grade the result and print one JSON line. See [`docs/agent-metrics.md`](../docs/agent-metrics.md). | [`agent-eval-test.sh`](agent-eval-test.sh) |
-| [`agent-eval-lib.sh`](agent-eval-lib.sh) | Helpers for `agent-eval.sh` and its graders (composer.json, process-group timeout, result JSON). | — |
-| `agent-eval/scenarios/` | One folder per scenario: `prompt.md`, `grade.sh`, and the fixtures the tests use. | — |
+| [`agent-eval-lib.sh`](agent-eval-lib.sh) | Helpers for `agent-eval.sh` and its graders (composer.json, process-group timeout, result JSON). | - |
+| `agent-eval/scenarios/` | One folder per scenario: `prompt.md`, `grade.sh`, and the fixtures the tests use. | - |
 | `bashunit` | Vendored bashunit runner used by both `*-test.sh` files. | — |
 | `create-pr` | Helper for opening PRs from a branch. | — |
 | `git-hooks/` | Project git hooks installable into `.git/hooks/`. | — |
