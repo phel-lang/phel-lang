@@ -3,5 +3,7 @@
 --PHP--
 (function($a): bool {
   static $__phel_const_0;
-  return (($__phel_const_0 ??= \Phel\Lang\Keyword::create("x")) === (($a)[(0)] = ($__phel_const_0 ??= \Phel\Lang\Keyword::create("x"))));
+  return (($__phel_const_0 ??= \Phel\Lang\Keyword::create("x")) === (($a)[(0)] = ((is_array($a)) ? ($__phel_const_0 ??= \Phel\Lang\Keyword::create("x")) : ((($a instanceof \ArrayAccess)) ? ($__phel_const_0 ??= \Phel\Lang\Keyword::create("x")) : (function() use($a,&$__phel_const_0) {
+    throw (new \InvalidArgumentException(("aset expects a PHP array, got " . get_debug_type($a))));
+  })()))));
 });
