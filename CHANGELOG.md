@@ -40,6 +40,7 @@ Runtime:
 - **BREAKING**: `phel.http` builds request URIs with only `http` or `https` schemes and ignores `X-Forwarded-Proto` by default. Behind a trusted proxy that replaces the header, pass `{:trusted-proxy? true}` to `request-from-globals`, or as the options argument to `uri-from-globals` and `request-from-globals-args`. (#3859)
 - **BREAKING**: `phel.http-client` accepts only `http` and `https` URLs, rejects invalid headers and throws after 20 redirects. A cross-origin redirect keeps only content-negotiation headers, so credentials such as `x-api-key` no longer follow it. (#3531 #3687)
 - **BREAKING**: `phel.json/encode` keeps keyword and symbol namespaces and throws `JsonException` when two keys encode to the same JSON key. `encode` and `decode` throw `JsonException` with PHP's message on any PHP error, such as `NAN`, invalid UTF-8, malformed JSON or too deep nesting, where they returned `false` or nil and `phel.http/json-response` sent a `200` with an empty body. Wrap the call in `try` where bad input is expected. (#3855 #3856)
+- **BREAKING**: Keywords carry no metadata, as in Clojure: `with-meta` and `vary-meta` on a keyword throw `InvalidArgumentException` naming it, and `^:a :k` in source is a reader error. `(meta :k)` stays nil. Keep the metadata on the map or symbol that holds the keyword. (#3998)
 
 Tooling:
 
@@ -51,6 +52,7 @@ PHP API:
 
 - **BREAKING (PHP API)**: `EmitterResult`, `ReaderResult` and `BuildOptions` move to `Phel\Shared`, and tooling facades are internal. `DynamicScope::$boundNames` and `Registry::$profilerHook` are private; use `hasBoundName()` and `getProfilerHook()`/`setProfilerHook()`. `LoadClasspath::NAMESPACE` is now `LoadClasspath::NS`. (#3521 #3522, ADR 0021)
 - **BREAKING (PHP API, implementers only)**: `CompilerFacadeInterface::analyze()` accepts `mixed`, `CommandFacadeInterface` gains `reportWarningsAtPhelSource()`, `FilesystemFacadeInterface` gains `getProcessTempDir()` for process-owned eval directories, and the Build and Compiler facade contracts gain `refreshNamespaceScans()` and `forgetProjectNamespaces()` for saved-source analysis. `CompilerFacadeInterface` gains `withoutReferChecks()` for namespace scans, and `BuildFacadeInterface::getNamespaceFromDirectories()` takes `$failOnInvalidNsForm`. Callers are unaffected. (#3610 #3537 #3883 #3912 #3992)
+- **BREAKING (PHP API)**: `Keyword::withMeta()` always throws `InvalidArgumentException` and `Keyword::getMeta()` returns null; check `instanceof Keyword` before attaching metadata to an arbitrary value. (#3998)
 
 ### Added
 

@@ -26,7 +26,7 @@ use function is_array;
 final readonly class FileSystemReaderResultCache implements ReaderResultCacheInterface
 {
     // Bump when serialized forms or collection hashing change within a release.
-    private const string FORMAT_VERSION = '3';
+    private const string FORMAT_VERSION = '4';
 
     private string $dir;
 

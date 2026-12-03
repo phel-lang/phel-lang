@@ -1,5 +1,5 @@
 (ns phel-test.core.meta
-  (:require phel.test :refer [deftest is]))
+  (:require phel.test :refer [deftest is thrown-with-msg?]))
 
 (def secret {:private true} 1)
 
@@ -101,3 +101,14 @@
     (is (= m (meta (pairs data))) "pairs preserves metadata")
     (is (= m (meta (kvs data))) "kvs preserves metadata")
     (is (= m (meta (select-keys data [:a]))) "select-keys preserves metadata")))
+
+;; Keywords are interned values without metadata, as in Clojure.
+(deftest test-keywords-take-no-metadata
+  (is (nil? (meta :foo)))
+  (is (thrown-with-msg? InvalidArgumentException "Keyword :foo cannot carry metadata"
+                        (with-meta :foo {:a 1})))
+  (is (thrown-with-msg? InvalidArgumentException "Keyword :ns/foo cannot carry metadata"
+                        (vary-meta :ns/foo assoc :a 1)))
+  (is (thrown-with-msg? InvalidArgumentException "Keyword :foo cannot carry metadata"
+                        (with-meta :foo nil)))
+  (is (= {:a 1} (meta (with-meta 'foo {:a 1}))) "symbols still take metadata"))
