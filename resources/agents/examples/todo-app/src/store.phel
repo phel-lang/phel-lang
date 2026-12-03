@@ -3,7 +3,7 @@
 
 ;; `php -S` starts every request from scratch, so the todos live in a JSON file.
 (defn- db-path []
-  (php/getenv "TODO_DB"))
+  (or (php/getenv "TODO_DB") "var/todos.json"))
 
 (defn- load-db []
   (if (php/is_file (db-path))
