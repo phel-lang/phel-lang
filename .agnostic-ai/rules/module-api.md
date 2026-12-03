@@ -31,7 +31,7 @@ Every method except `createApiDaemon()` is on `Phel\Shared\Facade\ApiFacadeInter
 
 ## Docs and signatures
 
-- Signatures: docstring first (`DocstringSignatureParser` reads the fenced `phel` arity block `defn` writes), then `arglists` metadata (`ArglistSignatureParser`). A bare `def` over an `fn` has no docstring block; without the fallback `defn`, `defmacro`, `first`, `meta` lose their signature.
+- Signatures: a fenced `phel` block a docstring spells out (`DocstringSignatureParser`, used by the native catalog), else the `:arglists` keyword metadata, a list of parameter vectors (`ArglistSignatureParser::fromMeta`). `defn` writes no fenced block since #3997, so every Phel definition's signatures come from `:arglists`.
 - `Infrastructure/NativeSymbolCatalog`: docs for special forms and built-ins with no `.phel` source. Special forms (`load`, `in-ns`, `use`) need an entry to show in `phel doc`. Its `signatures` **override** runtime ones and go stale: omit them when the symbol has a runtime definition.
 - `phel doc <x>` is a similarity search (`similar_text` >= 45%). No match is not an error: text prints "No function matches", json gives `[]`, both exit 0 (`DocCommandTest`).
 - Show a namespace through `Domain/RegistryNamespace::sourceName()`. The registry stores `phel.http-client` as `phel.http_client`, so only `phel.*` is decoded; `my_app` and `my-app` are different namespaces (#3645).

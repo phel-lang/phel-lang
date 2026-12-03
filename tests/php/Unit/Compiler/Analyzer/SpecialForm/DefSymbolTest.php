@@ -11,6 +11,7 @@ use Phel\Compiler\Domain\Analyzer\AnalyzerInterface;
 use Phel\Compiler\Domain\Analyzer\Ast\DefNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
 use Phel\Compiler\Domain\Analyzer\Ast\MapNode;
+use Phel\Compiler\Domain\Analyzer\Ast\QuoteNode;
 use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironment;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
@@ -20,6 +21,7 @@ use Phel\Lang\Keyword;
 use Phel\Lang\SourceLocation;
 use Phel\Lang\Symbol;
 use Phel\Shared\Exceptions\ErrorCode;
+use Phel\Shared\Printer\Printer;
 use PhelTest\Support\CapturesCompilerWarningsTrait;
 use PHPUnit\Framework\TestCase;
 
@@ -413,7 +415,7 @@ final class DefSymbolTest extends TestCase
         $env = NodeEnvironment::empty();
         $defNode = new DefSymbol($this->analyzer)->analyze($list, $env);
 
-        self::assertSame('[x y]', $this->findMetaValue($defNode, 'arglists'));
+        self::assertSame('([x y])', $this->findArglists($defNode));
     }
 
     public function test_arglists_for_variadic_fn(): void
@@ -436,7 +438,7 @@ final class DefSymbolTest extends TestCase
         $env = NodeEnvironment::empty();
         $defNode = new DefSymbol($this->analyzer)->analyze($list, $env);
 
-        self::assertSame('[x & rest]', $this->findMetaValue($defNode, 'arglists'));
+        self::assertSame('([x & rest])', $this->findArglists($defNode));
     }
 
     public function test_arglists_for_multi_arity_fn(): void
@@ -463,7 +465,7 @@ final class DefSymbolTest extends TestCase
         $env = NodeEnvironment::empty();
         $defNode = new DefSymbol($this->analyzer)->analyze($list, $env);
 
-        self::assertSame('([] [x])', $this->findMetaValue($defNode, 'arglists'));
+        self::assertSame('([] [x])', $this->findArglists($defNode));
     }
 
     public function test_arglists_for_zero_arity_fn(): void
@@ -482,7 +484,7 @@ final class DefSymbolTest extends TestCase
         $env = NodeEnvironment::empty();
         $defNode = new DefSymbol($this->analyzer)->analyze($list, $env);
 
-        self::assertSame('[]', $this->findMetaValue($defNode, 'arglists'));
+        self::assertSame('([])', $this->findArglists($defNode));
     }
 
     public function test_no_arglists_for_non_fn_def(): void
@@ -497,7 +499,29 @@ final class DefSymbolTest extends TestCase
         $env = NodeEnvironment::empty();
         $defNode = new DefSymbol($this->analyzer)->analyze($list, $env);
 
-        self::assertNull($this->findMetaValue($defNode, 'arglists'));
+        self::assertNull($this->findArglists($defNode));
+    }
+
+    public function test_arglists_the_definition_spells_out_win(): void
+    {
+        // (def my-fn {:arglists '([coll])} (fn [x] x))
+        $list = Phel::list([
+            Symbol::create(Symbol::NAME_DEF),
+            Symbol::create('my-fn'),
+            Phel::map(Keyword::create('arglists'), Phel::list([
+                Symbol::create(Symbol::NAME_QUOTE),
+                Phel::list([Phel::vector([Symbol::create('coll')])]),
+            ])),
+            Phel::list([
+                Symbol::create(Symbol::NAME_FN),
+                Phel::vector([Symbol::create('x')]),
+                Symbol::create('x'),
+            ]),
+        ]);
+
+        $defNode = new DefSymbol($this->analyzer)->analyze($list, NodeEnvironment::empty());
+
+        self::assertSame('([coll])', $this->findArglists($defNode));
     }
 
     /**
@@ -514,17 +538,17 @@ final class DefSymbolTest extends TestCase
         return Phel::list([Symbol::create(Symbol::NAME_DEF), $nameSymbol, 1]);
     }
 
-    private function findMetaValue(DefNode $defNode, string $key): mixed
+    private function findArglists(DefNode $defNode): ?string
     {
         $meta = $defNode->getMeta()->getKeyValues();
         $counter = count($meta);
         for ($i = 0; $i < $counter; $i += 2) {
             $metaKey = $meta[$i];
-            if ($metaKey instanceof LiteralNode && $metaKey->getValue() === $key) {
+            if ($metaKey instanceof LiteralNode && $metaKey->getValue() === Keyword::create('arglists')) {
                 $value = $meta[$i + 1];
-                self::assertInstanceOf(LiteralNode::class, $value);
+                self::assertInstanceOf(QuoteNode::class, $value);
 
-                return $value->getValue();
+                return Printer::readable()->print($value->getValue());
             }
         }
 

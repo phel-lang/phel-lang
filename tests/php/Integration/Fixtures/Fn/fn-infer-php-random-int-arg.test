@@ -14,10 +14,13 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Fn/fn-infer-php-random-int-arg.test", 1, 0),
     \Phel::location("Fn/fn-infer-php-random-int-arg.test", 1, 40),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(rrange hi)\n```\n",
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[hi]",
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("hi"))
+      ])
+    ]),
     \Phel\Lang\Keyword::create("tag"), "int"
   )
 );

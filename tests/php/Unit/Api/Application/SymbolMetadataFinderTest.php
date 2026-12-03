@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Api\Application;
 
+use Phel;
 use Phel\Api\Application\SymbolMetadataFinder;
 use Phel\Api\Domain\PhelFnNormalizerInterface;
+use Phel\Lang\Collections\LinkedList\PersistentListInterface;
+use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 use Phel\Lang\Keyword;
 use Phel\Lang\Registry;
+use Phel\Lang\Symbol;
 use Phel\Lang\TypeFactory;
 use Phel\Shared\Api\PhelFunction;
 use Phel\Shared\Munge;
 use PHPUnit\Framework\TestCase;
+
+use function array_map;
 
 final class SymbolMetadataFinderTest extends TestCase
 {
@@ -44,7 +50,7 @@ final class SymbolMetadataFinderTest extends TestCase
     {
         $this->register('user', 'greet', [
             'doc' => 'Says hi',
-            'arglists' => '(greet name)',
+            'arglists' => $this->arglists(['name']),
         ], file: '/tmp/user.phel', line: 7);
 
         $fn = $this->finder->find('greet', 'user');
@@ -62,7 +68,7 @@ final class SymbolMetadataFinderTest extends TestCase
     {
         $this->register('phel.core', 'map', [
             'doc' => 'Maps',
-            'arglists' => '(map f & colls)',
+            'arglists' => $this->arglists(['f', '&', 'colls']),
         ]);
 
         $fn = $this->finder->find('map', 'user');
@@ -76,7 +82,7 @@ final class SymbolMetadataFinderTest extends TestCase
     {
         $this->register('phel.string', 'upper-case', [
             'doc' => 'Uppercases',
-            'arglists' => '(upper-case s)',
+            'arglists' => $this->arglists(['s']),
         ]);
 
         $fn = $this->finder->find('phel.string/upper-case');
@@ -90,7 +96,7 @@ final class SymbolMetadataFinderTest extends TestCase
     {
         $this->register('phel.string', 'upper-case', [
             'doc' => 'Uppercases',
-            'arglists' => '(upper-case s)',
+            'arglists' => $this->arglists(['s']),
         ]);
 
         $fn = $this->finder->find('phel\\string/upper-case');
@@ -104,7 +110,7 @@ final class SymbolMetadataFinderTest extends TestCase
     {
         $this->register('user', 'multi', [
             'doc' => '',
-            'arglists' => "(multi)\n(multi x)\n(multi x y)",
+            'arglists' => $this->arglists([], ['x'], ['x', 'y']),
         ]);
 
         $fn = $this->finder->find('multi', 'user');
@@ -129,7 +135,7 @@ final class SymbolMetadataFinderTest extends TestCase
     {
         $this->register('totally.elsewhere', 'unique-name', [
             'doc' => '',
-            'arglists' => '(unique-name)',
+            'arglists' => $this->arglists([]),
         ]);
 
         $fn = $this->finder->find('unique-name', 'user');
@@ -138,24 +144,21 @@ final class SymbolMetadataFinderTest extends TestCase
         self::assertSame('totally.elsewhere', $fn->namespace);
     }
 
-    public function test_it_reads_arglists_stored_under_keyword_key(): void
+    public function test_it_ignores_the_old_string_arglists_key(): void
     {
         $munge = new Munge();
-        $meta = TypeFactory::getInstance()->persistentMapFromKVs(
-            Keyword::create('arglists'),
-            '(kw-form n)',
-        );
+        $meta = TypeFactory::getInstance()->persistentMapFromKVs('arglists', '[n]');
         Registry::getInstance()->addDefinition(
             $munge->encodeRegistryKey('user'),
-            $munge->encode('kw-form'),
+            $munge->encode('old-shape'),
             null,
             $meta,
         );
 
-        $fn = $this->finder->find('kw-form', 'user');
+        $fn = $this->finder->find('old-shape', 'user');
 
         self::assertNotNull($fn);
-        self::assertSame(['(kw-form n)'], $fn->signatures);
+        self::assertSame([], $fn->signatures);
     }
 
     public function test_it_falls_back_to_static_catalog_for_native_special_forms(): void
@@ -181,6 +184,19 @@ final class SymbolMetadataFinderTest extends TestCase
     }
 
     /**
+     * @param list<string> ...$arities
+     *
+     * @return PersistentListInterface<mixed>
+     */
+    private function arglists(array ...$arities): PersistentListInterface
+    {
+        return Phel::list(array_map(
+            static fn(array $params): PersistentVectorInterface => Phel::vector(array_map(Symbol::create(...), $params)),
+            $arities,
+        ));
+    }
+
+    /**
      * @param array<string, mixed> $metaPairs
      */
     private function register(
@@ -196,7 +212,7 @@ final class SymbolMetadataFinderTest extends TestCase
 
         $kvs = [];
         foreach ($metaPairs as $key => $value) {
-            $kvs[] = $key === 'arglists' ? 'arglists' : Keyword::create($key);
+            $kvs[] = Keyword::create($key);
             $kvs[] = $value;
         }
 

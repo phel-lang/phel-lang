@@ -18,7 +18,11 @@
     \Phel::location("Call/global-call.test", 1, 18),
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[x]"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("x"))
+      ])
+    ])
   )
 );
 (\Phel\Lang\Registry::readRoot("user", "x"))->__invoke(1);

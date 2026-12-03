@@ -19,6 +19,8 @@
     \Phel::location("Try/throw-expr.test", 1, 52),
     "min-arity", 0,
     "is-variadic", false,
-    "arglists", "[]"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([])
+    ])
   )
 );

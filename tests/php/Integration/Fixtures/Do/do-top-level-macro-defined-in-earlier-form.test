@@ -16,9 +16,10 @@
     \Phel::location("Do/do-top-level-macro-defined-in-earlier-form.test", 1, 4),
     \Phel::location("Do/do-top-level-macro-defined-in-earlier-form.test", 1, 22),
     \Phel\Lang\Keyword::create("macro"), true,
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(m)\n```\n",
     "min-arity", 0,
     "is-variadic", false,
-    "arglists", "[]"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([])
+    ])
   )
 );

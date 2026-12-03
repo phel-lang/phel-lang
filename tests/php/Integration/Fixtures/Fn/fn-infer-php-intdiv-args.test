@@ -14,10 +14,14 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Fn/fn-infer-php-intdiv-args.test", 1, 0),
     \Phel::location("Fn/fn-infer-php-intdiv-args.test", 1, 33),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(div a b)\n```\n",
     "min-arity", 2,
     "is-variadic", false,
-    "arglists", "[a b]",
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("a")),
+        (\Phel\Lang\Symbol::create("b"))
+      ])
+    ]),
     \Phel\Lang\Keyword::create("tag"), "int"
   )
 );

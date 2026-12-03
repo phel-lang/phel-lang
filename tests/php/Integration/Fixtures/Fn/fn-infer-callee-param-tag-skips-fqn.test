@@ -15,10 +15,13 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Fn/fn-infer-callee-param-tag-skips-fqn.test", 1, 0),
     \Phel::location("Fn/fn-infer-callee-param-tag-skips-fqn.test", 1, 42),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(typed s)\n```\n",
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[s]",
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("s"))
+      ])
+    ]),
     \Phel\Lang\Keyword::create("tag"), "\\Phel\\Lang\\Symbol"
   )
 );
@@ -36,10 +39,13 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Fn/fn-infer-callee-param-tag-skips-fqn.test", 2, 0),
     \Phel::location("Fn/fn-infer-callee-param-tag-skips-fqn.test", 2, 27),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(caller x)\n```\n",
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[x]",
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("x"))
+      ])
+    ]),
     \Phel\Lang\Keyword::create("tag"), "\\Phel\\Lang\\Symbol"
   )
 );

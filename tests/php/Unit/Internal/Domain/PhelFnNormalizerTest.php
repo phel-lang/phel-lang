@@ -9,6 +9,7 @@ use Phel\Api\Application\PhelFnGroupKeyGenerator;
 use Phel\Api\Application\PhelFnNormalizer;
 use Phel\Api\Domain\PhelFnLoaderInterface;
 use Phel\Lang\Keyword;
+use Phel\Lang\Symbol;
 use Phel\Shared\Api\PhelFunction;
 use PHPUnit\Framework\TestCase;
 
@@ -44,6 +45,38 @@ final class PhelFnNormalizerTest extends TestCase
 
         self::assertSame('/documentation/language/interfaces/', $docUrls['definterface']);
         self::assertSame('', $docUrls['defn']);
+    }
+
+    public function test_signatures_come_from_arglists_before_a_fenced_example(): void
+    {
+        $doc = "```phel\n(shout \"hi\") ; => \"HI\"\n```\nShouts.";
+        $phelFnLoader = $this->createStub(PhelFnLoaderInterface::class);
+        $phelFnLoader->method('getNormalizedPhelFunctions')->willReturn([
+            'shout' => Phel::map(
+                Keyword::create('doc'),
+                $doc,
+                Keyword::create('arglists'),
+                Phel::list([Phel::vector([Symbol::create('s')])]),
+            ),
+        ]);
+
+        $fn = new PhelFnNormalizer($phelFnLoader, new PhelFnGroupKeyGenerator())->getPhelFunctions()[0];
+
+        self::assertSame(['(shout s)'], $fn->signatures);
+        self::assertSame($doc, $fn->description);
+    }
+
+    public function test_a_fenced_block_gives_the_signatures_without_arglists(): void
+    {
+        $phelFnLoader = $this->createStub(PhelFnLoaderInterface::class);
+        $phelFnLoader->method('getNormalizedPhelFunctions')->willReturn([
+            'native' => Phel::map(Keyword::create('doc'), "```phel\n(native x)\n```\nDoes it."),
+        ]);
+
+        $fn = new PhelFnNormalizer($phelFnLoader, new PhelFnGroupKeyGenerator())->getPhelFunctions()[0];
+
+        self::assertSame(['(native x)'], $fn->signatures);
+        self::assertSame('Does it.', $fn->description);
     }
 
     public function test_group_key_one_function(): void

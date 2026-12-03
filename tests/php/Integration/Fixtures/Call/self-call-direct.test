@@ -14,9 +14,12 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Call/self-call-direct.test", 1, 0),
     \Phel::location("Call/self-call-direct.test", 1, 22),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(rec n)\n```\n",
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[n]"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("n"))
+      ])
+    ])
   )
 );

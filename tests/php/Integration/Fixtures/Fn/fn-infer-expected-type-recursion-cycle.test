@@ -14,10 +14,13 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Fn/fn-infer-expected-type-recursion-cycle.test", 1, 0),
     \Phel::location("Fn/fn-infer-expected-type-recursion-cycle.test", 1, 51),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(rec n)\n```\n",
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[n]",
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("n"))
+      ])
+    ]),
     \Phel\Lang\Keyword::create("tag"), "int"
   )
 );

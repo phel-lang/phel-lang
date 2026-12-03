@@ -33,10 +33,14 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Fn/fn-void-return-type.test", 2, 0),
     \Phel::location("Fn/fn-void-return-type.test", 2, 48),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(log-it)\n(log-it x)\n```\n",
     "min-arity", 0,
     "is-variadic", false,
     "max-arity", 1,
-    "arglists", "([] [x])"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([]),
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("x"))
+      ])
+    ])
   )
 );

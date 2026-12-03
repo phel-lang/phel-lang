@@ -27,11 +27,18 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Call/call-multi-arity-global-shortcut.test", 1, 0),
     \Phel::location("Call/call-multi-arity-global-shortcut.test", 1, 41),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(my-add a)\n(my-add a b)\n```\n",
     "min-arity", 1,
     "is-variadic", false,
     "max-arity", 2,
-    "arglists", "([a] [a b])"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("a"))
+      ]),
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("a")),
+        (\Phel\Lang\Symbol::create("b"))
+      ])
+    ])
   )
 );
 \Phel::addDefinition(
@@ -48,9 +55,12 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Call/call-multi-arity-global-shortcut.test", 2, 0),
     \Phel::location("Call/call-multi-arity-global-shortcut.test", 2, 30),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(caller x)\n```\n",
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[x]"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("x"))
+      ])
+    ])
   )
 );

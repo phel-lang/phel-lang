@@ -61,8 +61,7 @@ final class GlobalVarNode extends AbstractNode
 
     public function hasFnMeta(): bool
     {
-        return $this->meta->find('arglists') !== null
-            || $this->meta->find(Keyword::create('arglists')) !== null;
+        return $this->meta->find(Keyword::create('arglists')) !== null;
     }
 
     public function isMacro(): bool

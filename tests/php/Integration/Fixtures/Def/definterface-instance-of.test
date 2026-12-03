@@ -44,10 +44,14 @@ interface IPlayer {
   static fn() => \Phel::locationMeta(
     \Phel::location("Def/definterface-instance-of.test", 3, 0),
     \Phel::location("Def/definterface-instance-of.test", 5, 31),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(choose p)\n```\nChoose docs",
+    \Phel\Lang\Keyword::create("doc"), "Choose docs",
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[p]"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("p"))
+      ])
+    ])
   )
 );
 
@@ -72,10 +76,15 @@ interface IPlayer {
   static fn() => \Phel::locationMeta(
     \Phel::location("Def/definterface-instance-of.test", 3, 0),
     \Phel::location("Def/definterface-instance-of.test", 5, 31),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(update-strategy p me you)\n```\n",
     "min-arity", 3,
     "is-variadic", false,
-    "arglists", "[p me you]"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("p")),
+        (\Phel\Lang\Symbol::create("me")),
+        (\Phel\Lang\Symbol::create("you"))
+      ])
+    ])
   )
 );
 ("foo" instanceof \interface_instance\IPlayer);

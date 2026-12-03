@@ -14,10 +14,13 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Fn/fn-infer-php-count-arg.test", 1, 0),
     \Phel::location("Fn/fn-infer-php-count-arg.test", 1, 31),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(size xs)\n```\n",
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[xs]",
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("xs"))
+      ])
+    ]),
     \Phel\Lang\Keyword::create("tag"), "int"
   )
 );

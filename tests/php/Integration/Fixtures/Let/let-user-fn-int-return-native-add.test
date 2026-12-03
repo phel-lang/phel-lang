@@ -15,10 +15,13 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Let/let-user-fn-int-return-native-add.test", 1, 0),
     \Phel::location("Let/let-user-fn-int-return-native-add.test", 1, 33),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(tally n)\n```\n",
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[n]"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("n"))
+      ])
+    ])
   )
 );
 \Phel::addDefinition(
@@ -36,9 +39,12 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Let/let-user-fn-int-return-native-add.test", 2, 0),
     \Phel::location("Let/let-user-fn-int-return-native-add.test", 2, 53),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(use-tally n)\n```\n",
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[n]"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("n"))
+      ])
+    ])
   )
 );

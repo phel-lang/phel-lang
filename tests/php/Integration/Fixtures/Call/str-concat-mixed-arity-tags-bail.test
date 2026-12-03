@@ -27,11 +27,18 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Call/str-concat-mixed-arity-tags-bail.test", 1, 0),
     \Phel::location("Call/str-concat-mixed-arity-tags-bail.test", 1, 46),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(mixed x)\n(mixed x y)\n```\n",
     "min-arity", 1,
     "is-variadic", false,
     "max-arity", 2,
-    "arglists", "([x] [x y])"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("x"))
+      ]),
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("x")),
+        (\Phel\Lang\Symbol::create("y"))
+      ])
+    ])
   )
 );
 \Phel::addDefinition(
@@ -48,10 +55,14 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Call/str-concat-mixed-arity-tags-bail.test", 2, 0),
     \Phel::location("Call/str-concat-mixed-arity-tags-bail.test", 2, 43),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(wrap x y)\n```\n",
     "min-arity", 2,
     "is-variadic", false,
-    "arglists", "[x y]",
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("x")),
+        (\Phel\Lang\Symbol::create("y"))
+      ])
+    ]),
     \Phel\Lang\Keyword::create("tag"), "string"
   )
 );
