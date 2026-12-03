@@ -1,0 +1,28 @@
+(ns todo-api.store
+  (:require phel.json :as json))
+
+(defn- load-db [path]
+  (if (php/is_file path)
+    (json/decode (php/file_get_contents path))
+    {:next 1 :todos []}))
+
+(defn- save-db [path db]
+  (php/file_put_contents path (json/encode db))
+  nil)
+
+(defn all [path]
+  (vec (get (load-db path) :todos)))
+
+(defn find-by-id [path id]
+  (first (filter (fn [t] (= id (get t :id))) (all path))))
+
+(defn create [path title]
+  (let [db (load-db path)
+        todo {:id (get db :next) :title title}]
+    (save-db path {:next (inc (get db :next))
+                   :todos (conj (vec (get db :todos)) todo)})
+    todo))
+
+(defn delete [path id]
+  (let [db (load-db path)]
+    (save-db path (assoc db :todos (vec (remove (fn [t] (= id (get t :id))) (get db :todos)))))))
