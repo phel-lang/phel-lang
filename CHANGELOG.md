@@ -6,15 +6,19 @@ All notable changes to this project are documented in this file. Releases before
 
 ### Highlights
 
+- **BREAKING**: PHP 8.6 is the minimum supported version.
 - **BREAKING**: The compiler rejects code it used to accept with a different meaning, such as duplicate definitions, conflicting aliases, invalid bindings and malformed literals. Each case fails with a specific `PHEL` code.
 - **BREAKING**: Sequence functions read maps and structs as `[key value]` entries, and `compare` and `sort` compare seqs element by element, as in Clojure.
 - **BREAKING**: The command line has a stable contract: invalid invocations exit 2 with the error on stderr, machine output uses 1-based columns and environment switches are strict. Documented commands, options and machine output change only in major releases.
 - **BREAKING**: `phel lint` reports every compile error, so a file that does not compile fails lint.
 - Security: generated PHP lives in an owner-only temp directory, `phel.http` ignores untrusted forwarded schemes, `phel.http-client` drops credentials on cross-origin redirects, `phel cache:clear` refuses unsafe paths and nREPL limits its input.
 - Built apps reject a different Phel runtime version at startup instead of failing later.
-- Float literals keep their exact value, `BigInt` arithmetic survives overflow, and `take`, `drop` and `range` accept ratio and big numbers.
 
 ### Changed
+
+Platform:
+
+- **BREAKING**: PHP 8.6 is the minimum supported version. Upgrade PHP first; Composer refuses the update otherwise. Raising the minimum is major only once `1.x` starts, so it moves before `1.0.0`. (#3953)
 
 Compiler:
 
@@ -22,6 +26,7 @@ Compiler:
 - **BREAKING**: Invalid names and type tags fail at the symbol with `PHEL007`: malformed PHP function, constant or variable references after `php/` (write `PDO/ATTR_ERRMODE`, not `php/PDO::ATTR_ERRMODE`), type names PHP rejects, such as `let`, `list`, `match` and PHP 8.6 reserved words (`enum`, `resource` and `numeric` stay valid), interface constants named `let`, `is` or `namespace`, a `def` targeting another namespace, and struct methods that replace built-in ones. Interface methods such as `__toString` and magic methods such as `__invoke` in `:php` blocks can still be overridden. Unknown lower-case type tags fail with `PHEL001` and a suggestion; `^long`, `^double` and `^boolean` mean `int`, `float` and `bool`. (#3522 #3667 #3524 #3576 #3881 #3926)
 - **BREAKING**: Malformed source fails with a located error instead of reading as something else. Keywords without a name (`::`, `:a/`), invalid regex literals and numbers such as `08` or `1_` fail with `PHEL120`; a nested `#(` and `~` or `~@` outside quasiquote fail with `PHEL210`. Use `fn` for the inner function. (#3802 #3524 #3710 #3709)
 - **BREAKING**: Invalid bindings, arities and forms fail instead of being dropped or padded: destructuring and `catch` or `foreach` bindings (`PHEL008`), macro calls with the wrong arity (`PHEL002`), extra arguments to `if-not`, `if-let`, `if-some`, `assert` and `defexception`, incomplete pairs in `binding`, `with-redefs`, `doseq`, `dotimes`, `cond->` and `cond->>` (`PHEL005`), and `recur` inside `foreach`, `doseq`, `dotimes` or `dofor` (`PHEL010`). Put a `loop` inside the body to recur there. (#3524 #3523)
+- **BREAKING**: A `;` ends a symbol, number or keyword and starts a comment, as in Clojure, so `{:a 1;note\n}` reads as `{:a 1}`. Build a symbol that contains `;` with `(symbol "a;b")`. (#3958)
 - **BREAKING**: Special-form errors use specific codes instead of `PHEL007`: `PHEL002` for arity, `PHEL003` for wrong value kinds, `PHEL008` for invalid parameters and `PHEL001` for unresolved names. Lint reports them as `phel/arity-mismatch` and `phel/unresolved-symbol` instead of passing them. Update tools that match `PHEL007`. (#3603)
 - **BREAKING**: `recur` in an inline `deftype` or `defrecord` method rebinds the args after `this`, as in Clojure, so `(recur this (dec n))` fails with `PHEL010`. Write `(recur (dec n))`. (#3959)
 
@@ -48,7 +53,12 @@ PHP API:
 
 Compiler:
 
+- `ns` accepts Clojure's optional docstring and attr-map after the name, as in `(ns app "Docs." {:author "me"} (:require ...))`; both are dropped, since a namespace keeps no metadata. `(:refer-clojure :exclude [inc])` and `:only [...]` hide `phel.core` names from bare use in that namespace, so it can define its own `inc`. Destructuring and the core macros keep working when a name they use is excluded. `:rename` fails with a located error. (#3957)
 - `declare` accepts several names, as in `(declare a b)`, and rejects non-symbol arguments. (#3524)
+
+Runtime:
+
+- `qualified-ident?`, `boolean-array`, `byte-array` and `char-array`, as in Clojure. A char array holds one-character strings. (#3960)
 
 Tooling:
 
@@ -94,9 +104,11 @@ Language:
 - `deftype` and `defrecord`: inline method bodies see the fields as locals, also with a `_` receiver; a parameter of the same name wins. `(.-x p)` reads a field, and the type name works with `new` and `instance?`, as in `(new Point 1 2)` and `(instance? Point p)`. (#3959)
 - Protocols: a protocol with no methods works as a marker, so `satisfies?` and `extends?` return true for a type, record or `reify` that names it. `defprotocol` accepts a docstring, method docstrings reach `:doc`, and `:extend-via-metadata true` lets a value's metadata supply the method. (#3959)
 - `reify`: `(reify)` with no specs builds an object, a `_` receiver works, a protocol method can have several arities, `meta` and `with-meta` work on the result, and a `^Object` parameter tag accepts any value instead of only objects. (#3959)
+- Compiled code matches Clojure in more corners: `(aset arr i v)` inside an expression keeps the write, `(deref 1)` and `(reset! nil 2)` throw `InvalidArgumentException`, a discarded `(conj v x)` runs without a PHP warning, and `:post` conditions accept `%` for the return value. The reader treats a lone carriage return as a line break. (#3958)
 
 Collections and values:
 
+- Sequences: an empty `range` is `()`, `take-last` returns nil when it takes nothing, `nth` on an empty list or array throws (or returns `not-found`), `(into)` is `[]`, `into` a list or nil adds at the front as `conj` does and keeps metadata, `next` and `rest` of a PHP array return a seq, and `run!` stops at `reduced`. (#3960)
 - Lazy seqs: `with-meta` copies share their values and run the body once, nested `lazy-seq` keeps its values, `iterate`, `repeatedly` and `cycle` realize only on demand, and `range` accepts ratio and big numbers. (#3806 #3678 #3557)
 - Maps, vectors and structs: colliding hash keys with nil values are found, `pop` works at trie boundaries, floats hash by full value, structs stay distinct from maps, struct lookup accepts string keys, and `(merge-with f)` returns nil. (#3804 #3672 #3673 #3677 #3674 #3675 #3680)
 - Printing: `pr-str` and `str` keep full float precision. `pr-str` prints `##NaN` and `##Inf`, escapes control characters, and shows resources as `#<PHP Resource id #N>` and cyclic atoms as `#<cycle>`. `(symbol "/a")` keeps its name, `name` on nil raises a clear error, and `with-meta` accepts fn literals. (#3707 #3712 #3705 #3524 #3710 #3680 #3537)

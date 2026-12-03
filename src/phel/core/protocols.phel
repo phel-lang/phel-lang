@@ -1156,7 +1156,7 @@ Equivalent to multiple `extend-type` calls."
   "If test is true, evaluates then with binding-form bound to the value of test, if not, yields else"
   {:example "(if-let [x (get {:a 1} :a)] x :none) ; => 1"
    :see-also ["when-let" "if-some"]}
-  ([bindings then] `(if-let ~bindings ~then nil))
+  ([bindings then] `(phel.core/if-let ~bindings ~then nil))
   ([bindings then else]
    (let [err #(throw (new InvalidArgumentException %))]
      (when-not
@@ -1200,7 +1200,7 @@ Equivalent to multiple `extend-type` calls."
   "Binds name to the value of test. If test is not nil, evaluates then with binding-form bound to the value of test, if not, yields else. Unlike if-let, false and 0 are not treated as falsy — only nil triggers the else branch."
   {:example "(if-some [x false] :yes :no) ; => :yes"
    :see-also ["if-let" "when-some"]}
-  ([bindings then] `(if-some ~bindings ~then nil))
+  ([bindings then] `(phel.core/if-some ~bindings ~then nil))
   ([bindings then else]
    (let [err #(throw (new InvalidArgumentException %))]
      (when-not
@@ -1224,7 +1224,7 @@ Equivalent to multiple `extend-type` calls."
   {:example "(when-some [x 0] (inc x)) ; => 1"
    :see-also ["when-let" "if-some"]}
   [bindings & body]
-  `(if-some ~bindings (do ~@body) nil))
+  `(phel.core/if-some ~bindings (do ~@body) nil))
 
 (defmacro when-first
   "Binds name to the first element of coll. When the collection is non-empty
@@ -1261,7 +1261,7 @@ bindings is a vector of function specs: (letfn [(f [params] body) (g [params] bo
                          (assoc acc n (gensym)))
         var-decls      (apply concat
                               (for [n :in names]
-                                [(get refs n) '(atom nil)]))
+                                [(get refs n) '(phel.core/atom nil)]))
         deref-bindings (apply concat
                               (for [n :in names]
                                 [n `(deref ~(get refs n))]))
@@ -1287,7 +1287,7 @@ bindings is a vector of function specs: (letfn [(f [params] body) (g [params] bo
 (defmacro assert
   "Throws an exception if expr is falsy. Optional message string. Used for precondition checking in application code. When `*assert*` is logical false at macroexpansion time, `assert` expands to nil and performs no runtime check."
   {:see-also ["when" "throw" "*assert*"]}
-  ([expr] `(assert ~expr nil))
+  ([expr] `(phel.core/assert ~expr nil))
   ([expr message]
    (when *assert*
      (let [msg (if message

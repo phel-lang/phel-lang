@@ -1,0 +1,16 @@
+--PHEL--
+(ns my.both "A docstring." {:author "me"} (:require first.lib))
+--PHP--
+namespace my\both;
+require_once __DIR__ . '/../phel/core.php';
+require_once __DIR__ . '/../first/lib.php';
+\Phel::addDefinition(
+  "phel.core",
+  "*file*",
+  "Ns/ns-docstring-and-attr-map.test"
+);
+\Phel::addDefinition(
+  "phel.core",
+  "*ns*",
+  "my.both"
+);

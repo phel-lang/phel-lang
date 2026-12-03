@@ -41,7 +41,7 @@
         (list 'if
               (first pairs)
               (second pairs)
-              (cons 'cond (apply list (next (next pairs)))))))))
+              (cons 'phel.core/cond (apply list (next (next pairs)))))))))
 
 (defn- case-list-match-tests [v matchers]
   (if (php/=== matchers nil)
@@ -51,7 +51,7 @@
 
 (defn- case-match-test [v matcher]
   (if (php/instanceof matcher PersistentListInterface)
-    (cons 'or (case-list-match-tests v matcher))
+    (cons 'phel.core/or (case-list-match-tests v matcher))
     `(equals1 ~v '~matcher)))
 
 (defn- case-assert-distinct [constants seen]
@@ -81,7 +81,7 @@
       `(let [~v ~e]
          (if ~(case-match-test v (first pairs))
            ~(first (next pairs))
-           (case ~v ~@(next (next pairs))))))
+           (phel.core/case ~v ~@(next (next pairs))))))
     (first pairs)))
 
 (defn- condp-emit [gpred gexpr clauses]

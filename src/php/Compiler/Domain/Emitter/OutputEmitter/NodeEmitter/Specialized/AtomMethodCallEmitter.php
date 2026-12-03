@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitter\Specialized;
 
 use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
+use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\AtomMethodSpecialization;
 use Phel\Compiler\Domain\Emitter\OutputEmitterInterface;
 
@@ -38,9 +39,11 @@ final readonly class AtomMethodCallEmitter implements SpecializedCallEmitterInte
         $args = $node->getArguments();
         $loc = $node->getStartSourceLocation();
 
-        $this->outputEmitter->emitStr('(', $loc);
+        // A receiver such as `(do 1)` can emit a bare number, and `1->deref()` does not parse.
+        $wrapReceiver = !$args[0] instanceof LocalVarNode;
+        $this->outputEmitter->emitStr($wrapReceiver ? '((' : '(', $loc);
         $this->outputEmitter->emitNode($args[0]);
-        $this->outputEmitter->emitStr('->' . $method . '(', $loc);
+        $this->outputEmitter->emitStr(($wrapReceiver ? ')' : '') . '->' . $method . '(', $loc);
         foreach ($argIndices as $i => $idx) {
             if ($i > 0) {
                 $this->outputEmitter->emitStr(', ', $loc);

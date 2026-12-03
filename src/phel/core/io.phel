@@ -489,7 +489,7 @@ See PHP's [file_put_contents](https://www.php.net/manual/en/function.file-put-co
     `(do ~@body)
     `(let [~(bindings 0) ~(bindings 1)]
        (try
-         (with-open ~(vec (drop 2 bindings)) ~@body)
+         (phel.core/with-open ~(vec (drop 2 bindings)) ~@body)
          (finally
            (close-resource ~(bindings 0)))))))
 

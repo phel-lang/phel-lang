@@ -24,7 +24,7 @@ For a deeper architecture overview, see [docs/internals/architecture.md](../docs
 
 ## Quick Start
 
-Requires **PHP 8.5+** and **Composer**.
+Requires **PHP 8.6+** and **Composer**.
 
 ```bash
 composer install
@@ -150,7 +150,7 @@ Issues labeled [`good first issue`](https://github.com/phel-lang/phel-lang/issue
 
 ## Troubleshooting
 
-**`composer test` fails after fresh clone?** Check PHP 8.5+ (`php -v`) and run `composer install` again.
+**`composer test` fails after fresh clone?** Check PHP 8.6+ (`php -v`) and run `composer install` again.
 
 **Tests pass locally but CI fails?** Inspect the failing job and reproduce its affected test or group. Broaden local coverage when the failure shows the initial scope was incomplete.
 

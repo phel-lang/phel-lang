@@ -14,6 +14,7 @@ use Phel\Lang\Symbol;
  *     ns: string,
  *     definitions: array<string, array<string, bool>>,
  *     refers: array<string, array<string, Symbol>>,
+ *     coreRestrictions: array<string, array{only: list<string>|null, exclude: list<string>}>,
  *     requireAliases: array<string, array<string, Symbol>>,
  *     useAliases: array<string, array<string, Symbol>>,
  *     interfaces: array<string, array<string, Symbol>>,
@@ -99,6 +100,21 @@ interface GlobalEnvironmentInterface
      * @return array<string, Symbol>
      */
     public function getRefers(string $namespace): array;
+
+    /**
+     * Limits the bare `phel.core` names `$namespace` sees: a name resolves when it
+     * is in `only` (if given) and not in `exclude`. Null lifts it.
+     *
+     * @param array{only: list<string>|null, exclude: list<string>}|null $restriction
+     */
+    public function setCoreRestriction(string $namespace, ?array $restriction): void;
+
+    /**
+     * @return array{only: list<string>|null, exclude: list<string>}|null
+     */
+    public function getCoreRestriction(string $namespace): ?array;
+
+    public function isCoreNameReferred(string $namespace, string $name): bool;
 
     /**
      * @return array<string, Symbol>
