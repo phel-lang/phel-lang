@@ -30,11 +30,54 @@
     (is (thrown-with-msg? InvalidArgumentException "aset expects a PHP array, got string"
                           (aset s 0 :x)))
     (is (= "abc" s))
-    (is (thrown-with-msg? InvalidArgumentException "aset expects a PHP array, got null"
+    (is (thrown-with-msg? InvalidArgumentException "aset expects a PHP array, got nil"
                           (aset n 0 :x)))
     (is (nil? n))
     (is (thrown? InvalidArgumentException (aset k 0 :x)))
     (is (thrown? InvalidArgumentException (aset s 0 1 :x)))))
+
+(deftest test-aset-rejects-a-non-array-target
+  (let [nil-target  (fn [] (aset (identity nil) 0 :x))
+        str-target  (fn [] (aset (identity "abc") 0 :x))
+        kw-target   (fn [] (aset (identity :a) 0 :x))
+        set-target  (fn [] (aset (identity #{:a}) 0 :x))
+        map-target  (fn [] (aset (identity {:a 1}) 0 :x))
+        vec-target  (fn [] (aset (identity [1 2 3]) 0 :x))
+        sym-map     (fn [] (let [m {:a 1}] (aset m 0 :x)))
+        nested-nil  (fn [] (let [a (object-array [nil])] (aset a 0 0 :x)))
+        nested-deep (fn [] (let [a (php-indexed-array (php-indexed-array "s"))] (aset a 0 0 1 :x)))]
+    (is (thrown-with-msg? InvalidArgumentException "aset expects a PHP array, got nil" (nil-target)))
+    (is (thrown-with-msg? InvalidArgumentException "aset expects a PHP array, got string" (str-target)))
+    (is (thrown-with-msg? InvalidArgumentException "aset expects a PHP array, got keyword" (kw-target)))
+    (is (thrown-with-msg? InvalidArgumentException "aset expects a PHP array, got set" (set-target)))
+    (is (thrown-with-msg? InvalidArgumentException "aset expects a PHP array, got hash-map" (map-target)))
+    (is (thrown-with-msg? InvalidArgumentException "aset expects a PHP array, got vector" (vec-target)))
+    (is (thrown-with-msg? InvalidArgumentException "aset expects a PHP array, got hash-map" (sym-map)))
+    (is (thrown-with-msg? InvalidArgumentException "aset expects a PHP array, got nil" (nested-nil)))
+    (is (thrown-with-msg? InvalidArgumentException "aset expects a PHP array, got string" (nested-deep)))))
+
+(deftest test-aset-evaluates-a-non-symbol-target-once
+  (let [calls (atom 0)]
+    (is (= :x (aset (do (swap! calls inc) (php-indexed-array 1)) 0 :x)))
+    (is (= 1 @calls))))
+
+(deftest test-aset-accepts-array-access-objects
+  (let [o (new \ArrayObject (php-indexed-array 1 2))]
+    (aset o 0 :x)
+    (is (= :x (php/aget o 0)))))
+
+(deftest test-aset-nested-write-creates-a-missing-level
+  (let [a (php-indexed-array)
+        b (php-indexed-array)]
+    (aset a "k" "j" 1)
+    (aset b 0 1 :v)
+    (is (= 1 (aget a "k" "j")))
+    (is (= :v (aget b 0 1)))))
+
+(deftest test-aset-nested-write-into-array-access
+  (let [a (php-indexed-array (new \ArrayObject (php-indexed-array 1 2)))]
+    (aset a 0 1 :x)
+    (is (= :x (php/aget (aget a 0) 1)))))
 
 (deftest test-aset-still-writes-arrays
   (let [a      (php-indexed-array 1 2)
