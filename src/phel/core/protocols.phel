@@ -432,8 +432,10 @@ Maintained in parallel with `derive`'s class -> proto-class-string entry so hier
     (php/is_float x)   :float
     (php/is_bool x)    :boolean
     (php/is_array x)   :php/array
-    (php/is_object x)  (let [t (type x)]
-                         (if (or (= t :struct) (= t :php/object))
+    ;; `builtin-type`, not `type`: `:type` meta must not change protocol
+    ;; dispatch, and a lazy seq dispatches on its class as it always has.
+    (php/is_object x)  (let [t (builtin-type x)]
+                         (if (or (= t :struct) (= t :php/object) (= t :lazy-seq))
                            (php/get_class x)
                            t))
     :unknown))
@@ -636,14 +638,14 @@ When x is an object with no implementation for its exact type, dispatch looks fo
   An implementation for a parent class or an interface applies to every
   class that extends or implements it. See `defprotocol` for the order.
 
-  Note: `:struct` and `:php/object` cannot be used as type-specs because
-  protocol dispatch resolves these to their specific PHP class names.
+  Note: `:struct`, `:php/object` and `:lazy-seq` cannot be used as type-specs
+  because protocol dispatch resolves these to their specific PHP class names.
   Use a struct symbol or PHP class name string instead."
   {:example "(extend-type :string Stringable (to-string [s] s))"
    :see-also ["defprotocol" "satisfies?" "extends?" "protocol-type-key"]}
   [type-spec & specs]
   (when (and (keyword? type-spec)
-             (or (= type-spec :struct) (= type-spec :php/object)))
+             (or (= type-spec :struct) (= type-spec :php/object) (= type-spec :lazy-seq)))
     (throw (new InvalidArgumentException
                 (str "Cannot use " type-spec " as extend-type target. "
                      "Protocol dispatch resolves structs/objects to their PHP class name. "

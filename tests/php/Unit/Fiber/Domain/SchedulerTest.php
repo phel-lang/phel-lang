@@ -205,4 +205,18 @@ final class SchedulerTest extends TestCase
             $order,
         );
     }
+
+    public function test_a_fiber_of_one_scheduler_yields_while_waiting_on_a_promise_of_another(): void
+    {
+        $runner = new Scheduler();
+        $promise = new Promise(new Scheduler());
+        $result = null;
+        $runner->enqueue(new Fiber(static function () use ($promise, &$result): void {
+            $result = $promise->derefWithTimeout(20, 'timed-out');
+        }));
+
+        $runner->runUntilIdle();
+
+        self::assertSame('timed-out', $result);
+    }
 }

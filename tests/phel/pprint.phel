@@ -100,3 +100,6 @@
         _        (with-output-buffer
                    (reset! returned (-> {:a 1} inspect (get :a) inspect inc)))]
     (is (= 2 (deref returned)) "inspect composes in threading pipelines")))
+
+(deftest test-type-meta-does-not-change-layout
+  (is (= (pprint-str [1 2 3] 4) (pprint-str (with-meta [1 2 3] {:type :x}) 4))))

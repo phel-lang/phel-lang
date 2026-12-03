@@ -136,7 +136,7 @@ Dispatches on type: for a `Phel.Fiber.Domain.Future` (fiber-backed) it calls `is
 (defn promise
   "Returns a new unrealized promise. Deliver a value with `(deliver p v)` and read it back with `@p` (or `(deref p)`).
 
-Once delivered the value is frozen; subsequent `deliver` calls are no-ops. `deref` on an unrealized promise blocks: from inside a fiber it suspends cooperatively, from the top level it drains the scheduler ready queue and sleeps briefly between checks."
+Once delivered the value is frozen; subsequent `deliver` calls are no-ops. `deref` on an unrealized promise blocks until a fiber, a `future` or another caller delivers it."
   {:example "(let [p (promise)] (deliver p 42) @p) ; => 42"
    :see-also ["deliver" "deref" "realized?" "future-call" "future-fiber"]}
   []

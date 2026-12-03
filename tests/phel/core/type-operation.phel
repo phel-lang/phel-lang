@@ -137,8 +137,7 @@
   (is (false? (class? nil)) "class? rejects nil"))
 
 (deftest test-class-rejects-bad-input
-  (is (thrown? InvalidArgumentException (class nil))
-      "(class nil) throws")
+  (is (nil? (class nil)) "(class nil) is nil, as in Clojure")
   (is (thrown? InvalidArgumentException (class 42))
       "(class int) throws")
   (is (thrown? InvalidArgumentException (class "Phel\\Lang\\NoSuch"))

@@ -7,6 +7,8 @@ namespace Phel\Lang;
 use InvalidArgumentException;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 
+use function is_callable;
+
 /**
  * @template T
  *
@@ -16,8 +18,13 @@ final class Atom extends AbstractType
 {
     use MetaTrait;
 
-    /** @var array<string, callable(Keyword, self<T>, T, T): void> */
-    private array $watches = [];
+    /**
+     * Keyed by the Phel value passed to `add-watch`, so `:a/w` and `:b/w`
+     * stay distinct. Null until the first watch is added.
+     *
+     * @var PersistentMapInterface<mixed, mixed>|null
+     */
+    private ?PersistentMapInterface $watches = null;
 
     /** @var (callable(T): mixed)|null */
     private $validator;
@@ -47,8 +54,8 @@ final class Atom extends AbstractType
         $oldValue = $this->value;
         $this->value = $value;
 
-        if ($this->watches !== []) {
-            $this->notifyWatches($oldValue, $value);
+        if ($this->watches instanceof PersistentMapInterface) {
+            $this->notifyWatches($this->watches, $oldValue, $value);
         }
 
         return $this->value;
@@ -85,18 +92,24 @@ final class Atom extends AbstractType
     }
 
     /**
-     * @param callable(Keyword, self<T>, T, T): void $fn called after every successful
-     *                                                   {@see self::set()} with the watch key,
-     *                                                   this atom, the old and the new value
+     * @param callable(mixed, self<T>, T, T): void $fn called after every successful
+     *                                                 {@see self::set()} with the watch key,
+     *                                                 this atom, the old and the new value
      */
-    public function addWatch(string $key, callable $fn): void
+    public function addWatch(mixed $key, callable $fn): void
     {
-        $this->watches[$key] = $fn;
+        $watches = $this->watches ?? TypeFactory::getInstance()->persistentMapFromKVs();
+        $this->watches = $watches->put($key, $fn);
     }
 
-    public function removeWatch(string $key): void
+    public function removeWatch(mixed $key): void
     {
-        unset($this->watches[$key]);
+        if (!$this->watches instanceof PersistentMapInterface) {
+            return;
+        }
+
+        $watches = $this->watches->remove($key);
+        $this->watches = $watches->count() === 0 ? null : $watches;
     }
 
     /**
@@ -156,11 +169,15 @@ final class Atom extends AbstractType
      * @param T $oldValue
      * @param T $newValue
      */
-    private function notifyWatches(mixed $oldValue, mixed $newValue): void
+    /**
+     * @param PersistentMapInterface<mixed, mixed> $watches values are the callables `addWatch()` stored
+     */
+    private function notifyWatches(PersistentMapInterface $watches, mixed $oldValue, mixed $newValue): void
     {
-        foreach ($this->watches as $key => $callback) {
-            $keyword = Keyword::create($key);
-            $callback($keyword, $this, $oldValue, $newValue);
+        foreach ($watches as $key => $callback) {
+            if (is_callable($callback)) {
+                $callback($key, $this, $oldValue, $newValue);
+            }
         }
     }
 }

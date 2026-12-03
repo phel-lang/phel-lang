@@ -41,7 +41,11 @@ final class Future
     public function __construct(
         private readonly AmpFuture $future,
         private readonly DeferredCancellation $cancellation,
-    ) {}
+    ) {
+        // As in Clojure, a failure surfaces on deref only; unawaited, AMPHP would
+        // raise it from the next event loop turn, such as a promise deref.
+        $future->ignore();
+    }
 
     public function deref(): mixed
     {
