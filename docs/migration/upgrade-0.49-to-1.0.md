@@ -16,7 +16,7 @@ first announced itself in advance.
 
 | | 0.49 | 1.0 | Since |
 |---|---|---|---|
-| PHP | `>=8.4` | `>=8.5` | 0.53 |
+| PHP | `>=8.4` | `>=8.6` | after 0.54 |
 | `symfony/console` | `^6.0\|^7.0\|^8.0` | `^7.3\|^8.0` | 0.50 |
 | `gacela-project/gacela` | `^1.18` | `^2.6` | 0.50 |
 
