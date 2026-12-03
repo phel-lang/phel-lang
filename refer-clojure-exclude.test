@@ -1,5 +1,0 @@
---PHEL--
-(ns my.excl (:refer-clojure :exclude [inc]))
-(defn inc [x] (+ x 2))
-(inc 1)
---PHP--

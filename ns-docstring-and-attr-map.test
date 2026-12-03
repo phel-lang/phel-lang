@@ -1,3 +1,0 @@
---PHEL--
-(ns my.both "A docstring." {:author "me"} (:require first.lib))
---PHP--

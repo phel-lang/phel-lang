@@ -1,4 +1,0 @@
---PHEL--
-(ns my.only (:refer-clojure :only [defn +]))
-(defn plus [x] (+ x 2))
---PHP--
