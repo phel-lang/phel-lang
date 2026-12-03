@@ -94,6 +94,7 @@ Language:
 - Definitions report a clear compiler error: duplicate arities, fields, interface methods and parameters, non-symbol type names, empty symbols, malformed member names, wrong interface implementations and non-var `binding` targets. `(fn foo)` reports `PHEL002`, `(try ())` works, and recursive macro expansion stops after 1,000 levels. (#3534 #3803 #3716 #3720 #3667 #3537 #3646 #3647 #3648 #3719)
 - Bindings keep their values when names repeat, share a PHP spelling or match superglobals; vector destructuring supports `:as`, and struct fields may contain an apostrophe. `:arglists` and documented signatures keep their source parameter names. A namespace's own definitions win over `:use` aliases in bare values and calls, same-namespace type tags work outside builds, and class names such as `PDO` no longer warn in constructor, static or callable positions. `^:dynamic` and `^:redef` core functions keep runtime dispatch under optimization. (#3534 #3576 #3666 #3721 #3722 #3717 #3654 #3537 #3886 #3885)
 - Anonymous functions capture only the enclosing locals their body uses, so a small callback no longer keeps a large value in memory. Creating one is also about 8% faster. (#3880)
+- Definition forms: `defmethod` returns the multimethod, `defn` and `defmacro` accept an attr-map after their arities, `letfn` accepts multi-arity specs, `with-redefs` evaluates every value before redefining any var, and `macroexpand-1` finds macros in a namespace whose name has a `-`. (#3961)
 
 Collections and values:
 

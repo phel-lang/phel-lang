@@ -684,7 +684,15 @@ See PHP's [file_put_contents](https://www.php.net/manual/en/function.file-put-co
   `^:dynamic` vars."
   [bindings & body]
   (assert-binding-pairs "with-redefs" bindings)
-  (emit-binding-form 'openRedefsFrame bindings body))
+  ;; Every value is evaluated before any var changes, as Clojure does: a
+  ;; redef takes effect at once, so `[x :new y x]` would otherwise bind `y`
+  ;; to the new `x`.
+  (let [pairs  (php/array_chunk (apply php/array bindings) 2)
+        values (map (fn [_] (gensym "redef__")) pairs)]
+    `(let [~@(mapcat (fn [pair v] [v (aget pair 1)]) pairs values)]
+       ~(emit-binding-form 'openRedefsFrame
+                           (mapcat (fn [pair v] [(aget pair 0) v]) pairs values)
+                           body))))
 
 (defmacro with-bindings
   "Like `binding` but takes a map of `Var -> value` instead of a binding vector. Same dynamic-only enforcement: throws when any key resolves to a non-dynamic var."

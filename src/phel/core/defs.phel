@@ -84,6 +84,23 @@
                             (next fdecl)
                             fdecl)
           is-single-arity (php/instanceof (first fdecl) PersistentVectorInterface)
+          ;; The multi-arity form may end with an attr-map, `(defn f ([x] x) {:k :v})`,
+          ;; which Clojure merges into the var meta like the leading one.
+          arities         (if is-single-arity
+                            nil
+                            (let [items (php/array)]
+                              (foreach [x fdecl] (php/apush items x))
+                              items))
+          trailing-attrs  (if is-single-arity
+                            nil
+                            (if (php/> (php/count arities) 1)
+                              (let [tail (php/aget arities (php/- (php/count arities) 1))]
+                                (if (php/instanceof tail PersistentMapInterface) tail nil))
+                              nil))
+          meta            (if trailing-attrs (.merge meta trailing-attrs) meta)
+          fdecl           (if trailing-attrs
+                            (apply list (php/array_slice arities 0 -1))
+                            fdecl)
           params-checked  (if is-single-arity
                             nil
                             (foreach [arity fdecl]
