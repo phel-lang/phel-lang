@@ -869,6 +869,8 @@ abstract class Phel\Lang\Collections\Struct\AbstractPersistentStruct extends Phe
   protected const array ALLOWED_KEYS = []
   protected function validateKey(Phel\Lang\Keyword $key): string
   public function __construct()
+  public function __get(string $name)
+  public function __isset(string $name)
   public function asTransient(): never
   public function contains($key): bool
   public function count(): int

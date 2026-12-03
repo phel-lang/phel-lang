@@ -1,0 +1,42 @@
+--PHEL--
+(defstruct* point [x y])
+(def point (fn [x y] :ctor))
+(new point 1 2)
+(php/instanceof 1 point)
+--PHP--
+if (!class_exists('user\point')) {
+final class point extends \Phel\Lang\Collections\Struct\AbstractPersistentStruct {
+
+  protected const array ALLOWED_KEYS = ['x', 'y'];
+
+  protected $x;
+  protected $y;
+
+  public function __construct($x, $y, $meta = null) {
+    parent::__construct();
+    $this->x = $x;
+    $this->y = $y;
+    $this->meta = $meta;
+  }
+}
+}
+\Phel::addDefinition(
+  "user",
+  "point",
+  new class() extends \Phel\Lang\AbstractFn {
+    public const BOUND_TO = "user\\point";
+
+    public function __invoke($x, $y) {
+      static $__phel_const_0;
+      return ($__phel_const_0 ??= \Phel\Lang\Keyword::create("ctor"));
+    }
+  },
+  static fn() => \Phel::locationMeta(
+    \Phel::location("New/new-struct-name.test", 2, 0),
+    \Phel::location("New/new-struct-name.test", 2, 28),
+    "min-arity", 2,
+    "is-variadic", false,
+    "arglists", "[x y]"
+  )
+);
+(new \user\point(1, 2));(1 instanceof \user\point);

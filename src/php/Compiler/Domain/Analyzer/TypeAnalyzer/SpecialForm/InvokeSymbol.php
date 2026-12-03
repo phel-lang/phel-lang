@@ -13,10 +13,12 @@ use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
 use Phel\Compiler\Domain\Analyzer\Ast\FnNodeInterface;
 use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
+use Phel\Compiler\Domain\Analyzer\Ast\PhpVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\QuoteNode;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
 use Phel\Compiler\Domain\Analyzer\Exceptions\UnevaluatedDefinitionException;
+use Phel\Compiler\Domain\Analyzer\StructClass;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\ConstantFolder;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\CallInliner;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\UpdateLiteralFnLowering;
@@ -95,6 +97,10 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
         /** @var PersistentListInterface<mixed> $rest */
         $rest = $list->rest();
         $args = $this->arguments($rest, $env);
+
+        if ($f instanceof PhpVarNode && $f->getName() === 'instanceof' && count($args) === 2) {
+            $args[1] = StructClass::reread($args[1], $args[1]->getEnv()) ?? $args[1];
+        }
 
         if ($f instanceof GlobalVarNode) {
             $this->verifyArgsAgainstParamTags($f, $args, $list);

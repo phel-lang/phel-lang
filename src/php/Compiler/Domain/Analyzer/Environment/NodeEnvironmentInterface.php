@@ -91,6 +91,12 @@ interface NodeEnvironmentInterface extends ContextualEnvironmentInterface
 
     public function getCurrentRecurFrame(): ?RecurFrame;
 
+    /**
+     * Whether a fn body or `loop` opened between the form that set boundTo
+     * and this environment.
+     */
+    public function hasRecurFrameSinceBoundTo(): bool;
+
     public function getBoundTo(): string;
 
     public function isReturnInferenceDeferred(): bool;

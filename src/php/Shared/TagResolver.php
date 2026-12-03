@@ -57,6 +57,15 @@ final class TagResolver
     ];
 
     /**
+     * Clojure's top type, as `.cljc` code spells it. PHP reads `Object` as its
+     * own `object` type, which rejects strings and numbers, so it is no tag.
+     */
+    private const array TOP_TYPES = [
+        'Object' => true,
+        'java.lang.Object' => true,
+    ];
+
+    /**
      * @param PersistentMapInterface<mixed, mixed>|null $meta
      */
     public static function fromMeta(?PersistentMapInterface $meta): ?string
@@ -74,7 +83,7 @@ final class TagResolver
             $tag = $tag->getName();
         }
 
-        if (!is_string($tag) || $tag === '') {
+        if (!is_string($tag) || $tag === '' || isset(self::TOP_TYPES[$tag])) {
             return null;
         }
 

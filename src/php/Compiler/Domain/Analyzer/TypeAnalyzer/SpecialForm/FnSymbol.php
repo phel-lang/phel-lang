@@ -210,7 +210,11 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
 
         [$selfNs, $selfNameStr] = $this->splitBoundTo($env->getBoundTo());
 
+        // A fn nested in the def'd fn's body inherits its boundTo, but a call
+        // to the def name there is a call to the outer fn, not a jump in this
+        // one: rewriting it as `recur` loops forever (#3959).
         if ($this->analyzer->getOptimizationLevel() >= 2
+            && !$env->hasRecurFrameSinceBoundTo()
             && $selfNs !== null
             && $selfNameStr !== null
             && !$fnSymbolTuple->isVariadic()

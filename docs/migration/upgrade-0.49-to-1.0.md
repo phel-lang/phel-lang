@@ -85,6 +85,7 @@ Each of these used to compile. The error names the file, line and code.
 | `(defprotocol P (m [this]) (m [this x]))`, one method in two forms | `PHEL005`, `Function m in protocol P was redefined` | list every arity in one form: `(m [this] [this x])`; the second form used to replace the first | after 0.54 |
 | A `defstruct` or `defrecord` method named like one every struct has, such as `find` or `merge` | `PHEL007` | rename the method; `find` used to replace the struct's own lookup, so `get` and `=` broke | after 0.54 |
 | `(defstruct is [a])`, a type named `let` or `is`, an interface constant named `let`, `is` or `namespace` | compile error | choose another name; PHP 8.6 reserves them | after 0.54 |
+| `(recur this (dec n))` in an inline `deftype` or `defrecord` method | `PHEL010` | drop `this`: `(recur (dec n))`. As in Clojure, `recur` rebinds the args after the receiver ([#3959](https://github.com/phel-lang/phel-lang/issues/3959)) | after 0.54 |
 
 ## Step 4: code that compiles and behaves differently
 

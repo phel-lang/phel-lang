@@ -9,6 +9,8 @@ use Phel\Lang\Symbol;
 use WeakMap;
 
 use function array_key_exists;
+use function array_slice;
+use function count;
 
 /**
  * @internal
@@ -33,6 +35,8 @@ final class NodeEnvironment implements NodeEnvironmentInterface
 
     /** See {@see NodeEnvironmentInterface::withinTry()}. */
     private bool $withinTry = false;
+
+    private int $recurFrameCountAtBoundTo = 0;
 
     private ?Symbol $underscoreLocal = null;
 
@@ -337,6 +341,7 @@ final class NodeEnvironment implements NodeEnvironmentInterface
 
         $result = clone $this;
         $result->boundTo = $boundTo;
+        $result->recurFrameCountAtBoundTo = count($this->recurFrames);
 
         return $result;
     }
@@ -378,6 +383,14 @@ final class NodeEnvironment implements NodeEnvironmentInterface
     public function getCurrentRecurFrame(): ?RecurFrame
     {
         return array_last($this->recurFrames);
+    }
+
+    public function hasRecurFrameSinceBoundTo(): bool
+    {
+        return array_any(
+            array_slice($this->recurFrames, $this->recurFrameCountAtBoundTo),
+            static fn(?RecurFrame $frame): bool => $frame instanceof RecurFrame,
+        );
     }
 
     public function getBoundTo(): string
