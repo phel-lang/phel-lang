@@ -81,3 +81,7 @@
   (is (seq? (take 2 [])))
   (is (= "()" (str (take 2 []))))
   (is (= '(2 1) (conj (take 2 []) 1 2))))
+
+(deftest test-mapcat-rejects-a-non-seqable-coll-at-the-call
+  (is (thrown? \InvalidArgumentException (mapcat identity 5)))
+  (is (false? (realized? (mapcat vector [1 2])))))

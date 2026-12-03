@@ -1494,9 +1494,12 @@ With one argument returns an infinite lazy sequence of calls to f."
   ([f coll]
    (if (php/=== nil coll)
      '()
-     (let [result (lazy-seq-from-generator
-                   (Phel.Lang.Seq/mapcat f coll))]
-       (copy-meta coll result))))
+     (do
+       ;; A non-seqable `coll` throws here, as Clojure's `apply concat` does,
+       ;; not at the first read of the lazy result.
+       (when-not (or (php/is_iterable coll) (php/is_string coll))
+         (Seq/toIterable coll))
+       (copy-meta coll (lazy-seq-from-generator (Seq/mapcat f coll))))))
   ([f coll & colls] (apply concat (apply map f coll colls))))
 
 (defn interpose
