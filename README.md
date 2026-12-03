@@ -26,7 +26,7 @@ Phel is a Lisp that compiles to PHP. It has macros, persistent data structures a
 
 ## Requirements
 
-PHP 8.5 or newer, on Linux or macOS. CI runs the full test suite on both. Windows gets a smaller suite and best-effort support. The [stability policy](docs/stability.md) says what a version number promises.
+PHP 8.6 or newer, on Linux or macOS. CI runs the full test suite on both. Windows gets a smaller suite and best-effort support. The [stability policy](docs/stability.md) says what a version number promises.
 
 ## Get started
 
