@@ -1,0 +1,7 @@
+--PHEL--
+(fn [a] (= :x (aset a 0 :x)))
+--PHP--
+(function($a): bool {
+  static $__phel_const_0;
+  return (($__phel_const_0 ??= \Phel\Lang\Keyword::create("x")) === (($a)[(0)] = ($__phel_const_0 ??= \Phel\Lang\Keyword::create("x"))));
+});

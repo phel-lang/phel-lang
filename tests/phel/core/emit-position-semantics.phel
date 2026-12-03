@@ -1,0 +1,26 @@
+(ns phel-test.core.emit-position-semantics
+  (:require phel.test :refer [deftest is thrown?])
+  (:use InvalidArgumentException))
+
+(deftest test-aset-in-expression-position-keeps-the-write
+  (let [a (object-array [1 2])]
+    (is (= :x (aset a 0 :x)) "returns the value")
+    (is (= [:x 2] (vec a)) "the write reaches the array"))
+  (let [a (to-array [(to-array [1 2]) (to-array [3 4])])]
+    (is (= :y (aset a 1 0 :y)) "nested aset returns the value")
+    (is (= :y (aget a 1 0)) "the nested write reaches the array")))
+
+(deftest test-deref-and-reset-on-a-non-reference-throw
+  (is (thrown? InvalidArgumentException (deref 1)))
+  (is (thrown? InvalidArgumentException (deref 1.5)))
+  (is (thrown? InvalidArgumentException (deref nil)))
+  (is (thrown? InvalidArgumentException (deref "s")))
+  (is (thrown? InvalidArgumentException (deref [1])))
+  (is (thrown? InvalidArgumentException (reset! 1 2)))
+  (is (thrown? InvalidArgumentException (reset! 1.5 2)))
+  (is (thrown? InvalidArgumentException (reset! nil 2))))
+
+(defn- doto-conj [] (doto [] (conj 1)))
+
+(deftest test-discarded-conj-in-statement-position
+  (is (= [] (doto-conj)) "the discarded conj leaves the vector unchanged"))

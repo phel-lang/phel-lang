@@ -19,6 +19,13 @@
 ;; Atoms
 ;; -----
 
+(defn- assert-reference!
+  "Throws `InvalidArgumentException` unless `x` is an object with the `method` that `fn-name` calls."
+  [x method fn-name]
+  (when-not (and (php/is_object x) (php/method_exists x method))
+    (throw (new InvalidArgumentException
+                (php/sprintf "%s expects a reference type, got %s" fn-name (php/get_debug_type x))))))
+
 (defn atom
   "Creates a new atom with the given value.
 
@@ -64,6 +71,7 @@ Optional `:meta` and `:validator` keyword arguments may follow the value in any 
   {:example "(def x (atom 10))"
    :see-also ["atom" "deref" "swap!"]}
   [variable value]
+  (assert-reference! variable "set" "reset!")
   (.set variable value))
 
 (defn deref
@@ -76,7 +84,8 @@ With three arguments, and when `variable` is a future or promise, blocks for at 
    :see-also ["atom" "reset!" "swap!" "future" "var-get"]}
   [variable & args]
   (case (count args)
-    0 (.deref variable)
+    0 (do (assert-reference! variable "deref" "deref")
+          (.deref variable))
     2 (cond
         (php/instanceof variable Phel.Lang.Future)
         (.derefWithTimeout variable (first args) (get args 1))
