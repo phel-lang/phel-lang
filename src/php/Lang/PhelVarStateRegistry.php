@@ -28,7 +28,7 @@ final class PhelVarStateRegistry
     /** @var array<string, ?PersistentMapInterface<mixed, mixed>> */
     private array $metaOverrides = [];
 
-    /** @var array<string, array<string, callable(Keyword, PhelVar, mixed, mixed): void>> */
+    /** @var array<string, PersistentMapInterface<mixed, mixed>> values are the callables `addWatch()` stored */
     private array $watches = [];
 
     /** @var array<string, bool> */
@@ -73,28 +73,36 @@ final class PhelVarStateRegistry
     }
 
     /**
-     * @param callable(Keyword, PhelVar, mixed, mixed): void $fn
+     * @param callable(mixed, PhelVar, mixed, mixed): void $fn
      */
-    public function addWatch(string $ns, string $name, string $watchKey, callable $fn): void
-    {
-        $this->watches[$this->key($ns, $name)][$watchKey] = $fn;
-    }
-
-    public function removeWatch(string $ns, string $name, string $watchKey): void
+    public function addWatch(string $ns, string $name, mixed $watchKey, callable $fn): void
     {
         $key = $this->key($ns, $name);
-        unset($this->watches[$key][$watchKey]);
-        if (isset($this->watches[$key]) && $this->watches[$key] === []) {
+        $watches = $this->watches[$key] ?? TypeFactory::getInstance()->persistentMapFromKVs();
+        $this->watches[$key] = $watches->put($watchKey, $fn);
+    }
+
+    public function removeWatch(string $ns, string $name, mixed $watchKey): void
+    {
+        $key = $this->key($ns, $name);
+        if (!isset($this->watches[$key])) {
+            return;
+        }
+
+        $watches = $this->watches[$key]->remove($watchKey);
+        if ($watches->count() === 0) {
             unset($this->watches[$key]);
+        } else {
+            $this->watches[$key] = $watches;
         }
     }
 
     /**
-     * @return array<string, callable(Keyword, PhelVar, mixed, mixed): void>
+     * @return PersistentMapInterface<mixed, mixed>|null
      */
-    public function getWatches(string $ns, string $name): array
+    public function getWatches(string $ns, string $name): ?PersistentMapInterface
     {
-        return $this->watches[$this->key($ns, $name)] ?? [];
+        return $this->watches[$this->key($ns, $name)] ?? null;
     }
 
     /**

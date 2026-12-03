@@ -334,14 +334,14 @@ final class Phel\Lang\AssocIn
 
 final class Phel\Lang\Atom extends Phel\Lang\AbstractType
   public function __construct(?Phel\Lang\Collections\Map\PersistentMapInterface $meta, mixed $value)
-  public function addWatch(string $key, callable $fn): void
+  public function addWatch(mixed $key, callable $fn): void
   public function alterMeta(callable $f, mixed ...$args): ?Phel\Lang\Collections\Map\PersistentMapInterface
   public function deref()
   public function equals(mixed $other): bool
   public function getMeta(): ?Phel\Lang\Collections\Map\PersistentMapInterface
   public function getValidator(): ?callable
   public function hash(): int
-  public function removeWatch(string $key): void
+  public function removeWatch(mixed $key): void
   public function resetMeta(?Phel\Lang\Collections\Map\PersistentMapInterface $meta): ?Phel\Lang\Collections\Map\PersistentMapInterface
   public function set(mixed $value): mixed
   public function setValidator(?callable $fn): void
@@ -1201,7 +1201,7 @@ final readonly class Phel\Lang\PhelType
 final readonly class Phel\Lang\PhelVar implements Phel\Lang\EqualsInterface, Phel\Lang\FnInterface, Phel\Lang\HashableInterface, Phel\Lang\MetaInterface
   public function __construct(string $namespace, string $name)
   public function __invoke(mixed ...$args): mixed
-  public function addWatch(string $key, callable $fn): void
+  public function addWatch(mixed $key, callable $fn): void
   public function alterMeta(callable $f, mixed ...$args): ?Phel\Lang\Collections\Map\PersistentMapInterface
   public function alterRoot(callable $f, mixed ...$args): mixed
   public function deref(): mixed
@@ -1213,19 +1213,19 @@ final readonly class Phel\Lang\PhelVar implements Phel\Lang\EqualsInterface, Phe
   public function hash(): int
   public function isDynamic(): bool
   public function meta(): ?Phel\Lang\Collections\Map\PersistentMapInterface
-  public function removeWatch(string $key): void
+  public function removeWatch(mixed $key): void
   public function resetMeta(?Phel\Lang\Collections\Map\PersistentMapInterface $meta): ?Phel\Lang\Collections\Map\PersistentMapInterface
   public function withMeta(?Phel\Lang\Collections\Map\PersistentMapInterface $meta): static
 
 final class Phel\Lang\PhelVarStateRegistry
-  public function addWatch(string $ns, string $name, string $watchKey, callable $fn): void
+  public function addWatch(string $ns, string $name, mixed $watchKey, callable $fn): void
   public function clear(): void
   public function getMetaOverride(string $ns, string $name): ?Phel\Lang\Collections\Map\PersistentMapInterface
-  public function getWatches(string $ns, string $name): array
+  public function getWatches(string $ns, string $name): ?Phel\Lang\Collections\Map\PersistentMapInterface
   public function hasMetaOverride(string $ns, string $name): bool
   public function invalidateDynamicCache(string $ns, string $name): void
   public function isDynamic(string $ns, string $name): bool
-  public function removeWatch(string $ns, string $name, string $watchKey): void
+  public function removeWatch(string $ns, string $name, mixed $watchKey): void
   public function setMetaOverride(string $ns, string $name, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta): void
   public static function getInstance(): Phel\Lang\PhelVarStateRegistry
 
