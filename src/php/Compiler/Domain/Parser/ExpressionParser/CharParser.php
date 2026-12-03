@@ -59,8 +59,9 @@ final class CharParser
         }
 
         // Octal escape: \oNNN (1-3 octal digits, validated by the lexer).
-        // The lexer's 1-3 digit rule admits \o400 through \o777, which are not
-        // bytes; chr() would silently wrap them with % 256.
+        // It names a code point up to \o377, as in Clojure, so \o377 is "ÿ"
+        // and not the byte 0xFF. The lexer's 1-3 digit rule admits \o400
+        // through \o777, which Clojure rejects.
         if (strlen($raw) >= 3 && $raw[1] === 'o' && preg_match('/^[0-7]{1,3}$/', substr($raw, 2)) === 1) {
             $octal = (int) octdec(substr($raw, 2));
 
@@ -70,7 +71,7 @@ final class CharParser
                 );
             }
 
-            return chr($octal);
+            return $this->codepointToUtf8($octal);
         }
 
         // Single-character literal: the char immediately following the backslash.

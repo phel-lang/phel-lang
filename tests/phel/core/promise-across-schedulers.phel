@@ -1,0 +1,28 @@
+(ns phel-test.core.promise-across-schedulers
+  (:require phel.test :refer [deftest is]))
+
+;; Every deref here carries a timeout, so a regression fails instead of hanging.
+
+(deftest test-a-future-delivers-to-a-promise
+  (let [p (promise)]
+    (future (deliver p :a))
+    (is (= :a (deref p 2000 :timed-out)) "a top-level deref sees a delivery from future")))
+
+(deftest test-a-fiber-sees-a-delivery-from-a-future
+  (let [f (future-fiber
+           (let [p (promise)]
+             (future (deliver p :x))
+             (deref p 2000 :timed-out)))]
+    (is (= :x (deref f 3000 :outer-timed-out)))))
+
+(deftest test-a-future-sees-a-delivery-from-a-fiber
+  (let [f (future
+           (let [p (promise)]
+             (future-fiber (deliver p :y))
+             (deref p 2000 :timed-out)))]
+    (is (= :y (deref f 3000 :outer-timed-out)))))
+
+(deftest test-a-timed-deref-still-times-out
+  (let [start (php/microtime true)]
+    (is (= :timed-out (deref (promise) 50 :timed-out)))
+    (is (< (- (php/microtime true) start) 1.0) "returns soon after the deadline")))

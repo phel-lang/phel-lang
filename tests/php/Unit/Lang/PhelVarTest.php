@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Lang;
 
 use Phel;
+use Phel\Lang\Collections\Map\PersistentMapInterface;
+use Phel\Lang\Keyword;
 use Phel\Lang\PhelVar;
 use Phel\Lang\Registry;
 use PHPUnit\Framework\TestCase;
@@ -68,7 +70,17 @@ final class PhelVarTest extends TestCase
         $meta = Phel::map(Phel::keyword('doc'), 'docstring');
         $var = $this->registry->addDefinition('user', 'x', 1, $meta);
 
-        self::assertSame($meta, $var->meta());
+        self::assertTrue($this->withNameAndNs($meta, 'x')->equals($var->meta()));
+    }
+
+    public function test_meta_names_the_var_and_its_namespace(): void
+    {
+        $var = $this->registry->addDefinition('my_app.core', 'x', 1);
+        $meta = $var->meta();
+
+        self::assertNotNull($meta);
+        self::assertTrue(Phel::symbol('x')->equals($meta[Phel::keyword('name')]));
+        self::assertSame('my-app.core', $meta[Phel::keyword('ns')]);
     }
 
     public function test_meta_returns_empty_map_for_definition_without_metadata(): void
@@ -87,9 +99,9 @@ final class PhelVarTest extends TestCase
         $copy = $var->withMeta($attached);
 
         self::assertNotSame($var, $copy);
-        self::assertSame($canonical, $var->getMeta());
+        self::assertTrue($this->withNameAndNs($canonical, 'x')->equals($var->getMeta()));
         self::assertSame($attached, $copy->getMeta());
-        self::assertSame($canonical, $copy->meta());
+        self::assertTrue($this->withNameAndNs($canonical, 'x')->equals($copy->meta()));
     }
 
     public function test_with_meta_can_clear_metadata_on_the_copy(): void
@@ -99,9 +111,9 @@ final class PhelVarTest extends TestCase
 
         $copy = $var->withMeta(null);
 
-        self::assertSame($canonical, $var->getMeta());
+        self::assertTrue($this->withNameAndNs($canonical, 'x')->equals($var->getMeta()));
         self::assertNull($copy->getMeta());
-        self::assertSame($canonical, $copy->meta());
+        self::assertTrue($this->withNameAndNs($canonical, 'x')->equals($copy->meta()));
     }
 
     public function test_alter_root_replaces_value_and_returns_new(): void
@@ -212,7 +224,7 @@ final class PhelVarTest extends TestCase
     {
         $var = $this->registry->addDefinition('user', 'counter', 1);
         $events = [];
-        $var->addWatch('log', static function (mixed $key, PhelVar $ref, mixed $old, mixed $new) use (&$events): void {
+        $var->addWatch(Keyword::create('log'), static function (mixed $key, PhelVar $ref, mixed $old, mixed $new) use (&$events): void {
             $events[] = [$key->getName(), $ref->getFullName(), $old, $new];
         });
 
@@ -305,5 +317,17 @@ final class PhelVarTest extends TestCase
         $var->resetMeta(Phel::map(Phel::keyword('dynamic'), true));
 
         self::assertTrue($var->isDynamic());
+    }
+
+    /**
+     * @param PersistentMapInterface<mixed, mixed> $meta
+     *
+     * @return PersistentMapInterface<mixed, mixed>
+     */
+    private function withNameAndNs(PersistentMapInterface $meta, string $name): PersistentMapInterface
+    {
+        return $meta
+            ->put(Phel::keyword('name'), Phel::symbol($name))
+            ->put(Phel::keyword('ns'), 'user');
     }
 }

@@ -32,6 +32,7 @@ Compiler:
 
 Runtime:
 
+- **BREAKING**: `add-watch` keys watches by the key itself, as Clojure does: `:a/w` and `:b/w` are two watches, and the watch fn receives the key it was added with, so a string key arrives as a string instead of a keyword. `type` returns `:lazy-seq` for lazy seqs instead of `:php/object`, so `php-object?` is false for them; test with `seq?` instead. (#3961)
 - **BREAKING**: Sequence functions read maps, sorted maps and structs as `[key value]` entries, as `seq` does; use `(vals m)` for values. `compare` and `sort` compare seqs, ranges, map entries and queues element by element, and a seq equals a vector with the same elements. Comparing unequal maps, sets or transients throws; use `sort-by` for those. (#3556 #3570 #3567 #3555)
 - **BREAKING**: `rand-int` excludes its upper bound; use `(rand-int (inc n))` for the old range. `take`, `drop`, `take-last`, `drop-last`, `take-nth`, `split-at`, `repeatedly` and `nthnext` round ratio and big counts up; use `(int n)` for the old count. They and `bounded-count` throw `InvalidArgumentException` for a count that is not a number, such as `(drop "" xs)`. `partition` returns `()` for non-integer counts and rejects non-positive steps, and both it and `partition-all` reject non-positive sizes. (#3679 #3566 #3680 #3925)
 - **BREAKING**: `phel.http` builds request URIs with only `http` or `https` schemes and ignores `X-Forwarded-Proto` by default. Behind a trusted proxy that replaces the header, pass `{:trusted-proxy? true}` to `request-from-globals`, or as the options argument to `uri-from-globals` and `request-from-globals-args`. (#3859)
@@ -55,6 +56,7 @@ Compiler:
 
 - `ns` accepts Clojure's optional docstring and attr-map after the name, as in `(ns app "Docs." {:author "me"} (:require ...))`; both are dropped, since a namespace keeps no metadata. `(:refer-clojure :exclude [inc])` and `:only [...]` hide `phel.core` names from bare use in that namespace, so it can define its own `inc`. Destructuring and the core macros keep working when a name they use is excluded. `:rename` fails with a located error. (#3957)
 - `declare` accepts several names, as in `(declare a b)`, and rejects non-symbol arguments. (#3524)
+- Namespaced map literals: `#:foo{:bar 1}` reads as `{:foo/bar 1}`. Keys with a namespace keep it, and `:_/k` drops it. (#3964)
 
 Runtime:
 
@@ -104,6 +106,7 @@ Language:
 - `deftype` and `defrecord`: inline method bodies see the fields as locals, also with a `_` receiver; a parameter of the same name wins. `(.-x p)` reads a field, and the type name works with `new` and `instance?`, as in `(new Point 1 2)` and `(instance? Point p)`. (#3959)
 - Protocols: a protocol with no methods works as a marker, so `satisfies?` and `extends?` return true for a type, record or `reify` that names it. `defprotocol` accepts a docstring, method docstrings reach `:doc`, and `:extend-via-metadata true` lets a value's metadata supply the method. (#3959)
 - `reify`: `(reify)` with no specs builds an object, a `_` receiver works, a protocol method can have several arities, `meta` and `with-meta` work on the result, and a `^Object` parameter tag accepts any value instead of only objects. (#3959)
+- `deref` on a promise sees a value that a `future` delivers, both at the top level and inside `future-fiber`, and a timed `deref` still times out. A `future` that throws reports the error only when it is derefed, as in Clojure. (#3965)
 - Compiled code matches Clojure in more corners: `(aset arr i v)` inside an expression keeps the write, `(deref 1)` and `(reset! nil 2)` throw `InvalidArgumentException`, a discarded `(conj v x)` runs without a PHP warning, and `:post` conditions accept `%` for the return value. The reader treats a lone carriage return as a line break. (#3958)
 
 Collections and values:
@@ -112,8 +115,10 @@ Collections and values:
 - Lazy seqs: `with-meta` copies share their values and run the body once, nested `lazy-seq` keeps its values, `iterate`, `repeatedly` and `cycle` realize only on demand, and `range` accepts ratio and big numbers. (#3806 #3678 #3557)
 - Maps, vectors and structs: colliding hash keys with nil values are found, `pop` works at trie boundaries, floats hash by full value, structs stay distinct from maps, struct lookup accepts string keys, and `(merge-with f)` returns nil. (#3804 #3672 #3673 #3677 #3674 #3675 #3680)
 - Printing: `pr-str` and `str` keep full float precision. `pr-str` prints `##NaN` and `##Inf`, escapes control characters, and shows resources as `#<PHP Resource id #N>` and cyclic atoms as `#<cycle>`. `(symbol "/a")` keeps its name, `name` on nil raises a clear error, and `with-meta` accepts fn literals. (#3707 #3712 #3705 #3524 #3710 #3680 #3537)
+- EDN: `phel.edn/read-string` takes options first, as `clojure.edn/read-string` does, and still accepts `(read-string s opts)`. It supports `:default` for unknown tags, lets `:readers` replace `#uuid` and `#inst`, returns nil for nil input, throws `InvalidArgumentException` for other non-strings, and with options first throws at end of input unless `:eof` is given. A read `nil` is no longer taken for end of input, so `read-string-all` keeps reading after it. It rejects `::foo`, `foo/`, `/foo` and `\o8`, and duplicate `#uuid` keys, and ends a symbol at `"`, so `#uuid #_foo"..."` reads the string. The reader accepts `:/` and ratios such as `+02/03`, reads `\o377` as the character `ÿ`, and keeps a tag set with `register-tag` over the built-in `#inst` and `#uuid`. (#3964)
 - Libraries: `phel.json/encode` writes `{0 :a 1 :b}` as an object and throws for values JSON cannot hold exactly, regex functions return nil for unmatched groups and find later alternatives, `phel.html` `when` renders every body form and a keyword child in a local renders like a literal one, a keyword with a NUL namespace stays distinct, and `parse-long` returns nil outside the int range. `phel.http/emit-response` sends integer header values and any sequence of values, replaces a header PHP already set (except `Set-Cookie`), throws for other value types instead of dropping them, and defaults a nil status to 200. (#3807 #3808 #3809 #3810 #3805 #3812 #3857 #3860 #3858)
 - HTTP and files: `phel.http-client` sends `:query-params` before a URL fragment, keeps credentials on same-origin redirects and accepts `:max-body-bytes`; `uri-from-string` throws its documented exception; `file-seq` stops at symlink cycles. On PHP 8.6, struct predicates, interface calls and object hashes emit no deprecations, and functions returning `(php/=& ...)` work with OPcache. (#3822 #3688 #3811 #3537 #3522)
+- Vars and types: `(meta #'inc)` includes `:name` and `:ns`, `type` honours a `:type` in the metadata, `(class nil)` is nil, and `instance?` accepts a class value such as `(class [])`. (#3961)
 
 Builds and caches:
 
@@ -137,6 +142,7 @@ Editors and diagnostics:
 
 PHP API:
 
+- **BREAKING (PHP API)**: `Atom::addWatch()`, `PhelVar::addWatch()` and their `removeWatch()` take any key and pass it to the watch fn unchanged, where a string key used to arrive as a keyword. `PhelVarStateRegistry::getWatches()` returns the watch map, or null when there is none. (#3961)
 - `Seq::range()` accepts any Phel number, and `SequenceGenerator::numericRange()` is public. (#3557)
 
 ## [0.54.0](https://github.com/phel-lang/phel-lang/compare/v0.53.0...v0.54.0) - 2026-10-04

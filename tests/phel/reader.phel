@@ -58,3 +58,13 @@
   (let [symbols `[item# item#]]
     (is (= (first symbols) (second symbols)))
     (is (not= 'item# (first symbols)))))
+
+(deftest test-namespaced-map-qualifies-bare-keys
+  (is (= {:foo/bar 1 :foo/baz {:buzz 2}} #:foo{:bar 1 :baz {:buzz 2}}))
+  (is (= {:q 1 :x/y 2} #:foo{:_/q 1 :x/y 2}) "`_` drops the namespace, a qualified key stays")
+  (is (= ['a.b/c] (keys '#:a.b{c 1})) "symbol keys are qualified too")
+  (is (= {"s" 1} #:foo{"s" 1}) "other keys are unchanged"))
+
+(deftest test-slash-keyword-and-signed-ratio
+  (is (= (keyword "/") :/))
+  (is (= 2/3 +02/03)))

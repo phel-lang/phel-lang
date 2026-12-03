@@ -4,20 +4,16 @@ declare(strict_types=1);
 
 namespace Phel\Fiber\Domain;
 
-use Fiber;
 use Phel\Lang\FnInterface;
 
 use function microtime;
-use function usleep;
 
 /**
  * Single-delivery promise. Once delivered, the value is frozen and
  * subsequent calls to {@see deliver()} are no-ops.
  *
- * Fibers that deref before delivery cooperatively yield via
- * `Fiber::suspend()` and resume on the next scheduler tick, checking
- * the delivered flag each time. Top-level callers (no active Fiber)
- * drain the scheduler's ready queue and sleep briefly between polls.
+ * A deref before delivery waits through {@see Scheduler::waitUntil()}, so
+ * a fiber of the scheduler, an AMPHP `future` or a timer can deliver it.
  *
  * @internal
  */
@@ -76,18 +72,8 @@ final class Promise implements Awaitable, FnInterface
 
     public function deref(): mixed
     {
-        if (Fiber::getCurrent() instanceof Fiber) {
-            while (!$this->pollDelivered()) {
-                Fiber::suspend();
-            }
-
-            return $this->value;
-        }
-
-        while (!$this->pollDelivered()) {
-            if (!$this->scheduler->tick()) {
-                usleep($this->scheduler->sleepMicroseconds());
-            }
+        if (!$this->pollDelivered()) {
+            $this->scheduler->waitUntil($this->pollDelivered(...));
         }
 
         return $this->value;
@@ -104,24 +90,10 @@ final class Promise implements Awaitable, FnInterface
         }
 
         $deadline = microtime(true) + ((float) $timeoutMs / 1000.0);
-        $current = Fiber::getCurrent();
 
-        while (!$this->pollDelivered()) {
-            if (microtime(true) >= $deadline) {
-                return $timeoutVal;
-            }
-
-            if ($current instanceof Fiber) {
-                Fiber::suspend();
-                continue;
-            }
-
-            if (!$this->scheduler->tick()) {
-                usleep($this->scheduler->sleepMicroseconds());
-            }
-        }
-
-        return $this->value;
+        return $this->scheduler->waitUntil($this->pollDelivered(...), $deadline)
+            ? $this->value
+            : $timeoutVal;
     }
 
     /**
