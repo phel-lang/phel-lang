@@ -432,8 +432,10 @@ Maintained in parallel with `derive`'s class -> proto-class-string entry so hier
     (php/is_float x)   :float
     (php/is_bool x)    :boolean
     (php/is_array x)   :php/array
-    (php/is_object x)  (let [t (type x)]
-                         (if (or (= t :struct) (= t :php/object))
+    ;; `builtin-type`, not `type`: `:type` meta must not change protocol
+    ;; dispatch, and a lazy seq dispatches on its class as it always has.
+    (php/is_object x)  (let [t (builtin-type x)]
+                         (if (or (= t :struct) (= t :php/object) (= t :lazy-seq))
                            (php/get_class x)
                            t))
     :unknown))

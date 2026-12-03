@@ -153,7 +153,7 @@ Returns the new value after the swap."
   {:example "(add-watch my-var :logger (fn [key ref old new] (println old \"->\" new)))"
    :see-also ["remove-watch" "atom" "swap!"]}
   [variable key f]
-  (.addWatch variable (name key) f)
+  (.addWatch variable key f)
   variable)
 
 (defn alter-var-root
@@ -224,7 +224,7 @@ Returns the new value after the swap."
   "Removes a watch function from a variable by key."
   {:see-also ["add-watch"]}
   [variable key]
-  (.removeWatch variable (name key))
+  (.removeWatch variable key)
   variable)
 
 (defn set-validator!
