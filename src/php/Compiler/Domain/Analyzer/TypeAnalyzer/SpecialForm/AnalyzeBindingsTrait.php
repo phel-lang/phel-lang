@@ -46,8 +46,7 @@ trait AnalyzeBindingsTrait
             $shadowSym = TypeFieldLocal::carry($sym, LocalBindingName::shadow($sym));
             $init = $vector->get($i + 1);
 
-            $nextBoundTo = $initEnv->getBoundTo() . '.' . $sym->getName();
-            $expr = $this->analyzer->analyze($init, $initEnv->withBoundTo($nextBoundTo));
+            $expr = $this->analyzer->analyze($init, $initEnv->withBoundToBinding($sym->getName()));
 
             $nodes[] = new BindingNode(
                 $env,

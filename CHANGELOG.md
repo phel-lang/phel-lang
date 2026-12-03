@@ -117,6 +117,7 @@ Language:
 - Compiled code matches Clojure in more corners: `(aset arr i v)` inside an expression keeps the write, `(deref 1)` and `(reset! nil 2)` throw `InvalidArgumentException`, a discarded `(conj v x)` runs without a PHP warning, and `:post` conditions accept `%` for the return value. The reader treats a lone carriage return as a line break. (#3958)
 - `_` is an ordinary local, as in Clojure: `(let [_ 1] _)` is `1` and `((fn [_ _] _) 1 2)` is `2`. Several `_` in one binding form still compile, and `(_ "msg")` still calls PHP's gettext when no `_` is bound. (#3977)
 - At `-O2`, a function nested in a `defn` that calls the `defn` by name in tail position no longer turns that call into a loop over its own arguments, which never ended. (#3959)
+- A multi-arity `fn`, or a `reify`, `defstruct` or `defenum` method, inside a `defn` that calls the `defn` by name now calls the `defn`, not itself; and a call to `a` from inside `(defn a.b ...)` calls `a`. (#3983)
 
 Collections and values:
 

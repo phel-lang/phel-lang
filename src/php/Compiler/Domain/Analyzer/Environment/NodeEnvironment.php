@@ -38,6 +38,10 @@ final class NodeEnvironment implements NodeEnvironmentInterface
 
     private int $recurFrameCountAtBoundTo = 0;
 
+    private bool $selfCallBlocked = false;
+
+    private string $defBoundTo = '';
+
     private ?Symbol $underscoreLocal = null;
 
     /**
@@ -335,15 +339,42 @@ final class NodeEnvironment implements NodeEnvironmentInterface
 
     public function withBoundTo(string $boundTo): NodeEnvironmentInterface
     {
-        if ($this->boundTo === $boundTo) {
+        if ($this->boundTo === $boundTo && $this->defBoundTo === $boundTo && !$this->selfCallBlocked) {
             return $this;
         }
 
         $result = clone $this;
         $result->boundTo = $boundTo;
+        $result->defBoundTo = $boundTo;
         $result->recurFrameCountAtBoundTo = count($this->recurFrames);
+        $result->selfCallBlocked = false;
 
         return $result;
+    }
+
+    public function withBoundToBinding(string $name): NodeEnvironmentInterface
+    {
+        $result = clone $this;
+        $result->boundTo = $this->boundTo . '.' . $name;
+
+        return $result;
+    }
+
+    public function withoutSelfCall(): NodeEnvironmentInterface
+    {
+        if ($this->selfCallBlocked) {
+            return $this;
+        }
+
+        $result = clone $this;
+        $result->selfCallBlocked = true;
+
+        return $result;
+    }
+
+    public function getSelfCallTarget(): ?string
+    {
+        return $this->selfCallBlocked || $this->defBoundTo === '' ? null : $this->defBoundTo;
     }
 
     public function withReturnInferenceDeferred(bool $deferred): NodeEnvironmentInterface
