@@ -102,6 +102,7 @@ Language:
 - Bindings keep their values when names repeat, share a PHP spelling or match superglobals; vector destructuring supports `:as`, and struct fields may contain an apostrophe. `:arglists` and documented signatures keep their source parameter names. A namespace's own definitions win over `:use` aliases in bare values and calls, same-namespace type tags work outside builds, and class names such as `PDO` no longer warn in constructor, static or callable positions. `^:dynamic` and `^:redef` core functions keep runtime dispatch under optimization. (#3534 #3576 #3666 #3721 #3722 #3717 #3654 #3537 #3886 #3885)
 - Anonymous functions capture only the enclosing locals their body uses, so a small callback no longer keeps a large value in memory. Creating one is also about 8% faster. (#3880)
 - Compiled code matches Clojure in more corners: `(aset arr i v)` inside an expression keeps the write, `(deref 1)` and `(reset! nil 2)` throw `InvalidArgumentException`, a discarded `(conj v x)` runs without a PHP warning, and `:post` conditions accept `%` for the return value. The reader treats a lone carriage return as a line break. (#3958)
+- `_` is an ordinary local, as in Clojure: `(let [_ 1] _)` is `1` and `((fn [_ _] _) 1 2)` is `2`. Several `_` in one binding form still compile, and `(_ "msg")` still calls PHP's gettext when no `_` is bound. (#3977)
 
 Collections and values:
 

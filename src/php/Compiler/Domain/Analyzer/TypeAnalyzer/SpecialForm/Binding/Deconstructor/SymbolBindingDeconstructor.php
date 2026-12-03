@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm\Binding\Deconstructor;
 
+use Phel\Compiler\Domain\Analyzer\Environment\UnderscoreLocal;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm\Binding\DeconstructorInterface;
 use Phel\Lang\Symbol;
 use Phel\Lang\TypeInterface;
@@ -22,16 +23,6 @@ final class SymbolBindingDeconstructor implements BindingDeconstructorInterface
      */
     public function deconstruct(array &$bindings, $binding, $value): void
     {
-        if ($this->shouldCreateSymbolFromBinding($binding)) {
-            $symbol = Symbol::gen()->copyLocationFrom($binding);
-            $bindings[] = [$symbol, $value];
-        } else {
-            $bindings[] = [$binding, $value];
-        }
-    }
-
-    private function shouldCreateSymbolFromBinding(Symbol $binding): bool
-    {
-        return $binding->getName() === '_';
+        $bindings[] = [UnderscoreLocal::isUnderscore($binding) ? UnderscoreLocal::freshFor($binding) : $binding, $value];
     }
 }

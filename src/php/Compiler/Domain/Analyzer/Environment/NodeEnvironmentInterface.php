@@ -19,6 +19,11 @@ interface NodeEnvironmentInterface extends ContextualEnvironmentInterface
 
     public function hasLocal(Symbol $x): bool;
 
+    /**
+     * The innermost `_` local in scope, which a read of `_` refers to.
+     */
+    public function getUnderscoreLocal(): ?Symbol;
+
     public function getShadowed(Symbol $local): ?Symbol;
 
     public function isShadowed(Symbol $local): bool;
