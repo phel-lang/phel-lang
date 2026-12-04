@@ -531,6 +531,16 @@
   (is (false? (sequential? :a)) "sequential? on keyword")
   (is (false? (sequential? 'a)) "sequential? on symbol"))
 
+(deftest test-seq-cells-are-sequential-collections
+  (doseq [[label x] [["next of concat" (next (concat [1 2] []))]
+                     ["nthnext of concat" (nthnext (concat [1 2] []) 1)]
+                     ["nthrest of map" (nthrest (map inc [1 2]) 1)]
+                     ["nthrest of range" (nthrest (range 2) 1)]
+                     ["next of range" (next (range 3))]]]
+    (is (true? (seq? x)) (str "seq? on " label))
+    (is (true? (sequential? x)) (str "sequential? on " label))
+    (is (true? (coll? x)) (str "coll? on " label))))
+
 (deftest test-coll?
   (is (true? (coll? [])) "coll? on empty vector")
   (is (true? (coll? [1 2 3])) "coll? on non-empty vector")
