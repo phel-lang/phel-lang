@@ -128,10 +128,22 @@
     (let [element [:p attrs "t"]]
       (is (= "<p>t</p>" (h/html element)) (pr-str attrs)))))
 
+(defn- memo-size [memo-name]
+  (php/count (\Phel/getDefinition "phel.html" memo-name)))
+
 (deftest test-checked-names-memo-never-admits-a-bad-name
+  (let [long-tag [(php/str_repeat "a" 65)]]
+    (h/html long-tag)
+    (is (php/=== false (php/array_key_exists (php/str_repeat "a" 65)
+                                             (\Phel/getDefinition "phel.html" "checked-tag-names")))
+        "a long name is checked but not remembered"))
   (dotimes [i 1100]
     (let [element [(str "t" i) {(str "a" i) "v"}]]
       (h/html element)))
+  (is (= 1024 (memo-size "checked-tag-names")) "tag memo stops at its cap")
+  (is (= 1024 (memo-size "checked-attribute-names")) "attribute memo stops at its cap")
+  (let [seen [:t0 {:a0 "v"}]]
+    (is (= "<t0 a0=\"v\"></t0>" (h/html seen)) "a remembered name still renders"))
   (let [bad-tag  ["a b"]
         bad-attr [:p {"a b" "v"}]]
     (is (thrown? \InvalidArgumentException (h/html bad-tag)) "tag past the cap")

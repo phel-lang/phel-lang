@@ -68,11 +68,12 @@
 (def- ascii-letters "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
 
 ;; Names that passed the check, so a name seen before costs one key lookup.
-;; Names repeat across renders (`div`, `class`); the cap keeps names built from
-;; untrusted data from growing the memo without bound.
+;; Names repeat across renders (`div`, `class`); the caps on count and length
+;; keep names built from untrusted data from growing the memo without bound.
 (def- checked-tag-names (php/array))
 (def- checked-attribute-names (php/array))
 (def- max-checked-names 1024)
+(def- max-checked-name-length 64)
 
 (defn- element-tag
   "Validates the type of the head of an element vector and returns it as a string."
@@ -89,7 +90,8 @@
   (when-not (and (php/=== 1 (php/strspn tag-name ascii-letters 0 1))
                  (php/=== (php/strlen tag-name) (php/strcspn tag-name name-breaking-bytes)))
     (throw (new InvalidArgumentException (str (pr-str head) " is not a valid element name."))))
-  (when (php/< (php/count checked-tag-names) max-checked-names)
+  (when (and (php/< (php/count checked-tag-names) max-checked-names)
+             (php/<= (php/strlen tag-name) max-checked-name-length))
     (php/aset checked-tag-names tag-name true))
   tag-name)
 
@@ -197,7 +199,8 @@
     (when-not (and (php/!== "" attr-name)
                    (php/=== (php/strlen attr-name) (php/strcspn attr-name name-breaking-bytes)))
       (throw (new InvalidArgumentException (str (pr-str name) " is not a valid attribute name."))))
-    (when (php/< (php/count checked-attribute-names) max-checked-names)
+    (when (and (php/< (php/count checked-attribute-names) max-checked-names)
+               (php/<= (php/strlen attr-name) max-checked-name-length))
       (php/aset checked-attribute-names attr-name true))
     attr-name))
 
