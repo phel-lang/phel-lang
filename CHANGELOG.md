@@ -29,6 +29,7 @@ Compiler:
 - **BREAKING**: A `;` ends a symbol, number or keyword and starts a comment, as in Clojure, so `{:a 1;note\n}` reads as `{:a 1}`. Build a symbol that contains `;` with `(symbol "a;b")`. (#3958)
 - **BREAKING**: Special-form errors use specific codes instead of `PHEL007`: `PHEL002` for arity, `PHEL003` for wrong value kinds, `PHEL008` for invalid parameters and `PHEL001` for unresolved names. Lint reports them as `phel/arity-mismatch` and `phel/unresolved-symbol` instead of passing them. Update tools that match `PHEL007`. (#3603)
 - **BREAKING**: `recur` in an inline `deftype` or `defrecord` method rebinds the args after `this`, as in Clojure, so `(recur this (dec n))` fails with `PHEL010`. Write `(recur (dec n))`. (#3959)
+- **BREAKING**: A map destructuring `:or` default runs once whenever its name is destructured, also when the key is present, as Clojure's `(get m k default)` does: `{:keys [x] :or {x (f)}}` calls `f` even for `{:x 1}`, and still binds `1`. A default for a name the pattern does not bind never runs. Move a side effect that should only happen on a missing key out of `:or`, for example `(if (contains? m :x) (:x m) (f))`. (#4008)
 
 Runtime:
 

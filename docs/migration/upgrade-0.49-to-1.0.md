@@ -93,6 +93,7 @@ Each of these used to compile. The error names the file, line and code.
 |---|---|---|---|
 | `with-meta` returns a copy for every value | `(with-meta a {:x 1})` as a statement changed an atom, symbol, keyword or fn in place | it returns a new value; keep it, or use `reset-meta!` / `alter-meta!` on an atom or var ([ADR 0019](../adr/0019-with-meta-returns-a-copy.md)) | 0.53 |
 | Namespaced keys in map destructuring | `{:my/keys [a]}` read `:a` | it reads `:my/a`, as `{:keys [my/a]}` does; write `{:keys [a]}` for `:a` | 0.54 |
+| `:or` defaults in map destructuring run when the key is present | `{:keys [x] :or {x (f)}}` called `f` only when `:x` was missing | it calls `f` once whenever `x` is destructured, as in Clojure; the bound value is unchanged. Move a side effect meant only for a missing key out of `:or` ([#4008](https://github.com/phel-lang/phel-lang/issues/4008)) | after 0.54 |
 | `transduce` calls the reducer's completion | a 2-arity reducer worked | `(transduce (map inc) (fn [acc x] (+ acc x)) 0 xs)` throws `PHEL401`; wrap the reducer in `completing` | 0.54 |
 | `seq` and `next` keep a nil element | `(next (map identity [1 nil 3]))` was nil, so `(reduce + (map :price items))` stopped silently at a missing key | it is `(nil 3)`, so that `reduce` now throws on `(+ acc nil)`: filter or default the nils | 0.54 |
 | `contains?` on a vector with a non-index key | `(contains? [1 2] :a)` was `true` | `false` | 0.54 |
