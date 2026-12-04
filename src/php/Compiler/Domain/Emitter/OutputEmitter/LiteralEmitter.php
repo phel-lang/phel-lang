@@ -30,6 +30,7 @@ use function is_infinite;
 use function is_int;
 use function is_nan;
 use function is_string;
+use function str_replace;
 
 /**
  * @internal
@@ -160,9 +161,16 @@ final readonly class LiteralEmitter
         $this->outputEmitter->emitStr((string) $x);
     }
 
+    /**
+     * The readable printer writes Phel/Clojure syntax, which leaves `$`
+     * unescaped (#4010). Inside a PHP double-quoted literal `$` starts
+     * variable interpolation, so escape it here. Every `$` in the printed
+     * text is a literal one: the printer's own escapes never contain it,
+     * and a preceding backslash always belongs to a complete escape.
+     */
     private function emitStr(string $x): void
     {
-        $this->outputEmitter->emitStr($this->printer->print($x));
+        $this->outputEmitter->emitStr(str_replace('$', '\\$', $this->printer->print($x)));
     }
 
     private function emitNull(): void
