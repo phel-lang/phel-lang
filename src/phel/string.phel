@@ -223,6 +223,17 @@ This is a convenience function for converting strings to character sequences. Pr
       (when-not (.offsetExists passed-group-refs k)
         (verify-group-refs pattern replacement s k)))))
 
+(defn- string-replacement
+  "Returns the `preg_replace` replacement for a string `replacement`. A plain
+  string match replaces literally, as Clojure's does, so its `$` and `\\` are
+  escaped. A regex match keeps group references and throws on one the pattern
+  lacks (#4011)."
+  [literal? pattern replacement s]
+  (if literal?
+    (php/addcslashes replacement "\\\$")
+    (do (check-group-refs pattern replacement s)
+        replacement)))
+
 (defn replace
   "Replaces all instances of match with replacement in s. Plain string matches
   are literal; use a regex literal for regular-expression matching. A function
@@ -232,10 +243,11 @@ This is a convenience function for converting strings to character sequences. Pr
   {:example "(replace \"hello world\" \"world\" \"there\") ; => \"hello there\""}
   [s match replacement]
   (assert-string s)
-  (let [match (as-pattern match)]
+  (let [pattern  (as-pattern match)
+        literal? (php/!== pattern match)
+        match    pattern]
     (cond
-      (php/is_string replacement) (do (check-group-refs match replacement s)
-                                      (php/preg_replace match replacement s))
+      (php/is_string replacement) (php/preg_replace match (string-replacement literal? match replacement s) s)
       (fn? replacement)           (php/preg_replace_callback match (fn [x]
                                                                      (let [x (vals (php-array-to-map x))]
                                                                        (apply replacement x))) s)
@@ -251,10 +263,11 @@ This is a convenience function for converting strings to character sequences. Pr
   {:example "(replace-first \"hello world world\" \"world\" \"there\") ; => \"hello there world\""}
   [s match replacement]
   (assert-string s)
-  (let [match (as-pattern match)]
+  (let [pattern  (as-pattern match)
+        literal? (php/!== pattern match)
+        match    pattern]
     (cond
-      (php/is_string replacement) (do (check-group-refs match replacement s)
-                                      (php/preg_replace match replacement s 1))
+      (php/is_string replacement) (php/preg_replace match (string-replacement literal? match replacement s) s 1)
       (fn? replacement)           (php/preg_replace_callback match (fn [x]
                                                                      (let [x (vals (php-array-to-map x))]
                                                                        (apply replacement x))) s 1)

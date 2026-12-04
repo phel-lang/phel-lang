@@ -54,3 +54,9 @@
 
 (deftest test-a-function-replacement-is-unaffected
   (is (= "$1b" (s/replace "ab" #"a" (fn [_] "$1")))))
+
+(deftest test-a-plain-string-match-replaces-literally
+  (is (= "$1b" (s/replace "ab" "a" "$1")))
+  (is (= "\\1b" (s/replace "ab" "a" "\\1")))
+  (is (= "$1ab" (s/replace-first "aab" "a" "$1")))
+  (is (= "x$y$" (s/replace "xaya" "a" "$"))))
