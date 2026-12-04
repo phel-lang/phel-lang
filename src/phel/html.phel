@@ -59,8 +59,20 @@
 ;; tag or add an attribute. These reject the characters that can end a name,
 ;; and still admit custom elements (`my-el`), namespaced tags (`svg:rect`) and framework
 ;; attributes (`@click`, `:class`, `x-on:click.prevent`).
-(def- valid-tag-name-regex "/\\A[A-Za-z][^\\s\"'<>\\/=\\x00-\\x1F\\x7F]*\\z/")
-(def- valid-attribute-name-regex "/\\A[^\\s\"'<>\\/=\\x00-\\x1F\\x7F]+\\z/")
+;; `strcspn` over this byte set rather than a regex: names are checked once per
+;; element and attribute on the render hot path.
+(def- name-breaking-bytes
+  (str " \"'<>/=\x7f"
+       (php/implode "" (php/array_map php/chr (php/range 0 31)))))
+
+(def- ascii-letters "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
+
+;; Names that passed the check, so a name seen before costs one key lookup.
+;; Names repeat across renders (`div`, `class`); the cap keeps names built from
+;; untrusted data from growing the memo without bound.
+(def- checked-tag-names (php/array))
+(def- checked-attribute-names (php/array))
+(def- max-checked-names 1024)
 
 (defn- element-tag
   "Validates the type of the head of an element vector and returns it as a string."
@@ -74,8 +86,11 @@
   when it is not a valid name. The shorthand itself is escaped as an attribute
   value, so `:div.w-1/2` stays valid."
   [head tag-name]
-  (when-not (one? (php/preg_match valid-tag-name-regex tag-name))
+  (when-not (and (php/=== 1 (php/strspn tag-name ascii-letters 0 1))
+                 (php/=== (php/strlen tag-name) (php/strcspn tag-name name-breaking-bytes)))
     (throw (new InvalidArgumentException (str (pr-str head) " is not a valid element name."))))
+  (when (php/< (php/count checked-tag-names) max-checked-names)
+    (php/aset checked-tag-names tag-name true))
   tag-name)
 
 ;; An element is a vector, at both call sites: `render-html` and `compile-seq`
@@ -146,7 +161,10 @@
         attrs       (if parsed-tag
                       (merge-tag-attrs attrs (get parsed-tag 1) (get parsed-tag 2))
                       attrs)
-        ^string tag (checked-tag-name (get element 0) (if parsed-tag (get parsed-tag 0) tag))]
+        tag-name    (if parsed-tag (get parsed-tag 0) tag)
+        ^string tag (if (php/array_key_exists tag-name checked-tag-names)
+                      tag-name
+                      (checked-tag-name (get element 0) tag-name))]
     [tag
      attrs
      (if (php/< start n) (slice element start) nil)]))
@@ -176,14 +194,20 @@
 
 (defn- attribute-name [name]
   (let [attr-name (to-str name)]
-    (when-not (one? (php/preg_match valid-attribute-name-regex attr-name))
+    (when-not (and (php/!== "" attr-name)
+                   (php/=== (php/strlen attr-name) (php/strcspn attr-name name-breaking-bytes)))
       (throw (new InvalidArgumentException (str (pr-str name) " is not a valid attribute name."))))
+    (when (php/< (php/count checked-attribute-names) max-checked-names)
+      (php/aset checked-attribute-names attr-name true))
     attr-name))
 
 (defn- ^string render-attribute [name value]
   (if (not value)
     ""
-    (let [name (attribute-name name)]
+    (let [attr-name (to-str name)
+          name      (if (php/array_key_exists attr-name checked-attribute-names)
+                      attr-name
+                      (attribute-name name))]
       (if (true? value)
         (str " " (escape-html name) "=\"" (render-attribute-value name name) "\"")
         (str " " (escape-html name) "=\""  (render-attribute-value name value) "\"")))))
@@ -213,7 +237,10 @@
         attrs       (if parsed-tag
                       (merge-tag-attrs attrs (get parsed-tag 1) (get parsed-tag 2))
                       attrs)
-        ^string tag (checked-tag-name (get element 0) (if parsed-tag (get parsed-tag 0) tag))]
+        tag-name    (if parsed-tag (get parsed-tag 0) tag)
+        ^string tag (if (php/array_key_exists tag-name checked-tag-names)
+                      tag-name
+                      (checked-tag-name (get element 0) tag-name))]
     (if (container-tag? tag)
       (let [start (content-start element)
             n     (count element)

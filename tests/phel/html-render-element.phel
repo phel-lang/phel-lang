@@ -127,3 +127,12 @@
   (doseq [attrs [{"a b" nil} {"a b" false} {nil nil}]]
     (let [element [:p attrs "t"]]
       (is (= "<p>t</p>" (h/html element)) (pr-str attrs)))))
+
+(deftest test-checked-names-memo-never-admits-a-bad-name
+  (dotimes [i 1100]
+    (let [element [(str "t" i) {(str "a" i) "v"}]]
+      (h/html element)))
+  (let [bad-tag  ["a b"]
+        bad-attr [:p {"a b" "v"}]]
+    (is (thrown? \InvalidArgumentException (h/html bad-tag)) "tag past the cap")
+    (is (thrown? \InvalidArgumentException (h/html bad-attr)) "attribute past the cap")))
