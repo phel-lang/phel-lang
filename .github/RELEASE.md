@@ -85,15 +85,14 @@ announcement draft.
 
 ## What the script does not do at a major
 
-Two normative documents describe the pre-1.0 world, and no tooling updates them.
-Before tagging `X.0.0`, do both by hand:
+No tooling updates the normative docs. Before tagging `X.0.0`, do both by hand:
 
 | Document | Step |
 |---|---|
-| [docs/stability.md](../docs/stability.md) | Delete the paragraph marked `RELEASE-STEP(1.0.0)`. Until the major it reads as a *target*; from the major the promises are in force. |
-| [docs/migration/upgrade-0.49-to-1.0.md](../docs/migration/upgrade-0.49-to-1.0.md) | Check the release range it claims to cover still matches the releases that exist. |
+| Any doc with a `RELEASE-STEP(X.0.0)` marker | Do what the marker says. `grep -rn 'RELEASE-STEP(' docs/` finds every marker. |
+| The upgrade guide for the major in [docs/migration/](../docs/migration/) | Check the release range it claims to cover still matches the releases that exist. |
 
-`grep -rn 'RELEASE-STEP(' docs/` finds every marker.
+For `1.0.0` both were done in #4005: `docs/stability.md` lost its "target" paragraph, and no marker is left.
 
 ---
 
