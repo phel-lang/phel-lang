@@ -18,7 +18,7 @@ first announced itself in advance.
 |---|---|---|---|
 | PHP | `>=8.4` | `>=8.6` | after 0.54 |
 | `symfony/console` | `^6.0\|^7.0\|^8.0` | `^7.3\|^8.0` | 0.50 |
-| `gacela-project/gacela` | `^1.18` | `^2.6` | 0.50 |
+| `gacela-project/gacela` | `^1.18` | `^2.8` | 0.50 (`^2.8` since 1.0.0-rc3) |
 
 Upgrade those first; Composer refuses the update otherwise. A Symfony 6.4 LTS
 app that embeds Phel has to move to 7.3 or later.
