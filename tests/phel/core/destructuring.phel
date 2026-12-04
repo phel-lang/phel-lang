@@ -86,6 +86,20 @@
              (f {:a 4})))
       ":or works in defn-style destructuring"))
 
+(deftest destructure-or-default-runs-when-key-present
+  (let [log (atom [])
+        {:keys [x] :or {x (do (swap! log conj :default) -8)}} {:x false}]
+    (is (= [false [:default]] [x (deref log)])
+        "the default runs once and its value is dropped, as in Clojure (#4008)"))
+  (let [log (atom [])
+        {:keys [x] :or {x (do (swap! log conj :default) -8)}} {}]
+    (is (= [-8 [:default]] [x (deref log)]) "an absent key runs the default once"))
+  (let [log (atom [])
+        {:keys [a] :or {z (do (swap! log conj :z) 0)}} {:a 1}]
+    (is (= [1 []] [a (deref log)]) "a default for a name nothing binds never runs"))
+  (let [{:keys [a b] :or {b (+ a 1)}} {:a 1}]
+    (is (= 2 b) "a default sees the locals bound before it")))
+
 (deftest destructure-hash-map-strs
   (is (= "Alice" (let [{:strs [name]} {"name" "Alice"}] name))
       ":strs extracts string key")

@@ -552,6 +552,54 @@ final class MapBindingDeconstructorTest extends TestCase
         ], $bindings);
     }
 
+    public function test_or_default_form_is_bound_before_the_lookup(): void
+    {
+        // (let [{:a x :or {x (f)}} val]): the default runs even when :a is present (#4008)
+        $defaultForm = Phel::list([Symbol::create('f')]);
+        $binding = Phel::map(
+            Keyword::create('a'),
+            Symbol::create('x'),
+            Keyword::create('or'),
+            Phel::map(Symbol::create('x'), $defaultForm),
+        );
+        $value = Symbol::create('val');
+
+        $bindings = [];
+        $this->deconstructor->deconstruct($bindings, $binding, $value);
+
+        self::assertEquals([
+            [
+                Symbol::createGenerated('__phel_1'),
+                MapBindingForms::lookupSource($value),
+            ],
+            [
+                Symbol::createGenerated('__phel_3'),
+                $defaultForm,
+            ],
+            [
+                Symbol::createGenerated('__phel_2'),
+                Phel::list([
+                    Symbol::create(Symbol::NAME_IF),
+                    Phel::list([
+                        Symbol::createForNamespace('phel.core', 'contains?'),
+                        Symbol::createGenerated('__phel_1'),
+                        Keyword::create('a'),
+                    ]),
+                    Phel::list([
+                        Symbol::create(Symbol::NAME_PHP_ARRAY_GET),
+                        Symbol::createGenerated('__phel_1'),
+                        Keyword::create('a'),
+                    ]),
+                    Symbol::createGenerated('__phel_3'),
+                ]),
+            ],
+            [
+                Symbol::create('x'),
+                Symbol::createGenerated('__phel_2'),
+            ],
+        ], $bindings);
+    }
+
     public function test_binding_first_pair_reads_the_keyword_as_the_lookup_key(): void
     {
         // Clojure order: (let [{tops :tops} x]) binds `tops` from key :tops,

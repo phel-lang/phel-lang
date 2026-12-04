@@ -23,6 +23,7 @@ use Phel\Shared\Exceptions\ErrorCode;
 use Phel\Shared\Printer\Printer;
 
 use function array_key_exists;
+use function is_scalar;
 use function sprintf;
 use function str_ends_with;
 
@@ -217,11 +218,34 @@ final class MapBindingDeconstructor implements BindingDeconstructorInterface
         $accessSymbol = Symbol::gen()->copyLocationFrom($binding);
         $default = $this->findDefault($bindTo);
         $accessValue = $default !== null
-            ? $this->createAccessValueWithDefault($binding, $key, $default[0])
+            ? $this->createAccessValueWithDefault($binding, $key, $this->evaluatedDefault($bindings, $binding, $default[0]))
             : $this->createAccessValue($binding, $key);
         $bindings[] = [$accessSymbol, $accessValue];
 
         $this->deconstructor->deconstructBindings($bindings, $bindTo, $accessSymbol);
+    }
+
+    /**
+     * Clojure reads a key with a default as `(get m k default)`, so the default
+     * runs whether or not the key is present (#4008). A form that can have an
+     * effect is bound first; a literal or a symbol stays inline in the `if`.
+     *
+     * @param list<BindingTuple>                   $bindings
+     * @param PersistentMapInterface<mixed, mixed> $binding
+     */
+    private function evaluatedDefault(
+        array &$bindings,
+        PersistentMapInterface $binding,
+        TypeInterface|string|float|int|bool|null $default,
+    ): TypeInterface|string|float|int|bool|null {
+        if ($default === null || is_scalar($default) || $default instanceof Keyword || $default instanceof Symbol) {
+            return $default;
+        }
+
+        $defaultSymbol = Symbol::gen()->copyLocationFrom($binding);
+        $bindings[] = [$defaultSymbol, $default];
+
+        return $defaultSymbol;
     }
 
     /**
