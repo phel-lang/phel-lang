@@ -190,3 +190,15 @@
     (let [message (deref captured)]
       (is (= true (s/contains? message "print-operation.phel:")) "marker contains the source file")
       (is (= true (s/ends-with? message "]\n")) "marker is just the bracketed location"))))
+
+(deftest test-pr-str-dollar-sign
+  (is (= "\"$\"" (pr-str "$")) "pr-str leaves a dollar sign unescaped")
+  (is (= "{:price \"$5\"}" (pr-str {:price "$5"})))
+  (is (= "\"\\\\$x\"" (pr-str "\\$x")) "a backslash before a dollar stays escaped")
+  (is (= "$5" (read-string (pr-str "$5")))))
+
+(deftest test-dollar-string-literal-compiles-literally
+  (is (= "$x" (str "$" "x")) "a literal $x is not PHP interpolation")
+  (is (= 2 (php/strlen "$x")))
+  (is (= "{$x}" (str "{" "$" "x}")))
+  (is (= "\\$x" (str "\\" "$x"))))
