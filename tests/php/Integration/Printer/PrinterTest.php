@@ -56,15 +56,15 @@ final class PrinterTest extends TestCase
     public function test_print_escaped_string_chars(): void
     {
         self::assertSame(
-            '"\n\r\t\v\f\e\"\$\\\\"',
+            '"\n\r\t\v\f\e\"$\\\\"',
             $this->print("\n\r\t\v\f\e\"\$\\"),
         );
     }
 
-    public function test_print_dollar_sign_escaped_string_chars(): void
+    public function test_print_dollar_sign_unescaped(): void
     {
         self::assertSame(
-            '"\$ \$abc"',
+            '"$ $abc"',
             $this->print($this->read('"$ $abc"')),
         );
     }

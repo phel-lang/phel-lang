@@ -108,6 +108,38 @@ final class LiteralEmitterTest extends TestCase
         }
     }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function phpSensitiveStrings(): iterable
+    {
+        yield 'dollar variable' => ['$x'];
+        yield 'dollar brace' => ['{$x}'];
+        yield 'escaped dollar' => ['\\$x'];
+        yield 'double backslash dollar' => ['\\\\$x'];
+        yield 'lone dollar' => ['$'];
+
+        foreach (["\xC3", "\xE2", "\xF0", "\xE2\x82", "\xF0\x9F\x98"] as $prefix) {
+            foreach (['"', '$x', '\\'] as $suffix) {
+                yield 'malformed ' . bin2hex($prefix . $suffix) => [$prefix . $suffix];
+            }
+        }
+    }
+
+    #[DataProvider('phpSensitiveStrings')]
+    public function test_emitted_string_evaluates_to_the_same_string(string $value): void
+    {
+        ob_start();
+        try {
+            $this->literalEmitter->emitLiteral($value);
+            $code = (string) ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+
+        self::assertSame($value, eval('return ' . $code . ';'));
+    }
+
     public function test_emit_integer_valued_float_appends_decimal(): void
     {
         $this->literalEmitter->emitLiteral(10.0);

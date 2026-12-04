@@ -83,3 +83,8 @@
                    {:id 2 :name "Bob"}]
            :total 2}]
     (is (= v (edn/read-string (edn/write-string v))))))
+
+(deftest test-write-dollar-sign-unescaped
+  (is (= "\"$5\"" (edn/write-string "$5")))
+  (is (= "{:price \"$5\"}" (edn/write-string {:price "$5"})))
+  (is (= {:price "$5"} (edn/read-string (edn/write-string {:price "$5"})))))
