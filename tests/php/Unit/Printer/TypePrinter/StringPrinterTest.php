@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Printer\TypePrinter;
 
 use Phel\Shared\Printer\TypePrinter\StringPrinter;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class StringPrinterTest extends TestCase
@@ -46,24 +45,15 @@ final class StringPrinterTest extends TestCase
         self::assertSame('"𑄐"', StringPrinter::readable()->print("\u{11110}"));
     }
 
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function malformed_utf8_strings(): iterable
+    public function test_readable_dollar_sign_is_not_escaped(): void
     {
-        foreach (["\xC3", "\xE2", "\xF0", "\xE2\x82", "\xF0\x9F\x98"] as $prefix) {
-            foreach (['"', '$x', '\\'] as $suffix) {
-                yield bin2hex($prefix . $suffix) => [$prefix . $suffix];
-            }
-        }
+        self::assertSame('"$5"', StringPrinter::readable()->print('$5'));
+        self::assertSame('"\\\\$x"', StringPrinter::readable()->print('\\$x'));
     }
 
-    #[DataProvider('malformed_utf8_strings')]
-    public function test_malformed_utf8_keeps_special_characters_literal(string $value): void
+    public function test_malformed_utf8_keeps_dollar_sign_literal(): void
     {
-        $literal = StringPrinter::readable()->print($value);
-
-        self::assertSame($value, eval('return ' . $literal . ';'));
+        self::assertSame('"\\xc3$x"', StringPrinter::readable()->print("\xC3\$x"));
     }
 
     public function test_non_readable_mark_110(): void

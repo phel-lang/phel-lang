@@ -22,7 +22,6 @@ final readonly class StringPrinter implements TypePrinterInterface
         13 => '\r',
         27 => '\e',
         34 => '\"',
-        36 => '\$',
         92 => '\\\\',
     ];
 
