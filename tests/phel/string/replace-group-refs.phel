@@ -1,0 +1,62 @@
+(ns phel-test.string.replace-group-refs
+  (:require phel.test :refer [deftest is thrown?])
+  (:require phel.string :as s))
+
+;; A reference to a group the pattern lacks throws, as Java's Matcher does.
+;; `preg_replace` substituted an empty string for it.
+
+(deftest test-replace-throws-on-a-missing-group
+  (is (thrown? \OutOfBoundsException (s/replace "ab" #"a" "$1")))
+  (is (thrown? \OutOfBoundsException (s/replace "ab" #"(a)" "$2")))
+  (is (thrown? \OutOfBoundsException (s/replace "ab" #"(a)" "${2}")))
+  (is (thrown? \OutOfBoundsException (s/replace "ab" #"(a)" "\\2")))
+  (is (thrown? \OutOfBoundsException (s/replace "ab" #"(a)" "x$12"))))
+
+(deftest test-replace-first-throws-on-a-missing-group
+  (is (thrown? \OutOfBoundsException (s/replace-first "ab" #"a" "$1")))
+  (is (thrown? \OutOfBoundsException (s/replace-first "ab" #"(a)" "${2}"))))
+
+(deftest test-the-error-names-the-group
+  (is (thrown-with-msg? \OutOfBoundsException #"No group 2" (s/replace "ab" #"(a)" "$2")))
+  (is (thrown-with-msg? \OutOfBoundsException #"No group 2" (s/replace "ab" #"(a)" "$1$2$3"))))
+
+(deftest test-existing-groups-still-substitute
+  (is (= "[a]b" (s/replace "ab" #"(a)" "[$1]")))
+  (is (= "[a]b" (s/replace "ab" #"(a)" "[${1}]")))
+  (is (= "[a]b" (s/replace "ab" #"(a)" "[\\1]")))
+  (is (= "ab" (s/replace "ab" #"a" "$0")))
+  (is (= "a!b" (s/replace-first "ab" #"(?<x>a)" "$1!"))))
+
+(deftest test-an-unmatched-group-in-the-pattern-is-not-missing
+  (is (= "b" (s/replace "ab" #"(a)|(z)" "$2"))))
+
+(deftest test-escaped-references-are-literal
+  (is (= "$1b" (s/replace "ab" #"a" "\\$1")))
+  (is (= "\\1b" (s/replace "ab" #"a" "\\\\1")))
+  (is (= "$5b" (s/replace "ab" #"a" (s/re-quote-replacement "$5"))))
+  (is (= "\\1b" (s/replace "ab" #"a" (s/re-quote-replacement "\\1")))))
+
+(deftest test-re-quote-replacement-escapes-dollar-and-backslash
+  (is (= "\\$1.00" (s/re-quote-replacement "$1.00")))
+  (is (= "a\\\\b" (s/re-quote-replacement "a\\b"))))
+
+(deftest test-no-match-does-not-throw
+  (is (= "xy" (s/replace "xy" #"a" "$1")))
+  (is (= "xy" (s/replace-first "xy" #"a" "$1"))))
+
+(deftest test-a-pair-that-did-not-match-still-throws-once-it-matches
+  (is (= "xy" (s/replace "xy" #"q" "$1")))
+  (is (thrown? \OutOfBoundsException (s/replace "qy" #"q" "$1"))))
+
+(deftest test-a-pair-that-passed-keeps-substituting
+  (is (= "[a]b" (s/replace "ab" #"(a)" "[$1]")))
+  (is (= "x[a]b" (s/replace "xab" #"(a)" "[$1]"))))
+
+(deftest test-a-function-replacement-is-unaffected
+  (is (= "$1b" (s/replace "ab" #"a" (fn [_] "$1")))))
+
+(deftest test-a-plain-string-match-replaces-literally
+  (is (= "$1b" (s/replace "ab" "a" "$1")))
+  (is (= "\\1b" (s/replace "ab" "a" "\\1")))
+  (is (= "$1ab" (s/replace-first "aab" "a" "$1")))
+  (is (= "x$y$" (s/replace "xaya" "a" "$"))))
