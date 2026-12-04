@@ -93,3 +93,58 @@
   (let [el [:div {:class "c"} [:span "a"] "b"]]
     (is (= (h/html [:div {:class "c"} [:span "a"] "b"]) (h/html el))
         "literal and var agree")))
+
+;; A tag or attribute name is written into the markup unescaped, so a name that
+;; could end the tag or start another attribute is rejected (GHSA-vqg8-hh2h-w9vg).
+(deftest test-invalid-tag-names-throw
+  (doseq [tag ["img src=x onerror=alert(1)" "a>" "a/" "a\"b" "a'b" "" "1a" "a\tb" "<a" "#a" "a b.c" "a>#id"]]
+    (let [element [tag]]
+      (is (thrown? \InvalidArgumentException (h/html [:div element])) (str "tag " (pr-str tag))))))
+
+(deftest test-invalid-attribute-names-throw
+  (doseq [attr ["x onmouseover=alert(1) y" "a=b" "a>" "a/" "a\"b" "a'b" "" "a\nb" "<a"]]
+    (let [element [:a {attr "v"} "t"]]
+      (is (thrown? \InvalidArgumentException (h/html element)) (str "attribute " (pr-str attr))))))
+
+(deftest test-framework-attribute-names-still-render
+  (let [element [:button {"@click" "go"} "b"]]
+    (is (= "<button @click=\"go\">b</button>" (h/html element))))
+  (doseq [attr [":class" "x-on:click.prevent" "data-id" "aria-label" "hx-get"]]
+    (let [element [:i {attr "v"}]]
+      (is (= (str "<i " attr "=\"v\"></i>") (h/html element)) attr)))
+  (let [el ["div#a=b.w-1/2"]]
+    (is (= "<div class=\"w-1/2\" id=\"a=b\"></div>" (h/html el))))
+  (let [el [:my-element.x [:svg:rect]]]
+    (is (= "<my-element class=\"x\"><svg:rect></svg:rect></my-element>" (h/html el)))))
+
+(deftest test-invalid-names-in-a-literal-form-fail-to-compile
+  (is (thrown? \Exception (eval '(phel.html/html ["a b"]))) "literal tag")
+  (is (thrown? \Exception (eval '(phel.html/html [:p {"a b" 1}]))) "literal attribute map")
+  (let [v 1]
+    (is (thrown? \InvalidArgumentException (h/html [:p {"on x" v}])) "attribute map with a runtime value")))
+
+(deftest test-an-omitted-attribute-is-not-checked
+  (doseq [attrs [{"a b" nil} {"a b" false} {nil nil}]]
+    (let [element [:p attrs "t"]]
+      (is (= "<p>t</p>" (h/html element)) (pr-str attrs)))))
+
+(defn- memo-size [memo-name]
+  (php/count (\Phel/getDefinition "phel.html" memo-name)))
+
+(deftest test-checked-names-memo-never-admits-a-bad-name
+  (let [long-tag [(php/str_repeat "a" 65)]]
+    (h/html long-tag)
+    (is (php/=== false (php/array_key_exists (php/str_repeat "a" 65)
+                                             (\Phel/getDefinition "phel.html" "checked-tag-names")))
+        "a long name is checked but not remembered"))
+  (dotimes [i 1100]
+    (let [element [(str "t" i) {(str "a" i) "v"}]]
+      (h/html element)))
+  (is (= 1024 (memo-size "checked-tag-names")) "tag memo stops at its cap")
+  (is (= 1024 (memo-size "checked-attribute-names")) "attribute memo stops at its cap")
+  (let [seen [:t0 {:a0 "v"}]]
+    (is (= "<t0 a0=\"v\"></t0>" (h/html seen)) "a remembered name still renders"))
+  (let [bad-tag  ["a b"]
+        bad-attr [:p {"a b" "v"}]]
+    (is (thrown? \InvalidArgumentException (h/html bad-tag)) "tag past the cap")
+    (is (thrown? \InvalidArgumentException (h/html bad-attr)) "attribute past the cap")))
