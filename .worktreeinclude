@@ -1,0 +1,19 @@
+# >>> agnostic-ai (managed) >>>
+# Generated paths. Edit specs, not this block. Run `agnostic-ai sync` to refresh.
+# Copied into each Claude Code worktree: the gitignored paths sync writes, and the local layer it reads.
+/.agents/skills/
+/.agnostic-ai/local/
+/.agnostic-ai/packs/
+/.claude/.agnostic-ai-permissions.json
+/.claude/agent-memory-local/
+/.claude/agents/
+/.claude/hooks/
+/.claude/settings.json
+/.claude/settings.local.json
+/.claude/skills/
+/.codex/agents/
+/.codex/config.toml
+/.codex/hooks.json
+/.codex/hooks/
+/agnostic-ai.local.yaml
+# <<< agnostic-ai (managed) <<<
