@@ -17,7 +17,8 @@
   (is (thrown? \OutOfBoundsException (s/replace-first "ab" #"(a)" "${2}"))))
 
 (deftest test-the-error-names-the-group
-  (is (thrown-with-msg? \OutOfBoundsException #"No group 2" (s/replace "ab" #"(a)" "$2"))))
+  (is (thrown-with-msg? \OutOfBoundsException #"No group 2" (s/replace "ab" #"(a)" "$2")))
+  (is (thrown-with-msg? \OutOfBoundsException #"No group 2" (s/replace "ab" #"(a)" "$1$2$3"))))
 
 (deftest test-existing-groups-still-substitute
   (is (= "[a]b" (s/replace "ab" #"(a)" "[$1]")))
@@ -32,11 +33,24 @@
 (deftest test-escaped-references-are-literal
   (is (= "$1b" (s/replace "ab" #"a" "\\$1")))
   (is (= "\\1b" (s/replace "ab" #"a" "\\\\1")))
-  (is (= "$5b" (s/replace "ab" #"a" (s/re-quote-replacement "$5")))))
+  (is (= "$5b" (s/replace "ab" #"a" (s/re-quote-replacement "$5"))))
+  (is (= "\\1b" (s/replace "ab" #"a" (s/re-quote-replacement "\\1")))))
+
+(deftest test-re-quote-replacement-escapes-dollar-and-backslash
+  (is (= "\\$1.00" (s/re-quote-replacement "$1.00")))
+  (is (= "a\\\\b" (s/re-quote-replacement "a\\b"))))
 
 (deftest test-no-match-does-not-throw
   (is (= "xy" (s/replace "xy" #"a" "$1")))
   (is (= "xy" (s/replace-first "xy" #"a" "$1"))))
+
+(deftest test-a-pair-that-did-not-match-still-throws-once-it-matches
+  (is (= "xy" (s/replace "xy" #"q" "$1")))
+  (is (thrown? \OutOfBoundsException (s/replace "qy" #"q" "$1"))))
+
+(deftest test-a-pair-that-passed-keeps-substituting
+  (is (= "[a]b" (s/replace "ab" #"(a)" "[$1]")))
+  (is (= "x[a]b" (s/replace "xab" #"(a)" "[$1]"))))
 
 (deftest test-a-function-replacement-is-unaffected
   (is (= "$1b" (s/replace "ab" #"a" (fn [_] "$1")))))

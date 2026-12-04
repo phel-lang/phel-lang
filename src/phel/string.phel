@@ -1,5 +1,7 @@
 (ns phel.string
-  (:use InvalidArgumentException))
+  (:use ArrayObject)
+  (:use InvalidArgumentException)
+  (:use OutOfBoundsException))
 
 (defn- string-expected
   "The throwing half of `assert-string`, kept out of line so the guard itself
@@ -180,6 +182,47 @@ This is a convenience function for converting strings to character sequences. Pr
      replaced-count
      php/PREG_UNMATCHED_AS_NULL)))
 
+;; The pattern and replacement pairs `check-group-refs` has passed, so a repeated
+;; call skips the scan. Whether a pair is valid depends only on the pattern's
+;; group count, never on the subject. Cleared at 512 entries so generated
+;; replacements cannot grow it without bound.
+(def- passed-group-refs (new ArrayObject))
+
+(defn- verify-group-refs
+  "The slow half of `check-group-refs`: scans `replacement` for references and,
+  when one names a group above 0, matches `s` once to count the groups. A pair
+  is remembered only once it is known to be valid; when `pattern` does not match
+  `s` nothing is replaced, so nothing is decided yet."
+  [pattern replacement s k]
+  (let [refs    (php-indexed-array)
+        _       (php/preg_match_all #"\\[\\$]|(?:\\|\$)(\d{1,2})|\$\{(\d{1,2})\}" replacement refs)
+        numbers (php/array_map (fn [a b] (php/intval (php/. a b))) (php/aget refs 1) (php/aget refs 2))
+        m       (php-indexed-array)]
+    (when (or (php/=== 0 (php/count numbers))
+              (php/=== 0 (php/max numbers))
+              (when (php/=== 1 (php/preg_match pattern s m php/PREG_UNMATCHED_AS_NULL))
+                (let [group-count (php/- (php/count (php/array_filter m "is_int" php/ARRAY_FILTER_USE_KEY)) 1)]
+                  (foreach [n numbers]
+                    (when (php/> n group-count)
+                      (throw (new OutOfBoundsException (str "No group " n)))))
+                  true)))
+      (when (php/>= (.count passed-group-refs) 512)
+        (.exchangeArray passed-group-refs (php-indexed-array)))
+      (.offsetSet passed-group-refs k true))))
+
+(defn- check-group-refs
+  "Throws `OutOfBoundsException` when `replacement` refers to a group that
+  `pattern` lacks and `pattern` matches `s`, as Java's `Matcher` does.
+  `preg_replace` would substitute an empty string. A reference is `$n`, `${n}`
+  or `\\n` with up to two digits, as `preg_replace` reads it; `\\$` and `\\\\`
+  are literal. A replacement with neither `$` nor a backslash costs one
+  `strpbrk`, and a pair already checked one lookup more."
+  [pattern replacement s]
+  (when (php/!== false (php/strpbrk replacement "\$\\"))
+    (let [k (php/. (php/strlen pattern) ":" pattern replacement)]
+      (when-not (.offsetExists passed-group-refs k)
+        (verify-group-refs pattern replacement s k)))))
+
 (defn replace
   "Replaces all instances of match with replacement in s. Plain string matches
   are literal; use a regex literal for regular-expression matching. A function
@@ -191,7 +234,8 @@ This is a convenience function for converting strings to character sequences. Pr
   (assert-string s)
   (let [match (as-pattern match)]
     (cond
-      (php/is_string replacement) (php/preg_replace match replacement s)
+      (php/is_string replacement) (do (check-group-refs match replacement s)
+                                      (php/preg_replace match replacement s))
       (fn? replacement)           (php/preg_replace_callback match (fn [x]
                                                                      (let [x (vals (php-array-to-map x))]
                                                                        (apply replacement x))) s)
@@ -209,7 +253,8 @@ This is a convenience function for converting strings to character sequences. Pr
   (assert-string s)
   (let [match (as-pattern match)]
     (cond
-      (php/is_string replacement) (php/preg_replace match replacement s 1)
+      (php/is_string replacement) (do (check-group-refs match replacement s)
+                                      (php/preg_replace match replacement s 1))
       (fn? replacement)           (php/preg_replace_callback match (fn [x]
                                                                      (let [x (vals (php-array-to-map x))]
                                                                        (apply replacement x))) s 1)
@@ -347,7 +392,7 @@ This is a convenience function for converting strings to character sequences. Pr
   {:example "(re-quote-replacement \"$1.00\") ; => \"\\$1.00\""}
   [replacement]
   (assert-string replacement)
-  (php/preg_replace "/([\\\$])/" "\$1" replacement))
+  (php/addcslashes replacement "\\\$"))
 
 (defn escape
   "Returns a new string with each character escaped according to cmap."

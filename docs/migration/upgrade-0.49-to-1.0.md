@@ -111,6 +111,7 @@ Each of these used to compile. The error names the file, line and code.
 | `phel.http-client` URLs and redirects | `file://`, `php://` and `data://` URLs read local data; custom headers followed a redirect to another origin | only `http` and `https`; a cross-origin redirect keeps only standard headers | after 0.54 |
 | `phel.json/encode` and `decode` when PHP reports an error | `NAN`, invalid UTF-8 or too deep data encoded to `false`; malformed JSON decoded to nil, like `"null"` | both throw `JsonException` with PHP's message; wrap the call in `try` where bad input is expected | after 0.54 |
 | `with-meta` and `vary-meta` on a keyword | `(with-meta :k {:a 1})` returned a keyword with metadata that was no longer `=` to `:k` | it throws `InvalidArgumentException`, as in Clojure, and `^:a :k` in source is a reader error. Keep the metadata on the map or symbol that holds the keyword | after 0.54 |
+| `phel.string/replace` and `replace-first` with a string replacement that refers to a missing group | `(replace "ab" #"(a)" "$2")` returned `"b"`: the reference became an empty string | it throws `OutOfBoundsException` `No group 2`, as in Clojure. Fix the group number, or escape a literal `$` as `\$` or with `re-quote-replacement` | after 0.54 |
 
 ## Step 5: definitions and metadata
 
