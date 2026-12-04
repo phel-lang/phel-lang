@@ -16,10 +16,13 @@
     \Phel::location("Call/str-concat-global-return-tag.test", 1, 0),
     \Phel::location("Call/str-concat-global-return-tag.test", 1, 43),
     \Phel\Lang\Keyword::create("tag"), "string",
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(shout s)\n```\n",
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[s]"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("s"))
+      ])
+    ])
   )
 );
 \Phel::addDefinition(
@@ -36,10 +39,13 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Call/str-concat-global-return-tag.test", 2, 0),
     \Phel::location("Call/str-concat-global-return-tag.test", 2, 39),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(wrap s)\n```\n",
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[s]",
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("s"))
+      ])
+    ]),
     \Phel\Lang\Keyword::create("tag"), "string"
   )
 );

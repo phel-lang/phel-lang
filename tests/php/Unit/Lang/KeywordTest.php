@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Lang;
 
+use InvalidArgumentException;
 use Phel;
 use Phel\Lang\Keyword;
 use PHPUnit\Framework\TestCase;
@@ -290,5 +291,18 @@ final class KeywordTest extends TestCase
         $restored = unserialize(serialize(Phel::map(Keyword::create('macro'), true)));
 
         $this->assertTrue(Keyword::create('macro')($restored));
+    }
+
+    public function test_a_keyword_carries_no_metadata(): void
+    {
+        $this->assertNull(Keyword::create('a')->getMeta());
+    }
+
+    public function test_with_meta_on_a_keyword_throws(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Keyword :ns/a cannot carry metadata');
+
+        Keyword::create('a', 'ns')->withMeta(Phel::map(Keyword::create('k'), true));
     }
 }

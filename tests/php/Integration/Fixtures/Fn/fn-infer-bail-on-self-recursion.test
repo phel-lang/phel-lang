@@ -15,9 +15,12 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Fn/fn-infer-bail-on-self-recursion.test", 1, 0),
     \Phel::location("Fn/fn-infer-bail-on-self-recursion.test", 1, 82),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(fib n)\n```\n",
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[n]"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("n"))
+      ])
+    ])
   )
 );

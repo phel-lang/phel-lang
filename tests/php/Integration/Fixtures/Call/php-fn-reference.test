@@ -18,7 +18,12 @@
     \Phel::location("Call/php-fn-reference.test", 1, 44),
     "min-arity", 2,
     "is-variadic", false,
-    "arglists", "[f xs]"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("f")),
+        (\Phel\Lang\Symbol::create("xs"))
+      ])
+    ])
   )
 );
 (\Phel\Lang\Registry::readRoot("user", "custom-reduce"))->__invoke((function(...$args) { return array(...$args);}), \Phel::vector([1, 2, 3]));

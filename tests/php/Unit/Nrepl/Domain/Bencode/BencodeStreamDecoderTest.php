@@ -10,39 +10,50 @@ use PHPUnit\Framework\TestCase;
 
 final class BencodeStreamDecoderTest extends TestCase
 {
-    public function test_repeated_malformed_chunks_exhaust_the_receive_quota(): void
+    public function test_it_refuses_every_chunk_after_malformed_input(): void
     {
         $stream = new BencodeStreamDecoder();
-        for ($i = 0; $i < 16; ++$i) {
-            $stream->feed(str_repeat('x', 1024 * 1024));
-            try {
-                $stream->drain();
-                self::fail('Malformed input must be rejected');
-            } catch (BencodeException $exception) {
-                self::assertFalse($exception->isBufferLimitExceeded());
-            }
+        $stream->feed('x');
+        try {
+            $stream->drain();
+            self::fail('Malformed input must be rejected');
+        } catch (BencodeException) {
+            self::assertSame('', $stream->buffer());
         }
 
         $this->expectException(BencodeException::class);
-        $this->expectExceptionMessage('buffer');
-        $stream->feed('x');
+        $this->expectExceptionMessage('after an invalid message');
+        $stream->feed('d2:op5:clonee');
     }
 
-    public function test_a_valid_message_resets_the_receive_quota(): void
+    public function test_it_refuses_to_drain_again_after_malformed_input(): void
     {
         $stream = new BencodeStreamDecoder();
-        for ($i = 0; $i < 3; ++$i) {
-            $stream->feed(str_repeat('x', 8 * 1024 * 1024));
-            try {
-                $stream->drain();
-                self::fail('Malformed input must be rejected');
-            } catch (BencodeException $exception) {
-                self::assertFalse($exception->isBufferLimitExceeded());
-            }
-
-            $stream->feed('d2:op5:clonee');
-            self::assertSame([['op' => 'clone']], $stream->drain());
+        $stream->feed('x');
+        try {
+            $stream->drain();
+            self::fail('Malformed input must be rejected');
+        } catch (BencodeException) {
         }
+
+        $this->expectException(BencodeException::class);
+        $stream->drain();
+    }
+
+    public function test_it_refuses_input_after_an_oversized_frame(): void
+    {
+        $stream = new BencodeStreamDecoder();
+        $stream->feed(str_repeat('a', 16 * 1024 * 1024));
+        try {
+            $stream->feed('a');
+            self::fail('An oversized frame must be rejected');
+        } catch (BencodeException $bencodeException) {
+            self::assertStringContainsString('buffer', $bencodeException->getMessage());
+        }
+
+        $this->expectException(BencodeException::class);
+        $this->expectExceptionMessage('after an invalid message');
+        $stream->feed('d2:op5:clonee');
     }
 
     public function test_repeated_idle_drains_keep_a_partial_frame_until_more_input_arrives(): void
@@ -65,23 +76,33 @@ final class BencodeStreamDecoderTest extends TestCase
         $stream->feed('d2:op5:cloneex');
         self::assertSame([['op' => 'clone']], $stream->drain());
         self::assertSame('', $stream->buffer());
+        try {
+            $stream->drain();
+            self::fail('The bad suffix must be reported');
+        } catch (BencodeException) {
+        }
+
+        $this->expectException(BencodeException::class);
+        $stream->feed('d2:op5:clonee');
+    }
+
+    public function test_it_rejects_a_frame_that_is_not_a_dictionary(): void
+    {
+        $stream = new BencodeStreamDecoder();
+        $stream->feed('led2:op4:evale');
+
         $this->expectException(BencodeException::class);
         $stream->drain();
     }
 
-    public function test_it_rejects_malformed_input_and_resets_the_buffer(): void
+    public function test_it_delivers_dictionaries_before_rejecting_a_list(): void
     {
         $stream = new BencodeStreamDecoder();
-        $stream->feed('x');
-        try {
-            $stream->drain();
-            self::fail('Malformed input must be rejected');
-        } catch (BencodeException) {
-            self::assertSame('', $stream->buffer());
-        }
-
-        $stream->feed('d2:op5:clonee');
+        $stream->feed('d2:op5:cloneel4:spamed2:op4:evale');
         self::assertSame([['op' => 'clone']], $stream->drain());
+
+        $this->expectException(BencodeException::class);
+        $stream->drain();
     }
 
     public function test_it_rejects_an_oversized_pending_frame(): void
@@ -89,7 +110,7 @@ final class BencodeStreamDecoderTest extends TestCase
         $stream = new BencodeStreamDecoder();
         $this->expectException(BencodeException::class);
         $this->expectExceptionMessage('buffer');
-        $stream->feed('33554432:' . str_repeat('a', 16 * 1024 * 1024));
+        $stream->feed('d4:code33554432:' . str_repeat('a', 16 * 1024 * 1024));
     }
 
     public function test_it_returns_nothing_until_a_frame_is_complete(): void

@@ -69,19 +69,19 @@ final readonly class PhelFnNormalizer implements PhelFnNormalizerInterface
             }
 
             $doc = ScalarCoercion::toString($meta[Keyword::create('doc')] ?? null);
-            $parsed = DocstringSignatureParser::parse($doc);
-            $signatures = $parsed['signatures'];
-            $description = $parsed['description'];
-
-            // A `defn` renders its arities into a fenced block at the top of
-            // the docstring, which is what the parser above reads. A bare `def`
-            // over an `fn` has no such block, so its signatures come from the
-            // `arglists` metadata the analyzer already wrote for both (#3012).
+            // Signatures come from the `:arglists` the analyzer writes for
+            // every fn def. Only without them is a leading fenced `phel` block
+            // in the docstring read as signatures, since a docstring may also
+            // open with a fenced example.
+            $signatures = ArglistSignatureParser::fromMeta(
+                $meta[Keyword::create('arglists')] ?? null,
+                $this->extractNameWithoutNamespace($fnName),
+            );
+            $description = $doc;
             if ($signatures === []) {
-                $signatures = ArglistSignatureParser::parse(
-                    ScalarCoercion::toString($meta['arglists'] ?? null),
-                    $this->extractNameWithoutNamespace($fnName),
-                );
+                $parsed = DocstringSignatureParser::parse($doc);
+                $signatures = $parsed['signatures'];
+                $description = $parsed['description'];
             }
 
             $namespace = $this->extractNamespace($fnName);

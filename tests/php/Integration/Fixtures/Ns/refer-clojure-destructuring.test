@@ -56,10 +56,13 @@ $k_17 = $__phel_7_16;
   static fn() => \Phel::locationMeta(
     \Phel::location("Ns/refer-clojure-destructuring.test", 5, 0),
     \Phel::location("Ns/refer-clojure-destructuring.test", 5, 35),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(f x)\n```\n",
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[x]",
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("x"))
+      ])
+    ]),
     \Phel\Lang\Keyword::create("tag"), "int"
   )
 );

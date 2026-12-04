@@ -11,6 +11,8 @@ use Phel\Lang\BigDecimal;
 use Phel\Lang\BigInt;
 use PHPUnit\Framework\TestCase;
 
+use function strlen;
+
 final class BigDecimalTest extends TestCase
 {
     public function test_from_string_integer(): void
@@ -176,5 +178,32 @@ final class BigDecimalTest extends TestCase
         self::assertSame(1.5, BigDecimal::fromString('1.5')->toFloat());
         self::assertSame(-1.1, BigDecimal::fromString('-1.1')->toFloat());
         self::assertSame(1500.0, BigDecimal::fromString('1.5e3')->toFloat());
+    }
+
+    public function test_from_string_rejects_an_exponent_past_the_limit(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('exponent out of range');
+
+        BigDecimal::fromString('1e99999999');
+    }
+
+    public function test_from_string_rejects_a_negative_exponent_past_the_limit(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        BigDecimal::fromString('1e-1001');
+    }
+
+    public function test_from_string_rejects_an_exponent_that_overflows_an_int(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        BigDecimal::fromString('1e99999999999999999999');
+    }
+
+    public function test_from_string_accepts_an_exponent_at_the_limit(): void
+    {
+        self::assertSame(1001, strlen(BigDecimal::fromString('1e1000')->toPlainString()));
     }
 }

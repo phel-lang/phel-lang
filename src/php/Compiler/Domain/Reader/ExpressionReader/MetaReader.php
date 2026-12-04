@@ -47,6 +47,10 @@ final readonly class MetaReader
             throw ReaderException::forNode($node, $root, 'Metadata can only applied to classes that implement MetaInterface');
         }
 
+        if ($object instanceof Keyword) {
+            throw ReaderException::forNode($node, $root, 'Metadata cannot be applied to a keyword');
+        }
+
         $objMeta = $object->getMeta() ?? Phel::map();
         foreach ($meta as $k => $v) {
             if ($k) {

@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Phel\Api\Application;
 
+use Phel\Lang\Collections\LinkedList\PersistentListInterface;
+use Phel\Lang\Collections\Vector\PersistentVectorInterface;
+use Phel\Shared\Printer\Printer;
+
+use function is_string;
 use function sprintf;
 use function str_starts_with;
 use function strlen;
@@ -11,25 +16,28 @@ use function substr;
 use function trim;
 
 /**
- * Turns the `arglists` metadata a `def` carries into displayable signatures.
+ * Turns a def's `:arglists` metadata into displayable signatures.
  *
- * `DefArglistBuilder` writes one of two shapes, both as a single-line string:
- *
- * - single arity, the parameter vector on its own: `[f & colls]`
- * - multi arity, every vector wrapped in one pair of parens:
- *   `([] [a] [a b] [a b c] [a b c & more])`
- *
- * A `defn` never needs this. The macro renders the same arities into a fenced
- * block at the top of the docstring, and {@see DocstringSignatureParser} reads
- * them from there. A bare `def` over an `fn` has no such block, which is why
- * `(def list ... (fn ([] ...) ([a] ...)))` reported no signature at all while
- * `hash-set` reported five (#3012). The metadata was always correct; nothing
- * on this path read it.
+ * `DefArglistBuilder` stores a list of parameter vectors, one per arity, as
+ * Clojure does: `([f & colls])` or `([] [a] [a b & more])`. Printed, that is
+ * the string shape {@see self::parse()} reads.
  *
  * @internal
  */
 final readonly class ArglistSignatureParser
 {
+    /**
+     * @return list<string>
+     */
+    public static function fromMeta(mixed $arglists, string $name): array
+    {
+        if ($arglists instanceof PersistentListInterface || $arglists instanceof PersistentVectorInterface) {
+            return self::parse(Printer::readable()->print($arglists), $name);
+        }
+
+        return is_string($arglists) ? self::parse($arglists, $name) : [];
+    }
+
     /**
      * @return list<string>
      */

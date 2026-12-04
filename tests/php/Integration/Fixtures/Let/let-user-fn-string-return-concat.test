@@ -15,10 +15,13 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Let/let-user-fn-string-return-concat.test", 1, 0),
     \Phel::location("Let/let-user-fn-string-return-concat.test", 1, 54),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(make-greeting name)\n```\n",
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[name]",
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("name"))
+      ])
+    ]),
     \Phel\Lang\Keyword::create("tag"), "string"
   )
 );
@@ -38,10 +41,13 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Let/let-user-fn-string-return-concat.test", 2, 0),
     \Phel::location("Let/let-user-fn-string-return-concat.test", 2, 74),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(greet-twice name)\n```\n",
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[name]",
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("name"))
+      ])
+    ]),
     \Phel\Lang\Keyword::create("tag"), "string"
   )
 );

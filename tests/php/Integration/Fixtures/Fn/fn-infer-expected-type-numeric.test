@@ -14,10 +14,14 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Fn/fn-infer-expected-type-numeric.test", 1, 0),
     \Phel::location("Fn/fn-infer-expected-type-numeric.test", 1, 54),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(rrange lo hi)\n```\n",
     "min-arity", 2,
     "is-variadic", false,
-    "arglists", "[lo hi]",
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("lo")),
+        (\Phel\Lang\Symbol::create("hi"))
+      ])
+    ]),
     \Phel\Lang\Keyword::create("tag"), "int"
   )
 );

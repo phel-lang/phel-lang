@@ -16,10 +16,15 @@
   static fn() => \Phel::locationMeta(
     \Phel::location("Call/apply-fixed-arity-direct.test", 1, 0),
     \Phel::location("Call/apply-fixed-arity-direct.test", 1, 29),
-    \Phel\Lang\Keyword::create("doc"), "```phel\n(add3 a b c)\n```\n",
     "min-arity", 3,
     "is-variadic", false,
-    "arglists", "[a b c]"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("a")),
+        (\Phel\Lang\Symbol::create("b")),
+        (\Phel\Lang\Symbol::create("c"))
+      ])
+    ])
   )
 );
 (\Phel\Lang\Registry::readRoot("user", "add3"))->__invoke(1, 2, 3);

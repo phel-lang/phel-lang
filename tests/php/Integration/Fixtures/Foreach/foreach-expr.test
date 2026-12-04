@@ -22,6 +22,8 @@
     \Phel::location("Foreach/foreach-expr.test", 3, 18),
     "min-arity", 0,
     "is-variadic", false,
-    "arglists", "[]"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([])
+    ])
   )
 );

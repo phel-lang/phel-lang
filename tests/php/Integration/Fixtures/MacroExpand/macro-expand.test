@@ -23,7 +23,11 @@
     \Phel\Lang\Keyword::create("macro"), true,
     "min-arity", 1,
     "is-variadic", false,
-    "arglists", "[n]"
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("n"))
+      ])
+    ])
   )
 );
 (1 + 1);

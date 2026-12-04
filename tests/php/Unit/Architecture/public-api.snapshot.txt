@@ -1163,7 +1163,7 @@ final class Phel\Lang\Keyword extends Phel\Lang\AbstractType implements Phel\Lan
   public function identical(mixed $other): bool
   public function setEndLocation(?Phel\Lang\SourceLocation $endLocation): static
   public function setStartLocation(?Phel\Lang\SourceLocation $startLocation): static
-  public function withMeta(?Phel\Lang\Collections\Map\PersistentMapInterface $meta): static
+  public function withMeta(?Phel\Lang\Collections\Map\PersistentMapInterface $meta): never
   public static function create(string $name, ?string $namespace = null): Phel\Lang\Keyword
   public static function createForNamespace(?string $namespace, string $name): Phel\Lang\Keyword
 

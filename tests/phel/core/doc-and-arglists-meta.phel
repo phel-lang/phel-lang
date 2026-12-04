@@ -1,0 +1,54 @@
+(ns phel-test.core.doc-and-arglists-meta
+  (:require phel.test :refer [deftest is]))
+
+;; As in Clojure: `:doc` is the docstring as written, and `:arglists` is a
+;; list of the source parameter vectors, one per arity in source order.
+
+(defn- adds "Adds." [a b] a)
+
+(defn- no-doc [x] x)
+
+(defn- multi
+  "Several arities."
+  ([] 0)
+  ([x] x)
+  ([x y & more] more))
+
+(defn- destructures [{:keys [a]} [b c] & {:as opts}] a)
+
+(defmacro- my-when "Like when." [test & body] `(if ~test (do ~@body) nil))
+
+(defprotocol Greeter
+  (greet [this] [this name] "Greets."))
+
+(def- spelled-out {:arglists '([coll])} (fn [x] x))
+
+(deftest test-doc-is-the-docstring-as-written
+  (is (= "Adds." (:doc (meta (var adds)))))
+  (is (= "Several arities." (:doc (meta (var multi)))))
+  (is (nil? (:doc (meta (var no-doc)))))
+  (is (= "Like when." (:doc (meta (var my-when)))))
+  (is (= "Greets." (:doc (meta (var greet))))))
+
+(deftest test-arglists-hold-the-parameter-vectors
+  (is (= '([a b]) (:arglists (meta (var adds)))))
+  (is (= '([] [x] [x y & more]) (:arglists (meta (var multi)))))
+  (is (= '([{:keys [a]} [b c] & {:as opts}]) (:arglists (meta (var destructures)))))
+  (is (= '([test & body]) (:arglists (meta (var my-when)))) "a macro hides &form and &env")
+  (is (= '([this] [this name]) (:arglists (meta (var greet))))))
+
+(deftest test-arglists-spelled-out-win
+  (is (= '([coll]) (:arglists (meta (var spelled-out))))))
+
+(deftest test-no-string-arglists-key
+  (is (not (contains? (meta (var adds)) "arglists")))
+  (is (not (contains? (meta (var inc)) "arglists"))))
+
+(defn- memo "Memoized." {:memoize true} [n] n)
+
+(defn- memo-lru {:memoize-lru 2} ([] 0) ([n] n))
+
+(deftest test-memoized-defs-keep-their-arglists
+  (is (= '([n]) (:arglists (meta (var memo)))))
+  (is (= "Memoized." (:doc (meta (var memo)))))
+  (is (= '([] [n]) (:arglists (meta (var memo-lru))))))
