@@ -125,7 +125,7 @@ For user-facing changes (`feat:`, `fix:`), update `CHANGELOG.md` under `## Unrel
 
 ## AI Tooling
 
-[.agnostic-ai/](../.agnostic-ai/) is the single source for the agent config used on this repository. [agnostic-ai](https://github.com/Chemaclass/agnostic-ai) generates Claude Code (`.claude/`, `CLAUDE.md`) and Codex (`.codex/`, `.agents/`, `AGENTS.md`) from it. The generated files are gitignored, so run `sync` after cloning and after every spec change. `agnostic-ai.yaml` requires 0.101.0 or later, the version CI runs; `agnostic-ai upgrade` installs the latest.
+[.agnostic-ai/](../.agnostic-ai/) is the single source for the agent config used on this repository. [agnostic-ai](https://github.com/Chemaclass/agnostic-ai) generates Claude Code (`.claude/`, `CLAUDE.md`) and Codex (`.codex/`, `.agents/`, `AGENTS.md`) from it. The instructions (`CLAUDE.md`, every `AGENTS.md`, `.claude/rules/`) are committed, so cloud agents such as Claude Code on the web and Codex Cloud read them from a fresh clone. Settings, hooks, skills and agents stay gitignored, so run `sync` after cloning and after every spec change, and commit the instruction files it changes. After a rebase, resolve a conflict in a generated file by running `sync`. `agnostic-ai.yaml` requires 0.102.0 or later, the version CI runs; `agnostic-ai upgrade` installs the latest.
 
 Each PHP module is documented by a rule scoped to its directory, `.agnostic-ai/rules/module-<name>.md`. Sync emits it as `src/php/<Module>/AGENTS.md` for Codex and as a path-scoped rule under `.claude/rules/` for Claude Code. Edit the rule, not the output.
 

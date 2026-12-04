@@ -24,5 +24,5 @@ Put content in the file whose reader needs it. Link instead of copying.
 | `.agnostic-ai/` | Agents | Repository policy, skills, agents. Generates `AGENTS.md` and the root `CLAUDE.md`. |
 | `resources/agents/` | Agents in user projects | How to build apps with Phel. Shipped by `phel agent-install`. |
 
-- Never link to `AGENTS.md`, the root `CLAUDE.md`, `.claude/` or `.codex/` from tracked docs. They are generated and gitignored, so the link is dead on GitHub.
+- Never link to `AGENTS.md`, the root `CLAUDE.md`, `.claude/` or `.codex/` from tracked docs. Link the spec under `.agnostic-ai/` instead: settings, skills and agents are gitignored, so their link is dead on GitHub, and a generated instruction file moves when its spec's scope changes.
 - A user-facing guide belongs on phel-lang.org. Link it from `README.md` or `docs/README.md`.
