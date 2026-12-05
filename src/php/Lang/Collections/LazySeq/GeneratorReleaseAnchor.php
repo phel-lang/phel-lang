@@ -16,7 +16,7 @@ use function register_shutdown_function;
 use function spl_object_id;
 
 /**
- * Holds the generator of about one in 128 seqs that
+ * Holds the generator of about one in 64 seqs that
  * {@see ChunkedSeq::fromGenerator()} builds, until the seq is first read. A
  * generator holds the seq it reads from, often another unread generator seq,
  * and PHP frees such a nest recursively with no stack guard. When its seq is
@@ -25,23 +25,31 @@ use function spl_object_id;
  * the seqs between two anchors. The other seqs carry no destructor.
  *
  * Limits:
- * - Anchors fall 64 to 191 builds apart, so a nest built in one loop gets one
- *   at least every 191 levels. A loop that builds other generator seqs between
- *   two levels gets them at random: about one level in 128 on average, with
- *   longer runs. A release recurses through up to two runs.
+ * - Anchors fall 32 to 95 builds apart, so a nest built in one loop gets one at
+ *   least every 95 levels. A loop that builds other generator seqs between two
+ *   levels gets them at random, so the bound is statistical, not hard. A release
+ *   recurses through the top run plus the longest run below it: with 0 to 400
+ *   other builds per level, the worst measured was 1,379 levels over 200,000
+ *   levels and 1,536 over 2,000,000. The shallowest crash measured in a fiber
+ *   with the default 2 MB `fiber.stack_size` was 4,393 levels (a `map` whose
+ *   function closes over the seq), so 2 MB and 1 MB fibers are safe; 512 KB
+ *   holds only plain `take` and `drop` nests, and 256 KB does not.
  * - A read seq keeps its generator in a thunk, not here, so a deep nest of read
  *   seqs still frees recursively. Reading one that deep hits PHP's stack limit
  *   first.
- * - Once PHP's shutdown starts, or while the cycle collector runs, generators
- *   are kept, never freed: they wait for the next release or the next anchor
- *   built. PHP runs a destructor once, so a nest in a garbage cycle has spent
- *   anchors after a collection and frees recursively, as before this class.
+ * - While the cycle collector runs, generators are kept and wait for the next
+ *   release or the next anchor built. PHP runs a destructor once, so a nest in
+ *   a garbage cycle has spent anchors after a collection and frees recursively,
+ *   as before this class.
+ * - Once the shutdown functions are done, generators are kept until the process
+ *   ends. A shutdown function that registers another postpones that mark, so
+ *   seqs released in either are still freed as they go.
  * - An error thrown by a destructor during a drain that building an anchor ran
  *   waits for the next release, possibly in another fiber, and is lost if the
  *   process ends before one.
- * - `exit()` inside a shutdown function skips the hook that marks shutdown, so
- *   PHP's destructor pass can then take the generator of an unread seq still
- *   in use, and a destructor that reads that seq later gets a `LogicException`.
+ * - `exit()` inside a shutdown function skips the shutdown mark, so PHP's
+ *   destructor pass can then take the generator of an unread seq still in use,
+ *   and a destructor that reads that seq later gets a `LogicException`.
  * - A fatal error, such as running out of memory, skips destructors, so a deep
  *   nest still alive then is freed recursively at shutdown and can crash.
  *
@@ -55,14 +63,19 @@ final class GeneratorReleaseAnchor
     /** @var list<Generator<mixed, mixed>> */
     private static array $kept = [];
 
-    /** False, or who drains the graveyard: true outside a fiber, else the fiber's id. */
-    private static int|bool $burying = false;
+    /** Whether a drain runs on the main stack, which no fiber can suspend. */
+    private static bool $mainDraining = false;
+
+    /** False, or the id of the fiber whose drain runs. */
+    private static int|false $fiberDraining = false;
 
     private static ?Throwable $deferredError = null;
 
     private static bool $shutdownHooked = false;
 
     private static bool $shuttingDown = false;
+
+    private static bool $activeSinceMark = false;
 
     private static int $gapState = 0;
 
@@ -83,6 +96,7 @@ final class GeneratorReleaseAnchor
             return;
         }
 
+        self::$activeSinceMark = true;
         if (self::$shuttingDown || gc_status()['running']) {
             self::$kept[] = $generator;
 
@@ -117,11 +131,11 @@ final class GeneratorReleaseAnchor
             self::$shutdownHooked = true;
             // Registered from a shutdown function, so it runs after the ones the program registered.
             register_shutdown_function(static function (): void {
-                register_shutdown_function(static function (): void {
-                    self::$shuttingDown = true;
-                });
+                register_shutdown_function(self::markShutdown(...));
             });
         }
+
+        self::$activeSinceMark = true;
 
         // Generators kept during a collection or left by a dropped fiber wait for a drain.
         // Its errors wait for the next release, so they never cost this build its seq.
@@ -154,7 +168,7 @@ final class GeneratorReleaseAnchor
     }
 
     /**
-     * How many generator seqs to build before the next anchor: 64 to 191, picked by
+     * How many generator seqs to build before the next anchor: 32 to 95, picked by
      * the top bits of a full-period generator. A fixed period could lock onto a loop
      * that builds that many seqs per nesting level and never anchor its nest.
      */
@@ -162,21 +176,43 @@ final class GeneratorReleaseAnchor
     {
         self::$gapState = (self::$gapState * 1103515245 + 12345) & 0x7FFFFFFF;
 
-        return 64 + (self::$gapState >> 24);
+        return 32 + (self::$gapState >> 25);
+    }
+
+    /**
+     * Marks PHP's destructor pass, which comes after every shutdown function. While
+     * seqs are still built or released, a shutdown function another one registered
+     * may follow, so this registers itself again to stay last.
+     */
+    private static function markShutdown(): void
+    {
+        if (self::$activeSinceMark) {
+            self::$activeSinceMark = false;
+            register_shutdown_function(self::markShutdown(...));
+
+            return;
+        }
+
+        self::$shuttingDown = true;
     }
 
     private static function isDrainingHere(): bool
     {
-        $owner = self::$burying;
+        $fiber = Fiber::getCurrent();
 
-        return $owner === true
-            || ($owner !== false && ($fiber = Fiber::getCurrent()) instanceof Fiber && $owner === spl_object_id($fiber));
+        return $fiber instanceof Fiber ? self::$fiberDraining === spl_object_id($fiber) : self::$mainDraining;
     }
 
     private static function drain(): ?Throwable
     {
         $fiber = Fiber::getCurrent();
-        self::$burying = $fiber instanceof Fiber ? spl_object_id($fiber) : true;
+        $inFiber = $fiber instanceof Fiber;
+        if ($fiber instanceof Fiber) {
+            self::$fiberDraining = spl_object_id($fiber);
+        } else {
+            self::$mainDraining = true;
+        }
+
         // A drain can be suspended with this frame; holding the fiber would keep it alive.
         unset($fiber);
         $error = null;
@@ -202,8 +238,12 @@ final class GeneratorReleaseAnchor
                 }
             }
         } finally {
-            // Never back to an earlier owner: drains in two fibers can end in either order.
-            self::$burying = false;
+            // Never back to an earlier fiber: drains in two fibers can end in either order.
+            if ($inFiber) {
+                self::$fiberDraining = false;
+            } else {
+                self::$mainDraining = false;
+            }
         }
 
         return $error;

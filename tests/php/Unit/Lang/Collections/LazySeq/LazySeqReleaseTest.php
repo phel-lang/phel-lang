@@ -200,6 +200,7 @@ final class LazySeqReleaseTest extends TestCase
     #[RunInSeparateProcess]
     public function test_nested_unread_takes_over_unrealized_maps_are_released(): void
     {
+        // Guards the mixed nest; `LazySeq`'s own release queue already cuts it without anchors.
         $log = new ArrayObject();
         $seq = ChunkedSeq::fromGenerator($this->hasher, $this->equalizer, $this->ints(10, $log, $this->marker($log)));
         for ($i = 0; $i < 100_000; ++$i) {
@@ -349,18 +350,78 @@ final class LazySeqReleaseTest extends TestCase
         use Phel\Lang\Equalizer;
         use Phel\Lang\Hasher;
         use Phel\Lang\Seq;
-        final class Held { public static ?ChunkedSeq $seq = null; }
         $seq = ChunkedSeq::fromGenerator(new Hasher(), new Equalizer(), Seq::range(0, 10, 1));
         for ($i = 0; $i < 100_000; ++$i) {
             $seq = ChunkedSeq::fromGenerator(new Hasher(), new Equalizer(), Seq::drop(1, $seq));
         }
-        Held::$seq = $seq;
-        unset($seq);
         register_shutdown_function(static function (): void { echo 'shutdown'; });
         PHP, dirname(__DIR__, 6) . '/vendor/autoload.php']);
 
         $this->assertSame(0, $process->exitCode, $process->stderr);
         $this->assertSame('shutdown', $process->stdout);
+    }
+
+    /**
+     * A generator `finally` run by a main-stack drain can start a fiber. That
+     * fiber drains its own releases instead of leaving them to the main drain.
+     */
+    #[RunInSeparateProcess]
+    public function test_a_fiber_started_inside_a_main_stack_drain_frees_its_own_releases(): void
+    {
+        $fiberLog = new ArrayObject();
+        $starter = (function () use ($fiberLog): Generator {
+            try {
+                yield 0;
+            } finally {
+                $fiber = new Fiber(function () use ($fiberLog): void {
+                    $log = new ArrayObject();
+                    $seq = $this->nestedUnread(100_000, 'take', $log);
+                    unset($seq);
+                    $fiberLog[] = $log->getArrayCopy();
+                });
+                $fiber->start();
+            }
+        })();
+        $starter->current();
+
+        $seq = ChunkedSeq::fromGenerator($this->hasher, $this->equalizer, $this->ints(10, new ArrayObject()));
+        for ($i = 0; $i < 1_000; ++$i) {
+            $seq = ChunkedSeq::fromGenerator($this->hasher, $this->equalizer, $this->take(5, $seq, $i === 500 ? $starter : null));
+        }
+
+        unset($starter, $seq);
+
+        $this->assertSame([['released']], $fiberLog->getArrayCopy());
+    }
+
+    /**
+     * A shutdown function registered by another runs after the first shutdown
+     * mark, which then registers itself again, so seqs dropped there are freed.
+     */
+    public function test_unread_seqs_dropped_in_a_nested_shutdown_function_are_freed(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-d', 'memory_limit=-1', '-r', <<<'PHP'
+        require $argv[1];
+        use Phel\Lang\Collections\LazySeq\ChunkedSeq;
+        use Phel\Lang\Equalizer;
+        use Phel\Lang\Hasher;
+        use Phel\Lang\Seq;
+        for ($i = 0; $i < 300; ++$i) {
+            ChunkedSeq::fromGenerator(new Hasher(), new Equalizer(), Seq::take(1, [1]));
+        }
+        register_shutdown_function(static function (): void {
+            register_shutdown_function(static function (): void {
+                $before = memory_get_usage();
+                for ($i = 0; $i < 20_000; ++$i) {
+                    ChunkedSeq::fromGenerator(new Hasher(), new Equalizer(), Seq::take(1, [str_repeat('x', 4096)]));
+                }
+                echo memory_get_usage() - $before < 1_000_000 ? 'freed' : 'kept';
+            });
+        });
+        PHP, dirname(__DIR__, 6) . '/vendor/autoload.php']);
+
+        $this->assertSame(0, $process->exitCode, $process->stderr);
+        $this->assertSame('freed', $process->stdout);
     }
 
     public function test_an_ordinary_generator_seq_carries_no_destructor(): void
@@ -376,9 +437,9 @@ final class LazySeqReleaseTest extends TestCase
             }
         }
 
-        // Anchors fall at least 64 builds apart.
+        // Anchors fall at least 32 builds apart.
         $this->assertGreaterThan(0, $anchored);
-        $this->assertLessThanOrEqual(16, $anchored);
+        $this->assertLessThanOrEqual(32, $anchored);
     }
 
     #[RunInSeparateProcess]

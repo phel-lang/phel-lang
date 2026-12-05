@@ -107,6 +107,8 @@ These Shared and Lang classes are internal despite their namespace:
 - `Phel\Shared\Exceptions\SourceMappedErrorHandler`
 - `Phel\Lang\RegexDelimiter`
 - `Phel\Lang\Collections\LinkedList\ReleaseAnchorList`
+- `Phel\Lang\Collections\LazySeq\GeneratorReleaseAnchor`
+- `Phel\Lang\Collections\ReleaseErrors`
 
 The same applies to these individual methods on otherwise public classes:
 `OptimizationLevel::pin()`, `NoColor::followOutput()`,
