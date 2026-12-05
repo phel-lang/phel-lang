@@ -69,6 +69,16 @@ final class PersistentSortedSet extends AbstractPersistentSet
     }
 
     /**
+     * @internal `empty` rebuilds from this; the adapted comparator would be wrapped again on every pass
+     *
+     * @return ?Closure(mixed, mixed): (bool|int)
+     */
+    public function getUserComparator(): ?Closure
+    {
+        return $this->map instanceof PersistentSortedMap ? $this->map->getComparator() : null;
+    }
+
+    /**
      * Returns the comparator of the underlying sorted map: the user comparator
      * adapted to always return an int, or the natural-order default.
      *
