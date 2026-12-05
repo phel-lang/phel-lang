@@ -282,7 +282,7 @@ final readonly class McpConfigInstaller
             }
 
             $file = $records . '/' . $name;
-            $record = is_readable($file) ? json_decode((string) file_get_contents($file), true) : null;
+            $record = is_file($file) && is_readable($file) ? json_decode((string) file_get_contents($file), true) : null;
             if (!is_array($record) || !is_array($record['mcps'] ?? null)) {
                 continue;
             }

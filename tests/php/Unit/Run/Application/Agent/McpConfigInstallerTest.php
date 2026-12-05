@@ -126,6 +126,28 @@ final class McpConfigInstallerTest extends TestCase
         $this->projectRoot = dirname($this->projectRoot);
     }
 
+    public function test_a_folder_named_like_a_pack_record_is_skipped_quietly(): void
+    {
+        mkdir($this->projectRoot . '/.cursor');
+        file_put_contents($this->projectRoot . '/.cursor/mcp.json', '{"mcpServers": {"phel":{"args":["vendor/bin/phel","mcp"],"command":"php","type":"stdio"}}}');
+        mkdir($this->projectRoot . '/.agnostic-ai/applied/d.json', 0o755, true);
+        $this->givenPackRecord('z-pack.json');
+        $errors = [];
+        set_error_handler(static function (int $level, string $message) use (&$errors): bool {
+            $errors[] = $message;
+
+            return true;
+        });
+
+        try {
+            self::assertTrue($this->installer->hasPackEntry($this->projectRoot, $this->target('cursor')));
+        } finally {
+            restore_error_handler();
+        }
+
+        self::assertSame([], $errors);
+    }
+
     public function test_a_pack_record_does_not_cover_an_entry_changed_since(): void
     {
         mkdir($this->projectRoot . '/.cursor');
