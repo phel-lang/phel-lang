@@ -39,6 +39,82 @@
   (is (= 42 (walk inc identity 42))
       "walk returns non-collections as-is"))
 
+;; ----------------------
+;; walk over lazy and seq
+;; ----------------------
+
+(deftest test-walk-lazy-seqs
+  (is (= '(:x 4) (prewalk-replace {3 :x} (map inc [2 3])))
+      "prewalk-replace walks a lazy map seq")
+  (is (= '(:x 4) (postwalk-replace {3 :x} (map inc [2 3])))
+      "postwalk-replace walks a lazy map seq")
+  (is (= '(1 :x) (postwalk-replace {3 :x} (filter odd? [1 2 3])))
+      "postwalk-replace walks a lazy filter seq")
+  (is (= '(1 2 :x 4) (postwalk-replace {3 :x} (map inc (range 4))))
+      "postwalk-replace walks a seq built over range")
+  (is (= '(0 1 :x) (postwalk-replace {2 :x} (range 3)))
+      "postwalk-replace walks range")
+  (is (= '(1 :x 3) (postwalk-replace {2 :x} (concat [1] [2 3])))
+      "postwalk-replace walks concat")
+  (is (= '(1 :x) (postwalk-replace {2 :x} (lazy-seq (cons 1 (lazy-seq (cons 2 nil))))))
+      "postwalk-replace walks a hand-rolled lazy-seq")
+  (is (= '(:x 3) (postwalk-replace {2 :x} (seq [2 3])))
+      "postwalk-replace walks the seq view of a vector"))
+
+(deftest test-walk-cons-cell
+  (let [c (next (map inc [1 2 3]))]
+    (is (php/instanceof c Phel.Lang.Collections.LazySeq.Cons)
+        "the fixture is a Cons cell")
+    (is (= '(:x 4) (postwalk-replace {3 :x} c))
+        "postwalk-replace walks a Cons cell")))
+
+(deftest test-walk-nested-seqs
+  (is (= [1 '(:x 3)] (postwalk-replace {2 :x} [1 (map inc [1 2])]))
+      "a seq nested in a vector is walked")
+  (is (= {:a '(:x 3)} (postwalk-replace {2 :x} {:a (map inc [1 2])}))
+      "a seq nested in a map is walked")
+  (is (= '((:x 3) (4 5)) (postwalk-replace {2 :x} (map (fn [v] (map inc v)) [[1 2] [3 4]])))
+      "a seq of seqs is walked at every level"))
+
+(deftest test-walk-seq-result-type
+  (let [result (walk inc identity (map inc [1 2]))]
+    (is (seq? result) "a walked seq is a seq")
+    (is (not (vector? result)) "a walked seq is not a vector")
+    (is (not (list? result)) "a walked seq is not a list")
+    (is (= '(3 4) result) "a walked seq holds the walked elements")))
+
+(deftest test-walk-seq-is-eager
+  (let [visited (atom 0)
+        result  (walk (fn [x] (swap! visited inc) x) identity (map identity [1 2 3]))]
+    (is (= 3 (deref visited)) "every element is visited before the result is read")
+    (is (= '(1 2 3) result) "the result holds every element")
+    (is (= 3 (deref visited)) "reading the result visits nothing again")))
+
+(deftest test-walk-seq-edge-cases
+  (is (= '() (postwalk identity (map inc [])))
+      "an empty lazy seq walks to an empty seq")
+  (is (not (lazy-seq? (postwalk identity (map inc []))))
+      "an empty lazy seq is rebuilt, not returned as is")
+  (is (= '(nil :x nil) (postwalk-replace {1 :x} (map identity [nil 1 nil])))
+      "nil elements are kept")
+  (let [source (map inc [1 2 3])]
+    (postwalk-replace {2 :x} source)
+    (is (= '(2 3 4) source) "the source seq is unchanged by the walk")))
+
+(deftest test-walk-seq-leaves
+  (is (= "abc" (postwalk-replace {"a" :x} "abc"))
+      "a string stays a leaf")
+  (let [arr (php-indexed-array 1 2)]
+    (is (= arr (postwalk-replace {1 :x} arr))
+        "a PHP array stays a leaf")))
+
+(defmacro walk-seq-do [& body]
+  (postwalk identity (cons 'do (map identity body))))
+
+(deftest test-walk-seq-in-macro
+  (is (= 3 (walk-seq-do 1 2 3))
+      "a macro can return a walked lazy seq as code"))
+
 ;; --------
 ;; postwalk
 ;; --------
@@ -101,7 +177,10 @@
       "keywordize-keys converts string keys to keywords")
   (is (= {:a {:b 1}}
          (keywordize-keys {"a" {"b" 1}}))
-      "keywordize-keys works recursively"))
+      "keywordize-keys works recursively")
+  (is (= '({:a 1} {:b 2})
+         (keywordize-keys (map identity [{"a" 1} {"b" 2}])))
+      "keywordize-keys walks into a seq of maps"))
 
 ;; ---------------
 ;; stringify-keys

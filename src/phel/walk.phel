@@ -1,7 +1,7 @@
 (ns phel.walk)
 
 (defn walk
-  "Traverses `form`, an arbitrary data structure. Applies `inner` to each element of `form`, building up a data structure of the same type, then applies `outer` to the result. Recognizes vectors, lists, hash-maps, and hash-sets. Other types are returned as-is."
+  "Traverses `form`, an arbitrary data structure. Applies `inner` to each element of `form`, building up a data structure of the same type, then applies `outer` to the result. Recognizes vectors, lists, seqs, hash-maps, and hash-sets. Other types are returned as-is. A seq, lazy or not, is realized in full, so an infinite seq never returns."
   {:doc "Generic tree walker for nested data structures."
    :see-also ["postwalk" "prewalk"]
    :example "(walk inc identity [1 2 3]) ; => [2 3 4]"}
@@ -42,10 +42,18 @@
      (persistent (for [x :in form :reduce [acc (transient (hash-set))]]
                    (conj! acc (inner x))))
 
+     (seq? form)
+     ;; Lazy seqs, `Cons` cells and seq views, realized eagerly as Clojure's
+     ;; `doall` does. Not `(doall (map ...))`: Phel's `doall` returns a vector.
+     (let [arr (php/array)]
+       (foreach [x form]
+         (php/apush arr (inner x)))
+       (Phel/seqList arr))
+
      form)))
 
 (defn postwalk
-  "Performs a depth-first, post-order traversal of `form`. Calls `f` on each sub-form, uses `f`'s return value in place of the original. Walks into vectors, lists, hash-maps, and hash-sets."
+  "Performs a depth-first, post-order traversal of `form`. Calls `f` on each sub-form, uses `f`'s return value in place of the original. Walks into vectors, lists, seqs, hash-maps, and hash-sets. A seq is realized in full, so an infinite seq never returns."
   {:doc "Bottom-up tree walk — applies f after recursing into children."
    :see-also ["prewalk" "walk" "postwalk-replace"]
    :example "(postwalk #(if (int? %) (inc %) %) [1 [2 3]]) ; => [2 [3 4]]"}
@@ -53,7 +61,7 @@
   (walk #(postwalk f %) f form))
 
 (defn prewalk
-  "Like `postwalk`, but does a pre-order traversal (applies `f` before recursing into children)."
+  "Like `postwalk`, but does a pre-order traversal (applies `f` before recursing into children). A seq is realized in full, so an infinite seq never returns."
   {:doc "Top-down tree walk — applies f before recursing into children."
    :see-also ["postwalk" "walk" "prewalk-replace"]
    :example "(prewalk identity [1 [2 3]]) ; => [1 [2 3]]"}

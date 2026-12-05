@@ -47,6 +47,8 @@ final class StdlibWalkBench extends CoreBenchCase
 
     private mixed $nestedList = null;
 
+    private mixed $nestedSeq = null;
+
     /**
      * @Revs(1000)
      */
@@ -83,6 +85,16 @@ final class StdlibWalkBench extends CoreBenchCase
     public function bench_postwalk_list(): void
     {
         ($this->postwalk)($this->identity, $this->nestedList);
+    }
+
+    /**
+     * The seq branch: seq views of PHP arrays, which are seqs but not lists.
+     *
+     * @Revs(1000)
+     */
+    public function bench_postwalk_seq(): void
+    {
+        ($this->postwalk)($this->identity, $this->nestedSeq);
     }
 
     #[Override]
@@ -126,5 +138,12 @@ final class StdlibWalkBench extends CoreBenchCase
         }
 
         $this->nestedList = Phel::list($leaves);
+
+        $seqLeaves = [];
+        for ($i = 0; $i < self::WIDTH; ++$i) {
+            $seqLeaves[] = Phel::seqList([$i, 'n' . $i]);
+        }
+
+        $this->nestedSeq = Phel::seqList($seqLeaves);
     }
 }
