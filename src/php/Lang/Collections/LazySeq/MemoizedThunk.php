@@ -6,6 +6,7 @@ namespace Phel\Lang\Collections\LazySeq;
 
 use Fiber;
 use Phel\Lang\Collections\ReleaseErrors;
+use RuntimeException;
 use Throwable;
 
 use function array_pop;
@@ -14,6 +15,7 @@ use function gc_status;
 use function is_object;
 use function register_shutdown_function;
 use function spl_object_id;
+use function sprintf;
 
 /**
  * A wrapper around a thunk (nullary function) that memoizes its result.
@@ -34,11 +36,13 @@ final class MemoizedThunk
     private mixed $result = null;
 
     /**
-     * What the thunk threw. Rethrown on every later call: a generator behind
-     * the thunk is closed by the throw, so running it again would read as an
-     * empty rest instead of the error.
+     * What the thunk threw, as text: every later call throws a
+     * `RuntimeException` naming it, as a generator behind the thunk is closed
+     * by the throw and running it again would read as an empty rest. Not the
+     * error itself: its trace often holds the seq, a cycle that keeps the
+     * whole seq alive until the cycle collector runs.
      */
-    private ?Throwable $error = null;
+    private ?string $failure = null;
 
     /**
      * Results handed over by destructors that ran while a release was already
@@ -180,6 +184,14 @@ final class MemoizedThunk
     }
 
     /**
+     * @internal printers read it to show a seq without running its thunk
+     */
+    public function isRealized(): bool
+    {
+        return $this->realized;
+    }
+
+    /**
      * Invokes the thunk if not already invoked, and returns the memoized result.
      *
      * @return mixed The result of invoking the thunk
@@ -187,8 +199,8 @@ final class MemoizedThunk
     public function invoke(): mixed
     {
         if (!$this->realized) {
-            if ($this->error instanceof Throwable) {
-                throw $this->error;
+            if ($this->failure !== null) {
+                throw new RuntimeException($this->failure);
             }
 
             $fn = $this->fn;
@@ -196,7 +208,7 @@ final class MemoizedThunk
             try {
                 $this->result = $fn();
             } catch (Throwable $throwable) {
-                $this->error = $throwable;
+                $this->failure = sprintf('A generator-backed seq failed on an earlier read with %s: %s', $throwable::class, $throwable->getMessage());
 
                 throw $throwable;
             }

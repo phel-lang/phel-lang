@@ -1,0 +1,7 @@
+(ns lazy-body-error-script)
+
+(def runs (atom 0))
+
+(defn run [s] (doall s))
+
+(run (lazy-seq (cons 1 (lazy-seq (println "tail body run" (swap! runs inc)) (throw (ex-info "boom" {:rest (iterate inc 0)}))))))

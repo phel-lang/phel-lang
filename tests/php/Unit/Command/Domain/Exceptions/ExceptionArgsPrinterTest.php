@@ -10,6 +10,7 @@ use Phel\Shared\Printer\Printer;
 use Phel\Shared\Printer\PrinterInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use stdClass;
 
 final class ExceptionArgsPrinterTest extends TestCase
@@ -34,6 +35,18 @@ final class ExceptionArgsPrinterTest extends TestCase
         $argsPrinter = new ExceptionArgsPrinter(Printer::readable());
         $actual = $argsPrinter->parseArgsAsString([new stdClass(), 1]);
         self::assertSame(' #<stdClass> 1', $actual);
+    }
+
+    public function test_parse_args_as_string_marks_an_argument_that_throws_when_printed(): void
+    {
+        $printer = $this->createStub(PrinterInterface::class);
+        $printer->method('print')->willReturnCallback(static fn(mixed $arg): string => $arg === 'bad'
+            ? throw new RuntimeException('boom')
+            : (string) $arg);
+
+        $actual = new ExceptionArgsPrinter($printer)->parseArgsAsString(['bad', 'ok']);
+
+        self::assertSame(' #<unprintable: RuntimeException> ok', $actual);
     }
 
     #[DataProvider('providerBuildPhpArgsString')]

@@ -61,9 +61,14 @@ final readonly class Printer implements PrinterInterface
     /** @var WeakMap<object, mixed> */
     private WeakMap $printingAtoms;
 
+    /**
+     * @param bool $realizedOnly print only the realized part of a lazy seq, as
+     *                           an error report does, so printing runs no user code
+     */
     public function __construct(
         private bool $readable,
         private bool $withColor = false,
+        private bool $realizedOnly = false,
     ) {
         $this->printingAtoms = new WeakMap();
     }
@@ -130,8 +135,8 @@ final readonly class Printer implements PrinterInterface
             $form instanceof PersistentVectorInterface => new PersistentVectorPrinter($this),
             $form instanceof PersistentMapInterface => new PersistentMapPrinter($this),
             $form instanceof PersistentHashSetInterface => new PersistentHashSetPrinter($this),
-            $form instanceof Cons => new ConsPrinter($this),
-            $form instanceof LazySeqInterface => new LazySeqPrinter($this),
+            $form instanceof Cons => new ConsPrinter($this, $this->realizedOnly),
+            $form instanceof LazySeqInterface => new LazySeqPrinter($this, $this->realizedOnly),
             $form instanceof PersistentQueue => new PersistentQueuePrinter($this),
             $form instanceof Keyword => new KeywordPrinter($this->withColor),
             $form instanceof Symbol => new SymbolPrinter($this->withColor),

@@ -49,7 +49,7 @@
 (deftest test-a-failed-first-pull-throws-on-every-read
   (let [s (keep (fn [x] (when (= x 3) (throw (ex-info "boom" {}))) x) (range 10))]
     (is (thrown? \Phel\Lang\ExceptionInfo (first s)))
-    (is (thrown? \Phel\Lang\ExceptionInfo (vec s)))
+    (is (thrown-with-msg? \RuntimeException #"failed on an earlier read with Phel\\Lang\\ExceptionInfo: boom" (vec s)))
     (is (false? (realized? s)))))
 
 (deftest test-with-meta-copy-is-realized-once-the-original-is
@@ -64,13 +64,13 @@
 (deftest test-a-failed-later-chunk-throws-on-every-read
   (let [s (keep (fn [x] (when (= x 20) (throw (ex-info "boom" {}))) x) (range 100))]
     (is (thrown? \Phel\Lang\ExceptionInfo (count s)))
-    (is (thrown? \Phel\Lang\ExceptionInfo (count s)))))
+    (is (thrown-with-msg? \RuntimeException #"failed on an earlier read with Phel\\Lang\\ExceptionInfo: boom" (count s)))))
 
 (deftest test-a-failed-first-pull-throws-through-a-with-meta-copy
   (let [s (keep (fn [x] (when (= x 1) (throw (ex-info "boom" {}))) x) (range 10))
         m (with-meta s {:k 1})]
     (is (thrown? \Phel\Lang\ExceptionInfo (first m)))
-    (is (thrown? \Phel\Lang\ExceptionInfo (first s)))))
+    (is (thrown-with-msg? \RuntimeException #"failed on an earlier read with Phel\\Lang\\ExceptionInfo: boom" (first s)))))
 
 (def- self-reading (take-while (fn [_] (< (count self-reading) 3)) [1 2 3 4 5]))
 

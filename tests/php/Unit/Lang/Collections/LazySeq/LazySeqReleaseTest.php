@@ -22,6 +22,7 @@ use Throwable;
 
 use function count;
 use function dirname;
+use function gc_collect_cycles;
 use function in_array;
 use function set_time_limit;
 
@@ -72,6 +73,76 @@ final class LazySeqReleaseTest extends TestCase
 
         $this->assertSame(100_000, $fiber->getReturn());
         $this->assertSame(['released'], $log->getArrayCopy());
+    }
+
+    #[RunInSeparateProcess]
+    public function test_a_long_chain_whose_last_link_failed_is_released(): void
+    {
+        $hasher = $this->hasher;
+        $equalizer = $this->equalizer;
+        $log = new ArrayObject();
+        $marker = $this->marker($log);
+        $seq = new LazySeq($hasher, $equalizer, static function () use ($marker): never {
+            throw new RuntimeException('boom ' . $marker::class);
+        });
+        for ($i = 299_999; $i > 0; --$i) {
+            $next = $seq;
+            $seq = new LazySeq($hasher, $equalizer, static fn(): Cons => new Cons($hasher, $equalizer, $i, $next));
+        }
+
+        unset($next, $marker);
+
+        for ($round = 0; $round < 2; ++$round) {
+            try {
+                $this->walk($seq);
+                $this->fail('the last link throws');
+            } catch (RuntimeException $runtimeException) {
+                $this->assertStringStartsWith('boom', $runtimeException->getMessage());
+            }
+        }
+
+        unset($seq, $runtimeException);
+
+        $this->assertSame(['released'], $log->getArrayCopy());
+    }
+
+    /**
+     * The error's trace holds the seq as an argument of `walk()`, and with
+     * `$inError` the error holds it too. Keeping the error would make the
+     * chain a cycle, kept alive until the collector frees it recursively.
+     */
+    #[RunInSeparateProcess]
+    #[DataProvider('failedGeneratorSeqs')]
+    public function test_a_long_generator_seq_whose_last_element_failed_is_released(string $class, bool $inError): void
+    {
+        $log = new ArrayObject();
+        $holder = new ArrayObject();
+        $seq = $class::fromGenerator($this->hasher, $this->equalizer, $this->intsThenThrow(300_000, $this->marker($log), $inError ? $holder : null));
+        $holder['seq'] = $seq;
+
+        for ($round = 0; $round < 2; ++$round) {
+            try {
+                $this->walk($seq);
+                $this->fail('the last element throws');
+            } catch (RuntimeException) {
+            }
+        }
+
+        unset($seq, $holder);
+
+        $this->assertSame(['released'], $log->getArrayCopy());
+        gc_collect_cycles();
+    }
+
+    /**
+     * @return iterable<string, array{class-string, bool}>
+     */
+    public static function failedGeneratorSeqs(): iterable
+    {
+        yield 'lazy seq' => [LazySeq::class, false];
+        yield 'lazy seq, held by its error' => [LazySeq::class, true];
+        yield 'chunked seq' => [ChunkedSeq::class, false];
+        yield 'chunked seq, held by its error' => [ChunkedSeq::class, true];
     }
 
     #[RunInSeparateProcess]
@@ -791,6 +862,32 @@ final class LazySeqReleaseTest extends TestCase
         // chain, not when the generator finishes. A given `$last` takes its
         // place, to close a cycle through the seq.
         yield $last ?? $this->marker($log);
+    }
+
+    /**
+     * The marker first, so it is freed with the head of the chain, then ints,
+     * then an error in place of the last element, holding `$holder`.
+     *
+     * @param ArrayObject<string, mixed>|null $holder
+     *
+     * @return Generator<int, int|object>
+     */
+    private function intsThenThrow(int $n, object $marker, ?ArrayObject $holder = null): Generator
+    {
+        yield $marker;
+        for ($i = 1; $i < $n - 1; ++$i) {
+            yield $i;
+        }
+
+        throw new class($holder) extends RuntimeException {
+            /**
+             * @param ArrayObject<string, mixed>|null $held
+             */
+            public function __construct(public readonly ?ArrayObject $held)
+            {
+                parent::__construct('boom');
+            }
+        };
     }
 
     /**
