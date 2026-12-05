@@ -37,9 +37,11 @@ final readonly class McpConfigInstaller
     /**
      * The entry an install would write for this project.
      */
-    public function entryFor(string $projectRoot): McpServerEntry
+    public function entryFor(string $projectRoot, ?McpConfigTarget $target = null): McpServerEntry
     {
-        return $this->launcher->resolve($projectRoot);
+        $entry = $this->launcher->resolve($projectRoot);
+
+        return $target?->rootVariable === null ? $entry : $entry->rootedAt($target->rootVariable);
     }
 
     /**
@@ -50,7 +52,7 @@ final readonly class McpConfigInstaller
         $path = $projectRoot . '/' . $target->path;
         $existed = is_file($path);
         $contents = $existed ? $this->read($path) : '';
-        $entry = $this->entryFor($projectRoot);
+        $entry = $this->entryFor($projectRoot, $target);
 
         $updated = $this->edit($target, static fn(): string => $target->editor->withEntry($contents, $entry));
         $hadEntry = $target->editor->read($contents) instanceof McpServerEntry;
@@ -174,7 +176,7 @@ final readonly class McpConfigInstaller
             return McpConfigStatus::Missing;
         }
 
-        return $current->equals($this->entryFor($projectRoot)) ? McpConfigStatus::Current : McpConfigStatus::Outdated;
+        return $current->equals($this->entryFor($projectRoot, $target)) ? McpConfigStatus::Current : McpConfigStatus::Outdated;
     }
 
     /**

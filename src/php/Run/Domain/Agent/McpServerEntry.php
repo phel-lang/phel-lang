@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Phel\Run\Domain\Agent;
 
+use function count;
+
 /**
  * The `phel` server entry `agent-install --mcp` writes into a coding tool's
  * project config: how this project starts `phel mcp`.
@@ -33,7 +35,23 @@ final readonly class McpServerEntry
      */
     public function isMachineSpecific(): bool
     {
-        return array_any([$this->command, ...$this->args], static fn($part): bool => preg_match('#^(/|[A-Za-z]:[\\\\/])#', $part) === 1);
+        return array_any([$this->command, ...$this->args], $this->isAbsolute(...));
+    }
+
+    /**
+     * The entry with its relative paths (every argument but the last, `mcp`)
+     * put under $root, a variable the tool expands, such as `${workspaceFolder}`.
+     */
+    public function rootedAt(string $root): self
+    {
+        $args = $this->args;
+        foreach (array_keys($args) as $i) {
+            if ($i < count($args) - 1 && !$this->isAbsolute($args[$i])) {
+                $args[$i] = $root . '/' . $args[$i];
+            }
+        }
+
+        return new self($this->command, $args);
     }
 
     /**
@@ -42,5 +60,10 @@ final readonly class McpServerEntry
     public function commandLine(): string
     {
         return implode(' ', [$this->command, ...$this->args]);
+    }
+
+    private function isAbsolute(string $path): bool
+    {
+        return preg_match('#^(/|[A-Za-z]:[\\\\/])#', $path) === 1;
     }
 }

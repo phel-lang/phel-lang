@@ -224,7 +224,7 @@ HELP)
                 $stderr->writeln(sprintf('<error>%s</error>', $unsupportedMcpConfigException->getMessage()));
                 $stderr->writeln($uninstall
                     ? 'Remove its phel server by hand.'
-                    : sprintf('Add a server named phel that runs `%s` to it by hand.', $this->mcpInstaller->entryFor($projectRoot)->commandLine()));
+                    : sprintf('Add a server named phel that runs `%s` to it by hand.', $this->mcpInstaller->entryFor($projectRoot, $target)->commandLine()));
             }
         }
 
@@ -253,8 +253,8 @@ HELP)
 
     private function renderMcpInstall(OutputInterface $output, string $projectRoot, AgentPlatform $platform, bool $dryRun): void
     {
-        $entry = $this->mcpInstaller->entryFor($projectRoot);
         $target = $platform->mcp;
+        $entry = $this->mcpInstaller->entryFor($projectRoot, $target);
         if (!$target instanceof McpConfigTarget) {
             $output->writeln(sprintf(
                 '<comment>%s has no project MCP config agent-install writes; to use the tools, register `%s` in its settings.</comment>',

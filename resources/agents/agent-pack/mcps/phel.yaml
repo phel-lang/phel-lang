@@ -1,11 +1,13 @@
 # The phel server `phel agent-install --mcp` writes, for agnostic-ai.
 # No description: agnostic-ai would copy it into each JSON entry, and the
-# entries must stay equal to the native ones (AgentPackTest).
+# entries must stay equal to the native ones (AgentPackTest). The native
+# Cursor entry differs: it puts ${workspaceFolder}/ before the script path,
+# which a pack candidate cannot express.
 name: phel
 type: stdio
 command-candidates:
-  - command: ./vendor/bin/phel
-    args: [mcp]
+  - command: php
+    args: [vendor/bin/phel, mcp]
     when-exists: vendor/bin/phel
   - command: php
     args: [phel.phar, mcp]

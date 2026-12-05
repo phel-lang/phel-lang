@@ -286,11 +286,11 @@ it with an agent, for example `claude mcp add phel -- vendor/bin/phel mcp`, or
 let `phel agent-install <claude|codex|cursor> --mcp` add a `phel` entry to
 `.mcp.json`, `.codex/config.toml` or `.cursor/mcp.json`. That changes only the
 `phel` entry, leaves the rest of the file as written, and `--uninstall` takes
-it out again. It runs `./vendor/bin/phel mcp`, or `php phel.phar mcp` when the
+it out again. It runs `php vendor/bin/phel mcp`, or `php phel.phar mcp` when the
 project has a `phel.phar` and no `vendor/bin/phel`
 ([details](../resources/agents/skills/INSTALL.md#mcp-server---mcp)). For other tools,
 `agnostic-ai packs apply ./vendor/phel-lang/phel-lang/resources/agents/agent-pack`
-writes the same entry.
+writes the same entry (Cursor aside: see the details).
 
 It is dual-era. A `2026-07-28` client sends
 `io.modelcontextprotocol/protocolVersion` and

@@ -32,7 +32,7 @@ final class McpServerLauncherTest extends TestCase
         touch($this->projectRoot . '/vendor/bin/phel');
         touch($this->projectRoot . '/phel.phar');
 
-        self::assertEquals(new McpServerEntry('./vendor/bin/phel', ['mcp']), new McpServerLauncher('/elsewhere/phel')->resolve($this->projectRoot));
+        self::assertEquals(new McpServerEntry('php', ['vendor/bin/phel', 'mcp']), new McpServerLauncher('/elsewhere/phel')->resolve($this->projectRoot));
     }
 
     public function test_a_phar_in_the_project_runs_through_php(): void
@@ -48,22 +48,34 @@ final class McpServerLauncherTest extends TestCase
         touch($this->projectRoot . '/bin/phel');
 
         self::assertEquals(
-            new McpServerEntry('./bin/phel', ['mcp']),
+            new McpServerEntry('php', ['bin/phel', 'mcp']),
             new McpServerLauncher($this->projectRoot . '/bin/phel')->resolve($this->projectRoot),
         );
         $elsewhere = new McpServerLauncher('/elsewhere/phel')->resolve($this->projectRoot);
-        self::assertEquals(new McpServerEntry('/elsewhere/phel', ['mcp']), $elsewhere);
+        self::assertEquals(new McpServerEntry('php', ['/elsewhere/phel', 'mcp']), $elsewhere);
         self::assertTrue($elsewhere->isMachineSpecific());
     }
 
-    public function test_a_running_phar_elsewhere_runs_through_php(): void
+    public function test_a_running_phar_in_a_subfolder_stays_relative(): void
     {
         mkdir($this->projectRoot . '/tools');
         touch($this->projectRoot . '/tools/phel.phar');
 
         $entry = new McpServerLauncher($this->projectRoot . '/tools/phel.phar')->resolve($this->projectRoot);
 
-        self::assertEquals(new McpServerEntry('php', ['./tools/phel.phar', 'mcp']), $entry);
+        self::assertEquals(new McpServerEntry('php', ['tools/phel.phar', 'mcp']), $entry);
         self::assertFalse($entry->isMachineSpecific());
+    }
+
+    public function test_rooting_prefixes_only_a_relative_script_path(): void
+    {
+        self::assertEquals(
+            new McpServerEntry('php', ['${workspaceFolder}/vendor/bin/phel', 'mcp']),
+            new McpServerEntry('php', ['vendor/bin/phel', 'mcp'])->rootedAt('${workspaceFolder}'),
+        );
+        self::assertEquals(
+            new McpServerEntry('php', ['/opt/phel', 'mcp']),
+            new McpServerEntry('php', ['/opt/phel', 'mcp'])->rootedAt('${workspaceFolder}'),
+        );
     }
 }

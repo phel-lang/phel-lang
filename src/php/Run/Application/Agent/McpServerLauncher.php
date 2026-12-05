@@ -26,13 +26,17 @@ use function substr;
  * neither file exists, the `phel` this process runs from is used: relative to
  * the project when it lives inside it, absolute otherwise.
  *
+ * Every entry runs `php <script> mcp`. Composer's `vendor/bin/phel` is a PHP
+ * proxy that Windows cannot start by itself (it uses `phel.bat`), and a PHAR
+ * need not be executable; `php` starts both on every OS.
+ *
  * @internal
  */
 final readonly class McpServerLauncher
 {
     /** @var list<array{command: string, args: list<string>, when-exists: string}> */
     public const array CANDIDATES = [
-        ['command' => './vendor/bin/phel', 'args' => ['mcp'], 'when-exists' => 'vendor/bin/phel'],
+        ['command' => 'php', 'args' => ['vendor/bin/phel', 'mcp'], 'when-exists' => 'vendor/bin/phel'],
         ['command' => 'php', 'args' => ['phel.phar', 'mcp'], 'when-exists' => 'phel.phar'],
     ];
 
@@ -48,12 +52,7 @@ final readonly class McpServerLauncher
             }
         }
 
-        $binary = $this->runningBinaryFrom($projectRoot);
-
-        // A PHAR need not be executable; run it the way the candidate does.
-        return str_ends_with($binary, '.phar')
-            ? new McpServerEntry('php', [$binary, 'mcp'])
-            : new McpServerEntry($binary, ['mcp']);
+        return new McpServerEntry('php', [$this->runningBinaryFrom($projectRoot), 'mcp']);
     }
 
     private function runningBinaryFrom(string $projectRoot): string
@@ -68,7 +67,7 @@ final readonly class McpServerLauncher
         $root = rtrim(str_replace('\\', '/', realpath($projectRoot) ?: $projectRoot), '/') . '/';
 
         return str_starts_with($binary, $root)
-            ? './' . ltrim(substr($binary, strlen($root)), '/')
+            ? ltrim(substr($binary, strlen($root)), '/')
             : $binary;
     }
 }

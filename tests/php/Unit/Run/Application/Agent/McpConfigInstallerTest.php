@@ -42,7 +42,7 @@ final class McpConfigInstallerTest extends TestCase
 
         self::assertSame(McpConfigChange::Created, $this->installer->install($this->projectRoot, $codex, false));
         self::assertSame(
-            "[mcp_servers.phel]\ncommand = \"./vendor/bin/phel\"\nargs = [\"mcp\"]\n",
+            "[mcp_servers.phel]\ncommand = \"php\"\nargs = [\"vendor/bin/phel\", \"mcp\"]\n",
             file_get_contents($this->projectRoot . '/.codex/config.toml'),
         );
 

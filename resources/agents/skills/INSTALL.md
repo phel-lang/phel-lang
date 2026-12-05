@@ -45,13 +45,18 @@ run project code, and a tool such as `claude -p` starts a project server without
 
 | Platform | File | Entry |
 |----------|------|-------|
-| `claude` | `.mcp.json` | `"mcpServers": {"phel": {"command": "./vendor/bin/phel", "args": ["mcp"]}}` |
-| `codex` | `.codex/config.toml` | `[mcp_servers.phel]` with `command = "./vendor/bin/phel"` and `args = ["mcp"]` |
-| `cursor` | `.cursor/mcp.json` | as in `.mcp.json`, plus `"type": "stdio"`, which Cursor's docs list as required |
+| `claude` | `.mcp.json` | `"mcpServers": {"phel": {"command": "php", "args": ["vendor/bin/phel", "mcp"]}}` |
+| `codex` | `.codex/config.toml` | `[mcp_servers.phel]` with `command = "php"` and `args = ["vendor/bin/phel", "mcp"]` |
+| `cursor` | `.cursor/mcp.json` | `"type": "stdio"` (Cursor's docs list it as required), `"command": "php"`, `"args": ["${workspaceFolder}/vendor/bin/phel", "mcp"]` |
 
-- With a `phel.phar` in the project root and no `vendor/bin/phel`, the entry runs `php` with `["phel.phar", "mcp"]`.
-  With neither, it runs the `phel` you started, relative to the project when it lives inside it; an absolute path
-  gets a warning, since it works on your machine only.
+- The entry runs `php` with the script, so it needs `php` on the `PATH` the tool sees. That form works on every OS:
+  Composer's `vendor/bin/phel` is a PHP proxy Windows cannot start by itself (Windows support is best effort).
+- With a `phel.phar` in the project root and no `vendor/bin/phel`, the script is `phel.phar`. With neither, it is the
+  `phel` you started, relative to the project when it lives inside it; an absolute path gets a warning, since it works
+  on your machine only.
+- Where the script path resolves from: Cursor's docs give `${workspaceFolder}` for the project root and want a
+  command on the `PATH` or absolute, so the Cursor entry uses it. Claude Code and Codex start the server in the
+  directory they run in, so start them from the project root.
 - The files are yours: the command adds or updates only the `phel` entry and leaves the rest as written. If any file
   cannot be edited safely (invalid JSON, comments, a `phel` server written as an inline TOML table), it changes
   nothing, names the manual step on stderr and exits 2. That also holds for a later `--uninstall`: fix or delete the
@@ -63,14 +68,13 @@ run project code, and a tool such as `claude -p` starts a project server without
   `--check` reports a missing or outdated entry that `--mcp` installed.
   `.agents/.phel-agent-manifest.json` records each entry, so it is written under `--no-docs` too.
 - Claude Code asks once, in an interactive `claude` session, before it starts a server from `.mcp.json`; `claude mcp
-  list` shows it as pending until then. Codex reads `.codex/config.toml` only in a trusted project. A relative command
-  resolves against the directory the tool starts in, so start it from the project root.
-- Gemini CLI, Copilot and Aider get no entry: register `./vendor/bin/phel mcp` in their settings, or use the pack below.
+  list` shows it as `Pending approval` until then. Codex reads `.codex/config.toml` only in a trusted project.
+- Gemini CLI, Copilot and Aider get no entry: register `php vendor/bin/phel mcp` in their settings, or use the pack below.
 
 ### Other tools: the agnostic-ai pack
 
 `vendor/phel-lang/phel-lang/resources/agents/agent-pack/` is an [agnostic-ai](https://agnostic-ai.org) pack with the same `phel` server
-(command candidates `./vendor/bin/phel`, then `php phel.phar`) and the Claude `phel-lang` skill. With agnostic-ai
+(command candidates `php vendor/bin/phel mcp`, then `php phel.phar mcp`) and the Claude `phel-lang` skill. With agnostic-ai
 0.102.0 or later it reaches the tools `--mcp` does not write, such as Copilot (`.github/mcp.json`) and Gemini CLI
 (skill only). Name them with `--targets`:
 
@@ -80,8 +84,8 @@ agnostic-ai packs apply ./vendor/phel-lang/phel-lang/resources/agents/agent-pack
 agnostic-ai packs apply ./vendor/phel-lang/phel-lang/resources/agents/agent-pack --remove                             # undo
 ```
 
-For claude, codex and cursor the pack writes the same entry `--mcp` does, so either one recognizes the other's entry as
-current. Do not apply it to claude after `agent-install claude`: agnostic-ai stops (exit 1) on the existing
+For claude and codex the pack writes the same entry `--mcp` does, so either one recognizes the other's entry as
+current. For cursor the pack cannot add `${workspaceFolder}/`, so `--mcp` reads its entry as outdated and rewrites it. Do not apply it to claude after `agent-install claude`: agnostic-ai stops (exit 1) on the existing
 `.claude/skills/phel-lang` folder, because its copy carries a generated-file header.
 
 A project with an `agnostic-ai.yaml` adds it with `agnostic-ai packs add ./vendor/phel-lang/phel-lang/resources/agents/agent-pack`
