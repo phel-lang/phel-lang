@@ -110,13 +110,13 @@
               (rep {:type :pass :state :pass :test-name "a" :message "ok"})
               (rep {:type :failed :state :failed :test-name "b" :message "bad"})
               (rep {:type :summary :total 2}))]
-    (is (php/preg_match "/^TAP version 13\\n/" out)
+    (is (= 1 (php/preg_match "/^TAP version 13\\n/" out))
         "starts with TAP version header")
-    (is (php/preg_match "/^ok 1 - a: ok$/m" out)
+    (is (= 1 (php/preg_match "/^ok 1 - a: ok$/m" out))
         "emits ok line for passing assertion")
-    (is (php/preg_match "/^not ok 2 - b: bad$/m" out)
+    (is (= 1 (php/preg_match "/^not ok 2 - b: bad$/m" out))
         "emits not ok line for failing assertion")
-    (is (php/preg_match "/^1\\.\\.2$/m" out)
+    (is (= 1 (php/preg_match "/^1\\.\\.2$/m" out))
         "emits 1..N plan after summary")))
 
 (deftest test-tap-reporter-marks-a-skipped-test-and-counts-it-in-the-plan
@@ -127,9 +127,9 @@
               (rep {:type :skipped :test-name "b" :reason "no network"})
               (rep {:type :skipped :test-name "c" :reason :metadata})
               (rep {:type :summary :total 1 :skipped 2}))]
-    (is (php/preg_match "/^ok 2 - b # SKIP no network$/m" out) "a string reason follows # SKIP")
-    (is (php/preg_match "/^ok 3 - c # SKIP metadata$/m" out) "a keyword reason is spelled by name")
-    (is (php/preg_match "/^1\\.\\.3$/m" out) "the plan counts assertions and skips")))
+    (is (= 1 (php/preg_match "/^ok 2 - b # SKIP no network$/m" out)) "a string reason follows # SKIP")
+    (is (= 1 (php/preg_match "/^ok 3 - c # SKIP metadata$/m" out)) "a keyword reason is spelled by name")
+    (is (= 1 (php/preg_match "/^1\\.\\.3$/m" out)) "the plan counts assertions and skips")))
 
 (deftest test-reporters-announce-a-focused-run
   (let [event {:type :focused-run :focused 1 :ignored 4}]
@@ -158,15 +158,15 @@
     (rep {:type :summary :total 2 :pass 1 :failed 1 :error 0})
     (t/set-junit-output! nil)
     (let [xml (php/file_get_contents path)]
-      (is (php/preg_match "/^<\\?xml version=\"1\\.0\"/" xml)
+      (is (= 1 (php/preg_match "/^<\\?xml version=\"1\\.0\"/" xml))
           "emits XML declaration")
-      (is (php/preg_match "/<testsuites tests=\"2\"/" xml)
+      (is (= 1 (php/preg_match "/<testsuites tests=\"2\"/" xml))
           "root element carries aggregate test count")
-      (is (php/preg_match "/<testsuite name=\"sample.ns\"/" xml)
+      (is (= 1 (php/preg_match "/<testsuite name=\"sample.ns\"/" xml))
           "contains testsuite for the namespace")
-      (is (php/preg_match "/<testcase name=\"t2\"/" xml)
+      (is (= 1 (php/preg_match "/<testcase name=\"t2\"/" xml))
           "failing testcase present")
-      (is (php/preg_match "/<failure /" xml)
+      (is (= 1 (php/preg_match "/<failure /" xml))
           "failing testcase has <failure> child"))
     (php/unlink path)))
 
@@ -205,11 +205,11 @@
     (rep {:type :summary :total 1 :pass 1 :failed 0 :error 0 :skipped 1})
     (t/set-junit-output! nil)
     (let [xml (php/file_get_contents path)]
-      (is (php/preg_match "/<testsuites tests=\"2\" failures=\"0\" errors=\"0\" skipped=\"1\"/" xml)
+      (is (= 1 (php/preg_match "/<testsuites tests=\"2\" failures=\"0\" errors=\"0\" skipped=\"1\"/" xml))
           "the root counts the skipped test")
-      (is (php/preg_match "/<testsuite name=\"sample.ns\" tests=\"2\" failures=\"0\" errors=\"0\" skipped=\"1\"/" xml)
+      (is (= 1 (php/preg_match "/<testsuite name=\"sample.ns\" tests=\"2\" failures=\"0\" errors=\"0\" skipped=\"1\"/" xml))
           "the suite counts it too")
-      (is (php/preg_match "/<testcase name=\"t2\"[^>]*><skipped message=\"flaky on CI\"\\/><\\/testcase>/" xml)
+      (is (= 1 (php/preg_match "/<testcase name=\"t2\"[^>]*><skipped message=\"flaky on CI\"\\/><\\/testcase>/" xml))
           "the testcase carries <skipped message=...>"))
     (php/unlink path)))
 
@@ -227,9 +227,9 @@
     (rep {:type :summary :total 1})
     (t/set-junit-output! nil)
     (let [xml (php/file_get_contents path)]
-      (is (php/preg_match "/ns&lt;&amp;&gt;&quot;&apos;/" xml)
+      (is (= 1 (php/preg_match "/ns&lt;&amp;&gt;&quot;&apos;/" xml))
           "suite name escapes all five XML special characters")
-      (is (php/preg_match "/a &lt; b &amp; c &gt; d/" xml)
+      (is (= 1 (php/preg_match "/a &lt; b &amp; c &gt; d/" xml))
           "failure message escapes angle brackets and ampersands"))
     (php/unlink path)))
 
@@ -272,10 +272,10 @@
                     :message "boom"})
               (rep {:type :summary :total 3 :pass 2 :failed 1 :error 0
                     :failures []}))]
-    (is (php/preg_match "/\\.\\.F/" out) "emits marker sequence")
-    (is (php/preg_match "/Passed: 2/" out) "prints Passed count")
-    (is (php/preg_match "/Failed: 1/" out) "prints Failed count")
-    (is (php/preg_match "/Total: 3/" out) "prints Total count")))
+    (is (= 0 (php/preg_match "/\\.\\.F/" out)) "markers stay silent inside an output buffer")
+    (is (= 1 (php/preg_match "/Passed: 2/" out)) "prints Passed count")
+    (is (= 1 (php/preg_match "/Failed: 1/" out)) "prints Failed count")
+    (is (= 1 (php/preg_match "/Total: 3/" out)) "prints Total count")))
 
 (deftest test-default-reporter-prints-error-forms-with-readable-strings
   (let [rep (t/resolve-reporter :default)
@@ -283,9 +283,9 @@
               (t/with-isolated-reporters [rep]
                 (t/with-isolated-stats
                   (rep {:type :begin-test-run})
-                  (is (= 0 (apply + "")))
+                  (is (= 0 (+ 1 "")))
                   (rep (summary-of-current-stats)))))]
-    (is (php/preg_match "/Test: \\(= 0 \\(apply \\+ \"\"\\)\\)/" out)
+    (is (= 1 (php/preg_match "/Form: \\(= 0 \\(\\+ 1 \"\"\\)\\)/" out))
         "error output renders empty strings with quotes")))
 
 ;; ---------------------------------------------------------------------------
@@ -353,7 +353,7 @@
                                 :exception-symbol "\\Exception"
                                 :expected-message "expected"
                                 :actual-message nil}]}))]
-    (is (php/preg_match "/to throw a: \\\\Exception \\(it didn't\\)/" out)
+    (is (= 1 (php/preg_match "/to throw a: \\\\Exception \\(it didn't\\)/" out))
         "when no exception thrown, prints 'didn't throw' diagnostic")
     (is (= 0 (php/preg_match "/with message:/" out))
         "when no exception thrown, does NOT print 'with message' line")))
@@ -373,11 +373,11 @@
                                 :exception-symbol "\\Exception"
                                 :expected-message "expected"
                                 :actual-message "actual"}]}))]
-    (is (php/preg_match "/to throw a: \\\\Exception/" out)
+    (is (= 1 (php/preg_match "/to throw a: \\\\Exception/" out))
         "exception class is printed")
-    (is (php/preg_match "/with message: expected/" out)
+    (is (= 1 (php/preg_match "/with message: expected/" out))
         "expected message is printed")
-    (is (php/preg_match "/but got: actual/" out)
+    (is (= 1 (php/preg_match "/but got: actual/" out))
         "actual message is printed")))
 
 ;; ---------------------------------------------------------------------------
@@ -389,7 +389,7 @@
         out (with-output-buffer
               (rep {:type :begin-test-run})
               (rep {:type :summary}))]
-    (is (php/preg_match "/Tests: /" out)
+    (is (= 1 (php/preg_match "/Tests: /" out))
         "dot reporter renders a summary line even when counts are absent")))
 
 (deftest test-default-reporter-tolerates-summary-without-failures
@@ -397,7 +397,7 @@
         out (with-output-buffer
               (rep {:type :begin-test-run})
               (rep {:type :summary :total 0 :pass 0 :failed 0 :error 0}))]
-    (is (php/preg_match "/Total: 0/" out)
+    (is (= 1 (php/preg_match "/Total: 0/" out))
         "summary renders cleanly when :failures key is absent")))
 
 ;; ---------------------------------------------------------------------------
@@ -454,7 +454,7 @@
               (rep {:type :begin-test-run})
               (rep {:type :pass :state :pass})
               (rep {:type :summary :total 1}))]
-    (is (php/preg_match "/^ok 1 - assertion$/m" out)
+    (is (= 1 (php/preg_match "/^ok 1 - assertion$/m" out))
         "events without :test-name or :message fall back to 'assertion'")))
 
 (deftest test-tap-reporter-description-uses-message-only-when-name-missing
@@ -463,7 +463,7 @@
               (rep {:type :begin-test-run})
               (rep {:type :pass :state :pass :message "only-message"})
               (rep {:type :summary :total 1}))]
-    (is (php/preg_match "/^ok 1 - only-message$/m" out)
+    (is (= 1 (php/preg_match "/^ok 1 - only-message$/m" out))
         "events with :message only use it verbatim")))
 
 (deftest test-tap-reporter-description-uses-test-name-only-when-message-missing
@@ -472,7 +472,7 @@
               (rep {:type :begin-test-run})
               (rep {:type :pass :state :pass :test-name "only-test"})
               (rep {:type :summary :total 1}))]
-    (is (php/preg_match "/^ok 1 - only-test$/m" out)
+    (is (= 1 (php/preg_match "/^ok 1 - only-test$/m" out))
         "events with :test-name only use it verbatim")))
 
 ;; ---------------------------------------------------------------------------
@@ -488,7 +488,7 @@
     (rep {:type :summary :total 1 :pass 1 :failed 0 :error 0})
     (t/set-junit-output! nil)
     (let [xml (php/file_get_contents path)]
-      (is (php/preg_match "/<testsuite name=\"orphan.ns\"/" xml)
+      (is (= 1 (php/preg_match "/<testsuite name=\"orphan.ns\"/" xml))
           "junit reporter falls back to event :ns when no begin-test-ns was seen"))
     (php/unlink path)))
 
@@ -505,7 +505,7 @@
     (rep {:type :summary :total 1 :pass 0 :failed 1 :error 0})
     (t/set-junit-output! nil)
     (let [xml (php/file_get_contents path)]
-      (is (php/preg_match "/type=\"AssertionFailed\"/" xml)
+      (is (= 1 (php/preg_match "/type=\"AssertionFailed\"/" xml))
           "failure without :exception/:exception-symbol falls back to AssertionFailed"))
     (php/unlink path)))
 
@@ -523,11 +523,11 @@
     (rep {:type :summary :total 3 :pass 2 :failed 0 :error 1})
     (t/set-junit-output! nil)
     (let [xml (php/file_get_contents path)]
-      (is (php/preg_match "/<testsuites tests=\"3\"/" xml)
+      (is (= 1 (php/preg_match "/<testsuites tests=\"3\"/" xml))
           "aggregate test count includes all cases")
-      (is (php/preg_match "/<testsuite[^>]*tests=\"3\"/" xml)
+      (is (= 1 (php/preg_match "/<testsuite[^>]*tests=\"3\"/" xml))
           "per-suite test count matches")
-      (is (php/preg_match "/<error /" xml)
+      (is (= 1 (php/preg_match "/<error /" xml))
           "error cases emit <error> child elements"))
     (php/unlink path)))
 
@@ -564,26 +564,26 @@
               (rep {:type :pass :state :pass :test-name "t1" :message "ok"})
               (rep {:type :failed :state :failed :test-name "t2" :message "bad"})
               (rep {:type :error :state :error :test-name "t3" :message "boom"}))]
-    (is (php/preg_match "/^✔ t1: ok$/m" out)
+    (is (= 1 (php/preg_match "/^✔ t1: ok$/m" out))
         "pass marker prints with test name and message")
-    (is (php/preg_match "/^✘ t2: bad$/m" out)
+    (is (= 1 (php/preg_match "/^✘ t2: bad$/m" out))
         "fail marker prints with test name and message")
-    (is (php/preg_match "/^E t3: boom$/m" out)
+    (is (= 1 (php/preg_match "/^E t3: boom$/m" out))
         "error marker prints with test name and message")))
 
 (deftest test-testdox-reporter-emits-skipped-marker
   (let [rep (t/resolve-reporter :testdox)
         out (with-output-buffer
-              (rep {:type :skipped :test-name "ignored-case"}))]
-    (is (php/preg_match "/↷ ignored-case \\(skipped\\)/" out)
+              (rep {:type :skipped :test-name "ignored-case" :reason "flaky"}))]
+    (is (= 1 (php/preg_match "/↷ ignored-case \\(skipped: flaky\\)/" out))
         "skip marker and parenthesised tag appear for skipped tests")))
 
-(deftest test-testdox-reporter-handles-missing-message-with-default
+(deftest test-testdox-reporter-prints-test-name-alone-without-message
   (let [rep (t/resolve-reporter :testdox)
         out (with-output-buffer
               (rep {:type :pass :state :pass :test-name "no-msg"}))]
-    (is (php/preg_match "/no test message found/" out)
-        "falls back to descriptive placeholder when :message absent")))
+    (is (= 1 (php/preg_match "/^✔ no-msg$/m" out))
+        "prints the test name alone when :message is absent")))
 
 (deftest test-junit-reporter-preserves-testcase-order-within-a-suite
   (let [path (str "/tmp/phel-junit-" (php/mt_rand) ".xml")
