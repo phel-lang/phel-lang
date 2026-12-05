@@ -60,3 +60,59 @@
   (is (= "\\1b" (s/replace "ab" "a" "\\1")))
   (is (= "$1ab" (s/replace-first "aab" "a" "$1")))
   (is (= "x$y$" (s/replace "xaya" "a" "$"))))
+
+(deftest test-a-pair-checked-after-a-miss-substitutes-once-it-matches
+  (is (= "xy" (s/replace "xy" #"(q)-(\d)" "$2$1")))
+  (is (= "x1qy" (s/replace "xq-1y" #"(q)-(\d)" "$2$1")))
+  (is (= "xy" (s/replace "xy" #"(q)-(\d)" "$2$1"))))
+
+(deftest test-named-groups-substitute
+  (is (= "aab" (s/replace "ab" #"(?<n>a)" "${n}${n}")))
+  (is (= "a-ab" (s/replace "ab" #"(?<n>a)" "${1}-${n}")))
+  (is (= "[b]a" (s/replace "ab" #"(?<first>a)(?<second>b)" "[${second}]${first}")))
+  (is (= "baab" (s/replace-first "abab" #"(?<x>a)(?<y>b)" "${y}${x}")))
+  (is (= "${n}b" (s/replace "ab" #"(?<n>a)" "\\${n}"))))
+
+(deftest test-an-unknown-group-name-throws
+  (is (thrown-with-msg? \OutOfBoundsException #"No group with name \{zz\}" (s/replace "ab" #"(?<n>a)" "${zz}")))
+  (is (thrown? \OutOfBoundsException (s/replace "ab" #"(a)" "${n}")))
+  (is (thrown? \OutOfBoundsException (s/replace-first "ab" #"(?<n>a)" "${n}${zz}")))
+  (is (= "xy" (s/replace "xy" #"(?<n>a)" "${zz}"))))
+
+(deftest test-a-lone-dollar-and-a-trailing-backslash-stay-literal
+  (is (= "$b" (s/replace "ab" #"a" "$")))
+  (is (= "x$b" (s/replace "ab" #"(a)" "x$")))
+  (is (= "x\\b" (s/replace "ab" #"a" "x\\"))))
+
+(deftest test-a-long-replacement-is-still-checked
+  (let [padding (s/repeat "x" 600)]
+    (is (= (str padding "ab") (s/replace "ab" #"(a)" (str padding "$1"))))
+    (is (thrown? \OutOfBoundsException (s/replace "ab" #"(a)" (str padding "$2"))))
+    (is (thrown? \OutOfBoundsException (s/replace "ab" #"(a)" (str padding "$2"))))))
+
+(deftest test-an-invalid-pattern-warns-once
+  (doseq [replacement ["$1" "${n}" "x"]]
+    (let [warnings (atom 0)]
+      (php/set_error_handler (fn [& _] (swap! warnings inc) true))
+      (try
+        (is (nil? (s/replace "ab" "/(a/" replacement)))
+        (finally (php/restore_error_handler)))
+      (is (= 1 @warnings) (str "warnings for " replacement)))))
+
+(deftest test-an-unmatched-optional-named-group-is-empty
+  (is (= "[]" (s/replace "b" #"(?<n>a)?b" "[${n}]")))
+  (is (= "[a]" (s/replace "ab" #"(?<n>a)?b" "[${n}]"))))
+
+(deftest test-one-replacement-is-checked-per-pattern
+  (is (= "ba" (s/replace "ab" #"(a)(b)" "$2$1")))
+  (is (thrown? \OutOfBoundsException (s/replace "ab" #"(a)" "$2$1")))
+  (is (= "[b]" (s/replace "ab" #"(?<n>a)(b)" "[${2}]")))
+  (is (= "[a]b" (s/replace "ab" #"(z)?(?<n>a)" "[${n}]"))))
+
+(deftest test-an-unknown-name-that-missed-throws-once-it-matches
+  (is (= "xy" (s/replace "xy" #"(?<n>q)" "${zz}")))
+  (is (thrown? \OutOfBoundsException (s/replace "qy" #"(?<n>q)" "${zz}"))))
+
+(deftest test-a-named-group-past-99-throws
+  (let [pattern (str "/" (s/repeat "()" 100) "(?<n>a)/")]
+    (is (thrown-with-msg? \OutOfBoundsException #"group \{n\} is group 101" (s/replace "ab" pattern "${n}")))))
