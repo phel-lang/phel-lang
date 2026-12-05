@@ -10,6 +10,8 @@ use Phel\Mcp\Domain\Tool\CancellationToken;
 use Phel\Shared\Performance\OpcacheReexec;
 use RuntimeException;
 
+use function bin2hex;
+use function chmod;
 use function fclose;
 use function fopen;
 use function fseek;
@@ -24,13 +26,14 @@ use function proc_close;
 use function proc_get_status;
 use function proc_open;
 use function proc_terminate;
+use function random_bytes;
 use function sprintf;
 use function stream_get_contents;
 use function sys_get_temp_dir;
-use function tempnam;
 use function unlink;
 use function usleep;
 
+use const DIRECTORY_SEPARATOR;
 use const SEEK_SET;
 
 /**
@@ -38,8 +41,8 @@ use const SEEK_SET;
  *
  * - stdin is a pipe closed at once, so a child that reads stdin sees the end
  *   of input instead of stealing the protocol stream it would inherit.
- * - stdout and stderr go to temporary files (`tempnam`, mode 0600), never
- *   pipes: a chatty child cannot block on a full pipe.
+ * - stdout and stderr go to temporary files (mode 0600), never pipes: a
+ *   chatty child cannot block on a full pipe.
  * - The deadline is a poll loop and `proc_terminate()`, never pcntl, so it
  *   works on Windows. A child that ignores SIGTERM gets SIGKILL.
  * - The child also carries `max_execution_time`, a few seconds past the
@@ -86,13 +89,12 @@ final readonly class PhelChildProcessRunner implements PhelProcessRunnerInterfac
 
     public function run(array $arguments, int $timeoutSeconds, CancellationToken $cancellation): ProcessOutcome
     {
-        $stdoutPath = (string) tempnam(sys_get_temp_dir(), 'phel-mcp-out-');
-        $stderrPath = (string) tempnam(sys_get_temp_dir(), 'phel-mcp-err-');
-        $stdout = $stdoutPath === '' ? false : @fopen($stdoutPath, 'w+');
-        $stderr = $stderrPath === '' ? false : @fopen($stderrPath, 'w+');
+        [$stdoutPath, $stdout] = $this->captureFile('phel-mcp-out-');
+        [$stderrPath, $stderr] = $this->captureFile('phel-mcp-err-');
         if ($stdout === false || $stderr === false) {
-            foreach ([$stdoutPath, $stderrPath] as $path) {
-                if ($path !== '') {
+            foreach ([[$stdoutPath, $stdout], [$stderrPath, $stderr]] as [$path, $handle]) {
+                if ($handle !== false) {
+                    fclose($handle);
                     @unlink($path);
                 }
             }
@@ -183,8 +185,29 @@ final readonly class PhelChildProcessRunner implements PhelProcessRunnerInterfac
     }
 
     /**
+     * The name is built here rather than by `tempnam`, which keeps only three
+     * prefix characters on Windows, so `StaleTempFiles` can find it there too.
+     * Mode 0600 is set before the child writes to it.
+     *
+     * @return array{string, false|resource}
+     */
+    private function captureFile(string $prefix): array
+    {
+        $path = sys_get_temp_dir() . DIRECTORY_SEPARATOR . $prefix . bin2hex(random_bytes(8));
+        $handle = @fopen($path, 'x+');
+        if ($handle !== false) {
+            @chmod($path, 0o600);
+        }
+
+        return [$path, $handle];
+    }
+
+    /**
      * A child is one-shot: what it left running in its group
-     * (`(php/exec "sleep 99 > /dev/null &")`) ends with it.
+     * (`(php/exec "sleep 99 > /dev/null &")`) ends with it. The child is
+     * already reaped here, so if it left nothing in its group a process that
+     * reused its pid within these microseconds and leads a group of its own
+     * would be signalled; there is no pidfd in PHP to rule that out.
      */
     private function killGroup(int $pid): void
     {
