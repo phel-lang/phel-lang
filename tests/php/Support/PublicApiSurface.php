@@ -257,6 +257,7 @@ final readonly class PublicApiSurface
             ClassNotFoundHint::class . '::javaClassHint',
             FrameworkNamespaces::class . '::clojureTarget',
             FrameworkNamespaces::class . '::isPhel',
+            LazySeq::class . '::fromCons',
             LazySeq::class . '::__destruct',
             MemoizedThunk::class . '::__destruct',
             PersistentList::class . '::detachRest',

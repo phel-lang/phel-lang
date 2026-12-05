@@ -88,6 +88,20 @@ final class LazySeqReleaseTest extends TestCase
     }
 
     #[RunInSeparateProcess]
+    public function test_a_long_cons_chain_onto_a_chunked_seq_is_released(): void
+    {
+        $seq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, range(0, 99), 32);
+        for ($i = 0; $i < 1_000_000; ++$i) {
+            $seq = $seq->cons($i);
+        }
+
+        $this->assertInstanceOf(Cons::class, $seq);
+        $this->assertSame(999_999, $seq->first());
+
+        unset($seq);
+    }
+
+    #[RunInSeparateProcess]
     public function test_a_tail_stays_readable_after_its_head_is_released(): void
     {
         $seq = LazySeq::fromGenerator($this->hasher, $this->equalizer, $this->ints(200_000, new ArrayObject()));
@@ -694,7 +708,8 @@ final class LazySeqReleaseTest extends TestCase
         use Phel\Lang\Collections\LazySeq\LazySeq;
         use Phel\Lang\Equalizer;
         use Phel\Lang\Hasher;
-        final class Held { public static ?LazySeq $seq = null; }
+        use Phel\Lang\SeqInterface;
+        final class Held { public static ?SeqInterface $seq = null; }
         $seq = LazySeq::empty(new Hasher(), new Equalizer());
         for ($i = 0; $i < 300_000; ++$i) {
             $seq = $seq->cons($i);

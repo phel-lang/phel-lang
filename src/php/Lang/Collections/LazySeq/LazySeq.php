@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Lang\Collections\LazySeq;
 
+use Closure;
 use Countable;
 use Fiber;
 use Generator;
@@ -52,6 +53,8 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
      * {@see self::realizeSeq()} is the single place that narrows it to a seq.
      */
     private mixed $realized = null;
+
+    private static ?Closure $noThunk = null;
 
     /**
      * Links handed over by destructors that ran while a release was already
@@ -381,11 +384,40 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
         $result = new self(
             $hasher,
             $equalizer,
-            static fn(): ?LazySeq => self::fromArray($hasher, $equalizer, $array),
+            static fn(): Cons => new Cons(
+                $hasher,
+                $equalizer,
+                $first,
+                new self($hasher, $equalizer, static fn(): ?LazySeq => self::fromArray($hasher, $equalizer, $array)),
+            ),
             $meta,
-        )->cons($first);
+        );
 
         return $result;
+    }
+
+    /**
+     * A `LazySeq` already realized to `$cell`, holding no thunk: a closure
+     * that captures the cell costs more memory than the cell itself. It takes
+     * the cell's metadata, so `rest` of a `cons` onto the cell reads as the
+     * cell, as in Clojure.
+     *
+     * @internal only `Cons::cons()` builds one
+     *
+     * @template TValue
+     *
+     * @param Cons<TValue> $cell
+     *
+     * @return self<TValue>
+     */
+    public static function fromCons(HasherInterface $hasher, EqualizerInterface $equalizer, Cons $cell): self
+    {
+        /** @var self<TValue> $lazy */
+        $lazy = new self($hasher, $equalizer, self::$noThunk ??= static fn(): null => null, $cell->getMeta());
+        $lazy->fn = null;
+        $lazy->realized = $cell;
+
+        return $lazy;
     }
 
     /**
@@ -475,26 +507,17 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
     }
 
     /**
+     * Like Clojure's `(cons x seq)`: one cell whose tail is this seq, metadata
+     * included, with nothing realized.
+     *
      * @param T $x
      *
-     * @return self<T>
+     * @return Cons<T>
      */
     #[NoDiscard('the result is a new instance, the receiver is unchanged')]
-    public function cons($x): self
+    public function cons($x): Cons
     {
-        $hasher = $this->hasher;
-        $equalizer = $this->equalizer;
-        $self = $this;
-
-        /** @var self<T> $result */
-        $result = new self(
-            $hasher,
-            $equalizer,
-            static fn(): Cons => new Cons($hasher, $equalizer, $x, $self),
-            $this->meta,
-        );
-
-        return $result;
+        return new Cons($this->hasher, $this->equalizer, $x, $this);
     }
 
     public function count(): int

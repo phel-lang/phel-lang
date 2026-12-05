@@ -20,7 +20,7 @@ use Phel\Lang\TypeInterface;
  * @template T
  *
  * @extends SeqInterface<T, LazySeqInterface<T>>
- * @extends ConsInterface<LazySeqInterface<T>>
+ * @extends ConsInterface<Cons<T>|LazySeqInterface<T>>
  * @extends IteratorAggregate<int, T>
  */
 interface LazySeqInterface extends TypeInterface, SeqInterface, ConsInterface, IteratorAggregate

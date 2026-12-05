@@ -162,7 +162,6 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
                 $this->equalizer,
                 $this->chunk->drop(1),
                 $this->thunk,
-                $this->meta,
             );
         }
 
@@ -227,21 +226,17 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
     }
 
     /**
+     * Like Clojure's `(cons x seq)`: one cell whose tail is this seq, metadata
+     * included, with nothing realized.
+     *
      * @param T $x
      *
-     * @return self<T>
+     * @return Cons<T>
      */
     #[NoDiscard('the result is a new instance, the receiver is unchanged')]
-    public function cons($x): self
+    public function cons($x): Cons
     {
-        if ($this->pending !== null) {
-            $this->start();
-        }
-
-        $newValues = array_merge([$x], $this->chunk->toArray());
-        $newChunk = new Chunk($newValues);
-
-        return new self($this->hasher, $this->equalizer, $newChunk, $this->thunk, $this->meta);
+        return new Cons($this->hasher, $this->equalizer, $x, $this);
     }
 
     public function count(): int

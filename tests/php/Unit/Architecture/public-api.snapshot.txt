@@ -496,7 +496,7 @@ final readonly class Phel\Lang\Collections\LazySeq\Chunk
 final class Phel\Lang\Collections\LazySeq\ChunkedSeq extends Phel\Lang\AbstractType implements Countable, Phel\Lang\Collections\LazySeq\LazySeqInterface
   public function __construct(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, Phel\Lang\Collections\LazySeq\Chunk $chunk, ?Phel\Lang\Collections\LazySeq\MemoizedThunk $thunk, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta = null)
   public function cdr(): Phel\Lang\Collections\LazySeq\ChunkedSeq|Phel\Lang\Collections\LazySeq\LazySeq|Phel\Lang\Collections\LazySeq\LazySeqInterface|null
-  public function cons($x): Phel\Lang\Collections\LazySeq\ChunkedSeq
+  public function cons($x): Phel\Lang\Collections\LazySeq\Cons
   public function count(): int
   public function equals(mixed $other): bool
   public function first(): mixed
@@ -530,7 +530,7 @@ final class Phel\Lang\Collections\LazySeq\Cons extends Phel\Lang\AbstractType im
 final class Phel\Lang\Collections\LazySeq\LazySeq extends Phel\Lang\AbstractType implements Countable, Phel\Lang\Collections\LazySeq\LazySeqInterface
   public function __construct(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, callable $fn, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta = null)
   public function cdr(): Phel\Lang\Collections\LazySeq\LazySeq|Phel\Lang\Collections\LazySeq\LazySeqInterface|null
-  public function cons($x): Phel\Lang\Collections\LazySeq\LazySeq
+  public function cons($x): Phel\Lang\Collections\LazySeq\Cons
   public function count(): int
   public function equals(mixed $other): bool
   public function first()

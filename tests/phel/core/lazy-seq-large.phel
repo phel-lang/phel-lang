@@ -33,6 +33,10 @@
 (deftest test-a-self-referential-lazy-seq-is-released
   (is (= 300 (nth (nat 0) 300))))
 
+(deftest test-a-long-cons-chain-is-released
+  (is (= (+ n 3) (count (reduce (fn [acc i] (cons i acc)) (range 3) (range n)))) "cons")
+  (is (= (dec n) (first (into (range 3) (range n)))) "into"))
+
 (deftest test-chained-meta-copies-of-an-unread-seq-are-released
   (is (= {:a 99999}
          (loop [s (range 10) i 0] (if (< i 100000) (recur (with-meta s {:a i}) (inc i)) (meta s))))))

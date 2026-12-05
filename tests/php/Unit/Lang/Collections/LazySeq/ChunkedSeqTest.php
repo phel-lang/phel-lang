@@ -109,6 +109,35 @@ final class ChunkedSeqTest extends TestCase
         $this->assertSame([1, 2, 3, 4], $consed->toArray());
     }
 
+    public function test_cons_result_has_no_metadata(): void
+    {
+        $meta = TypeFactory::getInstance()->persistentMapFromKVs('a', 1);
+        $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, [2, 3, 4], 32)->withMeta($meta);
+
+        $consed = $chunkedSeq->cons(1);
+
+        $this->assertNull($consed->getMeta());
+        $this->assertSame($meta, $chunkedSeq->getMeta());
+        $this->assertSame($chunkedSeq, $consed->cdr(), 'the tail is the receiver, metadata included');
+        $this->assertSame([1, 2, 3, 4], $consed->toArray());
+    }
+
+    public function test_cdr_has_no_metadata_within_and_across_a_chunk(): void
+    {
+        $meta = TypeFactory::getInstance()->persistentMapFromKVs('a', 1);
+        $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, [1, 2, 3, 4], 2)->withMeta($meta);
+
+        $withinChunk = $chunkedSeq->cdr();
+        $this->assertInstanceOf(LazySeqInterface::class, $withinChunk);
+        $this->assertSame(2, $withinChunk->first());
+        $this->assertNull($withinChunk->getMeta());
+
+        $acrossChunk = $withinChunk->withMeta($meta)->cdr();
+        $this->assertInstanceOf(LazySeqInterface::class, $acrossChunk);
+        $this->assertSame(3, $acrossChunk->first());
+        $this->assertNull($acrossChunk->getMeta());
+    }
+
     public function test_to_array_realizes_all_chunks(): void
     {
         $array = range(0, 99);
@@ -437,5 +466,48 @@ final class ChunkedSeqTest extends TestCase
 
         $this->assertInstanceOf(LazySeqInterface::class, $rest);
         $this->assertSame(2, $rest->first());
+    }
+
+    public function test_cons_realizes_nothing(): void
+    {
+        $pulled = 0;
+        $generator = (static function () use (&$pulled): Generator {
+            for ($i = 0; $i < 10; ++$i) {
+                ++$pulled;
+                yield $i;
+            }
+        })();
+        $chunkedSeq = ChunkedSeq::fromGenerator($this->hasher, $this->equalizer, $generator);
+
+        $consed = $chunkedSeq->cons(-1);
+
+        $this->assertSame(-1, $consed->first());
+        $this->assertSame(0, $pulled);
+        $this->assertSame(0, $consed->cdr()->first());
+    }
+
+    public function test_many_conses_onto_one_seq_are_released(): void
+    {
+        $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, range(0, 99), 32);
+        // The first round also grows the allocator's own pools, which stay after the free.
+        $this->consMany($chunkedSeq);
+        $before = memory_get_usage();
+
+        $this->consMany($chunkedSeq);
+
+        $this->assertLessThan(1_048_576, memory_get_usage() - $before);
+    }
+
+    /**
+     * @param ChunkedSeq<int> $chunkedSeq
+     */
+    private function consMany(ChunkedSeq $chunkedSeq): void
+    {
+        $conses = [];
+        for ($i = 0; $i < 100_000; ++$i) {
+            $conses[] = $chunkedSeq->cons($i);
+        }
+
+        $this->assertSame(99_999, $conses[99_999]->first());
     }
 }
