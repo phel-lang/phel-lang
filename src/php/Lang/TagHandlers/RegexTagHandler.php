@@ -7,9 +7,6 @@ namespace Phel\Lang\TagHandlers;
 use Phel\Lang\RegexDelimiter;
 use Phel\Lang\TagHandlerException;
 
-use function addcslashes;
-use function sprintf;
-
 /**
  * Built-in handler for the `#regex "..."` tagged literal.
  *
@@ -32,12 +29,11 @@ final readonly class RegexTagHandler extends AbstractStringTagHandler
 
     protected function handleString(string $form): string
     {
-        $delimited = RegexDelimiter::wrap($form);
-        $problem = RegexDelimiter::compileError($delimited);
+        $problem = RegexDelimiter::delimiterProblem($form);
         if ($problem !== null) {
-            throw new TagHandlerException(sprintf('#regex: invalid pattern %s: %s', '"' . addcslashes($form, '"\\') . '"', $problem));
+            throw new TagHandlerException('#regex: ' . $problem);
         }
 
-        return $delimited;
+        return RegexDelimiter::wrap($form);
     }
 }

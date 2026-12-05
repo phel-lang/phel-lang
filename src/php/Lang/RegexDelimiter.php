@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace Phel\Lang;
 
-use function preg_last_error_msg;
-use function preg_match;
-use function preg_replace;
-use function restore_error_handler;
-use function set_error_handler;
+use function addcslashes;
+use function mb_strcut;
+use function rtrim;
+use function sprintf;
 use function strlen;
 
 /**
@@ -19,6 +18,8 @@ use function strlen;
  */
 final class RegexDelimiter
 {
+    private const int EXCERPT_BYTES = 200;
+
     public static function wrap(string $pattern): string
     {
         // `phel.string/replace` reads `//` as the literal two-slash string (#4026).
@@ -43,29 +44,25 @@ final class RegexDelimiter
     }
 
     /**
-     * Returns why PCRE rejects the delimited `$pattern`, or null when it compiles.
+     * Returns why `$pattern` cannot be wrapped, or null when it can: a body
+     * ending in an odd run of backslashes escapes the closing delimiter, so the
+     * pattern would never match. Other invalid bodies are left to PCRE, since a
+     * caller may still append a flag such as `u` that makes them valid.
      */
-    public static function compileError(string $pattern): ?string
+    public static function delimiterProblem(string $pattern): ?string
     {
-        $problem = null;
-        set_error_handler(static function (int $level, string $message) use (&$problem): bool {
-            $problem = $message;
-
-            return true;
-        });
-
-        try {
-            $result = preg_match($pattern, '');
-        } finally {
-            restore_error_handler();
-        }
-
-        if ($result !== false) {
+        $trailingBackslashes = strlen($pattern) - strlen(rtrim($pattern, '\\'));
+        if ($trailingBackslashes % 2 === 0) {
             return null;
         }
 
-        $message = $problem ?? preg_last_error_msg();
+        $excerpt = strlen($pattern) > self::EXCERPT_BYTES
+            ? mb_strcut($pattern, 0, self::EXCERPT_BYTES) . '…'
+            : $pattern;
 
-        return preg_replace('/^preg_match\(\): (Compilation failed: )?/', '', $message) ?? $message;
+        return sprintf(
+            'invalid pattern "%s": it ends in a lone backslash, which escapes the closing delimiter',
+            addcslashes($excerpt, '"\\'),
+        );
     }
 }

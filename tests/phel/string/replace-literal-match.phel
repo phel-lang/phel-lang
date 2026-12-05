@@ -78,9 +78,17 @@ b
   (is (= "/(?:)/" (str #"")))
   (is (not= "//" #"")))
 
-(deftest test-re-pattern-rejects-a-body-that-does-not-compile
-  (is (thrown-with-msg? \InvalidArgumentException #"re-pattern: invalid pattern" (re-pattern "a\\")))
-  (is (thrown? \InvalidArgumentException (re-pattern "[a-"))))
+(deftest test-a-lone-trailing-backslash-throws
+  (is (thrown-with-msg? \InvalidArgumentException #"re-pattern: invalid pattern \"a\\\\\": it ends in a lone backslash"
+                        (re-pattern "a\\")))
+  (is (thrown? \InvalidArgumentException (re-pattern "a\\\\\\")))
+  (is (= "/a\\\\/" (re-pattern "a\\\\"))))
+
+(deftest test-re-pattern-leaves-other-invalid-bodies-to-pcre
+  (is (= "/[a-/" (re-pattern "[a-")))
+  (is (= "😀" (re-find (str (re-pattern "\\x{1F600}") "u") "a😀b")))
+  (is (some? (re-find (str (re-pattern "(?<n>a)|(?<n>b)") "J") "b")))
+  (is (= "😀" (re-find (str #regex "\\x{1F600}" "u") "a😀b"))))
 
 (deftest test-re-pattern-returns-a-delimited-string-unchanged
   (is (= "#a#" (re-pattern "#a#")))

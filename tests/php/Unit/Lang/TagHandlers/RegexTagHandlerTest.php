@@ -50,6 +50,25 @@ final class RegexTagHandlerTest extends TestCase
         ($this->handler)('a\\');
     }
 
+    public function test_it_truncates_a_long_pattern_in_the_error(): void
+    {
+        $this->expectException(TagHandlerException::class);
+        $this->expectExceptionMessage('#regex: invalid pattern "' . str_repeat('a', 200) . '…": it ends in a lone backslash');
+
+        ($this->handler)(str_repeat('a', 300) . '\\');
+    }
+
+    public function test_it_keeps_an_even_trailing_backslash_run(): void
+    {
+        self::assertSame('/a\\\\/', ($this->handler)('a\\\\'));
+    }
+
+    public function test_it_wraps_a_pattern_that_needs_a_flag_appended(): void
+    {
+        self::assertSame('/\\x{1F600}/', ($this->handler)('\\x{1F600}'));
+        self::assertSame('/[a-/', ($this->handler)('[a-'));
+    }
+
     public function test_it_rejects_non_string(): void
     {
         $this->expectException(TagHandlerException::class);
