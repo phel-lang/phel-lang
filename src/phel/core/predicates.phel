@@ -60,6 +60,8 @@
     (php/instanceof x UUID)                       :uuid
     (php/instanceof x PhpClass)                   :php/class
     (php/instanceof x LazySeqInterface)           :lazy-seq
+    ;; The realized cell `next` returns names itself as the seq it came from.
+    (php/instanceof x Cons)                       :lazy-seq
     (php/is_int x)                                :int
     (php/is_float x)                              :float
     (php/is_string x)                             :string
@@ -536,6 +538,7 @@ A non-countable iterable (an `eduction` pipeline, a PHP generator) is answered b
                      (php/instanceof coll PersistentHashSetInterface) (hash-set)
                      (list? coll)                                     '()
                      (php/instanceof coll LazySeqInterface)           '()
+                     (php/instanceof coll Cons)                       '()
                      (php-array? coll)                                (php-indexed-array)
                      :else                                            nil)]
     (if (and empty-coll (php/instanceof coll MetaInterface))

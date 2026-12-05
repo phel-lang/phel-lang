@@ -4,6 +4,7 @@
 (use OutOfBoundsException)
 (use Phel.Lang.Collections.HashSet.PersistentHashSetInterface)
 (use Phel.Lang.Collections.HashSet.TransientHashSetInterface)
+(use Phel.Lang.Collections.LazySeq.Cons)
 (use Phel.Lang.Collections.LazySeq.LazySeqInterface)
 (use Phel.Lang.Collections.Map.MapEntry)
 (use Phel.Lang.Collections.Map.PersistentMapInterface)
@@ -36,7 +37,7 @@
     (list? coll)
     (first coll)
 
-    (php/instanceof coll LazySeqInterface)
+    (or (php/instanceof coll LazySeqInterface) (php/instanceof coll Cons))
     (first coll)
 
     (php/instanceof coll PersistentQueue)
