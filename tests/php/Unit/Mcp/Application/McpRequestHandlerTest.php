@@ -120,6 +120,20 @@ final class McpRequestHandlerTest extends TestCase
         self::assertSame('{"jsonrpc":"2.0","id":"p","result":{}}', json_encode($response, JSON_THROW_ON_ERROR));
     }
 
+    public function test_a_modern_ping_is_method_not_found(): void
+    {
+        self::assertSame(-32601, $this->errorOf($this->handler()->handle($this->request('ping')))['code']);
+    }
+
+    public function test_an_error_to_an_unreadable_id_carries_no_id(): void
+    {
+        $response = $this->handler()->handle(['jsonrpc' => '2.0', 'id' => null, 'method' => 'ping']);
+
+        self::assertIsArray($response);
+        self::assertArrayNotHasKey('id', $response);
+        self::assertSame(-32600, $this->errorOf($response)['code']);
+    }
+
     public function test_a_request_without_version_meta_outside_a_legacy_session_is_invalid_params(): void
     {
         $error = $this->errorOf($this->handler()->handle(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list']));

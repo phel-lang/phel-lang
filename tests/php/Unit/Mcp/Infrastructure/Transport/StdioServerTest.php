@@ -42,7 +42,8 @@ final class StdioServerTest extends TestCase
 
         self::assertCount(3, $lines);
         self::assertSame(1, $lines[0]['id']);
-        self::assertSame(['id' => null, 'code' => -32700], ['id' => $lines[1]['id'], 'code' => $lines[1]['error']['code']]);
+        self::assertArrayNotHasKey('id', $lines[1]);
+        self::assertSame(-32700, $lines[1]['error']['code']);
         self::assertSame(['text' => "a\nb"], $lines[2]['result']['structuredContent']);
     }
 

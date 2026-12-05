@@ -44,10 +44,11 @@ final class McpRequestHandler
     /** The methods `dispatch()` serves after `initialize`. */
     private const array METHODS = ['ping', 'server/discover', 'tools/list', 'tools/call'];
 
-    private const string INSTRUCTIONS = 'Phel is a Lisp that compiles to PHP. These tools work on the Phel project in the '
-        . "server's working directory. eval runs code in a fresh child process, so nothing persists between calls: send "
-        . "the whole program each time. test and lint run the project's own commands. analyze, resolve, references, "
-        . 'complete, doc and explain only read. Positions are 1-based.';
+    private const string INSTRUCTIONS = 'Phel is a Lisp that compiles to PHP. These tools work on one Phel project (phel mcp '
+        . '--project-dir, or the project of its working directory). eval runs code in a fresh child process, so nothing '
+        . "persists between calls: send the whole program each time. test and lint run the project's own commands. doc and "
+        . 'analyze load project namespaces, which runs their top-level code, in a child process too. resolve, references, '
+        . 'complete and explain only read. Positions are 1-based.';
 
     /** The version the `initialize` handshake agreed, or null before one. */
     private ?string $legacyVersion = null;
@@ -105,11 +106,16 @@ final class McpRequestHandler
     }
 
     /**
-     * @return array{jsonrpc: string, id: int|string|null, error: array<string, mixed>}
+     * An error to a request whose id cannot be read carries no `id`: both MCP
+     * schemas omit it rather than send null.
+     *
+     * @return array<string, mixed>
      */
     public static function errorResponse(int|string|null $id, JsonRpcError $error): array
     {
-        return ['jsonrpc' => '2.0', 'id' => $id, 'error' => $error->toArray()];
+        return $id === null
+            ? ['jsonrpc' => '2.0', 'error' => $error->toArray()]
+            : ['jsonrpc' => '2.0', 'id' => $id, 'error' => $error->toArray()];
     }
 
     /**
@@ -130,6 +136,11 @@ final class McpRequestHandler
         }
 
         $modern = $this->isModernRequest($method, $params);
+        if ($modern && $method === 'ping') {
+            // The 2026-07-28 revision has no ping; legacy sessions keep it.
+            throw JsonRpcError::methodNotFound($method);
+        }
+
         $result = match ($method) {
             'ping' => [],
             'server/discover' => $this->discover(),
