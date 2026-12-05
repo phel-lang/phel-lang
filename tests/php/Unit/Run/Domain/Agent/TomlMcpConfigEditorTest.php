@@ -116,6 +116,53 @@ TOML,
         );
     }
 
+    #[DataProvider('tablesMissingAKey')]
+    public function test_a_table_missing_one_key_gets_it_once(string $original, string $expected): void
+    {
+        $installed = $this->editor->withEntry($original, $this->entry);
+
+        self::assertSame($expected, $installed);
+        self::assertEquals($this->entry, $this->editor->read($installed));
+        self::assertSame($installed, $this->editor->withEntry($installed, $this->entry), 'a second run changes nothing');
+    }
+
+    public static function tablesMissingAKey(): iterable
+    {
+        yield 'command only' => [
+            "[mcp_servers.phel]\ncommand = \"old\"\n",
+            "[mcp_servers.phel]\nargs = [\"mcp\"]\ncommand = \"./vendor/bin/phel\"\n",
+        ];
+        yield 'args only' => [
+            "[mcp_servers.phel]\nargs = [\"old\"]\n",
+            "[mcp_servers.phel]\ncommand = \"./vendor/bin/phel\"\nargs = [\"mcp\"]\n",
+        ];
+        yield 'command only, then another table' => [
+            "[mcp_servers.phel]\ncommand = \"old\"\n\n[other]\nx = 1\n",
+            "[mcp_servers.phel]\nargs = [\"mcp\"]\ncommand = \"./vendor/bin/phel\"\n\n[other]\nx = 1\n",
+        ];
+    }
+
+    public function test_a_remote_server_is_rewritten_as_a_stdio_one(): void
+    {
+        $original = "[mcp_servers.phel]\nurl = \"http://localhost:1\"\nbearer_token_env_var = \"T\"\nstartup_timeout_sec = 5\n";
+
+        self::assertEquals(new McpServerEntry('', []), $this->editor->read($original), 'a url reads as outdated');
+        self::assertSame(
+            "[mcp_servers.phel]\ncommand = \"./vendor/bin/phel\"\nargs = [\"mcp\"]\nstartup_timeout_sec = 5\n",
+            $this->editor->withEntry($original, $this->entry),
+        );
+    }
+
+    public function test_brackets_and_quotes_inside_multiline_strings_do_not_open_an_array(): void
+    {
+        foreach (["notes = '''it's [todo'''\nmodel = \"x\"\n", "x = [\"\"\"\n[[\n\"\"\"]\nmodel = \"x\"\n"] as $original) {
+            $installed = $this->editor->withEntry($original, $this->entry);
+
+            self::assertSame($installed, $this->editor->withEntry($installed, $this->entry), 'no second table');
+            self::assertSame($original, $this->editor->withoutEntry($installed, false));
+        }
+    }
+
     public function test_a_header_on_the_last_line_without_a_line_break_gets_one(): void
     {
         self::assertSame(
@@ -190,5 +237,9 @@ TOML;
         yield 'table twice' => ["[mcp_servers.phel]\n[mcp_servers.phel]\n"];
         yield 'multi-line command' => ["[mcp_servers.phel]\ncommand = \"\"\"\nphp\"\"\"\nargs = [\"mcp\"]\n"];
         yield 'subtable without its table' => ["[mcp_servers.phel.env]\nFOO = \"bar\"\n"];
+        yield 'inline mcp_servers without phel' => ["mcp_servers = { ctx = { command = \"npx\" } }\n"];
+        yield 'unclosed array' => ["x = [\n\"a\",\n"];
+        yield 'unclosed multi-line string' => ["x = \"\"\"\nabc\n"];
+        yield 'remote-only subtable' => ["[mcp_servers.phel]\nurl = \"http://x\"\n[mcp_servers.phel.http_headers]\nA = \"b\"\n"];
     }
 }

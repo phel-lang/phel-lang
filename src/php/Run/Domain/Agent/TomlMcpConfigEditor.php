@@ -11,7 +11,6 @@ use function implode;
 use function is_string;
 use function json_decode;
 use function json_encode;
-use function ltrim;
 use function preg_match;
 use function preg_match_all;
 use function rtrim;
@@ -20,7 +19,6 @@ use function str_ends_with;
 use function str_starts_with;
 use function strlen;
 use function substr;
-use function substr_count;
 use function trim;
 
 use const JSON_THROW_ON_ERROR;
@@ -45,6 +43,9 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
 
     private const string HEADER = '[mcp_servers.phel]';
 
+    /** Keys only a streamable HTTP server takes; a stdio entry drops them. */
+    private const array REMOTE_KEYS = ['url', 'bearer_token_env_var', 'http_headers', 'env_http_headers'];
+
     public function read(string $contents): ?McpServerEntry
     {
         $layout = $this->layout($this->lines($contents));
@@ -53,6 +54,14 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
         }
 
         $lines = $this->lines($contents);
+        foreach (self::REMOTE_KEYS as $key) {
+            if ($this->findKey($lines, $layout['own'], $key) !== null) {
+                // A remote server reads as no command, so it compares as
+                // outdated and an install rewrites it.
+                return new McpServerEntry('', []);
+            }
+        }
+
         $command = $this->findKey($lines, $layout['own'], 'command');
         $args = $this->findKey($lines, $layout['own'], 'args');
 
@@ -91,23 +100,42 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
             array_splice($lines, $block['header'], 1, [$lines[$block['header']] . $eol]);
         }
 
+        [$commandLine, $argsLine] = $this->entryLines($entry, $eol);
         $command = $this->findKey($lines, $block, 'command');
         $args = $this->findKey($lines, $block, 'args');
-        [$commandLine, $argsLine] = $this->entryLines($entry, $eol);
 
-        // Apply from the bottom up so earlier offsets stay valid. When both
-        // keys are missing they go right under the header: inserting `args`
-        // first and `command` second leaves `command` on top.
-        $edits = [
-            $args === null ? [$block['header'] + 1, 0, $argsLine] : [$args['first'], $args['last'] - $args['first'] + 1, $argsLine],
-            $command === null ? [$block['header'] + 1, 0, $commandLine] : [$command['first'], $command['last'] - $command['first'] + 1, $commandLine],
-        ];
-        if ($edits[1][0] > $edits[0][0]) {
-            $edits = [$edits[1], $edits[0]];
+        // Replace the keys that exist and drop the ones that make the server
+        // remote, bottom up so earlier offsets stay valid. None of this moves
+        // the header.
+        $edits = [];
+        if ($command !== null) {
+            $edits[] = [$command['first'], $command['last'] - $command['first'] + 1, [$commandLine]];
         }
 
-        foreach ($edits as [$offset, $length, $line]) {
-            array_splice($lines, $offset, $length, [$line]);
+        if ($args !== null) {
+            $edits[] = [$args['first'], $args['last'] - $args['first'] + 1, [$argsLine]];
+        }
+
+        foreach (self::REMOTE_KEYS as $key) {
+            $found = $this->findKey($lines, $block, $key);
+            if ($found !== null) {
+                $edits[] = [$found['first'], $found['last'] - $found['first'] + 1, []];
+            }
+        }
+
+        usort($edits, static fn(array $a, array $b): int => $b[0] <=> $a[0]);
+        foreach ($edits as [$offset, $length, $replacement]) {
+            array_splice($lines, $offset, $length, $replacement);
+        }
+
+        // Missing keys go right under the header: `args` first, then
+        // `command` above it.
+        if ($args === null) {
+            array_splice($lines, $block['header'] + 1, 0, [$argsLine]);
+        }
+
+        if ($command === null) {
+            array_splice($lines, $block['header'] + 1, 0, [$commandLine]);
         }
 
         return implode('', $lines);
@@ -212,20 +240,10 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
         $openBrackets = 0;
 
         foreach ($lines as $i => $line) {
-            if ($inString !== null) {
-                if (substr_count($line, $inString) % 2 === 1) {
-                    $inString = null;
-                }
-
-                if ($current !== null) {
-                    $current['last'] = $i;
-                }
-
-                continue;
-            }
-
-            if ($openBrackets > 0) {
-                $openBrackets += $this->bracketBalance($line);
+            if ($inString !== null || $openBrackets > 0) {
+                // The rest of a value that spans lines.
+                [$balance, $inString] = $this->scanValue($line, $inString);
+                $openBrackets += $balance;
                 if ($current !== null) {
                     $current['last'] = $i;
                 }
@@ -252,6 +270,10 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
                     throw $this->unsupported('it has the [mcp_servers.phel] table twice');
                 }
 
+                if (in_array($table, $this->remoteTables(), true)) {
+                    throw $this->unsupported('its phel server has a table only a remote server takes');
+                }
+
                 $current = $tableIsOurs ? ['header' => $i, 'last' => $i, 'own' => $table === self::TABLE] : null;
 
                 continue;
@@ -267,13 +289,17 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
                     throw $this->unsupported('it defines the phel server with an inline table or dotted keys');
                 }
 
-                if ($full === ['mcp_servers'] && preg_match('/\bphel\b/', $match[2]) === 1) {
-                    throw $this->unsupported('it defines the phel server inside an inline mcp_servers table');
+                if ($full === ['mcp_servers']) {
+                    // A [mcp_servers.phel] header cannot extend an inline table.
+                    throw $this->unsupported('it defines mcp_servers as an inline table');
                 }
 
-                $inString = $this->openMultilineString($match[2]);
-                $openBrackets = $inString === null ? $this->bracketBalance($match[2]) : 0;
+                [$openBrackets, $inString] = $this->scanValue($match[2]);
             }
+        }
+
+        if ($inString !== null || $openBrackets > 0) {
+            throw $this->unsupported('it has an unclosed array or multi-line string');
         }
 
         $this->closeBlock($current, $own, $subtables);
@@ -320,50 +346,24 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
                 continue;
             }
 
-            $quotes = $this->openMultilineString($match[2]);
-            if ($quotes !== null) {
-                if ($this->keyPath($match[1]) === [$key]) {
-                    throw $this->unsupported(sprintf('its phel server has a multi-line string for %s', $key));
-                }
-
-                // Skip the rest of another key's multi-line string.
-                while ($i < $block['last'] && substr_count($lines[$i + 1], $quotes) % 2 === 0) {
-                    ++$i;
-                }
-
-                ++$i;
-                continue;
-            }
-
-            if ($this->keyPath($match[1]) !== [$key]) {
-                continue;
-            }
-
+            $isKey = $this->keyPath($match[1]) === [$key];
             $value = $match[2];
-            $last = $i;
-            $balance = $this->bracketBalance($value);
-            while ($balance > 0 && $last < $block['last']) {
-                ++$last;
-                $value .= $lines[$last];
-                $balance += $this->bracketBalance($lines[$last]);
+            $first = $i;
+            [$balance, $inString] = $this->scanValue($value);
+            if ($isKey && $inString !== null) {
+                throw $this->unsupported(sprintf('its phel server has a multi-line string for %s', $key));
             }
 
-            return ['first' => $i, 'last' => $last, 'value' => $value];
-        }
+            // Take in, or skip, the rest of a value that spans lines.
+            while (($balance > 0 || $inString !== null) && $i < $block['last']) {
+                ++$i;
+                $value .= $lines[$i];
+                [$more, $inString] = $this->scanValue($lines[$i], $inString);
+                $balance += $more;
+            }
 
-        return null;
-    }
-
-    /**
-     * The quotes of a `"""` or `'''` string that $value opens and does not
-     * close on the same line, or null.
-     */
-    private function openMultilineString(string $value): ?string
-    {
-        $value = ltrim($value);
-        foreach (['"""', "'''"] as $quotes) {
-            if (str_starts_with($value, $quotes) && substr_count($value, $quotes) === 1) {
-                return $quotes;
+            if ($isKey) {
+                return ['first' => $first, 'last' => $i, 'value' => $value];
             }
         }
 
@@ -447,14 +447,81 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
     }
 
     /**
-     * Open minus closed `[`, ignoring brackets inside strings and comments.
+     * Open minus closed `[` in $text, skipping strings and comments, and the
+     * quotes of a `"""` or `'''` string still open at its end. $inString
+     * continues a multi-line string an earlier line opened.
+     *
+     * @return array{0: int, 1: string|null}
      */
-    private function bracketBalance(string $text): int
+    private function scanValue(string $text, ?string $inString = null): array
     {
-        $text = preg_replace('/"(?:[^"\\\\]|\\\\.)*"|\'[^\']*\'/', '""', $text) ?? $text;
-        $text = preg_replace('/#.*$/m', '', $text) ?? $text;
+        $balance = 0;
+        $length = strlen($text);
+        $i = 0;
 
-        return substr_count($text, '[') - substr_count($text, ']');
+        while ($i < $length) {
+            if ($inString !== null) {
+                $close = $this->closingQuotes($text, $i, $inString);
+                if ($close === null) {
+                    return [$balance, $inString];
+                }
+
+                $i = $close;
+                $inString = null;
+                continue;
+            }
+
+            $char = $text[$i];
+            $three = substr($text, $i, 3);
+            if ($char === '#') {
+                break;
+            }
+
+            if ($three === '"""' || $three === "'''") {
+                $inString = $three;
+                $i += 3;
+            } elseif ($char === '"' || $char === "'") {
+                $i = $this->closingQuotes($text, $i + 1, $char) ?? $length;
+            } else {
+                if ($char === '[') {
+                    ++$balance;
+                } elseif ($char === ']') {
+                    --$balance;
+                }
+
+                ++$i;
+            }
+        }
+
+        return [$balance, $inString];
+    }
+
+    /**
+     * The offset just past the $quotes that close a string, from $i on, or
+     * null when they are not in $text. Basic strings (`"`) take escapes.
+     */
+    private function closingQuotes(string $text, int $i, string $quotes): ?int
+    {
+        $length = strlen($text);
+        $size = strlen($quotes);
+        for (; $i < $length; ++$i) {
+            if ($quotes[0] === '"' && $text[$i] === '\\') {
+                ++$i;
+                continue;
+            }
+
+            if (substr($text, $i, $size) === $quotes) {
+                $end = $i + $size;
+                // `""""` ends a multi-line string with a quote in it.
+                while ($size === 3 && $end < $length && $end - $i < 5 && $text[$end] === $quotes[0]) {
+                    ++$end;
+                }
+
+                return $end;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -469,6 +536,14 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
     {
         // A JSON string is a valid TOML basic string.
         return json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * @return list<list<string>>
+     */
+    private function remoteTables(): array
+    {
+        return [[...self::TABLE, 'http_headers'], [...self::TABLE, 'env_http_headers']];
     }
 
     private function unsupported(string $reason): UnsupportedMcpConfigException
