@@ -2,16 +2,16 @@
 
 Phel follows Clojure semantics where it can. Where it does not, the difference is
 a decision, and this page is the record. **If a behaviour is listed here, it is
-not a bug**, except for the known gaps in section 11. Anything unlisted that differs is worth
+not a bug**, except for the known gaps in section 12. Anything unlisted that differs is worth
 [an issue](https://github.com/phel-lang/phel-lang/issues).
 
 Behaviour shared with Clojure is pinned by a `:phel` reader conditional in
 [phel-lang/clojure-test-suite](https://github.com/phel-lang/clojure-test-suite),
 run against `main` nightly. That suite characterises Clojure JVM behaviour across
 dialects; a `:phel` branch is Phel saying "here, deliberately, something else".
-Host interop (section 7) has no Clojure counterpart to test against; it follows
+Host interop (section 8) has no Clojure counterpart to test against; it follows
 the ADRs it links. The rows the suite has no file for are pinned by tests in this
-repository, named in section 9.
+repository, named in sections 7 and 10.
 
 ## Why they exist
 
@@ -93,8 +93,6 @@ These return `nil` or a benign value where Clojure throws.
 | `last` | `(last 0)` is `nil`. Other scalars, such as `5`, `1.5`, `true` or a keyword, throw |
 | `nth` | `(nth nil _)` is `nil` for any index. A map or set is walked in its seq order, so `(nth {:a 1} 0)` is `[:a 1]` where Clojure throws. Out of bounds, an empty list included, still throws |
 | `get`, `get-in` | a list or any seq is read by index: `(get '(1 2 3) 1)` is `2` and `(get-in [(map inc [1 2])] [0 1])` is `3`, where Clojure returns `nil` or the not-found value |
-| `map`, `map-indexed`, `mapcat`, `filter`, `keep`, `keep-indexed`, `take`, `take-while`, `take-nth`, `distinct`, `reverse`, `sort`, `sort-by`, `shuffle`, `interpose`, `interleave`, `frequencies` | the result carries the input's metadata: `(meta (map inc (with-meta [1 2] {:a 1})))` is `{:a 1}`, where Clojure returns `nil`. `tests/phel/core/meta.phel` pins this |
-| `cons` | onto a list, it keeps the list's metadata and returns a list: `(meta (cons 0 (with-meta '(1) {:a 1})))` is `{:a 1}` and `(list? (cons 0 '(1)))` is `true`, where Clojure returns a `Cons` seq with no metadata |
 | `reduce-kv` | a set, list, string or lazy seq is reduced with ordinal keys: `(reduce-kv f [] #{:x})` calls `(f [] 0 :x)` where Clojure throws |
 | `key` | `nil` for empty or non-pair collections; the first element for sequential pairs |
 | `val` | calls `next` and returns the second element; only a non-seqable scalar like `0` throws |
@@ -182,7 +180,35 @@ Clojure does not promise a count, and neither does Phel: a later release may
 realize more or fewer elements. Code that needs a side effect to run a set
 number of times should use `doseq`, `run!` or `dotimes` instead of a lazy seq.
 
-## 7. Host interop
+## 7. Metadata on results
+
+Most sequence functions return a result that carries the metadata of their
+first collection. Clojure returns no metadata from them. Unless a row below
+says otherwise, this holds for a vector, list, set, map or lazy seq input.
+
+| Function | Behaviour |
+|---|---|
+| most sequence functions, such as `map`, `filter`, `remove`, `take`, `drop`, `butlast`, `partition`, `distinct`, `reverse`, `shuffle`, `interpose`, `flatten` and `frequencies` | `(meta (map inc (with-meta [1 2] {:a 1})))` is `{:a 1}`, where Clojure returns `nil` |
+| `keys`, `vals`, `subvec` | the result carries the map's or vector's metadata, where Clojure returns `nil` |
+| `rest`, `next`, `nthrest`, `take-last` | on a vector, a result that drops elements carries its metadata, where Clojure returns `nil`. On a list, set, map or lazy seq it carries none, as in Clojure |
+| `map`, `interleave`, `mapcat` with several collections | only the first collection's metadata is carried: `(meta (map + [1 2] v))` and `(meta (interleave [4 5 6] v))` are `nil` when only `v` has metadata. `mapcat` with two or more collections carries none, even when the first has metadata |
+| `cons` | onto a list, it keeps the list's metadata and returns a list: `(meta (cons 0 (with-meta '(1) {:a 1})))` is `{:a 1}` and `(list? (cons 0 '(1)))` is `true`, where Clojure returns a `Cons` seq with no metadata |
+
+Some functions carry no metadata from a vector, as in Clojure: `concat`,
+`dedupe`, `partition-by`, `reductions`, `nthnext`, `cycle`, `group-by`,
+`zipmap`, `vec`, `set`, `mapv` and `filterv`. For a non-empty input, `sort`
+and `sort-by` keep the input's metadata in both languages. An empty result is
+not covered by these rules: `(meta (take 0 v))` is `nil` while
+`(meta (drop 5 v))` keeps `v`'s metadata.
+
+These rows are pinned in this repository, in `tests/phel/core/meta.phel`:
+`sequence-functions-preserve-meta`,
+`sequence-functions-preserve-meta-for-every-input-kind`,
+`associative-functions-preserve-meta`, `vector-only-functions-preserve-meta`,
+`multi-collection-meta-comes-from-the-first`, `functions-that-carry-no-meta`
+and `cons-onto-a-list-keeps-meta`.
+
+## 8. Host interop
 
 ### A string receiver is a class name
 
@@ -365,7 +391,7 @@ giving `"/a//\/b/"`, builds a string with an inner `/`, which `replace` reads
 literally and the `re-*` functions fail on (PHP warning, then nil). Join the
 pattern bodies and pass them to `re-pattern` instead.
 
-## 8. Calls
+## 9. Calls
 
 Clojure checks every call's argument count when the call runs. Phel checks a
 call by name at compile time, and a call through a value only partly:
@@ -405,7 +431,7 @@ with `(empty? xs)` or `(seq xs)`. Kept on purpose for 1.0 ([#3957](https://githu
 code that `conj`s onto a rest vector appends at the end, and a seq would
 prepend.
 
-## 9. Reader and core macros
+## 10. Reader and core macros
 
 | Form | Behaviour |
 |---|---|
@@ -424,7 +450,7 @@ pinned in this repository instead: `tests/phel/core/control-structures.phel`
 (`cond`), `tests/phel/reader.phel` (string escapes) and
 `tests/phel/core/for-loop.phel` (`for`).
 
-## 10. Absent concepts
+## 11. Absent concepts
 
 | Clojure | Phel |
 |---|---|
@@ -438,7 +464,7 @@ pinned in this repository instead: `tests/phel/core/control-structures.phel`
 | `:extend-via-metadata` order | a metadata implementation wins over every other one. Clojure tries an inline `deftype`/`reify` method first; Phel registers inline methods the same way as `extend-type`, so it cannot tell them apart ([#3959](https://github.com/phel-lang/phel-lang/issues/3959)) |
 | Unbound vars | `declare` and `(def x)` bind `nil`, so `(bound? #'x)` is `true` and a later `(defonce x v)` keeps `nil`. Write `(def x v)` after a `declare`. A declared name keeps its value when the namespace loads again, which is what `defonce` relies on, and telling "declared" from "defined as nil" would need a var state the registry does not have ([#3961](https://github.com/phel-lang/phel-lang/issues/3961)) |
 
-## 11. Known gaps, not decisions
+## 12. Known gaps, not decisions
 
 `case` returns `nil` when nothing matches and there is no default clause; Clojure
 throws. The suite marks it `:phel` with a note that it is arguably a real semantic

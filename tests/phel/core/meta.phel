@@ -63,7 +63,48 @@
     (is (= m (meta (shuffle data))) "shuffle preserves metadata")
     (is (= m (meta (interpose :x data))) "interpose preserves metadata")
     (is (= m (meta (interleave data [4 5 6]))) "interleave preserves metadata")
-    (is (= m (meta (frequencies data))) "frequencies preserves metadata")))
+    (is (= m (meta (frequencies data))) "frequencies preserves metadata")
+    (is (= m (meta (remove nil? data))) "remove preserves metadata")
+    (is (= m (meta (drop 1 data))) "drop preserves metadata")
+    (is (= m (meta (drop-while #(= % 3) data))) "drop-while preserves metadata")
+    (is (= m (meta (drop-last data))) "drop-last preserves metadata")
+    (is (= m (meta (butlast data))) "butlast preserves metadata")
+    (is (= m (meta (partition 2 data))) "partition preserves metadata")
+    (is (= m (meta (partition-all 2 data))) "partition-all preserves metadata")
+    (is (= m (meta (flatten nested))) "flatten preserves metadata")
+    (is (= m (meta (subvec data 1))) "subvec preserves metadata")
+    (is (= m (meta (map inc (with-meta (map inc data) m)))) "a lazy seq input keeps its metadata")))
+
+(deftest sequence-functions-preserve-meta-for-every-input-kind
+  (let [m {:foo "bar"}]
+    (doseq [coll [(with-meta '(3 1 2) m) (with-meta #{3 1 2} m) (with-meta {:x 1 :y 2} m)]
+            f [#(map identity %) #(filter identity %) #(remove nil? %) #(take 2 %) #(drop 1 %) distinct reverse]]
+      (is (= m (meta (f coll))) "a list, set or map input keeps its metadata"))))
+
+(deftest functions-that-carry-no-meta
+  (let [data (with-meta [3 1 2] {:foo "bar"})]
+    (doseq [f [#(concat % [4]) dedupe #(partition-by odd? %) #(reductions + %) #(nthnext % 1)
+               #(take 2 (cycle %)) #(group-by odd? %) #(zipmap % %) vec set #(mapv inc %) #(filterv odd? %)]]
+      (is (nil? (meta (f data))) "the result carries no metadata"))))
+
+(deftest vector-only-functions-preserve-meta
+  (let [m {:foo "bar"}]
+    (doseq [f [rest next #(nthrest % 1) #(take-last 2 %)]]
+      (is (= m (meta (f (with-meta [3 1 2] m)))) "a vector input keeps its metadata")
+      (is (nil? (meta (f (with-meta '(3 1 2) m)))) "a list input carries none")
+      (is (nil? (meta (f (with-meta (map inc [3 1 2]) m)))) "a lazy seq input carries none"))))
+
+(deftest multi-collection-meta-comes-from-the-first
+  (let [m      {:foo "bar"}
+        data   (with-meta [3 1 2] m)
+        nested (with-meta [[1] [2]] m)]
+    (is (nil? (meta (map + [1 2] data))) "map ignores a later collection's metadata")
+    (is (nil? (meta (interleave [4 5 6] data))) "interleave ignores a later collection's metadata")
+    (is (nil? (meta (mapcat identity nested nested))) "mapcat with several collections carries none")))
+
+(deftest cons-onto-a-list-keeps-meta
+  (is (= {:a 1} (meta (cons 0 (with-meta '(1) {:a 1})))) "cons onto a list keeps its metadata")
+  (is (list? (cons 0 '(1))) "cons onto a list returns a list"))
 
 (deftest test-vary-meta
   (is (= {:a 1 :b 2} (meta (vary-meta (with-meta [] {:a 1}) assoc :b 2)))
