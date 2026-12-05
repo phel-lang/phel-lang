@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace Phel\Lang\Collections\LazySeq;
 
-use Error;
-use Exception;
 use Fiber;
-use ReflectionProperty;
+use Phel\Lang\Collections\ReleaseErrors;
 use Throwable;
 
 use function array_pop;
@@ -77,6 +75,9 @@ final class MemoizedThunk
      * objects, which must not empty them.
      */
     private static bool $shuttingDown = false;
+
+    /** An error from a drain that a constructor ran, for the next release to throw. */
+    private static ?Throwable $deferredError = null;
 
     /**
      * @param callable(): mixed $fn The thunk to memoize
@@ -152,7 +153,15 @@ final class MemoizedThunk
         // properties itself and recurse into them.
         $this->result = null;
         $this->fn = null;
-        $this->drain();
+        $error = $this->drain();
+        if (self::$deferredError instanceof Throwable) {
+            $error = $error instanceof Throwable ? ReleaseErrors::chain(self::$deferredError, $error) : self::$deferredError;
+            self::$deferredError = null;
+        }
+
+        if ($error instanceof Throwable) {
+            throw $error;
+        }
     }
 
     /**
@@ -189,7 +198,7 @@ final class MemoizedThunk
      * cuts further down queue their own links. A throwing destructor restarts
      * the inner loop, which goes on with the queue as it stands.
      */
-    private function drain(): void
+    private function drain(): ?Throwable
     {
         $fiber = Fiber::getCurrent();
         self::$burying = $fiber instanceof Fiber ? spl_object_id($fiber) : true;
@@ -209,11 +218,7 @@ final class MemoizedThunk
                         $child = array_pop(self::$graveyard);
                     }
                 } catch (Throwable $throwable) {
-                    if ($error instanceof Throwable) {
-                        $this->appendPrevious($error, $throwable);
-                    } else {
-                        $error = $throwable;
-                    }
+                    $error = $error instanceof Throwable ? ReleaseErrors::chain($error, $throwable) : $throwable;
                 }
             }
         } finally {
@@ -226,45 +231,7 @@ final class MemoizedThunk
             }
         }
 
-        if ($error instanceof Throwable) {
-            throw $error;
-        }
-    }
-
-    /**
-     * Puts a later error at the end of the first one's `previous` chain, so
-     * the drain throws the first error and loses none. `previous` is private,
-     * hence the reflection.
-     */
-    private function appendPrevious(Throwable $first, Throwable $later): void
-    {
-        $inFirst = [];
-        $last = $first;
-        for ($link = $first; $link instanceof Throwable; $link = $link->getPrevious()) {
-            $inFirst[spl_object_id($link)] = true;
-            $last = $link;
-        }
-
-        if (isset($inFirst[spl_object_id($later)])) {
-            return;
-        }
-
-        // Errors can share a cause: cut the later chain where it meets the
-        // first one, which already holds the rest, or the chain would loop.
-        for ($link = $later; ($previous = $link->getPrevious()) instanceof Throwable; $link = $previous) {
-            if (isset($inFirst[spl_object_id($previous)])) {
-                $this->setPrevious($link, null);
-
-                break;
-            }
-        }
-
-        $this->setPrevious($last, $later);
-    }
-
-    private function setPrevious(Throwable $error, ?Throwable $previous): void
-    {
-        new ReflectionProperty($error instanceof Exception ? Exception::class : Error::class, 'previous')->setValue($error, $previous);
+        return $error;
     }
 
     private function settle(): void
@@ -293,7 +260,12 @@ final class MemoizedThunk
         // next long release. Not while another drain or a collection runs.
         if (self::$burying === false && !gc_status()['running']) {
             self::$settled = true;
-            $this->drain();
+            // Its errors wait for the next release, so they never cost this
+            // build its seq.
+            $error = $this->drain();
+            if ($error instanceof Throwable) {
+                self::$deferredError = self::$deferredError instanceof Throwable ? ReleaseErrors::chain(self::$deferredError, $error) : $error;
+            }
         }
     }
 }

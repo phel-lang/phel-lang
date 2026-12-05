@@ -285,40 +285,36 @@ final class LazySeqReleaseTest extends TestCase
     #[RunInSeparateProcess]
     public function test_links_a_dropped_fiber_left_queued_are_freed_by_the_next_seq_built(): void
     {
-        $fiberLog = new ArrayObject();
         $queuedLog = new ArrayObject();
-        $fiber = new Fiber(function () use ($fiberLog, $queuedLog): void {
-            $hasher = $this->hasher;
-            $equalizer = $this->equalizer;
-            // Freeing this cell frees the long seq first, which queues its
-            // rest, then suspends the fiber in the generator's `finally`.
-            $suspending = $this->suspendOnRelease($fiberLog);
-            $suspending->current();
-
-            $long = LazySeq::fromGenerator($hasher, $equalizer, $this->ints(100_000, $queuedLog));
-            $this->walk($long);
-            $cell = new Cons($hasher, $equalizer, $long, LazySeq::fromArray($hasher, $equalizer, [$suspending]));
-            unset($long, $suspending);
-            // The cell sits at the end of a 1,000-link chain, past the first
-            // cut, so a drain is running when it is freed.
-            $seq = new LazySeq($hasher, $equalizer, static fn(): Cons => $cell);
-            for ($i = 0; $i < 1_000; ++$i) {
-                $next = $seq;
-                $seq = new LazySeq($hasher, $equalizer, static fn(): Cons => new Cons($hasher, $equalizer, $i, $next));
-            }
-
-            unset($cell, $next);
-            unset($seq);
-        });
-        $fiber->start();
-        $this->assertSame(['suspended'], $fiberLog->getArrayCopy());
-
-        $fiber = null;
+        $this->leaveQueuedByADroppedFiber($this->ints(100_000, $queuedLog));
         $this->assertSame([], $queuedLog->getArrayCopy(), 'nothing left queued: the test does not exercise the leftover');
 
         LazySeq::empty($this->hasher, $this->equalizer);
 
         $this->assertSame(['released'], $queuedLog->getArrayCopy());
+    }
+
+    /**
+     * An error from a drain that building a seq ran never costs that build
+     * its seq: the next release throws it.
+     */
+    #[RunInSeparateProcess]
+    public function test_an_error_from_a_drain_a_build_ran_is_thrown_by_the_next_release(): void
+    {
+        $queuedLog = new ArrayObject();
+        $this->leaveQueuedByADroppedFiber($this->ints(100_000, $queuedLog, $this->bomb('deferred')));
+
+        $built = LazySeq::empty($this->hasher, $this->equalizer);
+        $this->assertInstanceOf(LazySeq::class, $built);
+
+        $seq = LazySeq::fromGenerator($this->hasher, $this->equalizer, $this->ints(300_000, new ArrayObject()));
+        $this->walk($seq);
+        try {
+            unset($seq);
+            $this->fail('The deferred error was lost.');
+        } catch (RuntimeException $runtimeException) {
+            $this->assertSame('deferred', $runtimeException->getMessage());
+        }
     }
 
     /**
@@ -636,6 +632,42 @@ final class LazySeqReleaseTest extends TestCase
         }
 
         unset($walked, $seq);
+    }
+
+    /**
+     * Releases `$values`, walked, inside a fiber that suspends mid-drain, then
+     * drops the fiber, so the rest of `$values` stays queued.
+     *
+     * @param Generator<int, mixed> $values
+     */
+    private function leaveQueuedByADroppedFiber(Generator $values): void
+    {
+        $fiberLog = new ArrayObject();
+        $fiber = new Fiber(function () use ($fiberLog, $values): void {
+            $hasher = $this->hasher;
+            $equalizer = $this->equalizer;
+            // Freeing this cell frees the long seq first, which queues its
+            // rest, then suspends the fiber in the generator's `finally`.
+            $suspending = $this->suspendOnRelease($fiberLog);
+            $suspending->current();
+
+            $long = LazySeq::fromGenerator($hasher, $equalizer, $values);
+            $this->walk($long);
+            $cell = new Cons($hasher, $equalizer, $long, LazySeq::fromArray($hasher, $equalizer, [$suspending]));
+            unset($long, $suspending);
+            // The cell sits at the end of a 1,000-link chain, past the first
+            // cut, so a drain is running when it is freed.
+            $seq = new LazySeq($hasher, $equalizer, static fn(): Cons => $cell);
+            for ($i = 0; $i < 1_000; ++$i) {
+                $next = $seq;
+                $seq = new LazySeq($hasher, $equalizer, static fn(): Cons => new Cons($hasher, $equalizer, $i, $next));
+            }
+
+            unset($cell, $next);
+            unset($seq);
+        });
+        $fiber->start();
+        $this->assertSame(['suspended'], $fiberLog->getArrayCopy());
     }
 
     /**

@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace Phel\Lang\Collections\LinkedList;
 
-use Error;
-use Exception;
 use Fiber;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
+use Phel\Lang\Collections\ReleaseErrors;
 use Phel\Lang\EqualizerInterface;
 use Phel\Lang\HasherInterface;
-use ReflectionProperty;
 use Throwable;
 
 use function array_pop;
@@ -94,7 +92,7 @@ final class ReleaseAnchorList extends PersistentList
 
         $error = self::drain();
         if (self::$deferredError instanceof Throwable) {
-            $error = $error instanceof Throwable ? self::chain(self::$deferredError, $error) : self::$deferredError;
+            $error = $error instanceof Throwable ? ReleaseErrors::chain(self::$deferredError, $error) : self::$deferredError;
             self::$deferredError = null;
         }
 
@@ -139,7 +137,7 @@ final class ReleaseAnchorList extends PersistentList
         if ((self::$kept !== [] || self::$graveyard !== []) && !self::$shuttingDown && !self::isDrainingHere() && !gc_status()['running']) {
             $error = self::drain();
             if ($error instanceof Throwable) {
-                self::$deferredError = self::$deferredError instanceof Throwable ? self::chain(self::$deferredError, $error) : $error;
+                self::$deferredError = self::$deferredError instanceof Throwable ? ReleaseErrors::chain(self::$deferredError, $error) : $error;
             }
         }
 
@@ -178,7 +176,7 @@ final class ReleaseAnchorList extends PersistentList
                         $rest = array_pop(self::$graveyard);
                     }
                 } catch (Throwable $throwable) {
-                    $error = $error instanceof Throwable ? self::chain($error, $throwable) : $throwable;
+                    $error = $error instanceof Throwable ? ReleaseErrors::chain($error, $throwable) : $throwable;
                 }
             }
         } finally {
@@ -199,42 +197,5 @@ final class ReleaseAnchorList extends PersistentList
         self::$kept = [];
         usort($kept, static fn(PersistentListInterface $a, PersistentListInterface $b): int => $a->count() <=> $b->count());
         self::$graveyard = $kept;
-    }
-
-    /**
-     * Returns `$first` with the links of `$later`'s chain that it does not hold yet
-     * appended to the end of its `previous` chain, so no error is lost and the chain
-     * never loops. `$later`'s chain is cut where it meets `$first`'s.
-     */
-    private static function chain(Throwable $first, Throwable $later): Throwable
-    {
-        $seen = [];
-        $last = $first;
-        for ($link = $first; $link instanceof Throwable; $link = $link->getPrevious()) {
-            $seen[spl_object_id($link)] = true;
-            $last = $link;
-        }
-
-        $tail = null;
-        for ($link = $later; $link instanceof Throwable && !isset($seen[spl_object_id($link)]); $link = $link->getPrevious()) {
-            $tail = $link;
-        }
-
-        if (!$tail instanceof Throwable) {
-            return $first;
-        }
-
-        if ($tail->getPrevious() instanceof Throwable) {
-            self::setPrevious($tail, null);
-        }
-
-        self::setPrevious($last, $later);
-
-        return $first;
-    }
-
-    private static function setPrevious(Throwable $throwable, ?Throwable $previous): void
-    {
-        new ReflectionProperty($throwable instanceof Exception ? Exception::class : Error::class, 'previous')->setValue($throwable, $previous);
     }
 }
