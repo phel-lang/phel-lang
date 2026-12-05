@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Phel\Lang\Collections\LazySeq;
 
 use Countable;
+use Error;
+use Exception;
 use Fiber;
 use Generator;
 use IteratorAggregate;
@@ -15,8 +17,9 @@ use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\EqualizerInterface;
 use Phel\Lang\HasherInterface;
 use Phel\Lang\Seq;
-
 use Phel\Lang\SeqInterface;
+
+use ReflectionProperty;
 
 use Throwable;
 use Traversable;
@@ -68,15 +71,28 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
      */
     private static int|bool $burying = false;
 
-    /** Destructor calls so far; every 32nd one cuts the engine's recursion. */
+    /** State of the pseudo-random draw that picks which calls cut. */
     private static int $released = 0;
 
-    /** Whether {@see self::hookShutdown()} has run. */
+    /**
+     * Bits of the draw that must all be zero for a call to cut: five bits, so
+     * one call in 32. Zero once shutting down, so every call cuts.
+     */
+    private static int $cutMask = 0x1F0000;
+
+    /** Whether the shutdown hook is registered. */
     private static bool $hooked = false;
 
     /**
-     * Set by a shutdown function, so before PHP's destructor pass over live
-     * objects, which must not empty them.
+     * False until the shutdown hook is registered, and again when a drain ends
+     * with links still queued, as when a fiber is dropped mid-drain. The
+     * constructor checks only this.
+     */
+    private static bool $settled = false;
+
+    /**
+     * Set by the last shutdown function, so before PHP's destructor pass over
+     * live objects, which must not empty them.
      */
     private static bool $shuttingDown = false;
 
@@ -91,8 +107,8 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
         private ?PersistentMapInterface $meta = null,
     ) {
         $this->fn = $fn;
-        if (!self::$hooked) {
-            $this->hookShutdown();
+        if (!self::$settled) {
+            $this->settle();
         }
     }
 
@@ -103,10 +119,10 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
      * stack guard, so dropping the head of a walked `LazySeq -> Cons -> LazySeq`
      * chain recursed once per cell and segfaulted past tens of thousands of
      * cells (fewer inside a fiber, whose stack is smaller). The engine still
-     * frees most links, but every 32nd call moves the link into a queue: the
-     * outermost such destructor drops the queued links one at a time in a
+     * frees most links, but about one call in 32 moves the link into a queue:
+     * the outermost such destructor drops the queued links one at a time in a
      * loop, and each cut further down queues its own link, so the stack never
-     * holds more than 32 links. A link someone else still holds, such as a
+     * holds more than 365 links. A link someone else still holds, such as a
      * shared tail, is not freed by the drop.
      *
      * Keep this inline, without helper calls: it runs once per freed link. A
@@ -115,25 +131,33 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
      * drain on their own stack.
      *
      * Limits:
-     * - Only the first exception from a nested destructor is rethrown, once
-     *   the queue is empty; later ones are dropped.
+     * - Errors from nested destructors are rethrown once the queue is empty:
+     *   the first one, with each later one at the end of its previous chain.
      * - Links released while a drain runs wait for it, so user code that
      *   streams a long seq inside a value's destructor or a generator
      *   `finally` holds what it streamed until the drain moves on.
-     * - Links queued by a fiber that is dropped while suspended mid-drain wait
-     *   for the next drain.
-     * - When the object may survive (PHP's destructor pass after shutdown
-     *   functions, or a cycle collection), nothing is detached, so a long
-     *   chain freed there recurses as it did before.
+     * - Links queued by a fiber that is dropped while suspended mid-drain
+     *   wait for the next drain or the next seq built.
+     * - Once the last shutdown function has run, every call keeps its link in
+     *   the queue for good instead of detaching, as PHP's destructor pass
+     *   calls destructors on objects still in use.
+     * - A cycle collection cuts nothing, as a destructor can resurrect what
+     *   it collects, so a long chain freed as part of a cycle recurses as it
+     *   did before. Keeping its links instead only delays the collection: the
+     *   collector frees what it already destructed recursively.
      *
      * @internal called by the engine; not part of the public API
      */
     public function __destruct()
     {
-        // Most calls return here and let the engine free the link itself.
-        // Every 32nd call cuts the recursion, so it never runs deeper than 32
-        // links.
-        if ((++self::$released & 31) !== 0) {
+        // Most calls return here and let the engine free the link itself. A
+        // pseudo-random one in 32 cuts the recursion. Not every 32nd: a fixed
+        // period can lock onto a regular shape, such as a seq whose elements
+        // are seqs, and never cut the spine. This full-period generator never
+        // goes more than 364 calls without a cut, from any state. A nesting
+        // depth count cannot see the engine's recursion: it frees the
+        // properties after this returns.
+        if (((self::$released = (self::$released * 1103515245 + 12345) & 0x7FFFFFFF) & self::$cutMask) !== 0) {
             return;
         }
 
@@ -153,48 +177,27 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
         // being freed. PHP also calls destructors on objects that survive: on
         // every live object once shutdown functions have run, and on cycle
         // members during collection, which a destructor can resurrect.
-        if (self::$shuttingDown || gc_status()['running']) {
+        if (self::$shuttingDown) {
+            // Kept, never drained: holding the link stops the engine recursing
+            // into it, and nothing is emptied. The process is ending.
+            self::$graveyard[] = $child;
+
             return;
         }
 
-        $fiber = Fiber::getCurrent();
-        self::$burying = $fiber instanceof Fiber ? spl_object_id($fiber) : true;
-        // This frame can be suspended mid-drain; holding the fiber here would
-        // keep a dropped fiber alive until the cycle collector runs.
-        unset($fiber);
+        // Keeping the link would resurrect garbage until a later drain and a
+        // second collection, and the collector frees it recursively anyway.
+        if (gc_status()['running']) {
+            return;
+        }
+
+        self::$graveyard[] = $child;
+        unset($child);
         // Detach first: once this returns, the engine would free these
         // properties itself and recurse into them.
         $this->realized = null;
         $this->fn = null;
-        $error = null;
-        try {
-            // Dropping `$child` frees it, and its own link lands in the queue.
-            // A throwing destructor restarts the inner loop, which goes on
-            // with the queue as it stands.
-            while (true) {
-                try {
-                    while (true) {
-                        $child = null;
-                        if (self::$graveyard === []) {
-                            break 2;
-                        }
-
-                        $child = array_pop(self::$graveyard);
-                    }
-                } catch (Throwable $throwable) {
-                    $error ??= $throwable;
-                }
-            }
-        } finally {
-            // Never back to an earlier owner: drains in two fibers can end in
-            // either order, and a stale owner would queue links nobody drains.
-            // A drain resumed after this nests one level per link, still flat.
-            self::$burying = false;
-        }
-
-        if ($error instanceof Throwable) {
-            throw $error;
-        }
+        $this->drain();
     }
 
     /**
@@ -605,12 +608,106 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
         return LazySeqEquality::walkPairwise($this->getIterator(), $otherIter, $this->equalizer);
     }
 
-    private function hookShutdown(): void
+    /**
+     * Frees the queued links one at a time. Dropping a link frees it, and the
+     * cuts further down queue their own links. A throwing destructor restarts
+     * the inner loop, which goes on with the queue as it stands.
+     */
+    private function drain(): void
     {
-        self::$hooked = true;
-        register_shutdown_function(static function (): void {
-            self::$shuttingDown = true;
-        });
+        $fiber = Fiber::getCurrent();
+        self::$burying = $fiber instanceof Fiber ? spl_object_id($fiber) : true;
+        // This frame can be suspended mid-drain; holding the fiber here would
+        // keep a dropped fiber alive until the cycle collector runs.
+        unset($fiber);
+        $error = null;
+        try {
+            while (true) {
+                try {
+                    while (true) {
+                        $child = null;
+                        if (self::$graveyard === []) {
+                            break 2;
+                        }
+
+                        $child = array_pop(self::$graveyard);
+                    }
+                } catch (Throwable $throwable) {
+                    if ($error instanceof Throwable) {
+                        $this->appendPrevious($error, $throwable);
+                    } else {
+                        $error = $throwable;
+                    }
+                }
+            }
+        } finally {
+            // Never back to an earlier owner: drains in two fibers can end in
+            // either order, and a stale owner would queue links nobody drains.
+            // A drain resumed after this nests one level per link, still flat.
+            self::$burying = false;
+            if (self::$graveyard !== []) {
+                self::$settled = false;
+            }
+        }
+
+        if ($error instanceof Throwable) {
+            throw $error;
+        }
+    }
+
+    /**
+     * Puts a later error at the end of the first one's `previous` chain, so
+     * the drain throws the first error and loses none. `previous` is private,
+     * hence the reflection.
+     */
+    private function appendPrevious(Throwable $first, Throwable $later): void
+    {
+        $last = $first;
+        for ($link = $first; $link instanceof Throwable; $link = $link->getPrevious()) {
+            if ($link === $later) {
+                return;
+            }
+
+            $last = $link;
+        }
+
+        for ($link = $later; $link instanceof Throwable; $link = $link->getPrevious()) {
+            if ($link === $first) {
+                return;
+            }
+        }
+
+        new ReflectionProperty($last instanceof Exception ? Exception::class : Error::class, 'previous')->setValue($last, $later);
+    }
+
+    private function settle(): void
+    {
+        if (!self::$hooked) {
+            self::$hooked = true;
+            // Registered from inside a shutdown function, so it runs after the
+            // ones user code registered before shutdown began: those still
+            // free normally.
+            register_shutdown_function(static function (): void {
+                register_shutdown_function(static function (): void {
+                    self::$shuttingDown = true;
+                    self::$cutMask = 0;
+                });
+            });
+        }
+
+        if (self::$graveyard === []) {
+            self::$settled = true;
+
+            return;
+        }
+
+        // Links a dropped fiber left queued: building a seq is a cheap point
+        // to free them, so they do not wait for the next long release. Not
+        // while another drain, a collection or shutdown is running.
+        if (self::$burying === false && !self::$shuttingDown && !gc_status()['running']) {
+            self::$settled = true;
+            $this->drain();
+        }
     }
 
     /**

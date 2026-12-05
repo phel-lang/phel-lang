@@ -13,11 +13,15 @@ use Phel\Lang\Collections\LazySeq\LazySeq;
 use PhelTest\Support\Subprocess;
 use PhelTest\Unit\Lang\Collections\ModuloHasher;
 use PhelTest\Unit\Lang\Collections\SimpleEqualizer;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Throwable;
 
 use function dirname;
+use function in_array;
 
 /**
  * Releasing a long lazy seq must not recurse once per link: PHP frees nested
@@ -161,13 +165,13 @@ final class LazySeqReleaseTest extends TestCase
     public function test_a_throwing_destructor_does_not_leave_the_rest_of_the_chain_behind(): void
     {
         $log = new ArrayObject();
-        $seq = self::unrealizedChain(100_000, $log, 50_000);
+        $seq = self::unrealizedChain(100_000, $log, [50_000]);
 
         try {
             unset($seq);
             $this->fail('The exception from the destructor was swallowed.');
         } catch (RuntimeException $runtimeException) {
-            $this->assertSame('boom', $runtimeException->getMessage());
+            $this->assertSame('boom 50000', $runtimeException->getMessage());
         }
 
         $this->assertSame(['released'], $log->getArrayCopy());
@@ -273,6 +277,45 @@ final class LazySeqReleaseTest extends TestCase
     }
 
     /**
+     * Links still queued when a fiber is dropped mid-drain are freed by the
+     * next seq built, not left until the next long release.
+     */
+    #[RunInSeparateProcess]
+    public function test_links_a_dropped_fiber_left_queued_are_freed_by_the_next_seq_built(): void
+    {
+        $fiberLog = new ArrayObject();
+        $queuedLog = new ArrayObject();
+        $fiber = new Fiber(function () use ($fiberLog, $queuedLog): void {
+            $hasher = $this->hasher;
+            $equalizer = $this->equalizer;
+            // Freeing this cell frees the long seq first, which queues its
+            // rest, then suspends the fiber in the generator's `finally`.
+            $suspending = $this->suspendOnRelease($fiberLog);
+            $suspending->current();
+
+            $long = LazySeq::fromGenerator($hasher, $equalizer, $this->ints(100_000, $queuedLog));
+            $this->walk($long);
+            $cell = new Cons($hasher, $equalizer, $long, LazySeq::fromArray($hasher, $equalizer, [$suspending]));
+            unset($long, $suspending);
+            // A long chain beside the cell, so a drain is running when the
+            // cell is freed.
+            $seq = $this->unrealizedChain(1_000, new ArrayObject());
+            $seq = new LazySeq($hasher, $equalizer, static fn(): Cons => new Cons($hasher, $equalizer, $seq, new LazySeq($hasher, $equalizer, static fn(): Cons => $cell)));
+            unset($cell);
+            unset($seq);
+        });
+        $fiber->start();
+        $this->assertSame(['suspended'], $fiberLog->getArrayCopy());
+
+        $fiber = null;
+        $this->assertSame([], $queuedLog->getArrayCopy(), 'nothing left queued: the test does not exercise the leftover');
+
+        LazySeq::empty($this->hasher, $this->equalizer);
+
+        $this->assertSame(['released'], $queuedLog->getArrayCopy());
+    }
+
+    /**
      * After shutdown functions, PHP calls the destructor of every object still
      * alive. Code that runs later, such as an output buffer callback, must
      * still read every seq in full.
@@ -297,10 +340,6 @@ final class LazySeqReleaseTest extends TestCase
             $chunked,
             ChunkedSeq::fromArray(new Hasher(), new Equalizer(), range(0, 99)),
         ];
-        // Enough destructor calls before shutdown that the pass reaches cuts.
-        for ($i = 0; $i < 100; ++$i) {
-            LazySeq::fromGenerator(new Hasher(), new Equalizer(), $range(1));
-        }
         ob_start(static fn (string $buffer): string => $buffer . implode(' ', array_map($count, Held::$seqs)));
         PHP, dirname(__DIR__, 6) . '/vendor/autoload.php']);
 
@@ -379,6 +418,124 @@ final class LazySeqReleaseTest extends TestCase
             $this->assertIsIterable($seq);
             $this->assertSame(64, $this->walk($seq));
         }
+    }
+
+    /**
+     * Every destructor that throws during a release surfaces: the first error
+     * is thrown, with each later one at the end of its previous chain.
+     */
+    #[RunInSeparateProcess]
+    public function test_every_error_from_a_release_is_chained(): void
+    {
+        $log = new ArrayObject();
+        $seq = self::unrealizedChain(100_000, $log, [10_000, 50_000, 90_000]);
+
+        $messages = [];
+        try {
+            unset($seq);
+        } catch (RuntimeException $runtimeException) {
+            for ($error = $runtimeException; $error instanceof Throwable; $error = $error->getPrevious()) {
+                $messages[] = $error->getMessage();
+            }
+        }
+
+        $this->assertSame(['boom 10000', 'boom 50000', 'boom 90000'], $messages);
+        $this->assertSame(['released'], $log->getArrayCopy());
+    }
+
+    /**
+     * Element and spine links are freed in turn when each element is itself a
+     * lazy seq. With 1, 2, 3 or 7 destructor calls per element, and every
+     * offset of the cut, the spine must still be cut.
+     */
+    #[RunInSeparateProcess]
+    #[DoesNotPerformAssertions]
+    public function test_a_seq_of_small_seqs_is_released_whatever_the_shape(): void
+    {
+        foreach ([1 => 2, 2 => 3, 3 => 4, 7 => 8] as $calls => $offsets) {
+            for ($offset = 0; $offset < $offsets; ++$offset) {
+                $seq = LazySeq::fromGenerator($this->hasher, $this->equalizer, $this->smallSeqs(100_000, $calls));
+                foreach ($seq as $element) {
+                    $this->walk($element);
+                }
+
+                unset($element);
+                for ($i = 0; $i < $offset; ++$i) {
+                    $drop = LazySeq::empty($this->hasher, $this->equalizer);
+                    unset($drop);
+                }
+
+                unset($seq);
+            }
+        }
+    }
+
+    /**
+     * Shutdown functions registered after the first seq was built, output
+     * buffer callbacks and destructors of objects held in statics all run
+     * around PHP's shutdown destructor pass, and each may release a long seq.
+     */
+    #[DataProvider('shutdownReleases')]
+    public function test_a_long_seq_released_during_shutdown_does_not_crash(string $setup): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-d', 'memory_limit=-1', '-r', <<<'PHP'
+        require $argv[1];
+        use Phel\Lang\Collections\LazySeq\LazySeq;
+        use Phel\Lang\Equalizer;
+        use Phel\Lang\Hasher;
+        $release = static function (): void {
+            $seq = LazySeq::fromGenerator(new Hasher(), new Equalizer(), (static function (): Generator {
+                for ($i = 0; $i < 300_000; ++$i) {
+                    yield $i;
+                }
+            })());
+            $count = 0;
+            foreach ($seq as $_) {
+                ++$count;
+            }
+            unset($seq);
+            fwrite(STDERR, "released {$count}\n");
+        };
+        LazySeq::empty(new Hasher(), new Equalizer());
+        PHP . "\n" . $setup, dirname(__DIR__, 6) . '/vendor/autoload.php']);
+
+        $this->assertSame(0, $process->exitCode, $process->stderr);
+        $this->assertStringContainsString('released 300000', $process->stderr);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function shutdownReleases(): iterable
+    {
+        yield 'shutdown function' => ['register_shutdown_function($release);'];
+        yield 'output buffer callback' => ['ob_start(static function (string $buffer) use ($release): string { $release(); return $buffer; });'];
+        yield 'destructor of a static' => ['final class Holder { public static ?object $held = null; } Holder::$held = new class($release) { public function __construct(private $release) {} public function __destruct() { ($this->release)(); } };'];
+    }
+
+    /**
+     * A long unread chain of `cons` cells held in a static is still alive at
+     * shutdown, so only PHP's own cleanup frees it.
+     */
+    public function test_a_long_unread_cons_chain_held_at_shutdown_does_not_crash(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-d', 'memory_limit=-1', '-r', <<<'PHP'
+        require $argv[1];
+        use Phel\Lang\Collections\LazySeq\LazySeq;
+        use Phel\Lang\Equalizer;
+        use Phel\Lang\Hasher;
+        final class Held { public static ?LazySeq $seq = null; }
+        $seq = LazySeq::empty(new Hasher(), new Equalizer());
+        for ($i = 0; $i < 300_000; ++$i) {
+            $seq = $seq->cons($i);
+        }
+        Held::$seq = $seq;
+        unset($seq);
+        echo Held::$seq->first();
+        PHP, dirname(__DIR__, 6) . '/vendor/autoload.php']);
+
+        $this->assertSame(0, $process->exitCode, $process->stderr);
+        $this->assertSame('299999', $process->stdout);
     }
 
     /**
@@ -467,6 +624,27 @@ final class LazySeqReleaseTest extends TestCase
     }
 
     /**
+     * Elements that are realized lazy seqs whose release makes `$calls`
+     * destructor calls each.
+     *
+     * @return Generator<int, LazySeq<mixed>>
+     */
+    private function smallSeqs(int $n, int $calls): Generator
+    {
+        $hasher = $this->hasher;
+        $equalizer = $this->equalizer;
+        for ($i = 0; $i < $n; ++$i) {
+            $element = LazySeq::empty($hasher, $equalizer);
+            for ($j = 1; $j < $calls; ++$j) {
+                $rest = $element;
+                $element = new LazySeq($hasher, $equalizer, static fn(): Cons => new Cons($hasher, $equalizer, $j, $rest));
+            }
+
+            yield $element;
+        }
+    }
+
+    /**
      * @param iterable<mixed, mixed> $seq
      */
     private function walk(iterable $seq): int
@@ -481,14 +659,15 @@ final class LazySeqReleaseTest extends TestCase
 
     /**
      * An unrealized chain built from its end, each link a thunk over the next.
-     * The last link holds a marker that logs when it is freed, and the link at
-     * `$bombAt` holds an object whose destructor throws.
+     * The last link holds a marker that logs when it is freed, and each link
+     * in `$bombsAt` holds an object whose destructor throws `boom <index>`.
      *
      * @param ArrayObject<int, string> $log
+     * @param list<int>                $bombsAt
      *
      * @return LazySeq<int>
      */
-    private function unrealizedChain(int $n, ArrayObject $log, ?int $bombAt = null): LazySeq
+    private function unrealizedChain(int $n, ArrayObject $log, array $bombsAt = []): LazySeq
     {
         $hasher = $this->hasher;
         $equalizer = $this->equalizer;
@@ -501,7 +680,7 @@ final class LazySeqReleaseTest extends TestCase
                 $equalizer,
                 static fn(): Cons => new Cons($hasher, $equalizer, [$i, $extra], $next),
             );
-            $extra = $i === $bombAt ? $this->bomb() : null;
+            $extra = in_array($i, $bombsAt, true) ? $this->bomb('boom ' . $i) : null;
         }
 
         return $seq;
@@ -525,12 +704,14 @@ final class LazySeqReleaseTest extends TestCase
         };
     }
 
-    private function bomb(): object
+    private function bomb(string $message = 'boom'): object
     {
-        return new class() {
+        return new readonly class($message) {
+            public function __construct(private string $message) {}
+
             public function __destruct()
             {
-                throw new RuntimeException('boom');
+                throw new RuntimeException($this->message);
             }
         };
     }
