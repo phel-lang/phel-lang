@@ -29,7 +29,11 @@ final class RegexDelimiter
             return '/(?:)/';
         }
 
-        if (str_contains($pattern, '\\Q')) {
+        // A callout string or an extended-mode comment can hold a `\Q` PCRE reads as text, so those keep the plain escaping.
+        if (str_contains($pattern, '\\Q')
+            && !str_contains($pattern, '(?C')
+            && (!str_contains($pattern, '#') || preg_match('/\(\?\^?[A-Za-z-]*x/', $pattern) !== 1)
+        ) {
             return '/' . self::escapeWithQuotes($pattern) . '/';
         }
 
@@ -103,7 +107,9 @@ final class RegexDelimiter
 
             if ($comment) {
                 $comment = $char !== ')';
-            } elseif ($char === '(' && !$oddBackslashes && substr($pattern, $i + 1, 2) === '?#') {
+            } elseif ($char === '(' && !$oddBackslashes
+                && (substr($pattern, $i + 1, 2) === '?#' || ($pattern[$i + 1] ?? '') === '*')
+            ) {
                 $comment = true;
             } elseif ($char === '\\' && !$oddBackslashes && !$controlOperand && ($pattern[$i + 1] ?? '') === 'Q') {
                 $escaped .= '\\Q';

@@ -55,4 +55,30 @@ final class RegexDelimiterTest extends TestCase
         self::assertSame(1, preg_match(RegexDelimiter::wrap($body), $subject, $match));
         self::assertSame($expected, $match[0]);
     }
+
+    public static function providerPcreParity(): iterable
+    {
+        yield 'quoted slash' => ['\Q/\E', 'a/b'];
+        yield 'quoted slash inside a class' => ['[\Q/\E]+', 'a/b'];
+        yield 'unterminated quote' => ['\Q[a/b]', 'x[a/b]'];
+        yield 'Q inside a comment' => ['(?#\Q)a/b+', 'a/bbb'];
+        yield 'Q after a control escape' => ['\c\Q/+', "\x1cQ//"];
+        yield 'Q in an extended comment' => ["(?x)a # \\Q note\n/b+", 'a/bbb'];
+        yield 'Q in an extended comment before digits' => ["(?x) # see \\Q docs\n\\d+/\\d+", '12/34'];
+        yield 'Q in a scoped extended comment' => ["(?x: # \\Q\n a ) / b+", 'a/bb'];
+        yield 'Q in an extended comment after a reset' => ["(?^x) # \\Q\n/b+", '/bb'];
+        yield 'quote after extended mode is turned off' => ['(?x)a(?-x)\Q/ b\E', 'a/ b'];
+        yield 'Q in a verb name' => ['(*MARK:\Q)a/b+', 'a/bbb'];
+        yield 'Q in a verb name after text' => ['a(*MARK:\Q)/b+', 'a/bbb'];
+        yield 'Q in a callout string' => ['(?C"\Q")a/b+', 'a/bbb'];
+        yield 'quote after a start verb' => ['(*UTF8)\Q/\E', 'a/b'];
+    }
+
+    #[DataProvider('providerPcreParity')]
+    public function test_wrapped_pattern_matches_what_pcre_matches_for_the_body(string $body, string $subject): void
+    {
+        self::assertNotFalse(preg_match_all('~' . $body . '~', $subject, $expected));
+        self::assertNotFalse(preg_match_all(RegexDelimiter::wrap($body), $subject, $actual));
+        self::assertSame($expected, $actual);
+    }
 }

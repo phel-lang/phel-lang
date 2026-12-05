@@ -137,7 +137,9 @@
   (is (= "/" (re-find #"\Q/\E" "/")))
   (is (= "a/b" (re-find #"a\Q/\Eb" "a/b")))
   (is (= "[a/b]" (re-find #"\Q[a/b]" "x[a/b]")) "an unterminated quote runs to the end")
-  (is (= "/" (re-find #"[\Q/\E]" "a/b")) "a quote inside a class"))
+  (is (= "/" (re-find #"[\Q/\E]" "a/b")) "a quote inside a class")
+  (is (= "a/bbb" (re-find #"(?x)a # \Q note
+/b+" "a/bbb")) "a \\Q in an extended comment opens no quote"))
 
 (deftest test-regex-quoted-slash-agrees-across-forms
   (is (= #"a\Q/\Eb" #regex "a\\Q/\\Eb" (re-pattern "a\\Q/\\Eb")))
