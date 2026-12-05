@@ -20,7 +20,6 @@ use function dirname;
 use function file_exists;
 use function file_get_contents;
 use function get_object_vars;
-use function glob;
 use function hash;
 use function is_array;
 use function is_dir;
@@ -275,7 +274,14 @@ final readonly class McpConfigInstaller
         }
 
         $config = json_decode($this->read($projectRoot . '/' . $target->path));
-        foreach (glob($projectRoot . '/' . self::PACK_RECORDS . '/*.json') ?: [] as $file) {
+        $records = $projectRoot . '/' . self::PACK_RECORDS;
+        $names = is_dir($records) ? (scandir($records) ?: []) : [];
+        foreach ($names as $name) {
+            if (!str_ends_with($name, '.json')) {
+                continue;
+            }
+
+            $file = $records . '/' . $name;
             $record = is_readable($file) ? json_decode((string) file_get_contents($file), true) : null;
             if (!is_array($record) || !is_array($record['mcps'] ?? null)) {
                 continue;

@@ -113,6 +113,19 @@ final class McpConfigInstallerTest extends TestCase
         self::assertSame(McpConfigStatus::Current, $this->installer->status($this->projectRoot, $cursor));
     }
 
+    public function test_a_pack_record_is_found_under_a_path_with_glob_characters(): void
+    {
+        $this->projectRoot .= '/r-br[a]ck';
+        mkdir($this->projectRoot . '/vendor/bin', 0o755, true);
+        touch($this->projectRoot . '/vendor/bin/phel');
+        mkdir($this->projectRoot . '/.cursor');
+        file_put_contents($this->projectRoot . '/.cursor/mcp.json', '{"mcpServers": {"phel":{"args":["vendor/bin/phel","mcp"],"command":"php","type":"stdio"}}}');
+        $this->givenPackRecord('agent-pack.json');
+
+        self::assertTrue($this->installer->hasPackEntry($this->projectRoot, $this->target('cursor')));
+        $this->projectRoot = dirname($this->projectRoot);
+    }
+
     public function test_a_pack_record_does_not_cover_an_entry_changed_since(): void
     {
         mkdir($this->projectRoot . '/.cursor');
