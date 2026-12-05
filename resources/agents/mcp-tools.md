@@ -10,7 +10,7 @@ is not connected, run the shell command.
 | Tool | Use it to | Shell fallback |
 |------|-----------|----------------|
 | `eval` | run a form in a fresh child process and read its value and output | `./vendor/bin/phel eval '<code>'` |
-| `test` | run the tests in `paths`, optionally only those matching `filter`, and read the failures | `./vendor/bin/phel test <paths> [--filter=<name>]` |
+| `test` | run tests, all or by `paths` and `filter`, and read the failures | `./vendor/bin/phel test [<paths>] [--filter=<name>]` |
 | `lint` | check files after every edit | `./vendor/bin/phel lint <paths> --format=json` |
 | `explain` | read what a `PHELnnn` code or lint rule means and how to fix it | `./vendor/bin/phel explain <code> --format=json` |
 | `doc` | verify a function exists and read its signature before using it | `./vendor/bin/phel doc <search> --format=json` |
@@ -24,5 +24,9 @@ is not connected, run the shell command.
 - `eval`, `test`, `lint`, `analyze` and `doc` run project code with your rights, as `phel run` does, and are not a
   sandbox. All five run it in a child process, so it cannot write to the protocol stream or stop the server. `explain`,
   `resolve`, `references` and `complete` run no project code.
+- `eval` returns what the code printed under `output` and what went to stderr under `stderr`, both cut when long.
+- Long lists are cut: `failed`, `diagnostics`, `matches`, `references` and `completions` hold the first entries, and
+  `failedOmitted`, `diagnosticsOmitted` and so on count the rest. A count above 0 means narrow the call (fewer
+  `paths`, a longer prefix).
 - Positions are 1-based.
 - Outside a Composer install, use the project's `phel` (for example `php phel.phar`) in place of `./vendor/bin/phel`.
