@@ -8,7 +8,9 @@ use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
 use Phel\Lang\Collections\LazySeq\Cons;
 use Phel\Lang\Collections\LazySeq\LazySeqInterface;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
+use Phel\Lang\Collections\Map\MapEntry;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
+use Phel\Lang\Collections\Queue\PersistentQueue;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 
 use function is_array;
@@ -27,8 +29,8 @@ use function is_string;
  *
  * Maps and vectors are read here, with the exact reads `phel.core/get` makes
  * for them. Any other traversable level (a list, set, lazy seq or its `Cons`
- * cell, PHP array or string, or a vector indexed by a `BigInt`) is handed to
- * `phel.core/get`.
+ * cell, map entry, queue, PHP array or string, or a vector indexed by a
+ * `BigInt`) is handed to `phel.core/get`.
  *
  * Do NOT rename: `GetInCallEmitter` bakes this FQN into generated PHP, and
  * cached `.phel` artifacts keep calling it by that name.
@@ -78,6 +80,8 @@ final class GetIn
             || $x instanceof PersistentHashSetInterface
             || $x instanceof LazySeqInterface
             || $x instanceof Cons
+            || $x instanceof MapEntry
+            || $x instanceof PersistentQueue
             || is_array($x)
             || is_string($x);
     }
