@@ -19,6 +19,7 @@ use Phel\Console\Infrastructure\Command\FrameworkCommands;
 use Phel\Console\Infrastructure\Command\InteropCommands;
 use Phel\Console\Infrastructure\Command\LintCommands;
 use Phel\Console\Infrastructure\Command\LspCommands;
+use Phel\Console\Infrastructure\Command\McpCommands;
 use Phel\Console\Infrastructure\Command\MutateCommands;
 use Phel\Console\Infrastructure\Command\NreplCommands;
 use Phel\Console\Infrastructure\Command\ProfileCommands;
@@ -90,6 +91,7 @@ final class ConsoleProvider extends AbstractProvider
             new ProfileCommands(),
             new LspCommands(),
             new WatchCommands(),
+            new McpCommands(),
         ];
     }
 }

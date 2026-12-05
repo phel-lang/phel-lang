@@ -87,8 +87,8 @@ public value objects, so a host can construct and inspect them.
 
 ### Tooling and Shared plumbing
 
-The `Lint`, `Mutate`, `Profile`, `Run`, `Fiber`, `Lsp`, `Nrepl`, `Api`, `Balance`
-and `Watch` facades are internal CLI plumbing. Their `RunFacadeInterface` and
+The `Lint`, `Mutate`, `Profile`, `Run`, `Fiber`, `Lsp`, `Nrepl`, `Api`, `Balance`,
+`Watch` and `Mcp` facades are internal CLI plumbing. Their `RunFacadeInterface` and
 `ApiFacadeInterface` contracts under `Phel\Shared\Facade\` are internal too.
 They remain callable, but their PHP signatures have no semver guarantee. Use
 `\Phel::run()` to run a namespace from a PHP host, or the public Compiler,
@@ -304,7 +304,9 @@ Not covered, free to change in any release:
 - Symfony's `help`, `list` and `completion` and its global options, and the
   Gacela commands `cache:warm`, `debug:*`, `list:modules`, `profile:report` and
   `validate:config`. They follow those projects.
-- The hidden worker commands `_test-worker` and `_mutate-worker`.
+- The hidden worker commands `_test-worker`, `_mutate-worker` and `_mcp-worker`.
+- `phel mcp`, experimental: its tools, their arguments and results, and the
+  MCP revisions it serves ([details](cli-reference.md#phel-mcp)).
 - `profile --format=json`.
 - The baseline file `bench --store` writes and `bench --ref` reads.
 - The OPcache switches `PHEL_OPCACHE_REEXEC` and `PHEL_NO_OPCACHE_REEXEC`.

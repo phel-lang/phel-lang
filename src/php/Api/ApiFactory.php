@@ -13,6 +13,7 @@ use Phel\Api\Application\CompletionDocFormatter;
 use Phel\Api\Application\CompletionDocResolver;
 use Phel\Api\Application\DaemonSourceAnalyzer;
 use Phel\Api\Application\DocViewFormatter;
+use Phel\Api\Application\FunctionDocSearch;
 use Phel\Api\Application\LocalBindingResolver;
 use Phel\Api\Application\PhelFnGroupKeyGenerator;
 use Phel\Api\Application\PhelFnNormalizer;
@@ -74,6 +75,11 @@ final class ApiFactory extends AbstractFactory
     public function createDocViewFormatter(): DocViewFormatter
     {
         return new DocViewFormatter();
+    }
+
+    public function createFunctionDocSearch(): FunctionDocSearch
+    {
+        return new FunctionDocSearch();
     }
 
     public function createPhelFnNormalizer(): PhelFnNormalizerInterface

@@ -30,6 +30,7 @@ enables tab-completion (setup in the [README](../README.md)).
 | `init` | Initialize a new Phel project (config, main namespace, test, .gitignore) |
 | `lint` | Run the semantic linter on Phel files or directories (no rewrite) |
 | `lsp` | Start the Phel Language Server (LSP v3.17 over stdio) |
+| `mcp` | Experimental: serve Phel to coding agents as [Model Context Protocol](#phel-mcp) tools over stdio |
 | `mutate` | Mutation testing: mutate every `defn` under the given paths and list the mutants the test suite does not catch (`--min-msi` gates) |
 | `nrepl` | Start an nREPL server for editor tooling (bencode over TCP) |
 | `ns` `loaded-ns` | List all loaded namespaces, or inspect one |
@@ -77,7 +78,7 @@ report and deprecation notices, `(at file:line:column)`, use 1-based columns
 too.
 
 In a machine mode stdout carries only the machine output, so a tool can parse
-all of it: `analyze`, `api-daemon`, `index`, `lint --format=json|github`,
+all of it: `analyze`, `api-daemon`, `mcp`, `index`, `lint --format=json|github`,
 `config --format=json`, `explain --format=json`, `doc --format=json`,
 `profile --format=json`, `mutate --format=json`, and `test --reporter=tap` or
 `--reporter=junit-xml` without `-o`. Progress, timings, notices and what the
@@ -192,7 +193,7 @@ problem on stderr and leaves stdout empty. The rule and what it covers:
 | `init` | a file could not be written | an unknown `--template` |
 | `watch` | the watcher stopped on an error | a path is missing, an unknown `--backend`, a bad `--poll` or `--debounce` value |
 | `agent-install` | `--check` found no installed docs, or a version other than the bundled one | an unknown platform |
-| `api-daemon`, `lsp`, `nrepl` | the server could not start or stopped on an error | `nrepl`: a bad `--port` value |
+| `api-daemon`, `lsp`, `mcp`, `nrepl` | the server could not start or stopped on an error | `nrepl`: a bad `--port` value |
 
 Every command exits `2`, before it starts, on an unknown command or option, a
 missing or extra argument, and a `PHEL_OPTIMIZATION_LEVEL`,
@@ -248,7 +249,10 @@ A definition carries `namespace`, `name`, `uri`, `line`, `col`, `kind` (`def`,
 `defn`, `defmacro`, `defstruct`, `definterface`, `defprotocol`, `defexception`
 or `unknown`), `signature` (a list of strings), `docstring`, `private` and
 `deprecated` (the deprecation message, or `""`). A location carries `uri`,
-`line`, `col`, `endLine` and `endCol`.
+`line`, `col`, `endLine` and `endCol`. A reference location spans the name,
+`add` in `calc/add` too, and is keyed by the namespace it names: a use through
+an `:as` alias or a `:refer` of the `ns` form counts under the required
+namespace.
 
 ### `api-daemon`
 
@@ -273,6 +277,59 @@ from either type. The existing `detail` text includes the receiver type and
 alternative signatures. Scalar and null alternatives stay in that type text,
 so `A|false` and `A|null` do not appear as unconditional `A` values. Signature
 help uses its existing `signatures` list for differing alternatives.
+
+### `phel mcp`
+
+Experimental: outside the [stability policy](stability.md#command-line-interface),
+free to change in any release. `phel mcp` is a [Model Context
+Protocol](https://modelcontextprotocol.io/specification/) server on stdio:
+one JSON-RPC 2.0 message per line in, one per line out, until stdin closes,
+then it exits `0`. It works on the project in its working directory. Register
+it with an agent, for example `claude mcp add phel -- vendor/bin/phel mcp`.
+
+It is dual-era. A `2026-07-28` client sends
+`io.modelcontextprotocol/protocolVersion` and
+`io.modelcontextprotocol/clientCapabilities` in the `_meta` of every request,
+may open with `server/discover`, and gets `"resultType": "complete"` on every
+result. A `2025-11-25` or `2025-06-18` client opens with `initialize`; a
+version the server does not know gets `2025-11-25` back. A request naming
+another version in `_meta` gets `-32022` with `data.supported` (the versions
+`_meta` accepts) and `data.requested`. Errors: `-32700` for a line that is not JSON, `-32600` for
+a malformed message, `-32601` for an unknown method, `-32602` for missing
+`_meta`, malformed params or an unknown tool. A `notifications/cancelled` for
+a tool that runs a child process stops it, and the request gets no reply.
+Closed stdin shuts the server down: requests already sent are answered, each
+within 30 seconds of stdin closing or of its start, whichever is later; a
+child still running then is stopped. With ext-pcntl, SIGTERM, SIGINT or
+SIGHUP stops the running child and the server exits with 128 plus the signal
+number.
+
+| Tool | Runs | Arguments | `structuredContent` |
+|---|---|---|---|
+| `eval` | child process | `code`, `timeoutSeconds` (default 30, max 300) | `value` (printed readably), `output`; on failure `error`, `errorCode`, `exceptionClass`, `phase`, `file`, `line`, `column`, `endLine`, `endColumn`, `output`; on timeout `timedOut` |
+| `test` | `phel test --reporter=junit-xml` | `paths`, `filter`, `timeoutSeconds` (default 300, max 1800) | `passed`, `counts` (`tests`, `failures`, `errors`, `skipped`), `failed` (`namespace`, `test`, `file`, `line`, `kind`, `type`, `message`, `details`; the first 50), `failedOmitted`; when not passed, `exitCode` and `log` |
+| `lint` | `phel lint --format=json` | `paths` (default: the configured source directories) | `diagnostics`, the [diagnostics](#diagnostics) unchanged |
+| `explain` | `phel explain --format=json` | `code` | `code`, `title`, `summary`, `example`, `fix` |
+| `doc` | child process | `search`, `namespaces` (default: the standard library and the project) | `matches`, the `doc --format=json` list; no match is `[]`; `projectLoadError` when a project namespace failed to load |
+| `analyze` | child process | `source` and `uri`, or `path` | `diagnostics`, as `api-daemon` `analyzeSource` returns them |
+| `resolve` | in process | `namespace`, `symbol` | `definition`, a [project index](#project-index) definition or `null` |
+| `references` | in process | `namespace`, `symbol` | `references`, a list of locations, aliases and `:refer` included |
+| `complete` | in process | `source`, `line`, `col` | `completions`: `label`, `kind`, `detail`, `documentation` |
+
+Every result carries its `structuredContent` object also as JSON in one text
+block. A failure the agent can act on (a compile error, a timeout, a failing
+test run, an unknown code, a bad argument) is a result with `"isError": true`.
+Only `explain`, `resolve`, `references` and `complete`, which run no project
+code, carry the `readOnlyHint` annotation. Positions are 1-based.
+
+`eval`, `analyze` and `doc` run in a fresh `phel _mcp-worker` child process
+([ADR 0024](adr/0024-mcp-evaluates-in-a-child-process-and-keeps-no-session.md)),
+so definitions do not carry over between calls and project code cannot write
+to the protocol stream or end the server. `eval`, `test`, `lint`, `analyze`
+and `doc` run project code with the rights of the user, as `phel run` does;
+none is a sandbox. A timed-out `eval` returns what it printed (ext-pcntl).
+`resolve`, `references` and `complete` read a project index of the configured
+source and test directories, rebuilt when a `.phel` file under them changes.
 
 ### Other JSON outputs
 

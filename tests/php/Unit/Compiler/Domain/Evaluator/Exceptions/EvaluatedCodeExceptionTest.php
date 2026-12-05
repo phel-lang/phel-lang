@@ -82,6 +82,47 @@ final class EvaluatedCodeExceptionTest extends TestCase
         self::assertInstanceOf(TypeError::class, $exception->getOriginalException());
     }
 
+    public function test_the_snippet_line_is_the_throw_when_it_sits_in_the_evaluated_code(): void
+    {
+        // Generated line 3 maps to Phel line 1; the throw is on generated line 3.
+        $code = "// snippet.phel\n// ;;AAAA\nthrow new RuntimeException('direct');";
+        $exception = $this->evaluate($code);
+
+        self::assertSame(1, $exception->getSnippetLine());
+    }
+
+    public function test_the_snippet_line_is_the_call_out_of_the_evaluated_code(): void
+    {
+        // The throw is in a closure defined elsewhere; the call on generated
+        // line 3 maps to Phel line 1.
+        $GLOBALS['phel_snippet_line_test_fn'] = static function (): never {
+            throw new RuntimeException('inside');
+        };
+        $code = "// snippet.phel\n// ;;AAAA\n(\$GLOBALS['phel_snippet_line_test_fn'])();";
+
+        try {
+            self::assertSame(1, $this->evaluate($code)->getSnippetLine());
+        } finally {
+            unset($GLOBALS['phel_snippet_line_test_fn']);
+        }
+    }
+
+    public function test_the_snippet_line_is_null_without_a_source_map(): void
+    {
+        self::assertNull($this->evaluate("// snippet.phel\n// no map\nthrow new RuntimeException('x');")->getSnippetLine());
+    }
+
+    private function evaluate(string $code): EvaluatedCodeException
+    {
+        try {
+            eval($code);
+        } catch (RuntimeException $runtimeException) {
+            return EvaluatedCodeException::fromThrowableAndCompiledCode($runtimeException, $code);
+        }
+
+        self::fail('the code did not throw');
+    }
+
     private function throwableAtLine(int $line): RuntimeException
     {
         return new class('boom', $line) extends RuntimeException {
