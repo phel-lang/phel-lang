@@ -189,6 +189,53 @@ TOML,
         );
     }
 
+    public function test_a_byte_order_mark_is_kept_and_does_not_hide_the_first_line(): void
+    {
+        $bom = "\xEF\xBB\xBF";
+        $original = $bom . "[mcp_servers.phel]\ncommand = \"old\"\nargs = [\"mcp\"]\n";
+
+        $installed = $this->editor->withEntry($original, $this->entry);
+
+        self::assertSame($bom . "[mcp_servers.phel]\ncommand = \"./vendor/bin/phel\"\nargs = [\"mcp\"]\n", $installed);
+        self::assertEquals($this->entry, $this->editor->read($installed));
+        self::assertSame($bom, $this->editor->withoutEntry($installed, false));
+        self::assertTrue($this->editor->isEmpty($bom . "\n"));
+    }
+
+    public function test_a_multiline_inline_table_is_one_value(): void
+    {
+        $original = "[mcp_servers.phel]\nenv = {\n  command = \"inner\",\n  url = \"keep\",\n  X = \"1\"\n}\ncommand = \"old\"\nargs = [\"mcp\"]\n";
+
+        self::assertSame(
+            "[mcp_servers.phel]\nenv = {\n  command = \"inner\",\n  url = \"keep\",\n  X = \"1\"\n}\ncommand = \"./vendor/bin/phel\"\nargs = [\"mcp\"]\n",
+            $this->editor->withEntry($original, $this->entry),
+        );
+    }
+
+    #[DataProvider('unreadableArgs')]
+    public function test_args_it_cannot_read_exactly_read_as_outdated(string $args): void
+    {
+        $contents = "[mcp_servers.phel]\ncommand = \"./vendor/bin/phel\"\nargs = " . $args . "\n";
+
+        self::assertNotEquals($this->entry, $this->editor->read($contents));
+        self::assertEquals($this->entry, $this->editor->read($this->editor->withEntry($contents, $this->entry)));
+    }
+
+    public static function unreadableArgs(): iterable
+    {
+        yield 'a closing bracket in a trailing comment' => ['[] # ["mcp"]'];
+        yield 'a number' => ['["mcp", 1]'];
+        yield 'an inline table' => ['["mcp", { a = 1 }]'];
+    }
+
+    public function test_args_with_comments_and_a_trailing_comma_read(): void
+    {
+        self::assertEquals(
+            $this->entry,
+            $this->editor->read("[mcp_servers.phel]\ncommand = \"./vendor/bin/phel\"\nargs = [ # why\n  'mcp', # the subcommand\n] # done\n"),
+        );
+    }
+
     public function test_brackets_and_quotes_inside_multiline_strings_do_not_open_an_array(): void
     {
         foreach (["notes = '''it's [todo'''\nmodel = \"x\"\n", "x = [\"\"\"\n[[\n\"\"\"]\nmodel = \"x\"\n"] as $original) {
@@ -269,6 +316,8 @@ TOML;
         yield 'inline table in [mcp_servers]' => ["[mcp_servers]\nphel = { command = \"phel\" }\n"];
         yield 'dotted keys at the root' => ["mcp_servers.phel.command = \"phel\"\n"];
         yield 'inline map at the root' => ["mcp_servers = { phel = { command = \"phel\" } }\n"];
+        yield 'inline table in [mcp_servers] after a BOM' => ["\xEF\xBB\xBF[mcp_servers]\nphel = { command = \"phel\" }\n"];
+        yield 'unclosed inline table' => ["[mcp_servers.phel]\nenv = {\n  X = \"1\"\n"];
         yield 'array of tables' => ["[[mcp_servers.phel]]\ncommand = \"phel\"\n"];
         yield 'table twice' => ["[mcp_servers.phel]\n[mcp_servers.phel]\n"];
         yield 'multi-line command' => ["[mcp_servers.phel]\ncommand = \"\"\"\nphp\"\"\"\nargs = [\"mcp\"]\n"];

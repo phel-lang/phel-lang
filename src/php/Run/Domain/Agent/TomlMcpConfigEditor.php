@@ -51,7 +51,53 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
     /** A bare, basic or literal key, or several joined by dots. */
     private const string KEY_PATH = '(?:"(?:[^"\\\\]|\\\\.)*"|\'[^\']*\'|[A-Za-z0-9_-]+)(?:\s*\.\s*(?:"(?:[^"\\\\]|\\\\.)*"|\'[^\']*\'|[A-Za-z0-9_-]+))*';
 
+    private const string BOM = "\xEF\xBB\xBF";
+
+    // A UTF-8 byte order mark is set aside before scanning, or the first
+    // line would not read as a header or key, and written back as it was.
+
     public function read(string $contents): ?McpServerEntry
+    {
+        return $this->readText($this->withoutBom($contents)[1]);
+    }
+
+    public function withEntry(string $contents, McpServerEntry $entry): string
+    {
+        [$bom, $text] = $this->withoutBom($contents);
+
+        return $bom . $this->withEntryText($text, $entry);
+    }
+
+    public function withoutEntry(string $contents, bool $dropEmptyContainer): string
+    {
+        [$bom, $text] = $this->withoutBom($contents);
+
+        return $bom . $this->withoutEntryText($text);
+    }
+
+    public function hasContainer(string $contents): bool
+    {
+        // `[mcp_servers.phel]` defines `mcp_servers` itself; there is no map
+        // for an install to add or an uninstall to drop.
+        return true;
+    }
+
+    public function isEmpty(string $contents): bool
+    {
+        return trim($this->withoutBom($contents)[1]) === '';
+    }
+
+    /**
+     * @return array{0: string, 1: string} the byte order mark, or '', and the rest
+     */
+    private function withoutBom(string $contents): array
+    {
+        return str_starts_with($contents, self::BOM)
+            ? [self::BOM, substr($contents, strlen(self::BOM))]
+            : ['', $contents];
+    }
+
+    private function readText(string $contents): ?McpServerEntry
     {
         $layout = $this->layout($this->lines($contents));
         if ($layout['own'] === null) {
@@ -74,7 +120,7 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
         );
     }
 
-    public function withEntry(string $contents, McpServerEntry $entry): string
+    private function withEntryText(string $contents, McpServerEntry $entry): string
     {
         $lines = $this->lines($contents);
         $layout = $this->layout($lines);
@@ -93,7 +139,7 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
             return $prefix . self::HEADER . $eol . implode('', $this->entryLines($entry, $eol));
         }
 
-        if ($this->read($contents)?->equals($entry) === true) {
+        if ($this->readText($contents)?->equals($entry) === true) {
             return $contents;
         }
 
@@ -141,7 +187,7 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
         return implode('', $lines);
     }
 
-    public function withoutEntry(string $contents, bool $dropEmptyContainer): string
+    private function withoutEntryText(string $contents): string
     {
         $lines = $this->lines($contents);
         $layout = $this->layout($lines);
@@ -172,18 +218,6 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
         }
 
         return implode('', $lines);
-    }
-
-    public function hasContainer(string $contents): bool
-    {
-        // `[mcp_servers.phel]` defines `mcp_servers` itself; there is no map
-        // for an install to add or an uninstall to drop.
-        return true;
-    }
-
-    public function isEmpty(string $contents): bool
-    {
-        return trim($contents) === '';
     }
 
     /**
@@ -469,25 +503,52 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
      */
     private function parseStringArray(string $raw): ?array
     {
-        $raw = trim($raw);
-        if (preg_match('/^\[(.*)\]\s*(?:#[^\n]*)?$/s', $raw, $match) !== 1) {
+        // A token walk, so a `]` in a comment or string cannot end the array
+        // and anything but a one-line string makes it unreadable (null).
+        $raw = ltrim($raw);
+        if (!str_starts_with($raw, '[')) {
             return null;
         }
 
-        $inner = preg_replace('/#[^\n"\']*$/m', '', $match[1]) ?? '';
-        preg_match_all('/"(?:[^"\\\\]|\\\\.)*"|\'[^\']*\'/', $inner, $strings);
-
         $values = [];
-        foreach ($strings[0] as $string) {
-            $value = $this->parseString($string);
-            if ($value === null) {
+        $expectValue = true;
+        $length = strlen($raw);
+        for ($i = 1; $i < $length;) {
+            $char = $raw[$i];
+            if (in_array($char, [' ', "\t", "\r", "\n"], true)) {
+                ++$i;
+            } elseif ($char === '#') {
+                $newline = strpos($raw, "\n", $i);
+                if ($newline === false) {
+                    return null;
+                }
+
+                $i = $newline + 1;
+            } elseif ($char === ']') {
+                return preg_match('/^[ \t]*(?:#[^\n]*)?\s*$/', substr($raw, $i + 1)) === 1 ? $values : null;
+            } elseif ($char === ',') {
+                if ($expectValue) {
+                    return null;
+                }
+
+                $expectValue = true;
+                ++$i;
+            } elseif (($char === '"' || $char === "'") && $expectValue && substr($raw, $i, 3) !== str_repeat($char, 3)) {
+                $end = $this->closingQuotes($raw, $i + 1, $char);
+                $value = $end === null ? null : $this->parseString(substr($raw, $i, $end - $i));
+                if ($end === null || $value === null) {
+                    return null;
+                }
+
+                $values[] = $value;
+                $expectValue = false;
+                $i = $end;
+            } else {
                 return null;
             }
-
-            $values[] = $value;
         }
 
-        return $values;
+        return null;
     }
 
     private function withoutComment(string $value): string
@@ -496,7 +557,7 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
     }
 
     /**
-     * Open minus closed `[` in $text, skipping strings and comments, and the
+     * Open minus closed `[` and `{` in $text, skipping strings and comments, and the
      * quotes of a `"""` or `'''` string still open at its end. $inString
      * continues a multi-line string an earlier line opened.
      *
@@ -532,9 +593,9 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
             } elseif ($char === '"' || $char === "'") {
                 $i = $this->closingQuotes($text, $i + 1, $char) ?? $length;
             } else {
-                if ($char === '[') {
+                if ($char === '[' || $char === '{') {
                     ++$balance;
-                } elseif ($char === ']') {
+                } elseif ($char === ']' || $char === '}') {
                     --$balance;
                 }
 
