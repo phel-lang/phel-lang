@@ -77,6 +77,21 @@ final class FileSystemReaderResultCacheTest extends TestCase
         self::assertNull($cache->load('(two)', 0));
     }
 
+    public function test_an_entry_from_format_4_is_not_replayed(): void
+    {
+        // Format 4 stored `#""` as `//`, which `phel.string/replace` now reads
+        // as a literal string (#4026).
+        $cache = new FileSystemReaderResultCache($this->cacheDir, 'v1');
+        $cache->save('#""', 0, [$this->entry('x')]);
+        $saved = glob($this->cacheDir . '/read-result/*.cache');
+        self::assertIsArray($saved);
+        self::assertCount(1, $saved);
+
+        rename($saved[0], $this->cacheDir . '/read-result/' . md5('4|v1|O0|#""') . '.cache');
+
+        self::assertNull($cache->load('#""', 0));
+    }
+
     public function test_different_phel_version_busts_the_entry(): void
     {
         $old = new FileSystemReaderResultCache($this->cacheDir, 'v1');
