@@ -27,7 +27,8 @@ Every method except `createApiDaemon()` is on `Phel\Shared\Facade\ApiFacadeInter
 - Saved-source daemon requests (`analyzeDaemonSource`) refresh project compiler and scan state; `DaemonSourceAnalyzer` replays the latest unsaved buffers so cross-buffer definitions stay available. A saved secondary file preloads its owning primary; an unsaved secondary buffer skips it so disk signatures do not override buffer signatures.
 - `Shared\Api\Diagnostic::fromLocatedException()` builds every analyzer diagnostic (`errorCode`, `suggestions`, catalog `fix`), so `phel analyze` and `phel lint` agree. Columns are 1-based. `phel analyze` reports absolute paths and exits 1 on an error diagnostic, 2 on a missing or unreadable path.
 - Literal `load` paths resolve through `Shared\LoadedSourceLocator`, also used by the lint cache.
-- `ProjectIndexer` re-reads every file, but `SymbolExtractionCache` keeps each file's extraction by path and content hash for the process, so a long-lived caller (MCP, api-daemon, LSP) re-extracts only changed files.
+- `ProjectIndexer` re-reads every file, but `SymbolExtractionCache` keeps each file's extraction by path and content hash for the process, and `retain()` forgets files an index pass no longer saw, so a long-lived caller (MCP, api-daemon, LSP) re-extracts only changed files.
+- `ProjectIndex::$namespaceRequires` (each namespace's `:as` aliases and `:refer` names) lets `SymbolResolver` resolve `repo/find-user`; it stays out of `toArray()`, so the api-daemon wire shape is unchanged.
 
 ## Docs and signatures
 
