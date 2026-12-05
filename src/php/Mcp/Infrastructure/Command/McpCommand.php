@@ -6,6 +6,7 @@ namespace Phel\Mcp\Infrastructure\Command;
 
 use Gacela\Framework\ServiceResolver\ServiceMap;
 use Gacela\Framework\ServiceResolverAwareTrait;
+use Phel\Mcp\Infrastructure\Process\StaleTempFiles;
 use Phel\Mcp\Infrastructure\Process\TerminationSignals;
 use Phel\Mcp\Infrastructure\Transport\ServerShutdown;
 use Phel\Mcp\McpConfig;
@@ -13,6 +14,7 @@ use Phel\Mcp\McpFacade;
 use Phel\Shared\StandardError;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
@@ -32,6 +34,9 @@ final class McpCommand extends Command
 
     public const string DESCRIPTION = 'Experimental: serve Phel to coding agents as Model Context Protocol (MCP) tools over stdio.';
 
+    /** Read by `bin/phel` before the config loads; the command itself ignores it. */
+    public const string OPTION_PROJECT_DIR = 'project-dir';
+
     private const int SIGNAL_EXIT_BASE = 128;
 
     protected function configure(): void
@@ -44,9 +49,18 @@ one message per line, until stdin closes. Register it in your agent's MCP
 config; you rarely run it by hand. Tools: eval, test, lint, explain, doc,
 analyze, resolve, references, complete.
 
+It serves the project at --project-dir, or else the project the working
+directory is in (a subdirectory finds its root). Every tool runs there.
+
 <info>Example:</info>
-  <comment>claude mcp add phel -- vendor/bin/phel mcp</comment>   Register it with Claude Code
-HELP);
+  <comment>claude mcp add phel -- vendor/bin/phel mcp --project-dir "$PWD"</comment>   Register it with Claude Code
+HELP)
+            ->addOption(
+                self::OPTION_PROJECT_DIR,
+                null,
+                InputOption::VALUE_REQUIRED,
+                'Project directory to serve; bin/phel changes into it before the config loads',
+            );
     }
 
     /**
@@ -55,6 +69,7 @@ HELP);
      */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        StaleTempFiles::remove(McpConfig::STALE_TEMP_FILE_SECONDS);
         $shutdown = new ServerShutdown(McpConfig::INPUT_CLOSED_GRACE_SECONDS);
         TerminationSignals::onTermination(static function (int $signal) use ($shutdown): void {
             $shutdown->signal($signal);

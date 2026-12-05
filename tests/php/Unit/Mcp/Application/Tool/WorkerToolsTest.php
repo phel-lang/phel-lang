@@ -82,7 +82,7 @@ final class WorkerToolsTest extends TestCase
         $result = new DocTool(new WorkerClient($runner, '_worker'))
             ->call(new ToolArguments(['search' => 'join', 'namespaces' => ['phel.string']]), CancellationToken::none());
 
-        self::assertSame(['task' => 'doc', 'arguments' => ['search' => 'join', 'namespaces' => ['phel.string']], 'timeLimitSeconds' => 125], $request);
+        self::assertSame(['task' => 'doc', 'arguments' => ['search' => 'join', 'namespaces' => ['phel.string']], 'timeLimitSeconds' => 125, 'memoryLimit' => '1G'], $request);
         self::assertSame(['matches' => []], $result->payload);
     }
 

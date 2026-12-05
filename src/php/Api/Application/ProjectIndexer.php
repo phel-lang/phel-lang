@@ -59,7 +59,7 @@ final readonly class ProjectIndexer implements ProjectIndexerInterface
                     continue;
                 }
 
-                $result = $this->extractor->extract($contents, $file);
+                $result = SymbolExtractionCache::extract($this->extractor, $contents, $file);
 
                 foreach ($result['definitions'] as $definition) {
                     $definitions[$definition->fullName()] = $definition;

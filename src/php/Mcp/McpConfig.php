@@ -29,8 +29,21 @@ final class McpConfig extends AbstractConfig
 
     public const int DOC_TIMEOUT_SECONDS = 120;
 
-    /** How long requests received before stdin closed may still run (ADR 0024). */
-    public const int INPUT_CLOSED_GRACE_SECONDS = 30;
+    /**
+     * The `_mcp-worker` child's memory_limit (ADR 0024). A cold `eval`
+     * peaked at 173 MB, a cold `doc` loading 400 project namespaces at 216 MB.
+     */
+    public const string WORKER_MEMORY_LIMIT = '1G';
+
+    /**
+     * How long requests received before stdin closed may still run, all
+     * together (ADR 0024). A cold first call took 8 s (eval) to 11 s (doc)
+     * on a laptop and a warm one under 1 s, so a piped `printf` works.
+     */
+    public const int INPUT_CLOSED_GRACE_SECONDS = 15;
+
+    /** Temp files of a killed server older than this are removed at the next start: past the longest deadline. */
+    public const int STALE_TEMP_FILE_SECONDS = self::TEST_MAX_TIMEOUT_SECONDS + 60;
 
     /** How far past its deadline a child's own time limit fires (ADR 0024). */
     public const int CHILD_TIME_LIMIT_GRACE_SECONDS = 5;

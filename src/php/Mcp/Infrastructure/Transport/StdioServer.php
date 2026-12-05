@@ -96,7 +96,6 @@ final readonly class StdioServer
             })
             : CancellationToken::none();
 
-        $shutdown->beginRequest();
         $response = $this->handler->handle($message, $cancellation);
         if ($response !== null && !$cancelled && $shutdown->signalled() === null) {
             $this->write($output, $response);

@@ -12,6 +12,7 @@ use function array_filter;
 use function array_key_exists;
 use function array_map;
 use function array_values;
+use function basename;
 use function bin2hex;
 use function dirname;
 use function escapeshellarg;
@@ -25,6 +26,7 @@ use function function_exists;
 use function fwrite;
 use function hrtime;
 use function in_array;
+use function is_file;
 use function is_string;
 use function json_decode;
 use function json_encode;
@@ -38,6 +40,7 @@ use function realpath;
 use function sprintf;
 use function str_ends_with;
 use function stream_set_timeout;
+use function substr;
 use function sys_get_temp_dir;
 use function trim;
 use function usleep;
@@ -275,7 +278,7 @@ final class McpCommandTest extends TestCase
         self::assertSame(-32602, $run['lines'][0]['error']['code']);
         self::assertSame(-32601, $run['lines'][1]['error']['code']);
         self::assertSame(-32700, $run['lines'][2]['error']['code']);
-        self::assertNull($run['lines'][2]['id']);
+        self::assertArrayNotHasKey('id', $run['lines'][2], 'an unreadable id is omitted');
         self::assertSame(3, $run['lines'][3]['id']);
         self::assertArrayHasKey('result', $run['lines'][3]);
         self::assertSame(-32601, $run['lines'][4]['error']['code'], 'an unknown method without _meta is still -32601');
@@ -302,7 +305,7 @@ final class McpCommandTest extends TestCase
         self::assertFalse($passing['isError'], json_encode($passing, JSON_THROW_ON_ERROR));
         self::assertSame(['tests' => 1, 'failures' => 0, 'errors' => 0, 'skipped' => 0], $passing['structuredContent']['counts']);
         self::assertTrue($failing['isError']);
-        self::assertSame('wrong sum', $failing['structuredContent']['failed'][0]['message']);
+        self::assertSame('wrong sum; Form: (= 4 (+ 1 2)); expected: 4; actual: 3', $failing['structuredContent']['failed'][0]['message']);
         self::assertSame([], $lint['structuredContent']['diagnostics']);
         self::assertSame('core/reduce-kv', $doc['structuredContent']['matches'][0]['name']);
         self::assertSame('add', $resolve['structuredContent']['definition']['name']);
@@ -351,7 +354,7 @@ final class McpCommandTest extends TestCase
         self::assertSame(0, $run['exitCode'], $run['stderr']);
         self::assertTrue($run['lines'][0]['result']['isError']);
         self::assertStringContainsString('stopped before it finished', (string) $run['lines'][0]['result']['structuredContent']['error']);
-        self::assertLessThan(60.0, $seconds, 'closed stdin leaves the request a 30 second grace, not its 120 second deadline');
+        self::assertLessThan(40.0, $seconds, 'closed stdin leaves the requests one 15 second grace, not the 120 second deadline');
     }
 
     public function test_a_termination_signal_stops_an_idle_server(): void
@@ -368,9 +371,9 @@ final class McpCommandTest extends TestCase
         );
         self::assertIsResource($process);
 
-        // A ping answered means the handlers are installed. stdin stays
+        // A reply means the handlers are installed. stdin stays
         // open, so only the signal can end the server.
-        fwrite($pipes[0], json_encode($this->request(1, 'ping'), JSON_THROW_ON_ERROR) . "\n");
+        fwrite($pipes[0], json_encode($this->request(1, 'tools/list'), JSON_THROW_ON_ERROR) . "\n");
         stream_set_timeout($pipes[1], 60);
         self::assertStringContainsString('"id":1', (string) fgets($pipes[1]));
         proc_terminate($process, 15);
@@ -386,6 +389,198 @@ final class McpCommandTest extends TestCase
 
         self::assertFalse($status['running'], 'the server still runs 10 seconds after SIGTERM');
         self::assertSame(143, $status['exitcode'], '128 + SIGTERM');
+    }
+
+    public function test_what_agents_need_from_a_project(): void
+    {
+        $project = $this->project();
+        file_put_contents($project . '/src/app/user_repository.phel', "(ns app.user-repository)\n\n(defn find-user\n  \"Finds a user.\"\n  [id]\n  id)\n");
+        file_put_contents($project . '/src/app/uses_refer.phel', "(ns app.uses-refer\n  (:require app.calc :refer [add]))\n\n(defn twice [x]\n  (add x x))\n");
+        file_put_contents($project . '/tests/app/plain_failing_test.phel', "(ns app.plain-failing-test\n  (:require phel.test :refer [deftest is]))\n\n(deftest sums\n  (is (= 4 (+ 1 2))))\n");
+
+        $run = $this->mcp([
+            $this->call(1, 'test', ['paths' => ['tests']]),
+            $this->call(2, 'doc', ['search' => 'add']),
+            $this->call(3, 'doc', ['search' => 'find-user']),
+            $this->call(4, 'doc', ['search' => 'join', 'namespaces' => ['string']]),
+            $this->call(5, 'references', ['namespace' => 'app.uses-refer', 'symbol' => 'add']),
+            $this->call(6, 'eval', ['code' => '(map (fn [y] (throw (new \Exception "lazy"))) [1 2])']),
+            $this->call(7, 'eval', ['code' => '(php/fwrite php/STDERR "to stderr") 1']),
+            $this->call(8, 'eval', ['code' => '(php/str_repeat "x" 2000000000)']),
+        ], $project);
+
+        self::assertSame(0, $run['exitCode'], $run['stderr']);
+        [$tests, $docAdd, $docHyphen, $docShort, $references, $lazy, $stderr, $memory] = array_column($run['lines'], 'result');
+
+        // A directory runs every test file under it.
+        self::assertSame(3, $tests['structuredContent']['counts']['tests'], json_encode($tests, JSON_THROW_ON_ERROR));
+        $messages = array_column($tests['structuredContent']['failed'], 'message');
+        self::assertContains('wrong sum; Form: (= 4 (+ 1 2)); expected: 4; actual: 3', $messages);
+        self::assertContains('Form: (= 4 (+ 1 2)); expected: 4; actual: 3', $messages, 'a failure without a message still says why');
+
+        $addMatch = array_values(array_filter($docAdd['structuredContent']['matches'], static fn(array $m): bool => $m['name'] === 'app.calc/add'));
+        self::assertCount(1, $addMatch, 'the bare name finds the project function');
+        self::assertArrayNotHasKey('description', $addMatch[0]);
+        self::assertArrayNotHasKey('githubUrl', $addMatch[0], 'project code is not in the phel-lang repository');
+        self::assertArrayHasKey('matchesOmitted', $docAdd['structuredContent']);
+
+        $hyphen = $docHyphen['structuredContent']['matches'][0];
+        self::assertSame('app.user-repository/find-user', $hyphen['name']);
+        self::assertSame('(:require app.user-repository :refer [find-user])', $hyphen['require']);
+
+        self::assertSame('string/join', $docShort['structuredContent']['matches'][0]['name']);
+
+        $referUris = array_column($references['structuredContent']['references'], 'uri');
+        self::assertCount(2, array_filter($referUris, static fn(string $uri): bool => str_ends_with($uri, 'uses_refer.phel')), 'the :refer entry and the use');
+
+        self::assertTrue($lazy['isError']);
+        self::assertSame(['lazy', 'Exception', 'print'], [$lazy['structuredContent']['error'], $lazy['structuredContent']['exceptionClass'], $lazy['structuredContent']['phase']]);
+
+        self::assertSame('to stderr', $stderr['structuredContent']['stderr']);
+
+        self::assertTrue($memory['isError']);
+        self::assertStringContainsString('Allowed memory size', (string) $memory['structuredContent']['log']);
+    }
+
+    public function test_a_noisy_config_reaches_neither_the_protocol_stream_nor_the_tools(): void
+    {
+        $project = $this->project();
+        file_put_contents($project . '/phel-config.php', "<?php\necho \"config says hi\\n\";\n" . substr((string) file_get_contents($project . '/phel-config.php'), 6));
+
+        // mcp() checks that every stdout line is a JSON-RPC message.
+        $run = $this->mcp([
+            $this->call(1, 'explain', ['code' => 'PHEL001']),
+            $this->call(2, 'lint', ['paths' => ['src']]),
+        ], $project);
+
+        self::assertSame(0, $run['exitCode'], $run['stderr']);
+        self::assertSame('PHEL001', $run['lines'][0]['result']['structuredContent']['code'] ?? null, json_encode($run['lines'][0], JSON_THROW_ON_ERROR));
+        self::assertFalse($run['lines'][1]['result']['isError']);
+        self::assertStringContainsString('config says hi', (string) $run['stderr']);
+    }
+
+    public function test_a_dependency_that_throws_while_loading_is_reported_at_its_line(): void
+    {
+        $project = $this->project();
+        file_put_contents($project . '/src/app/broken.phel', "(ns app.broken)\n\n(defn ok [] 1)\n(throw (new \\Exception \"load failed\"))\n");
+
+        $run = $this->mcp([$this->call(1, 'eval', ['code' => "(ns user (:require app.broken))\n(app.broken/ok)"])], $project);
+
+        $error = $run['lines'][0]['result']['structuredContent'];
+        self::assertSame('load failed', $error['error']);
+        self::assertStringEndsWith('broken.phel', (string) $error['file']);
+        self::assertSame(4, $error['line']);
+    }
+
+    public function test_paths_outside_the_project_are_refused(): void
+    {
+        $project = $this->project();
+        file_put_contents(dirname($project) . '/' . basename($project) . '-secret.env', 'SECRET=1');
+        $this->cleanup[] = dirname($project) . '/' . basename($project) . '-secret.env';
+
+        $run = $this->mcp([
+            $this->call(1, 'analyze', ['path' => '../' . basename($project) . '-secret.env']),
+            $this->call(2, 'test', ['paths' => ['..']]),
+            $this->call(3, 'lint', ['paths' => [sys_get_temp_dir()]]),
+        ], $project);
+
+        foreach ($run['lines'] as $line) {
+            self::assertTrue($line['result']['isError']);
+            self::assertStringContainsString('outside the project directory', (string) $line['result']['structuredContent']['error']);
+            self::assertStringNotContainsString('SECRET', json_encode($line, JSON_THROW_ON_ERROR));
+        }
+    }
+
+    public function test_project_dir_serves_a_project_from_another_directory(): void
+    {
+        $project = $this->project();
+        $elsewhere = sys_get_temp_dir();
+        $code = "(ns user (:require app.calc :as c))\n(c/add 2 3)";
+
+        $withOption = $this->mcp([$this->call(1, 'eval', ['code' => $code])], $elsewhere, null, ['--project-dir', $project]);
+        $fromSubdirectory = $this->mcp([$this->call(1, 'eval', ['code' => $code])], $project . '/src/app');
+
+        self::assertSame('5', $withOption['lines'][0]['result']['structuredContent']['value'] ?? null, json_encode($withOption, JSON_THROW_ON_ERROR));
+        self::assertSame('5', $fromSubdirectory['lines'][0]['result']['structuredContent']['value'] ?? null, json_encode($fromSubdirectory, JSON_THROW_ON_ERROR));
+    }
+
+    public function test_project_dir_works_when_the_script_path_is_relative(): void
+    {
+        $project = $this->project();
+        $stdin = json_encode($this->call(1, 'explain', ['code' => 'PHEL001']), JSON_THROW_ON_ERROR) . "\n";
+        $env = [...getenv(), 'PHEL_OPCACHE_REEXEC' => '1'];
+        unset($env['PHEL_OPCACHE_REEXEC_DONE']);
+
+        $result = Subprocess::run([PHP_BINARY, 'bin/phel', 'mcp', '--project-dir', $project], $this->repoRoot(), $stdin, $env, 1);
+
+        self::assertSame(0, $result->exitCode, $result->stderr);
+        $reply = json_decode(trim($result->stdout), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('PHEL001', $reply['result']['structuredContent']['code'] ?? null, $result->stdout . $result->stderr);
+    }
+
+    public function test_a_project_dir_that_is_not_a_directory_exits_2(): void
+    {
+        $result = Subprocess::run([PHP_BINARY, $this->repoRoot() . '/bin/phel', 'mcp', '--project-dir', '/no/such/dir'], $this->repoRoot(), '');
+
+        self::assertSame(2, $result->exitCode);
+        self::assertSame('', $result->stdout);
+        self::assertStringContainsString('--project-dir "/no/such/dir" is not a directory', $result->stderr);
+    }
+
+    public function test_a_timed_out_eval_stops_what_it_started(): void
+    {
+        if (PHP_OS_FAMILY === 'Windows' || !function_exists('posix_kill')) {
+            self::markTestSkipped('Process groups need ext-posix.');
+        }
+
+        $pidFile = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'phel-mcp-pid-' . bin2hex(random_bytes(6));
+        $this->cleanup[] = $pidFile;
+        $code = sprintf('(php/shell_exec %s)', json_encode('echo $$ > ' . $pidFile . '; exec sleep 31', JSON_UNESCAPED_SLASHES));
+
+        $run = $this->mcp([$this->call(1, 'eval', ['code' => $code, 'timeoutSeconds' => 2])]);
+
+        self::assertTrue($run['lines'][0]['result']['structuredContent']['timedOut'] ?? false);
+        $this->assertProcessGone(trim((string) @file_get_contents($pidFile)));
+    }
+
+    public function test_a_termination_signal_stops_a_running_child(): void
+    {
+        if (!function_exists('pcntl_signal') || PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('Signal handling needs ext-pcntl.');
+        }
+
+        $pidFile = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'phel-mcp-pid-' . bin2hex(random_bytes(6));
+        $this->cleanup[] = $pidFile;
+        $code = sprintf('(php/file_put_contents %s (php/getmypid)) (php/sleep 30)', json_encode($pidFile, JSON_UNESCAPED_SLASHES));
+        $process = proc_open(
+            [PHP_BINARY, $this->repoRoot() . '/bin/phel', 'mcp'],
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']],
+            $pipes,
+            $this->repoRoot(),
+        );
+        self::assertIsResource($process);
+        fwrite($pipes[0], json_encode($this->call(1, 'eval', ['code' => $code, 'timeoutSeconds' => 120]), JSON_THROW_ON_ERROR) . "\n");
+
+        $start = hrtime(true);
+        while (!is_file($pidFile) && (hrtime(true) - $start) / 1e9 < 60) {
+            usleep(50_000);
+        }
+
+        $pid = trim((string) @file_get_contents($pidFile));
+        proc_terminate($process, 15);
+        $start = hrtime(true);
+        while (proc_get_status($process)['running'] && (hrtime(true) - $start) / 1e9 < 10) {
+            usleep(50_000);
+        }
+
+        $status = proc_get_status($process);
+        fclose($pipes[0]);
+        fclose($pipes[1]);
+        proc_close($process);
+
+        self::assertFalse($status['running'], 'the server still runs 10 seconds after SIGTERM');
+        self::assertSame(143, $status['exitcode']);
+        $this->assertProcessGone($pid);
     }
 
     private function assertProcessGone(string $pid): void
@@ -411,8 +606,9 @@ final class McpCommandTest extends TestCase
      * @param false|int|null $replies how many replies to wait for before closing stdin;
      *                                null: one per request and per line that is not JSON;
      *                                false: close it at once, as a `printf` pipe does
+     * @param list<string>   $options options after `phel mcp`
      */
-    private function mcp(array $messages, ?string $cwd = null, int|false|null $replies = null): array
+    private function mcp(array $messages, ?string $cwd = null, int|false|null $replies = null, array $options = []): array
     {
         $stdin = '';
         $expected = 0;
@@ -422,7 +618,7 @@ final class McpCommandTest extends TestCase
         }
 
         $result = Subprocess::run(
-            [PHP_BINARY, $this->repoRoot() . '/bin/phel', 'mcp'],
+            [PHP_BINARY, $this->repoRoot() . '/bin/phel', 'mcp', ...$options],
             $cwd ?? $this->repoRoot(),
             $stdin,
             null,

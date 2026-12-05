@@ -14,7 +14,6 @@ use Phel\Mcp\McpConfig;
 
 use function file_get_contents;
 use function is_file;
-use function realpath;
 use function sprintf;
 
 /**
@@ -80,9 +79,9 @@ final readonly class AnalyzeTool implements ToolInterface
                 throw new InvalidToolArgumentException('Pass either "path" or "source" with "uri", not both.');
             }
 
-            $file = realpath($path);
-            $source = $file !== false && is_file($file) ? @file_get_contents($file) : false;
-            if ($file === false || $source === false) {
+            $file = CommandPaths::insideProject($path, 'path');
+            $source = is_file($file) ? @file_get_contents($file) : false;
+            if ($source === false) {
                 throw new InvalidToolArgumentException(sprintf('Cannot read "%s".', $path));
             }
 

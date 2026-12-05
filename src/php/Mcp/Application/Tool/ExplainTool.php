@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Phel\Mcp\Application\Tool;
 
-use JsonException;
 use Phel\Mcp\Domain\Process\PhelProcessRunnerInterface;
 use Phel\Mcp\Domain\Tool\CancellationToken;
 use Phel\Mcp\Domain\Tool\InvalidToolArgumentException;
@@ -13,12 +12,8 @@ use Phel\Mcp\Domain\Tool\ToolInterface;
 use Phel\Mcp\Domain\Tool\ToolResult;
 use Phel\Mcp\McpConfig;
 
-use function is_array;
-use function json_decode;
 use function str_starts_with;
 use function trim;
-
-use const JSON_THROW_ON_ERROR;
 
 /**
  * Runs `phel explain <code> --format=json` in a child process. An unknown
@@ -73,13 +68,8 @@ final readonly class ExplainTool implements ToolInterface
             return ToolResult::failureMessage($message !== '' ? $message : 'Unknown error code ' . $code . '.');
         }
 
-        try {
-            $entry = json_decode($outcome->stdout, true, 512, JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
-            $entry = null;
-        }
+        $entry = TrailingJson::object($outcome->stdout);
 
-        /** @var array<string, mixed>|null $entry */
-        return is_array($entry) ? ToolResult::success($entry) : ProcessFailure::noResult($outcome, 'Explain');
+        return $entry !== null ? ToolResult::success($entry) : ProcessFailure::noResult($outcome, 'Explain');
     }
 }

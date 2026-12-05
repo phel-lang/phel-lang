@@ -13,6 +13,7 @@ use RuntimeException;
 use function fclose;
 use function fseek;
 use function fstat;
+use function function_exists;
 use function getcwd;
 use function getenv;
 use function hrtime;
@@ -25,6 +26,7 @@ use function proc_terminate;
 use function sprintf;
 use function stream_get_contents;
 use function tmpfile;
+
 use function usleep;
 
 use const SEEK_SET;
@@ -40,9 +42,9 @@ use const SEEK_SET;
  *   works on Windows. A child that ignores SIGTERM gets SIGKILL.
  * - The child also carries `max_execution_time`, a few seconds past the
  *   deadline, as a backstop when the server dies without stopping it
- *   (SIGKILL, or any signal without ext-pcntl, as on Windows). It counts
- *   CPU time on Linux and macOS, so a child that sleeps or waits on I/O
- *   outlives a killed server. `bin/phel` keeps user `-d` flags across its
+ *   (SIGKILL, or any signal without ext-pcntl, as on Windows). Linux counts
+ *   CPU time there, so a child that sleeps or waits on I/O outlives a killed
+ *   server; macOS (measured on arm64) and Windows count wall time. `bin/phel` keeps user `-d` flags across its
  *   OPcache re-exec when it can read its own command line; the MCP worker
  *   also sets the limit itself from its request file.
  * - The child runs without the OPcache re-exec breadcrumb, so it re-execs
@@ -52,12 +54,17 @@ use const SEEK_SET;
  */
 final readonly class PhelChildProcessRunner implements PhelProcessRunnerInterface
 {
+    /** Read by `bin/phel`, which then starts a process group of its own. */
+    public const string PROCESS_GROUP_ENV = 'PHEL_MCP_PROCESS_GROUP';
+
     private const int POLL_MICROSECONDS = 20_000;
 
     private const int GRACE_MICROSECONDS = 300_000;
 
     /** What is read back of each stream; the rest of a runaway log is dropped. */
     private const int MAX_CAPTURE_BYTES = 16 * 1024 * 1024;
+
+    private const int SIGTERM = 15;
 
     private const int SIGKILL = 9;
 
@@ -136,21 +143,38 @@ final readonly class PhelChildProcessRunner implements PhelProcessRunnerInterfac
     }
 
     /**
+     * Stops the child and what it started: `bin/phel` puts an MCP child in a
+     * process group of its own (ext-posix), so a `(php/shell_exec "sleep 99")`
+     * goes with it. Without ext-posix only the child itself is signalled.
+     *
      * @param resource $process
      */
     private function stop($process): void
     {
-        proc_terminate($process);
+        $pid = proc_get_status($process)['pid'];
+        $this->signal($process, $pid, self::SIGTERM);
         $graceEnd = hrtime(true) + self::GRACE_MICROSECONDS * 1_000;
         while (proc_get_status($process)['running'] && hrtime(true) < $graceEnd) {
             usleep(self::POLL_MICROSECONDS);
         }
 
-        if (proc_get_status($process)['running']) {
-            proc_terminate($process, self::SIGKILL);
+        // SIGKILL whatever is left of the group, even after the child ended.
+        $this->signal($process, $pid, self::SIGKILL);
+        proc_close($process);
+    }
+
+    /**
+     * @param resource $process
+     */
+    private function signal($process, int $pid, int $signal): void
+    {
+        if (function_exists('posix_kill') && @posix_kill(-$pid, $signal)) {
+            return;
         }
 
-        proc_close($process);
+        if (proc_get_status($process)['running']) {
+            proc_terminate($process, $signal);
+        }
     }
 
     /**
@@ -159,7 +183,8 @@ final readonly class PhelChildProcessRunner implements PhelProcessRunnerInterfac
     private function childEnvironment(): array
     {
         $env = getenv();
-        unset($env[OpcacheReexec::REEXEC_DONE_ENV]);
+        unset($env[OpcacheReexec::REEXEC_DONE_ENV], $env['PHEL_MCP_PROJECT_DIR_APPLIED']);
+        $env[self::PROCESS_GROUP_ENV] = '1';
 
         return $env;
     }

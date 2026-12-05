@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Api\Application;
 
 use Phel;
+use Phel\Api\ApiConfig;
 use Phel\Api\Domain\RegistryNamespace;
 use Phel\Shared\Api\PhelFunction;
 use Phel\Shared\CompilerConstants;
@@ -14,10 +15,12 @@ use Phel\Shared\ScalarCoercion;
 use function array_flip;
 use function array_map;
 use function in_array;
+use function max;
 use function preg_replace;
 use function round;
 use function similar_text;
 use function sprintf;
+use function str_contains;
 use function usort;
 
 /**
@@ -35,18 +38,20 @@ final class FunctionDocSearch
 
     private const string INTEROP_LABEL = 'php';
 
-    /** Short `--ns` names that mean the bundled `phel.<name>` namespace. */
-    private const array BUNDLED_SHORT_NAMES = ['core', 'http', 'html', 'test', 'json'];
-
     /**
+     * A short `--ns` name means the bundled `phel.<name>` namespace when one
+     * exists: `string` for `phel.string`, the label a match carries.
+     *
      * @param list<string> $namespaces
      *
      * @return list<string>
      */
     public static function normalizeNamespaces(array $namespaces): array
     {
+        $bundled = ApiConfig::allNamespaces();
+
         return array_map(
-            static fn(string $ns): string => in_array($ns, self::BUNDLED_SHORT_NAMES, true) ? 'phel.' . $ns : $ns,
+            static fn(string $ns): string => in_array('phel.' . $ns, $bundled, true) ? 'phel.' . $ns : $ns,
             $namespaces,
         );
     }
@@ -83,8 +88,7 @@ final class FunctionDocSearch
 
         foreach ($phelFunctions as $phelFunction) {
             $fnName = $phelFunction->namespace . '/' . $phelFunction->name;
-            $percent = 0.0;
-            similar_text($fnName, $search, $percent);
+            $percent = $this->similarity($fnName, $phelFunction->name, $search);
             if ($search !== '' && $percent < self::MIN_SIMILARITY_PERCENT) {
                 continue;
             }
@@ -109,6 +113,24 @@ final class FunctionDocSearch
         usort($matches, static fn(array $a, array $b): int => $b[0] <=> $a[0]);
 
         return array_map(static fn(array $match): array => $match[1], $matches);
+    }
+
+    /**
+     * How close `$search` is to `namespace/name`, or to the bare name when the
+     * search names no namespace: `add` finds `app.calc/add` at 100%.
+     */
+    private function similarity(string $fnName, string $name, string $search): float
+    {
+        $percent = 0.0;
+        similar_text($fnName, $search, $percent);
+        if (str_contains($search, '/')) {
+            return $percent;
+        }
+
+        $bare = 0.0;
+        similar_text($name, $search, $bare);
+
+        return max($percent, $bare);
     }
 
     /**

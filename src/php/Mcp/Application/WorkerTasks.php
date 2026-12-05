@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 namespace Phel\Mcp\Application;
 
+use Phel\Mcp\Application\Tool\ListLimit;
 use Phel\Mcp\Domain\Tool\InvalidToolArgumentException;
 use Phel\Mcp\Domain\Tool\ToolArguments;
 use Phel\Shared\Api\Diagnostic;
 use Phel\Shared\Facade\ApiFacadeInterface;
 use Phel\Shared\Facade\RunFacadeInterface;
+use Phel\Shared\Munge;
+use Phel\Shared\ScalarCoercion;
 use Throwable;
 
 use function array_map;
 use function sprintf;
+use function str_starts_with;
+use function strlen;
+use function substr;
 
 /**
  * The child side of every tool that loads or runs project code: `eval`,
@@ -54,13 +60,17 @@ final readonly class WorkerTasks
     }
 
     /**
-     * @return array{diagnostics: list<array<string, mixed>>}
+     * @return array<string, mixed>
      */
     private function analyze(ToolArguments $arguments): array
     {
         $diagnostics = $this->apiFacade->analyzeDaemonSource($arguments->requiredString('source'), $arguments->requiredString('uri'));
 
-        return ['diagnostics' => array_map(static fn(Diagnostic $d): array => $d->toArray(), $diagnostics)];
+        return ListLimit::payload(
+            'diagnostics',
+            array_map(static fn(Diagnostic $d): array => $d->toArray(), $diagnostics),
+            ListLimit::DIAGNOSTICS,
+        );
     }
 
     /**
@@ -76,17 +86,64 @@ final readonly class WorkerTasks
     {
         $search = $arguments->requiredString('search');
         $namespaces = $arguments->optionalStringList('namespaces');
+        $project = $this->runFacade->getAllNamespaces();
         if ($namespaces !== []) {
-            return ['matches' => $this->apiFacade->searchFunctionDocs($search, $namespaces)];
+            return $this->docPayload($this->apiFacade->searchFunctionDocs($search, $namespaces), $project);
         }
 
         try {
-            return ['matches' => $this->apiFacade->searchFunctionDocs($search, [], $this->runFacade->getAllNamespaces())];
+            return $this->docPayload($this->apiFacade->searchFunctionDocs($search, [], $project), $project);
         } catch (Throwable $throwable) {
             return [
-                'matches' => $this->apiFacade->searchFunctionDocs($search),
+                ...$this->docPayload($this->apiFacade->searchFunctionDocs($search), $project),
                 'projectLoadError' => $throwable->getMessage(),
             ];
         }
+    }
+
+    /**
+     * The `phel doc --format=json` matches, shaped for an agent:
+     *
+     * - A project namespace by its source name: the registry keeps
+     *   `app.user_repository` for `app.user-repository`, which `require`
+     *   would not find.
+     * - `githubUrl` only for the standard library: it points into phel-lang.
+     * - No `description`, which repeats `doc` on one line.
+     * - At most `ListLimit::MATCHES`, the best first.
+     *
+     * @param list<array<string, mixed>> $matches
+     * @param list<string>               $project source names of the project namespaces
+     *
+     * @return array<string, mixed>
+     */
+    private function docPayload(array $matches, array $project): array
+    {
+        $munge = new Munge();
+        $sourceNames = [];
+        foreach ($project as $namespace) {
+            $sourceNames[$munge->encodeRegistryKey($namespace)] = $namespace;
+        }
+
+        $shaped = [];
+        foreach ($matches as $match) {
+            unset($match['description']);
+            $label = ScalarCoercion::toString($match['namespace'] ?? '');
+            $source = $sourceNames[$label] ?? null;
+            if ($source !== null && $source !== $label) {
+                $name = substr(ScalarCoercion::toString($match['name'] ?? ''), strlen($label) + 1);
+                $match['namespace'] = $source;
+                $match['name'] = $source . '/' . $name;
+                $match['requireNs'] = $source;
+                $match['require'] = sprintf('(:require %s :refer [%s])', $source, $name);
+            }
+
+            if (!str_starts_with(ScalarCoercion::toString($match['requireNs'] ?? ''), 'phel.')) {
+                unset($match['githubUrl']);
+            }
+
+            $shaped[] = $match;
+        }
+
+        return ListLimit::payload('matches', $shaped, ListLimit::MATCHES);
     }
 }
