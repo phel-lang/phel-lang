@@ -292,7 +292,7 @@ final readonly class McpConfigInstaller
                     && ($mcp['path'] ?? null) === $target->path
                     && ($mcp['name'] ?? null) === McpServerEntry::NAME
                     && is_string($mcp['container'] ?? null)
-                    && ($mcp['hash'] ?? null) === $this->packHash(self::member(self::member($config, $mcp['container']), McpServerEntry::NAME))) {
+                    && ($mcp['hash'] ?? null) === $this->packHash($this->member($this->member($config, $mcp['container']), McpServerEntry::NAME))) {
                     return true;
                 }
             }
@@ -314,7 +314,7 @@ final readonly class McpConfigInstaller
         return hash('sha256', json_encode(self::sortedKeys($entry), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
     }
 
-    private static function member(mixed $object, string $key): mixed
+    private function member(mixed $object, string $key): mixed
     {
         return $object instanceof stdClass ? (get_object_vars($object)[$key] ?? null) : null;
     }
