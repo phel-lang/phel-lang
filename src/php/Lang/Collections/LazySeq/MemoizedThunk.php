@@ -66,9 +66,9 @@ final class MemoizedThunk
     private static bool $hooked = false;
 
     /**
-     * False until the shutdown hook is registered, and again when a drain ends
-     * with links still queued, as when a fiber is dropped mid-drain. The
-     * constructor checks only this.
+     * False until the shutdown hook is registered, and again when links wait
+     * in the queue outside a drain: kept during shutdown, or left by a fiber
+     * dropped mid-drain. The constructor checks only this.
      */
     private static bool $settled = false;
 
@@ -103,7 +103,10 @@ final class MemoizedThunk
         // pseudo-random one in 32 cuts the recursion. Not every 32nd: a fixed
         // period can lock onto a regular shape, such as a seq whose elements
         // are seqs, and never cut the spine. This full-period generator never
-        // goes more than 364 calls without a cut, from any state. A nesting
+        // goes more than 364 calls of one class without a cut, from any state.
+        // A cut that lands on an element does not cut the spine, so the
+        // spine's longest uncut run grows with the calls per element: 403
+        // with one, 3,330 with 256, still far below a crash. A nesting
         // depth count cannot see the engine's recursion: it frees the
         // properties after this returns.
         if (((self::$released = (self::$released * 1103515245 + 12345) & 0x7FFFFFFF) & self::$cutMask) !== 0) {
@@ -127,9 +130,12 @@ final class MemoizedThunk
         // every live object once shutdown functions have run, and on cycle
         // members during collection, which a destructor can resurrect.
         if (self::$shuttingDown) {
-            // Kept, never drained: holding the link stops the engine recursing
-            // into it, and nothing is emptied. The process is ending.
+            // Kept, not detached: holding the link stops the engine recursing
+            // into it, and nothing is emptied. The next seq built drops it, so
+            // a seq streamed during shutdown is still freed as it goes: a
+            // drain only drops queue references, never detaches.
             self::$graveyard[] = $child;
+            self::$settled = false;
 
             return;
         }
@@ -232,22 +238,33 @@ final class MemoizedThunk
      */
     private function appendPrevious(Throwable $first, Throwable $later): void
     {
+        $inFirst = [];
         $last = $first;
         for ($link = $first; $link instanceof Throwable; $link = $link->getPrevious()) {
-            if ($link === $later) {
-                return;
-            }
-
+            $inFirst[spl_object_id($link)] = true;
             $last = $link;
         }
 
-        for ($link = $later; $link instanceof Throwable; $link = $link->getPrevious()) {
-            if ($link === $first) {
-                return;
+        if (isset($inFirst[spl_object_id($later)])) {
+            return;
+        }
+
+        // Errors can share a cause: cut the later chain where it meets the
+        // first one, which already holds the rest, or the chain would loop.
+        for ($link = $later; ($previous = $link->getPrevious()) instanceof Throwable; $link = $previous) {
+            if (isset($inFirst[spl_object_id($previous)])) {
+                $this->setPrevious($link, null);
+
+                break;
             }
         }
 
-        new ReflectionProperty($last instanceof Exception ? Exception::class : Error::class, 'previous')->setValue($last, $later);
+        $this->setPrevious($last, $later);
+    }
+
+    private function setPrevious(Throwable $error, ?Throwable $previous): void
+    {
+        new ReflectionProperty($error instanceof Exception ? Exception::class : Error::class, 'previous')->setValue($error, $previous);
     }
 
     private function settle(): void
@@ -271,10 +288,10 @@ final class MemoizedThunk
             return;
         }
 
-        // Links a dropped fiber left queued: building a seq is a cheap point
-        // to free them, so they do not wait for the next long release. Not
-        // while another drain, a collection or shutdown is running.
-        if (self::$burying === false && !self::$shuttingDown && !gc_status()['running']) {
+        // Links a dropped fiber left queued, or kept during shutdown: building
+        // a seq is a cheap point to free them, so they do not wait for the
+        // next long release. Not while another drain or a collection runs.
+        if (self::$burying === false && !gc_status()['running']) {
             self::$settled = true;
             $this->drain();
         }

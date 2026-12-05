@@ -20,8 +20,10 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Throwable;
 
+use function count;
 use function dirname;
 use function in_array;
+use function set_time_limit;
 
 /**
  * Releasing a long lazy seq must not recurse once per link: PHP frees nested
@@ -297,11 +299,15 @@ final class LazySeqReleaseTest extends TestCase
             $this->walk($long);
             $cell = new Cons($hasher, $equalizer, $long, LazySeq::fromArray($hasher, $equalizer, [$suspending]));
             unset($long, $suspending);
-            // A long chain beside the cell, so a drain is running when the
-            // cell is freed.
-            $seq = $this->unrealizedChain(1_000, new ArrayObject());
-            $seq = new LazySeq($hasher, $equalizer, static fn(): Cons => new Cons($hasher, $equalizer, $seq, new LazySeq($hasher, $equalizer, static fn(): Cons => $cell)));
-            unset($cell);
+            // The cell sits at the end of a 1,000-link chain, past the first
+            // cut, so a drain is running when it is freed.
+            $seq = new LazySeq($hasher, $equalizer, static fn(): Cons => $cell);
+            for ($i = 0; $i < 1_000; ++$i) {
+                $next = $seq;
+                $seq = new LazySeq($hasher, $equalizer, static fn(): Cons => new Cons($hasher, $equalizer, $i, $next));
+            }
+
+            unset($cell, $next);
             unset($seq);
         });
         $fiber->start();
@@ -468,6 +474,30 @@ final class LazySeqReleaseTest extends TestCase
     }
 
     /**
+     * Errors that share a cause still chain without a loop: the shared cause
+     * appears once, after the first error.
+     */
+    #[RunInSeparateProcess]
+    public function test_errors_with_a_shared_cause_chain_without_a_loop(): void
+    {
+        // A looping chain would spin forever; fail instead.
+        set_time_limit(60);
+        $cause = new RuntimeException('cause');
+        $seq = self::unrealizedChain(100_000, new ArrayObject(), [10_000, 50_000, 90_000], $cause);
+
+        $messages = [];
+        try {
+            unset($seq);
+        } catch (RuntimeException $runtimeException) {
+            for ($error = $runtimeException; $error instanceof Throwable && count($messages) < 10; $error = $error->getPrevious()) {
+                $messages[] = $error->getMessage();
+            }
+        }
+
+        $this->assertSame(['boom 10000', 'cause', 'boom 50000', 'boom 90000'], $messages);
+    }
+
+    /**
      * Element and spine links are freed in turn when each element is itself a
      * lazy seq. With 1, 2, 3 or 7 destructor calls per element, and every
      * offset of the cut, the spine must still be cut.
@@ -525,6 +555,35 @@ final class LazySeqReleaseTest extends TestCase
 
         $this->assertSame(0, $process->exitCode, $process->stderr);
         $this->assertStringContainsString('released 300000', $process->stderr);
+    }
+
+    /**
+     * A seq streamed without holding its head during shutdown is still freed
+     * as it goes: the links kept there wait only for the next seq built.
+     */
+    public function test_a_seq_streamed_during_shutdown_is_freed_as_it_goes(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-d', 'memory_limit=64M', '-r', <<<'PHP'
+        require $argv[1];
+        use Phel\Lang\Collections\LazySeq\LazySeq;
+        use Phel\Lang\Equalizer;
+        use Phel\Lang\Hasher;
+        LazySeq::empty(new Hasher(), new Equalizer());
+        register_shutdown_function(static function (): void {
+            $seq = LazySeq::fromGenerator(new Hasher(), new Equalizer(), (static function (): Generator {
+                for ($i = 0; $i < 1_000_000; ++$i) {
+                    yield $i;
+                }
+            })());
+            for ($n = 0; $n < 1_000_000; ++$n) {
+                $seq = $seq->cdr();
+            }
+            echo $n;
+        });
+        PHP, dirname(__DIR__, 6) . '/vendor/autoload.php']);
+
+        $this->assertSame(0, $process->exitCode, $process->stderr);
+        $this->assertSame('1000000', $process->stdout);
     }
 
     /**
@@ -684,14 +743,15 @@ final class LazySeqReleaseTest extends TestCase
     /**
      * An unrealized chain built from its end, each link a thunk over the next.
      * The last link holds a marker that logs when it is freed, and each link
-     * in `$bombsAt` holds an object whose destructor throws `boom <index>`.
+     * in `$bombsAt` holds an object whose destructor throws `boom <index>`,
+     * with `$cause` as its previous error.
      *
      * @param ArrayObject<int, string> $log
      * @param list<int>                $bombsAt
      *
      * @return LazySeq<int>
      */
-    private function unrealizedChain(int $n, ArrayObject $log, array $bombsAt = []): LazySeq
+    private function unrealizedChain(int $n, ArrayObject $log, array $bombsAt = [], ?Throwable $cause = null): LazySeq
     {
         $hasher = $this->hasher;
         $equalizer = $this->equalizer;
@@ -704,7 +764,7 @@ final class LazySeqReleaseTest extends TestCase
                 $equalizer,
                 static fn(): Cons => new Cons($hasher, $equalizer, [$i, $extra], $next),
             );
-            $extra = in_array($i, $bombsAt, true) ? $this->bomb('boom ' . $i) : null;
+            $extra = in_array($i, $bombsAt, true) ? $this->bomb('boom ' . $i, $cause) : null;
         }
 
         return $seq;
@@ -728,14 +788,14 @@ final class LazySeqReleaseTest extends TestCase
         };
     }
 
-    private function bomb(string $message = 'boom'): object
+    private function bomb(string $message = 'boom', ?Throwable $cause = null): object
     {
-        return new readonly class($message) {
-            public function __construct(private string $message) {}
+        return new readonly class($message, $cause) {
+            public function __construct(private string $message, private ?Throwable $cause) {}
 
             public function __destruct()
             {
-                throw new RuntimeException($this->message);
+                throw new RuntimeException($this->message, 0, $this->cause);
             }
         };
     }
