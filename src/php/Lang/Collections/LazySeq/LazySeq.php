@@ -91,8 +91,8 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
     private static bool $settled = false;
 
     /**
-     * Set by the last shutdown function, so before PHP's destructor pass over
-     * live objects, which must not empty them.
+     * Set by a shutdown function, so before PHP's destructor pass over live
+     * objects, which must not empty them.
      */
     private static bool $shuttingDown = false;
 
@@ -138,9 +138,13 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
      *   `finally` holds what it streamed until the drain moves on.
      * - Links queued by a fiber that is dropped while suspended mid-drain
      *   wait for the next drain or the next seq built.
-     * - Once the last shutdown function has run, every call keeps its link in
-     *   the queue for good instead of detaching, as PHP's destructor pass
-     *   calls destructors on objects still in use.
+     * - Once shutdown functions start, every call keeps its link in the queue
+     *   for good instead of detaching, as PHP's destructor pass calls
+     *   destructors on objects still in use. A long seq released in a
+     *   shutdown function holds its memory until the process ends.
+     * - A shutdown function registered before the first seq that calls
+     *   `exit()` skips the hook, so the destructor pass can empty seqs still
+     *   in use.
      * - A cycle collection cuts nothing, as a destructor can resurrect what
      *   it collects, so a long chain freed as part of a cycle recurses as it
      *   did before. Keeping its links instead only delays the collection: the
@@ -684,14 +688,14 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
     {
         if (!self::$hooked) {
             self::$hooked = true;
-            // Registered from inside a shutdown function, so it runs after the
-            // ones user code registered before shutdown began: those still
-            // free normally.
+            // Registered on first use, so it runs before shutdown functions
+            // registered later, whose releases then keep their links too. Not
+            // from inside a shutdown function, to run after all of them: an
+            // `exit()` in an earlier one would skip it, and the destructor
+            // pass would empty seqs still in use.
             register_shutdown_function(static function (): void {
-                register_shutdown_function(static function (): void {
-                    self::$shuttingDown = true;
-                    self::$cutMask = 0;
-                });
+                self::$shuttingDown = true;
+                self::$cutMask = 0;
             });
         }
 

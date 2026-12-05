@@ -73,8 +73,8 @@ final class MemoizedThunk
     private static bool $settled = false;
 
     /**
-     * Set by the last shutdown function, so before PHP's destructor pass over
-     * live objects, which must not empty them.
+     * Set by a shutdown function, so before PHP's destructor pass over live
+     * objects, which must not empty them.
      */
     private static bool $shuttingDown = false;
 
@@ -254,14 +254,14 @@ final class MemoizedThunk
     {
         if (!self::$hooked) {
             self::$hooked = true;
-            // Registered from inside a shutdown function, so it runs after the
-            // ones user code registered before shutdown began: those still
-            // free normally.
+            // Registered on first use, so it runs before shutdown functions
+            // registered later, whose releases then keep their links too. Not
+            // from inside a shutdown function, to run after all of them: an
+            // `exit()` in an earlier one would skip it, and the destructor
+            // pass would empty seqs still in use.
             register_shutdown_function(static function (): void {
-                register_shutdown_function(static function (): void {
-                    self::$shuttingDown = true;
-                    self::$cutMask = 0;
-                });
+                self::$shuttingDown = true;
+                self::$cutMask = 0;
             });
         }
 

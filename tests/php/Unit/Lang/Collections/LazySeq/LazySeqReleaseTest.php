@@ -348,6 +348,30 @@ final class LazySeqReleaseTest extends TestCase
     }
 
     /**
+     * A shutdown function that calls `exit()` stops the ones after it. The
+     * destructor pass still must not empty a seq an output buffer callback
+     * reads later.
+     */
+    public function test_an_exit_in_a_shutdown_function_leaves_live_seqs_whole(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-r', <<<'PHP'
+        require $argv[1];
+        use Phel\Lang\Collections\LazySeq\LazySeq;
+        use Phel\Lang\Equalizer;
+        use Phel\Lang\Hasher;
+        final class Held { public static ?LazySeq $seq = null; }
+        $count = static function (iterable $seq): int { $n = 0; foreach ($seq as $_) { ++$n; } return $n; };
+        Held::$seq = LazySeq::fromGenerator(new Hasher(), new Equalizer(), (static function (): Generator { for ($i = 0; $i < 1_000; ++$i) { yield $i; } })());
+        $count(Held::$seq);
+        register_shutdown_function(static function (): void { exit(); });
+        ob_start(static fn (string $buffer): string => $buffer . $count(Held::$seq));
+        PHP, dirname(__DIR__, 6) . '/vendor/autoload.php']);
+
+        $this->assertSame(0, $process->exitCode, $process->stderr);
+        $this->assertSame('1000', $process->stdout);
+    }
+
+    /**
      * A cycle collection calls destructors on every cycle member before it
      * frees any, and a destructor can resurrect them. Neither may see a seq
      * that an earlier destructor in the same collection emptied.
