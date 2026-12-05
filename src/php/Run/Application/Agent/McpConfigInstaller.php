@@ -55,8 +55,11 @@ final readonly class McpConfigInstaller
         $contents = $existed ? $this->read($path) : '';
         $entry = $this->entryFor($projectRoot, $target);
 
-        $updated = $this->edit($target, static fn(): string => $target->editor->withEntry($contents, $entry));
-        $hadEntry = $target->editor->read($contents) instanceof McpServerEntry;
+        $current = $existed ? $this->edit($target, static fn(): ?McpServerEntry => $target->editor->read($contents)) : null;
+        $updated = $this->isAcceptable($current, $projectRoot, $target)
+            ? $contents
+            : $this->edit($target, static fn(): string => $target->editor->withEntry($contents, $entry));
+        $hadEntry = $current instanceof McpServerEntry;
         $change = match (true) {
             !$existed => McpConfigChange::Created,
             $updated === $contents => McpConfigChange::Unchanged,
@@ -178,7 +181,23 @@ final readonly class McpConfigInstaller
             return McpConfigStatus::Missing;
         }
 
-        return $current->equals($this->entryFor($projectRoot, $target)) ? McpConfigStatus::Current : McpConfigStatus::Outdated;
+        return $this->isAcceptable($current, $projectRoot, $target) ? McpConfigStatus::Current : McpConfigStatus::Outdated;
+    }
+
+    /**
+     * Whether $current is an entry this project can keep: the one an install
+     * writes, or, for a tool with a root variable, the plain one the
+     * agnostic-ai pack writes (its candidates cannot name the variable).
+     * Accepting it keeps `--mcp` from rewriting an entry agnostic-ai manages.
+     */
+    private function isAcceptable(?McpServerEntry $current, string $projectRoot, McpConfigTarget $target): bool
+    {
+        if (!$current instanceof McpServerEntry) {
+            return false;
+        }
+
+        return $current->equals($this->entryFor($projectRoot, $target))
+            || ($target->rootVariable !== null && $current->equals($this->launcher->resolve($projectRoot)));
     }
 
     /**

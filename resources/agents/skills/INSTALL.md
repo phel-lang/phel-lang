@@ -47,7 +47,7 @@ and `doc` run project code, and a tool such as `claude -p` starts a project serv
 |----------|------|-------|
 | `claude` | `.mcp.json` | `"mcpServers": {"phel": {"command": "php", "args": ["vendor/bin/phel", "mcp"]}}` |
 | `codex` | `.codex/config.toml` | `[mcp_servers.phel]` with `command = "php"` and `args = ["vendor/bin/phel", "mcp"]` |
-| `cursor` | `.cursor/mcp.json` | `"type": "stdio"` (Cursor's docs list it as required), `"command": "php"`, `"args": ["${workspaceFolder}/vendor/bin/phel", "mcp"]` |
+| `cursor` | `.cursor/mcp.json` | `"type": "stdio"` (Cursor's docs list it as required), `"command": "php"`, `"args": ["${workspaceFolder}/vendor/bin/phel", "mcp", "--project-dir", "${workspaceFolder}"]` |
 
 - The entry runs `php` with the script, so it needs `php` on the `PATH` the tool sees. That form works on every OS:
   Composer's `vendor/bin/phel` is a PHP proxy Windows cannot start by itself (Windows support is best effort).
@@ -56,10 +56,14 @@ and `doc` run project code, and a tool such as `claude -p` starts a project serv
 - With a `phel.phar` in the project root and no `vendor/bin/phel`, the script is `phel.phar`. With neither, it is the
   `phel` you started, relative to the project when it lives inside it; an absolute path gets a warning, since it works
   on your machine only.
-- Where the script path resolves from: Cursor's docs give `${workspaceFolder}` for the project root and want a
-  command on the `PATH` or with its full path, so the Cursor entry uses it. Codex starts the server in the directory
-  Codex runs in (its source, when `cwd` is not set), and Claude Code does in practice (its docs do not say), so start
-  them from the project root.
+- Where the script resolves from:
+  - Cursor expands `${workspaceFolder}`, the folder holding `.cursor/mcp.json`, in `command` and `args`
+    ([docs](https://cursor.com/docs/context/mcp)), so its entry works wherever Cursor starts the server.
+  - Claude Code expands `${VAR:-default}` in `.mcp.json`, but `CLAUDE_PROJECT_DIR` is set only inside the server, so
+    `${CLAUDE_PROJECT_DIR:-.}` would expand to `.` ([docs](https://code.claude.com/docs/en/mcp)). The entry stays
+    relative: start Claude Code from the project root.
+  - Codex starts the server in the folder Codex runs in when `cwd` is not set, and its docs name no project-root
+    variable. The entry stays relative: start Codex from the project root.
 - The files are yours: the command adds or updates only the `phel` entry and leaves the rest as written. If any file
   cannot be edited safely (invalid JSON, comments, a `phel` server written as an inline TOML table), it changes
   nothing, names the manual step on stderr and exits 2. That also holds for a later `--uninstall`: fix or delete the
@@ -88,7 +92,15 @@ agnostic-ai packs apply ./vendor/phel-lang/phel-lang/resources/agents/agent-pack
 ```
 
 For claude and codex the pack writes the same entry `--mcp` does, so either one recognizes the other's entry as
-current. For cursor the pack cannot add `${workspaceFolder}/`, so `--mcp` reads its entry as outdated and rewrites it. Do not apply it to claude after `agent-install claude`: agnostic-ai stops (exit 1) on the existing
+current. For cursor it cannot: a pack candidate passes `${workspaceFolder}` through but applies its args to every
+tool, and agnostic-ai 0.102.0 ignores a per-tool `x-cursor` override of `args`. So the pack writes the plain
+`php vendor/bin/phel mcp` there, and the order matters:
+
+- Pack first: `--mcp` and `--check` accept the pack's plain entry as current and leave it to agnostic-ai.
+- `--mcp` first: `packs apply` stops with exit 1 (`server "phel" already exists with different settings`), and
+  `packs apply --remove` leaves that entry alone. Use `agent-install cursor --uninstall` to remove it.
+
+Do not apply the pack to claude after `agent-install claude`: agnostic-ai stops (exit 1) on the existing
 `.claude/skills/phel-lang` folder, because its copy carries a generated-file header.
 
 A project with an `agnostic-ai.yaml` adds it with `agnostic-ai packs add ./vendor/phel-lang/phel-lang/resources/agents/agent-pack`

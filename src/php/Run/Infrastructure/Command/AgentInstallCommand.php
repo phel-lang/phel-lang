@@ -289,11 +289,13 @@ HELP)
             default => 'The phel MCP server in %s is up to date',
         };
 
+        // An up-to-date entry may be the plain form the agnostic-ai pack
+        // writes, so only a written entry names its command.
         $output->writeln(sprintf(
-            '%s<info>%s</info>: %s',
+            '%s<info>%s</info>%s',
             $dryRun ? '[dry-run] ' : '',
             sprintf($message, $target->path),
-            $entry->commandLine(),
+            $change === McpConfigChange::Unchanged ? '' : ': ' . $entry->commandLine(),
         ));
 
         if ($entry->isMachineSpecific()) {

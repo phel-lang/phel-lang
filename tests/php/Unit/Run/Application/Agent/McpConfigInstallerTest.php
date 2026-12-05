@@ -91,6 +91,18 @@ final class McpConfigInstallerTest extends TestCase
         self::assertSame([], glob($this->projectRoot . '/.shared.json.*') ?: []);
     }
 
+    public function test_the_plain_cursor_entry_the_pack_writes_is_kept(): void
+    {
+        mkdir($this->projectRoot . '/.cursor');
+        $pack = '{"mcpServers": {"phel":{"args":["vendor/bin/phel","mcp"],"command":"php","type":"stdio"}}}';
+        file_put_contents($this->projectRoot . '/.cursor/mcp.json', $pack);
+        $cursor = $this->target('cursor');
+
+        self::assertSame(McpConfigChange::Unchanged, $this->installer->install($this->projectRoot, $cursor, false));
+        self::assertSame($pack, file_get_contents($this->projectRoot . '/.cursor/mcp.json'));
+        self::assertSame(McpConfigStatus::Current, $this->installer->status($this->projectRoot, $cursor));
+    }
+
     public function test_a_new_file_gets_the_usual_mode(): void
     {
         $this->installer->install($this->projectRoot, $this->target('claude'), false);
