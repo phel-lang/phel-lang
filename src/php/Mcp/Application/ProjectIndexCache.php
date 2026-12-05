@@ -81,7 +81,7 @@ final class ProjectIndexCache
                 foreach ($files as $file) {
                     if (str_ends_with($file->getFilename(), '.phel')) {
                         // Content, not mtime: a same-size edit within one second must rebuild.
-                        hash_update($hash, $file->getPathname() . ':' . (string) @hash_file('xxh128', $file->getPathname()) . "\0");
+                        hash_update($hash, $file->getPathname() . ':' . (@hash_file('xxh128', $file->getPathname()) ?: '') . "\0");
                     }
                 }
             } catch (UnexpectedValueException) {

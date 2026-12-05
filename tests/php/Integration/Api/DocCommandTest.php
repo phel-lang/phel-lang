@@ -197,6 +197,7 @@ final class DocCommandTest extends TestCase
 
         $tester = new CommandTester(new DocCommand());
         $tester->execute(['search' => 'reduce', '--format' => 'json']);
+
         $entries = json_decode($tester->getDisplay(), true, flags: JSON_THROW_ON_ERROR);
         self::assertIsArray($entries);
 

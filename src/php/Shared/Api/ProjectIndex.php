@@ -26,10 +26,10 @@ use function count;
 final readonly class ProjectIndex
 {
     /**
-     * @param array<string, Definition>     $definitions        keyed by `namespace/name`
-     * @param array<string, list<Location>> $references         keyed by `namespace/name`
-     * @param array<string, Location>       $namespaceLocations `ns` declaration sites, keyed by canonical (dotted) namespace
-     * @param array<string, array{aliases: array<string, string>, refers: array<string, string>}> $namespaceRequires each namespace's `:as` aliases and `:refer` names, mapped to the required namespace; not serialized
+     * @param array<string, Definition>                                                           $definitions        keyed by `namespace/name`
+     * @param array<string, list<Location>>                                                       $references         keyed by `namespace/name`
+     * @param array<string, Location>                                                             $namespaceLocations `ns` declaration sites, keyed by canonical (dotted) namespace
+     * @param array<string, array{aliases: array<string, string>, refers: array<string, string>}> $namespaceRequires  each namespace's `:as` aliases and `:refer` names, mapped to the required namespace; not serialized
      */
     public function __construct(
         public array $definitions,
