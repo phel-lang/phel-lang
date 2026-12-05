@@ -132,6 +132,9 @@ missing public operation, which is worth an issue.
 
 ### What counts as a break
 
+A class marked `@final` in its docblock counts as final: extending it is
+unsupported, and its protected members are not public API.
+
 Breaking for a public symbol, major only:
 
 - removing a class, interface, method, constant or public property
