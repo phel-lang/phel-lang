@@ -22,7 +22,7 @@ is not connected, run the shell command.
 - `eval` keeps no session: definitions do not carry over between calls. Put the `ns` form, its requires and the
   definitions you need into one `code` string.
 - `eval`, `test`, `lint`, `analyze` and `doc` run project code with your rights, as `phel run` does, and are not a
-  sandbox; `eval`, `analyze` and `doc` run it in a child process. `explain`, `resolve`, `references` and `complete` run
-  no project code.
+  sandbox. All five run it in a child process, so it cannot write to the protocol stream or stop the server. `explain`,
+  `resolve`, `references` and `complete` run no project code.
 - Positions are 1-based.
 - Outside a Composer install, use the project's `phel` (for example `php phel.phar`) in place of `./vendor/bin/phel`.

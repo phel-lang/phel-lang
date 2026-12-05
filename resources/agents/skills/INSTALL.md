@@ -76,7 +76,7 @@ and `doc` run project code, and a tool such as `claude -p` starts a project serv
 
 `vendor/phel-lang/phel-lang/resources/agents/agent-pack/` is an [agnostic-ai](https://agnostic-ai.org) pack with the same `phel` server
 (command candidates `php vendor/bin/phel mcp`, then `php phel.phar mcp`) and the Claude `phel-lang` skill. With agnostic-ai
-0.102.0 or later it reaches the tools `--mcp` does not write, such as Copilot (`.github/mcp.json`) and Gemini CLI
+0.102.0 or later it reaches the tools `--mcp` does not write, such as Copilot CLI (`.github/mcp.json`, which [its docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers) name as the committed project file) and Gemini CLI
 (skill only). Name them with `--targets`:
 
 ```bash
