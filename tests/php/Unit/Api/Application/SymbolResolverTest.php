@@ -50,6 +50,23 @@ final class SymbolResolverTest extends TestCase
         self::assertNull($resolver->resolve($index, 'app.main', 'nope/find-user'));
     }
 
+    public function test_a_required_name_matches_its_namespace_in_either_spelling_and_never_another(): void
+    {
+        $resolver = new SymbolResolver();
+        $definitions = [];
+        foreach ([$this->makeDefinition('app.a', 'add'), $this->makeDefinition('app\\calc', 'add')] as $definition) {
+            $definitions[$definition->fullName()] = $definition;
+        }
+
+        $index = new ProjectIndex($definitions, [], [], [
+            'app.main' => ['aliases' => ['c' => 'app.calc'], 'refers' => ['add' => 'app.calc', 'sub' => 'app.calc']],
+        ]);
+
+        self::assertSame('app\\calc/add', $resolver->resolve($index, 'app.main', 'c/add')?->fullName());
+        self::assertSame('app\\calc/add', $resolver->resolve($index, 'app.main', 'add')?->fullName());
+        self::assertNull($resolver->resolve($index, 'app.main', 'sub'), 'a referred name its namespace lacks');
+    }
+
     public function test_it_falls_back_to_unqualified_lookup(): void
     {
         $resolver = new SymbolResolver();

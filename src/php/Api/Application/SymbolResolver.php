@@ -25,9 +25,9 @@ final readonly class SymbolResolver implements SymbolResolverInterface
             return $index->definitions[$key];
         }
 
-        $required = $this->throughRequires($index, $namespace, $symbol);
-        if ($required instanceof Definition) {
-            return $required;
+        [$required, $definition] = $this->throughRequires($index, $namespace, $symbol);
+        if ($required) {
+            return $definition;
         }
 
         // Fallback: search by unqualified name across namespaces — first match wins.
@@ -42,24 +42,46 @@ final readonly class SymbolResolver implements SymbolResolverInterface
 
     /**
      * `repo/find-user` through `(:require app.user-repository :as repo)`, and
-     * `find-user` through `:refer [find-user]`.
+     * `find-user` through `:refer [find-user]`. A name the requires claim is
+     * answered from its namespace only, `null` when that one lacks it, never
+     * from the first namespace that happens to define the name.
+     *
+     * @return array{bool, ?Definition} whether the requires name the symbol, and its definition
      */
-    private function throughRequires(ProjectIndex $index, string $namespace, string $symbol): ?Definition
+    private function throughRequires(ProjectIndex $index, string $namespace, string $symbol): array
     {
         $requires = $index->namespaceRequires[Munge::canonicalNs($namespace)] ?? null;
         if ($requires === null) {
-            return null;
+            return [false, null];
         }
 
         $slash = strpos($symbol, '/');
-        if ($slash !== false) {
-            $target = $requires['aliases'][substr($symbol, 0, $slash)] ?? null;
-
-            return $target === null ? null : $index->definitions[$target . '/' . substr($symbol, $slash + 1)] ?? null;
+        [$target, $name] = $slash === false
+            ? [$requires['refers'][$symbol] ?? null, $symbol]
+            : [$requires['aliases'][substr($symbol, 0, $slash)] ?? null, substr($symbol, $slash + 1)];
+        if ($target === null) {
+            return [false, null];
         }
 
-        $target = $requires['refers'][$symbol] ?? null;
+        return [true, $this->definitionIn($index, $target, $name)];
+    }
 
-        return $target === null ? null : $index->definitions[$target . '/' . $symbol] ?? null;
+    /**
+     * Compares namespaces canonically: `app\calc` and `app.calc` are one.
+     */
+    private function definitionIn(ProjectIndex $index, string $namespace, string $name): ?Definition
+    {
+        if (isset($index->definitions[$namespace . '/' . $name])) {
+            return $index->definitions[$namespace . '/' . $name];
+        }
+
+        $canonical = Munge::canonicalNs($namespace);
+        foreach ($index->definitions as $definition) {
+            if ($definition->name === $name && Munge::canonicalNs($definition->namespace) === $canonical) {
+                return $definition;
+            }
+        }
+
+        return null;
     }
 }
