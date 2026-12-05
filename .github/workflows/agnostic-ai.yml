@@ -2,6 +2,8 @@ name: agnostic-ai
 
 on:
   pull_request:
+    # The instruction paths below mirror gitignore.commit in agnostic-ai.yaml;
+    # keep them and the remove step in sync when a target is added.
     paths:
       - '.agnostic-ai/**'
       - 'agnostic-ai.yaml'
@@ -13,6 +15,8 @@ on:
       - '.claude/rules/**'
   push:
     branches: [ main ]
+    # The instruction paths below mirror gitignore.commit in agnostic-ai.yaml;
+    # keep them and the remove step in sync when a target is added.
     paths:
       - '.agnostic-ai/**'
       - 'agnostic-ai.yaml'
@@ -59,7 +63,9 @@ jobs:
       # cannot prune the copies of a deleted, renamed or rescoped spec. Delete
       # every committed instruction file first: sync recreates what the specs
       # produce, and a leftover shows as deleted. resources/agents/ is shipped
-      # product, not generated.
+      # product, not generated. The pathspec mirrors gitignore.commit in
+      # agnostic-ai.yaml (claude and codex instructions): extend it, and the
+      # paths filters above, when a target is added there.
       - name: Remove committed generated instructions
         run: |
           set -euo pipefail
@@ -79,6 +85,6 @@ jobs:
         run: |
           if [ -n "$(git status --porcelain)" ]; then
             git status --short
-            echo "::error::agnostic-ai sync changed files. Run 'agnostic-ai sync' locally and commit the result."
+            echo "::error::agnostic-ai sync changed files. Run 'agnostic-ai sync' locally and commit the result. For a ' D' line, git rm that file: sync keeps copies it cannot prove it wrote."
             exit 1
           fi
