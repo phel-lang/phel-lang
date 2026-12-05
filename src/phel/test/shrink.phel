@@ -32,8 +32,10 @@
   (r/rose-vector (into [] (map value->rose v))))
 
 (defn- shrink-list-tree [lst]
-  (r/rose-fmap (fn [x] (apply list x))
-               (shrink-vector-tree (into [] lst))))
+  (r/rose-tree lst
+               (r/rose-children
+                (r/rose-fmap (fn [x] (apply list x))
+                             (shrink-vector-tree (into [] lst))))))
 
 (defn- shrink-map-tree [m]
   (let [pairs      (into [] (for [[k v] :pairs m] [k v]))
@@ -48,7 +50,7 @@
                  (shrink-vector-tree v))))
 
 (defn value->rose
-  "Builds a rose tree for `v` using the built-in shrink strategy that matches its runtime type. Integers shrink toward zero; strings, vectors, lists, hash-maps and sets shrink by element removal plus recursive element shrinks; everything else is a leaf."
+  "Builds a rose tree for `v` using the built-in shrink strategy that matches its runtime type. Integers shrink toward zero; strings, vectors, lists and other seqs, hash-maps and sets shrink by element removal plus recursive element shrinks; everything else is a leaf. A seq must be finite: it is read in full."
   {:example "(value->rose 10)"
    :see-also ["test.rose/int-rose-tree"]}
   [v]
@@ -56,7 +58,7 @@
     (int? v)    (r/int-rose-tree v)
     (string? v) (shrink-string-tree v)
     (vector? v) (shrink-vector-tree v)
-    (list? v)   (shrink-list-tree v)
+    (seq? v)    (shrink-list-tree v)
     (map? v)    (shrink-map-tree v)
     (set? v)    (shrink-set-tree v)
     :else       (r/rose-pure v)))

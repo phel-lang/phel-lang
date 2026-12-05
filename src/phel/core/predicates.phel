@@ -548,6 +548,7 @@ A non-countable iterable (an `eduction` pipeline, a PHP generator) is answered b
                      (list? coll)                                     '()
                      (php/instanceof coll LazySeqInterface)           '()
                      (php/instanceof coll Cons)                       '()
+                     (php/instanceof coll PersistentListInterface)    '()
                      (php/instanceof coll PersistentQueue)            (Phel/queue)
                      (php-array? coll)                                (php-indexed-array)
                      :else                                            nil)]

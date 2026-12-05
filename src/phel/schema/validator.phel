@@ -95,16 +95,16 @@
 ;; ----------------
 
 (defn- valid-sequential?
-  "Vectors and lists are sequential."
+  "Vectors and seqs (lists, seq views, lazy seqs) are sequential."
   [x]
-  (or (vector? x) (list? x)))
+  (or (vector? x) (seq? x)))
 
 (defn- valid-seqable?
   "Collections that `seq` accepts."
   [x]
   (or (nil? x)
       (vector? x)
-      (list? x)
+      (seq? x)
       (map? x)
       (set? x)
       (string? x)))

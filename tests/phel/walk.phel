@@ -320,3 +320,10 @@
   (is (not (struct? (keywordize-keys (point 1 2)))) "which is no longer a struct")
   (is (not (php/instanceof (keywordize-keys (sorted-map "a" 1)) \Phel\Lang\Collections\SortedMap\PersistentSortedMap))
       "a sorted map becomes a hash map"))
+
+(deftest test-peek-and-empty-on-a-walked-seq
+  (let [walked (postwalk identity (map inc [1 2 3]))]
+    (is (seq? walked) "a walked seq is a seq")
+    (is (= 2 (peek walked)) "peek gives its head")
+    (is (= () (empty walked)) "empty gives the empty list")
+    (is (list? (empty walked)) "a real empty list")))

@@ -60,6 +60,12 @@
            (is (s/validate :seqable nil))
            (is (s/validate :seqable "ab"))))
 
+(deftest test-sequential-and-seqable-accept-any-seq
+  (doseq [x [(seq [1 2]) (map inc [0 1]) (cons 1 (map inc [1]))]]
+    (is (s/validate :sequential x) (str "sequential: " (type x)))
+    (is (s/validate :seqable x) (str "seqable: " (type x)))
+    (is (not (s/validate :list x)) (str ":list stays a list: " (type x)))))
+
 (deftest test-parametric-vector
   (testing "[:vector :int]"
            (is (s/validate [:vector :int] [1 2 3]))

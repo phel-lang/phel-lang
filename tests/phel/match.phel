@@ -279,6 +279,24 @@
                         (macroexpand-1 '(phel.match/match [[1 2]] [[a & b c]] :x :else :y)))
                "multiple items after & raises")))
 
+(deftest test-vector-pattern-matches-any-seq
+  (is (= [1 2] (match ['(1 2)] [[a b]] [a b] :else :else)) "list")
+  (is (= [1 2] (match [(seq [1 2])] [[a b]] [a b] :else :else)) "seq view")
+  (is (= [1 2] (match [(map inc [0 1])] [[a b]] [a b] :else :else)) "lazy seq")
+  (is (= [0 2] (match [(cons 0 (map inc [1]))] [[a b]] [a b] :else :else)) "cons cell")
+  (is (= :else (match [(map inc [0 1 2])] [[a b]] [a b] :else :else)) "a longer seq does not match")
+  (is (= [1 '(2)] (match ['(1 2)] [[a & r]] [a r] :else :else)) "rest of a list is a seq")
+  (is (= [0 '(1 2)] (match [(range)] [[a & r]] [a (take 2 r)] :else :else))
+      "rest of an infinite seq stays lazy")
+  (is (= :else (match [(range)] [[a b]] [a b] :else :else))
+      "a fixed-length pattern does not count an infinite seq to the end")
+  (is (= () (match ['(1)] [[a & r]] r :else :else)) "rest of a used-up seq is ()")
+  (is (= [1 2] (match [(php-indexed-array 1 2)] [[a b]] [a b] :else :else)) "php array")
+  (is (= :else (match [(php-indexed-array 1 2 3)] [[a b]] [a b] :else :else)) "longer php array")
+  (is (= [2 3] (match [(php-indexed-array 1 2 3)] [[a & r]] r :else :else)) "rest of a php array")
+  (is (vector? (match [(php-indexed-array 1 2 3)] [[a & r]] r :else :else)) "rest of a php array is a vector")
+  (is (vector? (match [[1 2 3]] [[a & r]] r :else :else)) "rest of a vector is a vector"))
+
 (deftest test-map-pattern-with-string-keys
   (is (= 7 (match [{"x" 3 "y" 4}] [{"x" a "y" b}] (+ a b) :else :else))
       "string keys are valid map pattern keys"))

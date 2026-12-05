@@ -37,17 +37,17 @@
 
 (deftest test-small-primitive-failure-skips-diff-block
   (let [out (run-default-reporter 1 2)]
-    (is (php/preg_match "/expected: 1\n +actual: 2/" out)
+    (is (= 1 (php/preg_match "/expected: 1\n +actual: 2/" out))
         "summary lines still rendered for primitive `=` failure")
     (is (= 0 (php/preg_match "/Diff:/" out))
         "no Diff block for non-collection values")))
 
 (deftest test-tiny-vector-failure-renders-diff-block
   (let [out (run-default-reporter [1 2] [3 4])]
-    (is (php/preg_match "/Diff:/" out)
+    (is (= 1 (php/preg_match "/Diff:/" out))
         "even a 2-entry vector renders a diff when it differs")
-    (is (php/preg_match "/~ \\[0\\] 1 -> 3/" out) "differing index marked with ~")
-    (is (php/preg_match "/~ \\[1\\] 2 -> 4/" out) "every differing index gets a row")))
+    (is (= 1 (php/preg_match "/~ \\[0\\] 1 -> 3/" out)) "differing index marked with ~")
+    (is (= 1 (php/preg_match "/~ \\[1\\] 2 -> 4/" out)) "every differing index gets a row")))
 
 ;; ---------------------------------------------------------------------------
 ;; Map diff: + added, - removed, ~ changed (sorted by key)
@@ -57,10 +57,10 @@
   (let [out (run-default-reporter
              {:a 1 :b 2 :c 3 :d 4}
              {:a 1 :b 99 :c 3 :e 5})]
-    (is (php/preg_match "/Diff:/" out) "Diff block is rendered")
-    (is (php/preg_match "/- \\[:d\\] 4/" out) "removed key is prefixed with -")
-    (is (php/preg_match "/\\+ \\[:e\\] 5/" out) "added key is prefixed with +")
-    (is (php/preg_match "/~ \\[:b\\] 2 -> 99/" out)
+    (is (= 1 (php/preg_match "/Diff:/" out)) "Diff block is rendered")
+    (is (= 1 (php/preg_match "/- \\[:d\\] 4/" out)) "removed key is prefixed with -")
+    (is (= 1 (php/preg_match "/\\+ \\[:e\\] 5/" out)) "added key is prefixed with +")
+    (is (= 1 (php/preg_match "/~ \\[:b\\] 2 -> 99/" out))
         "changed key is prefixed with ~ and shows old -> new")))
 
 ;; ---------------------------------------------------------------------------
@@ -70,10 +70,49 @@
 
 (deftest test-vector-diff-shows-index-aligned-rows
   (let [out (run-default-reporter [1 2 3 4 5] [1 2 99 4 5 6])]
-    (is (php/preg_match "/Diff:/" out) "Diff block is rendered")
-    (is (php/preg_match "/~ \\[2\\] 3 -> 99/" out) "differing index marked with ~")
-    (is (php/preg_match "/\\+ \\[5\\] 6/" out) "extra trailing entry marked with +")
+    (is (= 1 (php/preg_match "/Diff:/" out)) "Diff block is rendered")
+    (is (= 1 (php/preg_match "/~ \\[2\\] 3 -> 99/" out)) "differing index marked with ~")
+    (is (= 1 (php/preg_match "/\\+ \\[5\\] 6/" out)) "extra trailing entry marked with +")
     (is (= 0 (php/preg_match "/\\[0\\]/" out)) "matching rows are left out")))
+
+(deftest test-seq-diff-shows-index-aligned-rows
+  (doseq [actual [(seq [1 2]) (map inc [0 1]) (cons 1 (map inc [1]))]]
+    (let [out (run-default-reporter '(1 3) actual)]
+      (is (= 1 (php/preg_match "/~ \\[1\\] 3 -> 2/" out)) (str "diff for " (type actual))))))
+
+(deftest test-infinite-seq-failure-returns-and-reports
+  (doseq [actual [(range) (iterate inc 0)]]
+    (let [out (run-default-reporter [0 1 2] actual)]
+      (is (= 1 (php/preg_match "/FAIL/" out)) "the failure is reported")
+      (is (= 1 (php/preg_match "/\\+ \\[3\\] 3/" out)) "the first extra element is shown")
+      (is (= 1 (php/preg_match "/\\[4\\] \\.\\.\\. later elements not compared/" out))
+          "a marker row stands for the rest")))
+  (let [out (run-default-reporter (map identity (range 3)) (iterate inc 0))]
+    (is (= 1 (php/preg_match "/\\[100\\] \\.\\.\\. later elements not compared/" out))
+        "two uncounted sides stop at the cap")))
+
+(defn- changed-at-last [coll]
+  (assoc (vec coll) (dec (count coll)) :x))
+
+(deftest test-long-counted-collections-diff-in-full
+  (let [v (vec (range 150))
+        w (changed-at-last v)]
+    (is (= 1 (php/preg_match "/~ \\[149\\] 149 -> :x/" (run-default-reporter v w))) "vectors")
+    (is (= 1 (php/preg_match "/~ \\[149\\] 149 -> :x/" (run-default-reporter (apply list v) (apply list w)))) "lists")
+    (is (= 1 (php/preg_match "/~ \\[1 149\\] 149 -> :x/" (run-default-reporter [1 v] [1 w]))) "nested in a vector")
+    (is (= 1 (php/preg_match "/~ \\[:a 149\\] 149 -> :x/" (run-default-reporter {:a v} {:a w}))) "nested in a map")
+    (is (= 1 (php/preg_match "/\\+ \\[100\\] 100/" (run-default-reporter (vec (range 100)) (vec (range 101))))) "one extra element")))
+
+(deftest test-counted-against-infinite-reads-one-past-the-counted-side
+  (let [out (run-default-reporter (vec (range 150)) (range))]
+    (is (= 1 (php/preg_match "/\\+ \\[150\\] 150/" out)) "the first extra element")
+    (is (= 1 (php/preg_match "/\\[151\\] \\.\\.\\. later elements not compared/" out)) "then the marker")))
+
+(deftest test-long-seq-diff-is-capped
+  (let [out (run-default-reporter (map identity (range 1000)) (map inc (range 1000)))]
+    (is (= 1 (php/preg_match "/~ \\[99\\] 99 -> 100/" out)) "the last row inside the cap")
+    (is (= 0 (php/preg_match "/\\[100\\] 100/" out)) "no row past the cap")
+    (is (= 1 (php/preg_match "/\\[100\\] \\.\\.\\. later elements not compared/" out)) "marker row")))
 
 ;; ---------------------------------------------------------------------------
 ;; Set diff: items only on each side, no order alignment
@@ -83,9 +122,9 @@
   (let [out (run-default-reporter
              (hash-set 1 2 3 4 5)
              (hash-set 2 3 4 5 6))]
-    (is (php/preg_match "/Diff:/" out) "Diff block is rendered")
-    (is (php/preg_match "/- 1/" out) "item only in expected is prefixed with -")
-    (is (php/preg_match "/\\+ 6/" out) "item only in actual is prefixed with +")))
+    (is (= 1 (php/preg_match "/Diff:/" out)) "Diff block is rendered")
+    (is (= 1 (php/preg_match "/- 1/" out)) "item only in expected is prefixed with -")
+    (is (= 1 (php/preg_match "/\\+ 6/" out)) "item only in actual is prefixed with +")))
 
 ;; ---------------------------------------------------------------------------
 ;; Mixed shapes (vector vs map) fall back to the summary printer
@@ -104,11 +143,11 @@
   (let [out (run-default-reporter
              {:a {:x 1 :y 2 :z 3} :b 2 :c [1 2 3 4] :d "kept"}
              {:a {:x 1 :y 99 :z 3} :b 2 :c [1 2 9 4] :d "kept"})]
-    (is (php/preg_match "/Diff:/" out)
+    (is (= 1 (php/preg_match "/Diff:/" out))
         "outer Diff block is rendered for the top-level map")
-    (is (php/preg_match "/~ \\[:a :y\\] 2 -> 99/" out)
+    (is (= 1 (php/preg_match "/~ \\[:a :y\\] 2 -> 99/" out))
         "a nested map change names the full path to the changed value")
-    (is (php/preg_match "/~ \\[:c 2\\] 3 -> 9/" out)
+    (is (= 1 (php/preg_match "/~ \\[:c 2\\] 3 -> 9/" out))
         "a nested vector change names the full path to the changed index")
     (is (= 0 (php/preg_match "/:x 1/" (php/strstr out "Diff:")))
         "the unchanged rest of the subtree is not repeated")))
@@ -153,7 +192,7 @@
 
 (deftest test-single-element-vector-triggers-diff
   (let [out (run-default-reporter ["only-a"] ["only-b"])]
-    (is (php/preg_match "/Diff:/" out)
+    (is (= 1 (php/preg_match "/Diff:/" out))
         "vector with one differing element renders a diff block")))
 
 ;; ---------------------------------------------------------------------------
@@ -166,9 +205,9 @@
   (let [out (run-default-reporter
              {:a 1 "b" 2 3 :three :extra 9}
              {:a 1 "b" 99 3 :three :other 7})]
-    (is (php/preg_match "/Diff:/" out)
+    (is (= 1 (php/preg_match "/Diff:/" out))
         "diff renders for maps with mixed-type keys")
-    (is (php/preg_match "/~ \\[\"b\"\\] 2 -> 99/" out)
+    (is (= 1 (php/preg_match "/~ \\[\"b\"\\] 2 -> 99/" out))
         "string-keyed change is reported")))
 
 ;; ---------------------------------------------------------------------------
@@ -197,19 +236,19 @@
 
 (deftest test-failure-headline-shows-test-name
   (let [out (run-default-reporter-event (named-failure-event {}))]
-    (is (php/preg_match "/FAIL my-test \\(diff\\.phel:7\\)/" out)
+    (is (= 1 (php/preg_match "/FAIL my-test \\(diff\\.phel:7\\)/" out))
         "headline carries the deftest name before the location")))
 
 (deftest test-failure-headline-shows-message-after-test-name
   (let [out (run-default-reporter-event (named-failure-event {:message "boom"}))]
-    (is (php/preg_match "/FAIL my-test 'boom' \\(diff\\.phel:7\\)/" out)
+    (is (= 1 (php/preg_match "/FAIL my-test 'boom' \\(diff\\.phel:7\\)/" out))
         "headline carries the name, then the quoted message, then the location")))
 
 (deftest test-error-headline-shows-test-name
   (let [out (run-default-reporter-event
              (named-failure-event {:state :error
                                    :exception (new RuntimeException "kaput")}))]
-    (is (php/preg_match "/ERROR my-test \\(diff\\.phel:7\\)/" out)
+    (is (= 1 (php/preg_match "/ERROR my-test \\(diff\\.phel:7\\)/" out))
         "error headline carries the deftest name before the location")))
 
 ;; ---------------------------------------------------------------------------
@@ -218,31 +257,31 @@
 
 (deftest test-string-diff-marks-first-mismatch
   (let [out (run-default-reporter "abcdef" "abcXef")]
-    (is (php/preg_match "/String diff \\(first mismatch at index 3\\):/" out)
+    (is (= 1 (php/preg_match "/String diff \\(first mismatch at index 3\\):/" out))
         "reports the index of the first differing character")
-    (is (php/preg_match "/expected: \"abcdef\"/" out) "shows the expected string")
-    (is (php/preg_match "/actual:   \"abcXef\"/" out) "shows the actual string")
-    (is (php/preg_match "/(?m)^ {18}\\^$/" out)
+    (is (= 1 (php/preg_match "/expected: \"abcdef\"/" out)) "shows the expected string")
+    (is (= 1 (php/preg_match "/actual:   \"abcXef\"/" out)) "shows the actual string")
+    (is (= 1 (php/preg_match "/(?m)^ {18}\\^$/" out))
         "caret sits under the mismatch column (14 label cols + quote + 3 chars)")))
 
 (deftest test-string-diff-windows-long-strings
   (let [prefix (php/str_repeat "x" 100)
         out    (run-default-reporter (str prefix "abc") (str prefix "abd"))]
-    (is (php/preg_match "/first mismatch at index 102/" out)
+    (is (= 1 (php/preg_match "/first mismatch at index 102/" out))
         "index refers to the full string, not the window")
-    (is (php/preg_match "/expected: \\.\\.\\.\"/" out)
+    (is (= 1 (php/preg_match "/expected: \\.\\.\\.\"/" out))
         "clipped leading context is marked with ...")))
 
 (deftest test-string-diff-prefix-case-points-past-shorter-string
   (let [out (run-default-reporter "abc" "abcdef")]
-    (is (php/preg_match "/first mismatch at index 3/" out)
+    (is (= 1 (php/preg_match "/first mismatch at index 3/" out))
         "a strict prefix mismatches at the shorter string's length")))
 
 (deftest test-string-diff-escapes-control-characters
   (let [out (run-default-reporter "a\nb" "a\nc")]
-    (is (php/preg_match "/expected: \"a\\\\nb\"/" out)
+    (is (= 1 (php/preg_match "/expected: \"a\\\\nb\"/" out))
         "newlines render as the two-column escape \\n")
-    (is (php/preg_match "/first mismatch at index 2/" out)
+    (is (= 1 (php/preg_match "/first mismatch at index 2/" out))
         "index counts the raw newline as one character")))
 
 (deftest test-string-diff-doubles-backslashes

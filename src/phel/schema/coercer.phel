@@ -134,12 +134,12 @@
   [schema value type-ctor]
   (let [args (v/schema-args schema)]
     (cond
-      (or (vector? value) (list? value) (set? value))
+      (or (vector? value) (seq? value) (set? value))
       (if (empty? args)
         (type-ctor value)
         (let [elem-schema (first args)]
           (type-ctor (into [] (map (fn [v] (coerce elem-schema v)) value)))))
-      :else                                           value)))
+      :else                                          value)))
 
 (defn- coerce-map-of
   [schema value]
@@ -160,10 +160,10 @@
 
 (defn- coerce-tuple
   [schema value]
-  (if (not (or (vector? value) (list? value)))
+  (if (not (or (vector? value) (seq? value)))
     value
     (let [args (v/schema-args schema)
-          src  (into [] value)]
+          src  (into [] (take (inc (count args)) value))]
       (if (not= (count src) (count args))
         value
         (loop [i 0 acc []]
