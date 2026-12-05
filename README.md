@@ -177,4 +177,5 @@ The PHAR runs Phel; Composer still installs libraries. `composer require <vendor
 ./vendor/bin/phel agent-install claude   # one agent
 ./vendor/bin/phel agent-install --auto   # agents detected in this project
 ./vendor/bin/phel agent-install --all    # every supported agent
+./vendor/bin/phel agent-install claude --mcp   # also register the phel mcp server (claude, codex, cursor)
 ```
