@@ -12,22 +12,26 @@ use Phel\Run\Domain\Agent\McpInstallRecord;
 use Phel\Run\Domain\Agent\McpServerEntry;
 use Phel\Run\Domain\Agent\UnsupportedMcpConfigException;
 use RuntimeException;
+use stdClass;
 
+use function array_map;
 use function basename;
 use function dirname;
 use function file_exists;
 use function file_get_contents;
+use function get_object_vars;
 use function glob;
 use function hash;
-use function in_array;
 use function is_array;
 use function is_dir;
 use function is_file;
 use function is_link;
 use function is_readable;
+use function is_string;
 use function is_writable;
 use function json_decode;
 use function json_encode;
+use function ksort;
 use function realpath;
 use function scandir;
 use function sprintf;
@@ -35,6 +39,7 @@ use function sprintf;
 use const JSON_THROW_ON_ERROR;
 use const JSON_UNESCAPED_SLASHES;
 use const JSON_UNESCAPED_UNICODE;
+use const SORT_STRING;
 
 /**
  * Registers and removes the `phel` MCP server in a tool's project config
@@ -269,10 +274,7 @@ final readonly class McpConfigInstaller
             return false;
         }
 
-        $hashes = [
-            $this->packHash(['args' => $plain->args, 'command' => $plain->command]),
-            $this->packHash(['args' => $plain->args, 'command' => $plain->command, 'type' => 'stdio']),
-        ];
+        $config = json_decode($this->read($projectRoot . '/' . $target->path));
         foreach (glob($projectRoot . '/' . self::PACK_RECORDS . '/*.json') ?: [] as $file) {
             $record = is_readable($file) ? json_decode((string) file_get_contents($file), true) : null;
             if (!is_array($record) || !is_array($record['mcps'] ?? null)) {
@@ -283,7 +285,8 @@ final readonly class McpConfigInstaller
                 if (is_array($mcp)
                     && ($mcp['path'] ?? null) === $target->path
                     && ($mcp['name'] ?? null) === McpServerEntry::NAME
-                    && in_array($mcp['hash'] ?? null, $hashes, true)) {
+                    && is_string($mcp['container'] ?? null)
+                    && ($mcp['hash'] ?? null) === $this->packHash(self::member(self::member($config, $mcp['container']), McpServerEntry::NAME))) {
                     return true;
                 }
             }
@@ -293,11 +296,37 @@ final readonly class McpConfigInstaller
     }
 
     /**
-     * @param array<string, mixed> $entry keys in sorted order
+     * The hash agnostic-ai records for an entry: sha256 of its compact JSON
+     * with keys sorted at every level. Null for no entry.
      */
-    private function packHash(array $entry): string
+    private function packHash(mixed $entry): ?string
     {
-        return hash('sha256', json_encode($entry, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        if (!$entry instanceof stdClass) {
+            return null;
+        }
+
+        return hash('sha256', json_encode(self::sortedKeys($entry), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+    }
+
+    private static function member(mixed $object, string $key): mixed
+    {
+        return $object instanceof stdClass ? (get_object_vars($object)[$key] ?? null) : null;
+    }
+
+    private static function sortedKeys(mixed $value): mixed
+    {
+        if (is_array($value)) {
+            return array_map(self::sortedKeys(...), $value);
+        }
+
+        if (!$value instanceof stdClass) {
+            return $value;
+        }
+
+        $members = get_object_vars($value);
+        ksort($members, SORT_STRING);
+
+        return (object) array_map(self::sortedKeys(...), $members);
     }
 
     /**

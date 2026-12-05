@@ -16,7 +16,6 @@ use PHPUnit\Framework\TestCase;
 
 use function dirname;
 use function function_exists;
-use function json_encode;
 
 final class McpConfigInstallerTest extends TestCase
 {
@@ -103,15 +102,7 @@ final class McpConfigInstallerTest extends TestCase
         self::assertSame(McpConfigChange::Updated, $this->installer->install($this->projectRoot, $cursor, true), 'no record: outdated');
         self::assertFalse($this->installer->hasPackEntry($this->projectRoot, $cursor));
 
-        // As agnostic-ai 0.102.0 `packs apply` records it.
-        mkdir($this->projectRoot . '/.agnostic-ai/applied', 0o755, true);
-        file_put_contents($this->projectRoot . '/.agnostic-ai/applied/agent-pack.json', json_encode(['version' => 1, 'mcps' => [[
-            'target' => 'cursor',
-            'path' => '.cursor/mcp.json',
-            'container' => 'mcpServers',
-            'name' => 'phel',
-            'hash' => 'c3bc8ebe2062e36850fe8eb8cf09f027a4560b3d9784fe8708f97ca1413439bc',
-        ]]]));
+        $this->givenPackRecord('agent-pack.json');
 
         self::assertTrue($this->installer->hasPackEntry($this->projectRoot, $cursor));
         self::assertSame(McpConfigChange::PackEntry, $this->installer->install($this->projectRoot, $cursor, false));
@@ -120,6 +111,18 @@ final class McpConfigInstallerTest extends TestCase
 
         self::assertSame(McpConfigChange::Updated, $this->installer->install($this->projectRoot, $cursor, false, force: true));
         self::assertSame(McpConfigStatus::Current, $this->installer->status($this->projectRoot, $cursor));
+    }
+
+    public function test_a_pack_record_does_not_cover_an_entry_changed_since(): void
+    {
+        mkdir($this->projectRoot . '/.cursor');
+        file_put_contents(
+            $this->projectRoot . '/.cursor/mcp.json',
+            '{"mcpServers": {"phel":{"args":["vendor/bin/phel","mcp"],"command":"php","type":"stdio","cwd":"/nowhere","env":{"A":"b"}}}}',
+        );
+        $this->givenPackRecord('agent-pack.json');
+
+        self::assertFalse($this->installer->hasPackEntry($this->projectRoot, $this->target('cursor')));
     }
 
     /**
@@ -285,6 +288,21 @@ final class McpConfigInstallerTest extends TestCase
             ['createdFile' => true, 'createdContainer' => true, 'createdDirectory' => false, 'createdEntry' => true],
             $manifest['mcp']['.mcp.json'],
         );
+    }
+
+    /**
+     * What agnostic-ai 0.102.0 `packs apply` records for the plain Cursor entry.
+     */
+    private function givenPackRecord(string $file): void
+    {
+        @mkdir($this->projectRoot . '/.agnostic-ai/applied', 0o755, true);
+        file_put_contents($this->projectRoot . '/.agnostic-ai/applied/' . $file, json_encode(['version' => 1, 'mcps' => [[
+            'target' => 'cursor',
+            'path' => '.cursor/mcp.json',
+            'container' => 'mcpServers',
+            'name' => 'phel',
+            'hash' => 'c3bc8ebe2062e36850fe8eb8cf09f027a4560b3d9784fe8708f97ca1413439bc',
+        ]]]));
     }
 
     private function target(string $platform): McpConfigTarget
