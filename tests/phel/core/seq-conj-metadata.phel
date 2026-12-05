@@ -45,7 +45,10 @@
     (is (= m (meta (rest (cons 0 s)))))
     (is (= m (meta (rest (conj s 0)))))
     (is (= m (meta (rest (cons -1 r)))))
-    (is (= m (meta (rest (conj r -1)))))))
+    (is (= m (meta (rest (conj r -1)))))
+    (is (= m (meta (rest (cons 0 (with-meta (cons 1 (range 3)) m))))))
+    (is (= m (meta (rest (cons 0 (with-meta (cons 1 (map inc [1])) m))))))
+    (is (= m (meta (rest (into (with-meta (cons 1 (range 3)) m) [0])))))))
 
 (deftest test-rest-of-a-range-has-no-metadata
   (is (nil? (meta (rest (with-meta (range 5) m)))) "within a chunk")

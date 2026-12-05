@@ -214,7 +214,11 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
 
     /**
      * A `LazySeq` already realized to `$cell`, holding no thunk: a closure
-     * that captures the cell costs more memory than the cell itself.
+     * that captures the cell costs more memory than the cell itself. It takes
+     * the cell's metadata, so `rest` of a `cons` onto the cell reads as the
+     * cell, as in Clojure.
+     *
+     * @internal only `Cons::cons()` builds one
      *
      * @template TValue
      *
@@ -225,7 +229,7 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
     public static function fromCons(HasherInterface $hasher, EqualizerInterface $equalizer, Cons $cell): self
     {
         /** @var self<TValue> $lazy */
-        $lazy = new self($hasher, $equalizer, self::$noThunk ??= static fn(): null => null);
+        $lazy = new self($hasher, $equalizer, self::$noThunk ??= static fn(): null => null, $cell->getMeta());
         $lazy->fn = null;
         $lazy->realized = $cell;
 

@@ -544,7 +544,6 @@ final class Phel\Lang\Collections\LazySeq\LazySeq extends Phel\Lang\AbstractType
   public function withMeta(?Phel\Lang\Collections\Map\PersistentMapInterface $meta): static
   public static function empty(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer): Phel\Lang\Collections\LazySeq\LazySeq
   public static function fromArray(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, array $array, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta = null): ?Phel\Lang\Collections\LazySeq\LazySeq
-  public static function fromCons(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, Phel\Lang\Collections\LazySeq\Cons $cell): Phel\Lang\Collections\LazySeq\LazySeq
   public static function fromGenerator(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, Generator $generator, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta = null): Phel\Lang\Collections\LazySeq\LazySeq
   public static function fromIterable(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, iterable $iterable, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta = null): ?Phel\Lang\Collections\LazySeq\LazySeq
   public static function fromTraversable(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, Traversable $traversable, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta = null): Phel\Lang\Collections\LazySeq\LazySeq

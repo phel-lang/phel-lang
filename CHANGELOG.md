@@ -93,7 +93,6 @@ PHP API:
 - Public `Phel\Shared\Parser\Node\ReaderConditionalNode` exposes the selected reader-conditional branch. `Phel\Shared\SourceMap\InlineSourceMapComments` encodes and reads filename headers, and `SourcePathMarker` round-trips source paths through opaque comments. (#3669 #3882)
 - Public `Phel\Lang\ReferenceCheck`, since compiled `deref` and `reset!` call it. (#3958)
 - `AbstractPersistentStruct::setMutableField(string $field, mixed $value)` writes a field marked mutable, since compiled `deftype` methods call it; a generated struct lists those fields in `MUTABLE_KEYS`. (#3987)
-- `LazySeq::fromCons()` wraps a `Cons` cell in a `LazySeq` that is already realized, without a thunk. (#4035)
 
 ### Removed
 
