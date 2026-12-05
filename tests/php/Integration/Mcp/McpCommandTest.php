@@ -57,6 +57,9 @@ use const PHP_OS_FAMILY;
  */
 final class McpCommandTest extends TestCase
 {
+    /** A fresh project compiles cold; under CI load that has passed 30 seconds. */
+    private const int COLD_PROJECT_TIMEOUT = 300;
+
     private const array META = [
         'io.modelcontextprotocol/protocolVersion' => '2026-07-28',
         'io.modelcontextprotocol/clientCapabilities' => [],
@@ -379,7 +382,7 @@ final class McpCommandTest extends TestCase
             $this->call(3, 'doc', ['search' => 'find-user']),
             $this->call(4, 'doc', ['search' => 'join', 'namespaces' => ['string']]),
             $this->call(5, 'references', ['namespace' => 'app.uses-refer', 'symbol' => 'add']),
-            $this->call(6, 'eval', ['code' => '(map (fn [y] (throw (new \Exception "lazy"))) [1 2])']),
+            $this->call(6, 'eval', ['code' => '(map (fn [y] (throw (new \Exception "lazy"))) [1 2])', 'timeoutSeconds' => self::COLD_PROJECT_TIMEOUT]),
             $this->call(7, 'eval', ['code' => '(php/fwrite php/STDERR "to stderr") 1']),
             $this->call(8, 'eval', ['code' => '(php/str_repeat "x" 2000000000)']),
         ], $project);
@@ -439,7 +442,7 @@ final class McpCommandTest extends TestCase
         $project = $this->project();
         file_put_contents($project . '/src/app/broken.phel', "(ns app.broken)\n\n(defn ok [] 1)\n(throw (new \\Exception \"load failed\"))\n");
 
-        $run = $this->mcp([$this->call(1, 'eval', ['code' => "(ns user (:require app.broken))\n(app.broken/ok)"])], $project);
+        $run = $this->mcp([$this->call(1, 'eval', ['code' => "(ns user (:require app.broken))\n(app.broken/ok)", 'timeoutSeconds' => self::COLD_PROJECT_TIMEOUT])], $project);
 
         $error = $run['lines'][0]['result']['structuredContent'];
         self::assertSame('load failed', $error['error']);
@@ -472,11 +475,31 @@ final class McpCommandTest extends TestCase
         $elsewhere = sys_get_temp_dir();
         $code = "(ns user (:require app.calc :as c))\n(c/add 2 3)";
 
-        $withOption = $this->mcp([$this->call(1, 'eval', ['code' => $code])], $elsewhere, null, ['--project-dir', $project]);
-        $fromSubdirectory = $this->mcp([$this->call(1, 'eval', ['code' => $code])], $project . '/src/app');
+        $withOption = $this->mcp([$this->call(1, 'eval', ['code' => $code, 'timeoutSeconds' => self::COLD_PROJECT_TIMEOUT])], $elsewhere, null, ['--project-dir', $project]);
+        $fromSubdirectory = $this->mcp([$this->call(1, 'eval', ['code' => $code, 'timeoutSeconds' => self::COLD_PROJECT_TIMEOUT])], $project . '/src/app');
 
         self::assertSame('5', $withOption['lines'][0]['result']['structuredContent']['value'] ?? null, json_encode($withOption, JSON_THROW_ON_ERROR));
         self::assertSame('5', $fromSubdirectory['lines'][0]['result']['structuredContent']['value'] ?? null, json_encode($fromSubdirectory, JSON_THROW_ON_ERROR));
+    }
+
+    public function test_project_dir_loads_the_project_autoloader_and_keeps_its_output_off_stdout(): void
+    {
+        $project = $this->project();
+        file_put_contents(
+            $project . '/vendor/autoload.php',
+            sprintf("<?php\necho \"autoload says hi\\n\";\nfunction phel_mcp_test_src_dirs(): array { return ['src']; }\nreturn require '%s/vendor/autoload.php';\n", $this->repoRoot()),
+        );
+        file_put_contents(
+            $project . '/phel-config.php',
+            "<?php\nreturn new \\Phel\\Config\\PhelConfig()\n    ->withSrcDirs(phel_mcp_test_src_dirs())->withTestDirs(['tests'])->withVendorDir('');\n",
+        );
+
+        // mcp() checks that every stdout line is a JSON-RPC message.
+        $run = $this->mcp([$this->call(1, 'explain', ['code' => 'PHEL001'])], sys_get_temp_dir(), null, ['--project-dir', $project]);
+
+        self::assertSame(0, $run['exitCode'], $run['stderr']);
+        self::assertSame('PHEL001', $run['lines'][0]['result']['structuredContent']['code'] ?? null, json_encode($run, JSON_THROW_ON_ERROR));
+        self::assertStringContainsString('autoload says hi', (string) $run['stderr']);
     }
 
     public function test_project_dir_works_when_the_script_path_is_relative(): void
