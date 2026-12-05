@@ -82,6 +82,7 @@ compares them structurally.
 | `min`, `max` | strings compare lexicographically; `nil` is still rejected |
 | `min-key`, `max-key` | strings, vectors, maps and sets are comparable, so a value comes back instead of a throw |
 | `sort-by` | a `nil`, `[]` or `{}` comparator yields an empty result instead of throwing. Other non-callable comparators, such as `5` or `:b`, throw |
+| `=`, `hash` on an `eduction` | an eduction is `=` to, and hashed like, an ordered collection of its elements: `(hash (eduction (map inc) [0 1]))` is `(hash [1 2])`, so a hash map or set finds a `[1 2]` key with it, and two eductions over equal elements are `=`. Clojure hashes an eduction by identity, so its hash collections treat it as a key distinct from the vector. Each `=` or `hash` re-runs the transducer, and hashing an infinite eduction never returns. An eduction used as a key or compared more than once needs a repeatable source and transducer: a PHP generator source throws on the second pass, and a transducer such as `(map (fn [_] (rand)))` hashes differently each time |
 
 ## 4. Lenient accessors and predicates
 

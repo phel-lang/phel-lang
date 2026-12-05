@@ -80,6 +80,25 @@ final class MapEntryTest extends TestCase
         self::assertFalse(MapEntry::create('k', 1)->equals('k'));
     }
 
+    public function test_equals_list_with_same_elements_both_ways(): void
+    {
+        $entry = MapEntry::create('k', 1);
+        $list = TypeFactory::getInstance()->persistentListFromArray(['k', 1]);
+
+        self::assertTrue($entry->equals($list));
+        self::assertTrue($list->equals($entry));
+        self::assertSame($entry->hash(), $list->hash());
+        self::assertFalse($entry->equals(TypeFactory::getInstance()->persistentListFromArray(['k', 2])));
+    }
+
+    public function test_never_equals_a_map_or_php_array(): void
+    {
+        $entry = MapEntry::create('k', 1);
+
+        self::assertFalse($entry->equals(TypeFactory::getInstance()->persistentMapFromKVs('k', 1)));
+        self::assertFalse($entry->equals(['k', 1]));
+    }
+
     public function test_indexes_zero_and_one_like_a_two_element_vector(): void
     {
         $entry = MapEntry::create('k', 1);
