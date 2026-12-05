@@ -51,6 +51,8 @@ and `doc` run project code, and a tool such as `claude -p` starts a project serv
 
 - The entry runs `php` with the script, so it needs `php` on the `PATH` the tool sees. That form works on every OS:
   Composer's `vendor/bin/phel` is a PHP proxy Windows cannot start by itself (Windows support is best effort).
+- `php phel.phar agent-install <platform> --mcp` works too, but writes only the entries: the skills and the `.agents/`
+  docs ship with the Composer package, not the PHAR.
 - With a `phel.phar` in the project root and no `vendor/bin/phel`, the script is `phel.phar`. With neither, it is the
   `phel` you started, relative to the project when it lives inside it; an absolute path gets a warning, since it works
   on your machine only.

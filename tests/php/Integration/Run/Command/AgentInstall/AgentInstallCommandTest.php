@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhelTest\Integration\Run\Command\AgentInstall;
 
+use Phel\Run\Application\Agent\AgentInstaller;
 use Phel\Run\Infrastructure\Command\AgentInstallCommand;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
@@ -517,6 +518,26 @@ final class AgentInstallCommandTest extends TestCase
         self::assertFileDoesNotExist($this->testDir . '/missing.json');
         self::assertFileDoesNotExist($this->testDir . '/.claude/skills/phel-lang/SKILL.md');
         self::assertStringContainsString('Cannot edit .mcp.json: it is a symlink to a missing file', $output->fetch());
+    }
+
+    public function test_without_bundled_skills_mcp_still_writes_the_entry(): void
+    {
+        touch($this->testDir . '/phel.phar');
+        $pharLike = new AgentInstallCommand(new AgentInstaller(searchFrom: $this->testDir . '/a/b'));
+        $output = new BufferedOutput();
+
+        $result = $pharLike->run(new ArrayInput(['platform' => 'claude', '--mcp' => true, '--no-docs' => true]), $output);
+
+        self::assertSame(Command::SUCCESS, $result);
+        self::assertSame(
+            ['command' => 'php', 'args' => ['phel.phar', 'mcp']],
+            json_decode((string) file_get_contents($this->testDir . '/.mcp.json'), true)['mcpServers']['phel'],
+        );
+        self::assertFileDoesNotExist($this->testDir . '/.claude/skills/phel-lang/SKILL.md');
+        self::assertStringContainsString('only the MCP entries are written', $output->fetch());
+
+        $this->expectExceptionMessage('Cannot locate bundled resources/agents/');
+        $pharLike->run(new ArrayInput(['platform' => 'claude']), new BufferedOutput());
     }
 
     public function test_mcp_refuses_a_directory_in_place_of_the_config(): void

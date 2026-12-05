@@ -57,10 +57,10 @@ final class AgentInstallCommand extends Command
 
     private readonly McpConfigInstaller $mcpInstaller;
 
-    public function __construct()
+    public function __construct(?AgentInstaller $installer = null)
     {
         $this->registry = new AgentPlatformRegistry();
-        $this->installer = new AgentInstaller();
+        $this->installer = $installer ?? new AgentInstaller();
         $this->mcpInstaller = new McpConfigInstaller();
         parent::__construct();
     }
@@ -109,11 +109,10 @@ HELP)
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $sourceRoot = $this->installer->locateSourceRoot();
         $projectRoot = (string) getcwd();
 
         if ((bool) $input->getOption(self::OPT_CHECK)) {
-            return $this->renderCheck($output, $sourceRoot, $projectRoot);
+            return $this->renderCheck($output, $this->installer->locateSourceRoot(), $projectRoot);
         }
 
         $platforms = $this->selectPlatforms($input, $output);
@@ -133,6 +132,15 @@ HELP)
         }
 
         $uninstall = (bool) $input->getOption(self::OPT_UNINSTALL);
+
+        // The skills and docs ship with the Composer package, not phel.phar.
+        // Without them, --mcp still writes the entries; anything else stops
+        // with the Composer hint.
+        $sourceRoot = $uninstall ? null : $this->installer->findSourceRoot();
+        if (!$uninstall && $sourceRoot === null && !$mcp) {
+            $this->installer->locateSourceRoot();
+        }
+
         $mcpTargets = $this->mcpTargets($platforms, $projectRoot, $uninstall, $mcp);
         if (!$this->mcpTargetsAreEditable($output, $projectRoot, $mcpTargets, $uninstall)) {
             return Command::INVALID;
@@ -154,15 +162,22 @@ HELP)
             return Command::SUCCESS;
         }
 
+        if ($sourceRoot === null) {
+            $output->writeln('<comment>This phel ships no skills or docs (phel.phar); only the MCP entries are written. Install phel-lang with Composer for the rest.</comment>');
+        }
+
         foreach ($platforms as $platformKey) {
             $platform = $this->registry->get($platformKey);
-            $this->renderInstall($output, $sourceRoot, $projectRoot, $platform, $force, $dryRun);
+            if ($sourceRoot !== null) {
+                $this->renderInstall($output, $sourceRoot, $projectRoot, $platform, $force, $dryRun);
+            }
+
             if ($mcp) {
                 $this->renderMcpInstall($output, $projectRoot, $platform, $dryRun);
             }
         }
 
-        if ($copyDocs) {
+        if ($copyDocs && $sourceRoot !== null) {
             $this->renderSyncDocs($output, $sourceRoot, $projectRoot, $force, $dryRun, $withExamples);
         }
 
