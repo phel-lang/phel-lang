@@ -9,6 +9,7 @@ use Phel\Mcp\Domain\Tool\CancellationToken;
 use Phel\Mcp\Domain\Tool\ToolArguments;
 use Phel\Mcp\Domain\Tool\ToolInterface;
 use Phel\Mcp\Domain\Tool\ToolResult;
+use Phel\Shared\Api\Definition;
 use Phel\Shared\Api\Location;
 use Phel\Shared\Facade\ApiFacadeInterface;
 
@@ -49,14 +50,21 @@ final readonly class ReferencesTool implements ToolInterface
 
     public function call(ToolArguments $arguments, CancellationToken $cancellation): ToolResult
     {
-        $locations = $this->apiFacade->findReferences(
-            $this->index->get(),
-            $arguments->requiredString('namespace'),
-            $arguments->requiredString('symbol'),
-        );
+        $index = $this->index->get();
+        $namespace = $arguments->requiredString('namespace');
+        $symbol = $arguments->requiredString('symbol');
 
-        return ToolResult::success([
-            'references' => array_map(static fn(Location $location): array => $location->toArray(), $locations),
-        ]);
+        // Resolve first, as `resolve` does, so a name the namespace refers or
+        // aliases finds the uses of its definition in the defining namespace.
+        $definition = $this->apiFacade->resolveSymbol($index, $namespace, $symbol);
+        $locations = $definition instanceof Definition
+            ? $this->apiFacade->findReferences($index, $definition->namespace, $definition->name)
+            : $this->apiFacade->findReferences($index, $namespace, $symbol);
+
+        return ToolResult::success(ListLimit::payload(
+            'references',
+            array_map(static fn(Location $location): array => $location->toArray(), $locations),
+            ListLimit::REFERENCES,
+        ));
     }
 }

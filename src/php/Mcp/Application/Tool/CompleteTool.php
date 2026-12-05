@@ -60,8 +60,10 @@ final readonly class CompleteTool implements ToolInterface
             $this->index->get(),
         );
 
-        return ToolResult::success([
-            'completions' => array_map(static fn(Completion $completion): array => $completion->toArray(), $completions),
-        ]);
+        return ToolResult::success(ListLimit::payload(
+            'completions',
+            array_map(static fn(Completion $completion): array => $completion->toArray(), $completions),
+            ListLimit::COMPLETIONS,
+        ));
     }
 }
