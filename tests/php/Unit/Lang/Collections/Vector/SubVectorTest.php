@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Lang\Collections\Vector;
 
+use Phel;
 use Phel\Lang\Collections\Exceptions\IndexOutOfBoundsException;
 use Phel\Lang\Collections\Map\PersistentHashMap;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
@@ -141,6 +142,16 @@ final class SubVectorTest extends TestCase
 
         $this->assertCount(2, $subVector);
         $this->assertCount(1, $subVectorPopped);
+    }
+
+    public function test_pop_to_empty_keeps_meta(): void
+    {
+        $meta = Phel::map('a', 1);
+        $subVector = PersistentVector::fromArray(new ModuloHasher(), new SimpleEqualizer(), [1, 2, 3])
+            ->slice(1, 1)
+            ->withMeta($meta);
+
+        $this->assertSame($meta, $subVector->pop()->getMeta());
     }
 
     public function test_slice(): void

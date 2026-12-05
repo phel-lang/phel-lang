@@ -82,6 +82,7 @@ compares them structurally.
 | `min`, `max` | strings compare lexicographically; `nil` is still rejected |
 | `min-key`, `max-key` | strings, vectors, maps and sets are comparable, so a value comes back instead of a throw |
 | `sort-by` | a `nil`, `[]` or `{}` comparator yields an empty result instead of throwing. Other non-callable comparators, such as `5` or `:b`, throw |
+| `=`, `hash` on an `eduction` | an eduction is `=` to, and hashed like, an ordered collection of its elements: `(hash (eduction (map inc) [0 1]))` is `(hash [1 2])`, so a hash map or set finds a `[1 2]` key with it, and two eductions over equal elements are `=`. Clojure hashes an eduction by identity, so its hash collections treat it as a key distinct from the vector. Each `=` or `hash` re-runs the transducer, and hashing an infinite eduction never returns. An eduction used as a key or compared more than once needs a repeatable source and transducer: a PHP generator source throws on the second pass, and a transducer such as `(map (fn [_] (rand)))` hashes differently each time |
 
 ## 4. Lenient accessors and predicates
 
@@ -195,6 +196,8 @@ says otherwise, this holds for a vector, list, set, map or lazy seq input.
 | `rest`, `next`, `nthrest`, `take-last` | on a vector, a result that drops elements carries its metadata, where Clojure returns `nil`. On a list, set, map or lazy seq it carries none, as in Clojure |
 | `map`, `interleave`, `mapcat` with several collections | only the first collection's metadata is carried: `(meta (map + [1 2] v))` and `(meta (interleave [4 5 6] v))` are `nil` when only `v` has metadata. `mapcat` with two or more collections carries none, even when the first has metadata |
 | `cons` | onto a list, it keeps the list's metadata and returns a list: `(meta (cons 0 (with-meta '(1) {:a 1})))` is `{:a 1}` and `(list? (cons 0 '(1)))` is `true`, where Clojure returns a `Cons` seq with no metadata |
+| `pop` on a subvec | popping the last element keeps the subvec's metadata: `(meta (pop (with-meta (subvec [1 2] 0 1) {:a 1})))` is `{:a 1}`, where Clojure returns `PersistentVector.EMPTY` with no metadata |
+| `doall` | on a seq or list, it returns a realized vector, where Clojure returns its argument, realized. The vector keeps the input's metadata, so `(meta (doall (with-meta '(1 2) {:a 1})))` is `{:a 1}` in both languages |
 
 Some functions carry no metadata, as in Clojure: `concat`,
 `dedupe`, `partition-by`, `reductions`, `nthnext`, `cycle`, `group-by`,
@@ -207,8 +210,9 @@ These rows are pinned in this repository, in `tests/phel/core/meta.phel`:
 `sequence-functions-preserve-meta`,
 `sequence-functions-preserve-meta-for-every-input-kind`,
 `associative-functions-preserve-meta`, `vector-only-functions-preserve-meta`,
-`multi-collection-meta-comes-from-the-first`, `functions-that-carry-no-meta`
-and `cons-onto-a-list-keeps-meta`.
+`multi-collection-meta-comes-from-the-first`, `functions-that-carry-no-meta`,
+`cons-onto-a-list-keeps-meta`, `pop-to-empty-preserves-meta` and
+`doall-preserves-meta`.
 
 ## 8. Host interop
 
@@ -366,9 +370,23 @@ Pinned by `tests/php/Unit/Lang/Generators/FileGeneratorTest.php`
 With a regex match, `phel.string/replace` and `replace-first` read a string
 replacement as `preg_replace` does: `$n`, `${n}` and `\n` with up to two
 digits. So with one group, `"$12"` names group 12 and throws `No group 12`,
-where Java reads group 1 followed by `2`. Write `"${1}2"`. A missing group
-throws as in Clojure, and a plain string match replaces literally
-([#4011](https://github.com/phel-lang/phel-lang/issues/4011)).
+where Java reads group 1 followed by `2`. Write `"${1}2"`. Past two digits a
+reference stops: `"$100"` is group 10 followed by `0`, and `"${100}"` is
+literal text. `${name}` names a group as in Java, a name may contain `_`
+(Java rejects it), and a named group past group 99 throws. A name that two
+groups share under `(?J)` throws; under a branch reset `(?|...)` the groups
+share one number, so the name works. One mix is not caught: under `(?J)`, a
+branch reset beside another group of the same name, as in
+`(replace "c" "/(?J)(?|(?<n>a)|(?<n>b))|(?<n>c)/" "[${n}]")`, gives `"[]"`
+instead of throwing. A missing group or name throws as in Clojure, and a plain
+string match replaces literally
+([#4011](https://github.com/phel-lang/phel-lang/issues/4011),
+[#4044](https://github.com/phel-lang/phel-lang/issues/4044)).
+
+A `$` that starts no valid reference stays literal, as PHP reads it, where
+Java throws `IllegalArgumentException`: a lone `"$"`, `"$n"`, `"${n"`, `"${}"`,
+`"${1a}"` and `"${123}"`. So does a trailing backslash. `(replace "ab" #"a"
+"$")` is `"$b"`.
 
 A regex is a string here (see `Pattern objects` below), so these functions
 decide from the shape of a string `match` whether it is a regex. Only a string

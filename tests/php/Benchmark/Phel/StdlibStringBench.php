@@ -12,6 +12,7 @@ use PhpBench\Benchmark\Metadata\Annotations\Revs;
 
 use function implode;
 use function mb_strpos;
+use function preg_replace;
 use function preg_split;
 use function rtrim;
 use function str_pad;
@@ -75,6 +76,9 @@ final class StdlibStringBench extends CoreBenchCase
     /** @var callable */
     private $split;
 
+    /** @var callable */
+    private $replace;
+
     private string $trailing = '';
 
     private string $haystack = '';
@@ -82,6 +86,10 @@ final class StdlibStringBench extends CoreBenchCase
     private string $sentence = '';
 
     private string $notBlank = '';
+
+    private string $dated = '';
+
+    private string $undated = '';
 
     /** Built once: the pair measures the join, not the vector construction. */
     private mixed $parts = null;
@@ -214,6 +222,42 @@ final class StdlibStringBench extends CoreBenchCase
     }
 
     /**
+     * `replace` with a regex and a group reference checks that each group
+     * exists. A pair already checked costs a lookup above `preg_replace`.
+     *
+     * @Revs(1000)
+     */
+    public function bench_replace_group_ref_match(): void
+    {
+        for ($i = 0; $i < self::INNER; ++$i) {
+            ($this->replace)($this->dated, '/(\d+)-(\d+)-(\d+)/', '$3/$2/$1');
+        }
+    }
+
+    /**
+     * A subject the pattern misses decides nothing about the groups, so it
+     * must not rescan the replacement or match a second time on every call.
+     *
+     * @Revs(1000)
+     */
+    public function bench_replace_group_ref_no_match(): void
+    {
+        for ($i = 0; $i < self::INNER; ++$i) {
+            ($this->replace)($this->undated, '/(\d+)-(\d+)-(\d+)/', '$3/$2/$1');
+        }
+    }
+
+    /**
+     * @Revs(1000)
+     */
+    public function bench_replace_group_ref_no_match_raw(): void
+    {
+        for ($i = 0; $i < self::INNER; ++$i) {
+            preg_replace('/(\d+)-(\d+)-(\d+)/', '$3/$2/$1', $this->undated);
+        }
+    }
+
+    /**
      * Unlike the pairs above this one does not converge: the residual is
      * `to-array`, which is `(apply php/array coll)` (item A6 of #3021) and
      * lives in `phel.core`. The gap is the measurement of that item.
@@ -251,6 +295,7 @@ final class StdlibStringBench extends CoreBenchCase
         $this->padLeft = $this->phelFn('phel.string', 'pad-left');
         $this->join = $this->phelFn('phel.string', 'join');
         $this->split = $this->phelFn('phel.string', 'split');
+        $this->replace = $this->phelFn('phel.string', 'replace');
         $this->reverse = $this->phelFn('phel.string', 'reverse');
         $this->escape = $this->phelFn('phel.string', 'escape');
         $this->escapeMap = Phel::map('o', '0', 'e', '3');
@@ -258,6 +303,8 @@ final class StdlibStringBench extends CoreBenchCase
         $this->trailing = "hello world\n\r\n";
         $this->haystack = 'hello world world';
         $this->notBlank = '  hello  ';
+        $this->dated = 'on 2026-12-05 at noon';
+        $this->undated = 'no digits here at all';
         $this->parts = Phel::vector(['apple', 'banana', 'cherry']);
         $this->sentence = 'the quick brown fox jumps over the lazy dog again and again';
     }

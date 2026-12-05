@@ -9,12 +9,15 @@ use Exception;
 use NoDiscard;
 use Phel\Lang\AbstractType;
 use Phel\Lang\Collections\Exceptions\IndexOutOfBoundsException;
+use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
+use Phel\Lang\Collections\SequentialEquality;
 use Phel\Lang\EqualizerInterface;
 use Phel\Lang\HasherInterface;
-use Phel\Lang\SeqInterface;
 use RuntimeException;
 use Traversable;
+
+use function is_object;
 
 /**
  * @template T
@@ -99,10 +102,11 @@ final class EmptyList extends AbstractType implements PersistentListInterface
             return true;
         }
 
-        // Any empty sequential collection (vector, lazy seq, …) compares equal
-        // to the empty list. Maps and sets don't implement SeqInterface so
-        // they're excluded even when empty.
-        if (!$other instanceof SeqInterface || !$other instanceof Traversable) {
+        if (!is_object($other)
+            || $other instanceof PersistentHashSetInterface
+            || $other instanceof PersistentMapInterface
+            || !SequentialEquality::isSequential($other)
+        ) {
             return false;
         }
 

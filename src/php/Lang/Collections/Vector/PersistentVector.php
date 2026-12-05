@@ -292,10 +292,7 @@ final class PersistentVector extends AbstractPersistentVector
         }
 
         if ($this->count === 1) {
-            return self::empty(
-                $this->hasher,
-                $this->equalizer,
-            );
+            return self::empty($this->hasher, $this->equalizer)->withMeta($this->meta);
         }
 
         if ($this->count - $this->tailOffset() > 1) {

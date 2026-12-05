@@ -9,19 +9,18 @@ use NoDiscard;
 use Phel\Lang\AbstractType;
 use Phel\Lang\Collections\Exceptions\IndexOutOfBoundsException;
 use Phel\Lang\Collections\Exceptions\MethodNotSupportedException;
-use Phel\Lang\Collections\LazySeq\Cons;
-use Phel\Lang\Collections\LazySeq\LazySeqEquality;
-use Phel\Lang\Collections\LazySeq\LazySeqInterface;
+use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
+use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Map\MapEntry;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
+use Phel\Lang\Collections\SequentialEquality;
 use Phel\Lang\EqualizerInterface;
 use Phel\Lang\HasherInterface;
 
 use Phel\Lang\IteratorUnwrapper;
+use Traversable;
 
-use function count;
 use function is_int;
-use function is_object;
 
 /**
  * @template T
@@ -127,34 +126,37 @@ abstract class AbstractPersistentVector extends AbstractType implements Persiste
             return true;
         }
 
-        if ($other instanceof MapEntry) {
-            return $other->equals($this);
-        }
-
-        // Lazy sequences may be infinite — delegate to their own `equals`
-        // method which walks both sides pairwise, avoiding eager realization.
-        if ($other instanceof LazySeqInterface) {
-            return $other->equals($this);
-        }
-
-        // A cons cell over a lazy tail may be infinite too.
-        if ($other instanceof Cons) {
-            return LazySeqEquality::walkPairwise($this, $other, $this->equalizer);
-        }
-
-        // Duck-typed array-like objects; a lazy sequence already returned above.
-        if (is_object($other) && method_exists($other, 'toArray')) {
-            $thisArray = $this->toArray();
-            $otherArray = $other->toArray();
-
-            if (count($thisArray) !== count($otherArray)) {
+        if ($other instanceof PersistentListInterface) {
+            if ($this->count() !== $other->count()) {
                 return false;
             }
 
-            return array_all($thisArray, fn($value, int $i): bool => $this->equalizer->equals($value, $otherArray[$i]));
+            $node = $other;
+            foreach ($this->toArray() as $value) {
+                if (!$this->equalizer->equals($value, $node->first())) {
+                    return false;
+                }
+
+                $node = $node->pop();
+            }
+
+            return true;
         }
 
-        return false;
+        if ($other instanceof MapEntry) {
+            return $this->count() === 2
+                && $this->equalizer->equals($this->get(0), $other->key())
+                && $this->equalizer->equals($this->get(1), $other->value());
+        }
+
+        if (!$other instanceof Traversable
+            || $other instanceof PersistentHashSetInterface
+            || $other instanceof PersistentMapInterface
+        ) {
+            return false;
+        }
+
+        return SequentialEquality::equals($this, $other, $this->equalizer);
     }
 
     /**

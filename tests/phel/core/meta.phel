@@ -153,3 +153,22 @@
   (is (thrown-with-msg? InvalidArgumentException "Keyword :foo cannot carry metadata"
                         (with-meta :foo nil)))
   (is (= {:a 1} (meta (with-meta 'foo {:a 1}))) "symbols still take metadata"))
+
+(deftest pop-to-empty-preserves-meta
+  (let [m {:foo "bar"}]
+    (is (= m (meta (pop (with-meta [1] m)))) "pop of a one-element vector preserves metadata")
+    (is (= m (meta (pop (with-meta '(1) m)))) "pop of a one-element list preserves metadata")
+    (is (nil? (meta (pop (with-meta '(1 2) m)))) "pop of a longer list returns its rest, which has no metadata")
+    (is (= m (meta (pop (with-meta (conj (queue) 1) m)))) "pop of a one-element queue preserves metadata")
+    (is (= m (meta (pop (with-meta (subvec [1 2] 0 1) m)))) "pop of a one-element subvec preserves metadata")))
+
+(deftest replace-on-vector-preserves-meta
+  (let [m {:foo "bar"}]
+    (is (= m (meta (replace {1 :one} (with-meta [1 2] m)))) "replace with a match preserves metadata")
+    (is (= m (meta (replace {9 :nine} (with-meta [1 2] m)))) "replace without a match preserves metadata")))
+
+(deftest doall-preserves-meta
+  (let [m {:foo "bar"}]
+    (is (= m (meta (doall (with-meta '(1 2) m)))) "doall on a list preserves metadata")
+    (is (= m (meta (doall (with-meta (map inc [1 2]) m)))) "doall on a lazy seq preserves metadata")
+    (is (= m (meta (doall (with-meta [1 2] m)))) "doall on a vector preserves metadata")))

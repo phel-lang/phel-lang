@@ -143,7 +143,7 @@ final class SubVector extends AbstractPersistentVector
     {
         if ($this->end - 1 <= $this->start) {
             /** @var PersistentVector<T> $empty */
-            $empty = PersistentVector::empty($this->hasher, $this->equalizer);
+            $empty = PersistentVector::empty($this->hasher, $this->equalizer)->withMeta($this->meta);
             return $empty;
         }
 

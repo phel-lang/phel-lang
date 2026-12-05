@@ -9,6 +9,7 @@ use IteratorAggregate;
 use NoDiscard;
 use Phel\Lang\AbstractType;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
+use Phel\Lang\Collections\SequentialEquality;
 use Phel\Lang\ConsInterface;
 use Phel\Lang\EqualizerInterface;
 use Phel\Lang\HasherInterface;
@@ -196,15 +197,7 @@ final class Cons extends AbstractType implements SeqInterface, ConsInterface, Co
 
     public function equals(mixed $other): bool
     {
-        if ($this === $other) {
-            return true;
-        }
-
-        if (!$other instanceof SeqInterface || !$other instanceof Traversable) {
-            return false;
-        }
-
-        return LazySeqEquality::walkPairwise($this->getIterator(), $other, $this->equalizer);
+        return SequentialEquality::equals($this, $other, $this->equalizer);
     }
 
     public function hash(): int

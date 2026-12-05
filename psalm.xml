@@ -120,7 +120,7 @@
 
              ENABLED, so new leaks are caught: MixedFunctionCall,
              MixedArrayAssignment (never had an occurrence), MixedOperand and
-             MixedMethodCall (both went to zero), plus MixedArrayAccess and
+             MixedMethodCall (both went to zero), MixedArrayAccess, plus
              MixedArrayOffset with the file exceptions listed below. Each file
              listed is an irreducible position, not a to-do. -->
         <MixedArgument errorLevel="suppress" />
@@ -130,12 +130,6 @@
         <MixedReturnStatement errorLevel="suppress" />
         <MixedReturnTypeCoercion errorLevel="suppress" />
 
-        <MixedArrayAccess>
-            <errorLevel type="suppress">
-                <!-- Structural `toArray()` duck-typing: the value set is open by design. -->
-                <file name="src/php/Lang/Collections/Vector/AbstractPersistentVector.php" />
-            </errorLevel>
-        </MixedArrayAccess>
         <MixedArrayOffset>
             <errorLevel type="suppress">
                 <!-- Property keys are `string` by declaration; psalm loses them

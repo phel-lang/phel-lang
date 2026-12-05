@@ -240,7 +240,7 @@ final class ChunkedSeqTest extends TestCase
      * Comparing an infinite chunked-seq to a finite array must return
      * false without exhausting memory realizing the infinite side.
      */
-    public function test_equals_infinite_chunked_seq_to_empty_array_short_circuits(): void
+    public function test_equals_infinite_chunked_seq_to_empty_vector_short_circuits(): void
     {
         $generator = (static function (): Generator {
             $i = 0;
@@ -256,10 +256,10 @@ final class ChunkedSeqTest extends TestCase
             32,
         );
 
-        $this->assertFalse($chunkedSeq->equals([]));
+        $this->assertFalse($chunkedSeq->equals(TypeFactory::getInstance()->persistentVectorFromArray([])));
     }
 
-    public function test_equals_infinite_chunked_seq_to_finite_array_short_circuits(): void
+    public function test_equals_infinite_chunked_seq_to_finite_vector_short_circuits(): void
     {
         $generator = (static function (): Generator {
             $i = 0;
@@ -275,14 +275,15 @@ final class ChunkedSeqTest extends TestCase
             32,
         );
 
-        $this->assertFalse($chunkedSeq->equals([0, 1, 2]));
+        $this->assertFalse($chunkedSeq->equals(TypeFactory::getInstance()->persistentVectorFromArray([0, 1, 2])));
     }
 
-    public function test_equals_finite_chunked_seq_to_matching_array(): void
+    public function test_equals_finite_chunked_seq_to_matching_vector_but_not_array(): void
     {
         $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, [1, 2, 3], 32);
 
-        $this->assertTrue($chunkedSeq->equals([1, 2, 3]));
+        $this->assertTrue($chunkedSeq->equals(TypeFactory::getInstance()->persistentVectorFromArray([1, 2, 3])));
+        $this->assertFalse($chunkedSeq->equals([1, 2, 3]));
     }
 
     public function test_performance_chunks_realize_in_batches(): void
