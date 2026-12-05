@@ -15,7 +15,7 @@ use Phel\Shared\Api\ProjectIndex;
 /**
  * @internal
  * The semantic-analysis contract every editor-facing consumer talks to
- * (`Lint`, `Lsp`, `Nrepl`, `Run`, `Watch`).
+ * (`Lint`, `Lsp`, `Mcp`, `Nrepl`, `Run`, `Watch`).
  *
  * The LSP SignatureHelp wire shape is declared on the contract rather than on
  * the facade, so the contract, the facade and the resolvers behind it all
@@ -24,6 +24,7 @@ use Phel\Shared\Api\ProjectIndex;
  * @phpstan-type SignatureParameter array{label: string}
  * @phpstan-type SignatureInformation array{label: string, parameters: list<SignatureParameter>, documentation?: string}
  * @phpstan-type SignatureHelp array{signatures: list<SignatureInformation>, activeSignature: int, activeParameter: int}
+ * @phpstan-type FunctionDoc array{namespace: string, name: string, requireNs: string|null, require: string|null, signatures: list<string>, doc: string, description: string, example: string, githubUrl: string, docUrl: string}
  */
 interface ApiFacadeInterface
 {
@@ -35,6 +36,18 @@ interface ApiFacadeInterface
      * @return list<PhelFunction>
      */
     public function getPhelFunctions(array $namespaces = []): array;
+
+    /**
+     * The `phel doc --format=json` matches: functions whose `namespace/name`
+     * is similar to `$search`, best match first. An empty search matches all.
+     *
+     * @param list<string> $namespaces     as `phel doc --ns` takes them; empty means the standard library
+     * @param list<string> $alsoNamespaces with an empty `$namespaces`, full names searched beside the standard
+     *                                     library, such as a project's: the search loads them itself
+     *
+     * @return list<FunctionDoc>
+     */
+    public function searchFunctionDocs(string $search, array $namespaces = [], array $alsoNamespaces = []): array;
 
     /**
      * @return list<string>

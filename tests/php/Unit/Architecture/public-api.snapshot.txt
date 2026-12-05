@@ -553,10 +553,6 @@ final class Phel\Lang\Collections\LazySeq\LazySeqConfig
   public const int FIRST_CHUNK_SIZE = 4
   public const int REPL_DISPLAY_LIMIT = 100
 
-final readonly class Phel\Lang\Collections\LazySeq\LazySeqEquality
-  public static function iteratorFor(mixed $value): ?Generator
-  public static function walkPairwise(Traversable $left, Traversable $right, Phel\Lang\EqualizerInterface $equalizer): bool
-
 interface Phel\Lang\Collections\LazySeq\LazySeqInterface implements IteratorAggregate, Phel\Lang\ConsInterface, Phel\Lang\SeqInterface, Phel\Lang\TypeInterface
   public function isRealized(): bool
   public function nextSeq(): ?Phel\Lang\Collections\LazySeq\Cons
@@ -823,6 +819,10 @@ final class Phel\Lang\Collections\Queue\PersistentQueue extends Phel\Lang\Abstra
   public static function empty(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer): Phel\Lang\Collections\Queue\PersistentQueue
   public static function fromArray(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, array $values): Phel\Lang\Collections\Queue\PersistentQueue
 
+final readonly class Phel\Lang\Collections\SequentialEquality
+  public static function equals(Traversable $self, mixed $other, Phel\Lang\EqualizerInterface $equalizer): bool
+  public static function isSequential(mixed $value): bool
+
 final class Phel\Lang\Collections\SortedMap\PersistentSortedMap extends Phel\Lang\Collections\Map\AbstractPersistentMap
   public function __construct(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta, array $array, ?Closure $userComparator = null)
   public function asTransient(): Phel\Lang\Collections\Map\TransientMapWrapper
@@ -1031,9 +1031,11 @@ final class Phel\Lang\DynamicScope
   public static function getInstance(): Phel\Lang\DynamicScope
   public static function hasBoundName(string $ns, string $name): bool
 
-final class Phel\Lang\Eduction implements IteratorAggregate
+final class Phel\Lang\Eduction implements IteratorAggregate, Phel\Lang\EqualsInterface, Phel\Lang\HashableInterface
   public function __construct(callable $xform, iterable $coll)
+  public function equals(mixed $other): bool
   public function getIterator(): Generator
+  public function hash(): int
 
 final class Phel\Lang\Equalizer implements Phel\Lang\EqualizerInterface
   public function equals(mixed $a, mixed $b): bool
@@ -1633,8 +1635,9 @@ final readonly class Phel\Shared\Api\PhelFunction
 final readonly class Phel\Shared\Api\ProjectIndex
   public readonly array $definitions
   public readonly array $namespaceLocations
+  public readonly array $namespaceRequires
   public readonly array $references
-  public function __construct(array $definitions, array $references = [], array $namespaceLocations = [])
+  public function __construct(array $definitions, array $references = [], array $namespaceLocations = [], array $namespaceRequires = [])
   public function countDefinitions(): int
   public function countNamespaces(): int
   public function definitionsInNamespace(string $namespace): array

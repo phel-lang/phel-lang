@@ -13,6 +13,7 @@ use Phel\Lang\Collections\LazySeq\MemoizedThunk;
 use Phel\Lang\RegexDelimiter;
 use Phel\Lint\LintFacade;
 use Phel\Lsp\LspFacade;
+use Phel\Mcp\McpFacade;
 use Phel\Mutate\MutateFacade;
 use Phel\Nrepl\NreplFacade;
 use Phel\Profile\ProfileFacade;
@@ -221,6 +222,7 @@ final readonly class PublicApiSurface
             ApiFacade::class,
             BalanceFacade::class,
             WatchFacade::class,
+            McpFacade::class,
             ApiFacadeInterface::class,
             RunFacadeInterface::class,
             SupersededSourceMaps::class,

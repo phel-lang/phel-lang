@@ -12,6 +12,7 @@ use Phel\Lang\CdrInterface;
 use Phel\Lang\Collections\LinkedList\PersistentList;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
+use Phel\Lang\Collections\SequentialEquality;
 use Phel\Lang\ConsInterface;
 use Phel\Lang\EqualizerInterface;
 use Phel\Lang\FirstInterface;
@@ -149,7 +150,7 @@ final class PersistentQueue extends AbstractType implements TypeInterface, Count
         $newCount = $this->count - 1;
 
         if ($newCount === 0) {
-            return self::empty($this->hasher, $this->equalizer);
+            return self::empty($this->hasher, $this->equalizer)->withMeta($this->meta);
         }
 
         if ($newFront->count() === 0) {
@@ -210,14 +211,15 @@ final class PersistentQueue extends AbstractType implements TypeInterface, Count
 
     public function equals(mixed $other): bool
     {
-        if ($this === $other) {
-            return true;
+        if (!$other instanceof self || $this === $other) {
+            return SequentialEquality::equals($this, $other, $this->equalizer);
         }
 
-        if (!$other instanceof self || $other->count !== $this->count) {
+        if ($other->count !== $this->count) {
             return false;
         }
 
+        // One generator and an array index beat two generators in lockstep.
         $right = iterator_to_array($other, false);
         foreach ($this as $idx => $value) {
             if (!$this->equalizer->equals($value, $right[$idx])) {

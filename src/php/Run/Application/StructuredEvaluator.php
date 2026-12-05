@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Run\Application;
 
 use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentInterface;
+use Phel\Compiler\Domain\Evaluator\Exceptions\EvaluatedCodeException;
 use Phel\Compiler\Domain\Parser\Exceptions\UnfinishedParserException;
 use Phel\Shared\CompileOptions;
 use Phel\Shared\Eval\EvalError;
@@ -13,6 +14,7 @@ use Phel\Shared\Eval\StackFrame;
 use Phel\Shared\Exceptions\CompiledCodeIsMalformedException;
 use Phel\Shared\Exceptions\CompilerException;
 use Phel\Shared\Exceptions\RuntimeErrorCodeResolver;
+use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\Facade\CompilerFacadeInterface;
 use Throwable;
 
@@ -30,6 +32,7 @@ final readonly class StructuredEvaluator
 {
     public function __construct(
         private CompilerFacadeInterface $compilerFacade,
+        private ?CommandFacadeInterface $commandFacade = null,
     ) {}
 
     public function eval(string $phelCode, CompileOptions $compileOptions): EvalResult
@@ -94,20 +97,50 @@ final readonly class StructuredEvaluator
      */
     private function errorFromThrowable(Throwable $t, string $phase): EvalError
     {
+        // Compiled code that throws arrives wrapped: report what it threw,
+        // at the line of the evaluated source that led to it, not the wrapper.
+        $thrown = $t instanceof EvaluatedCodeException ? $t->getOriginalException() : $t;
+        [$file, $line] = $t instanceof EvaluatedCodeException
+            ? $this->evaluatedCodeLocation($t, $thrown)
+            : [$t->getFile(), $t->getLine()];
+
         return new EvalError(
-            exceptionClass: array_reverse(explode('\\', $t::class))[0],
-            message: $t->getMessage(),
+            exceptionClass: array_reverse(explode('\\', $thrown::class))[0],
+            message: $thrown->getMessage(),
             errorCode: RuntimeErrorCodeResolver::codeFor($t)?->value,
-            file: $t->getFile(),
-            line: $t->getLine(),
+            file: $file,
+            line: $line,
             column: null,
             endLine: null,
             endColumn: null,
             codeSnippet: null,
-            stackTrace: $t->getTraceAsString(),
+            stackTrace: $thrown->getTraceAsString(),
             phase: $phase,
-            frames: $this->extractFrames($t),
+            frames: $this->extractFrames($thrown),
         );
+    }
+
+    /**
+     * The line of the evaluated code that led to the throw. A throw while a
+     * required namespace loads has none: the source map of the compiled file
+     * that threw then names the Phel file and line, as `phel run` reports it.
+     *
+     * @return array{string, ?int}
+     */
+    private function evaluatedCodeLocation(EvaluatedCodeException $wrapper, Throwable $thrown): array
+    {
+        $snippetLine = $wrapper->getSnippetLine();
+        if ($snippetLine !== null || !$this->commandFacade instanceof CommandFacadeInterface) {
+            return [$wrapper->getPhelFile(), $snippetLine];
+        }
+
+        $map = $this->commandFacade->getCompiledFileLineMap($thrown->getFile());
+        $phelLine = $map['lines'][$thrown->getLine()] ?? null;
+        if ($map['filename'] === '' || $phelLine === null) {
+            return [$wrapper->getPhelFile(), null];
+        }
+
+        return [$map['filename'], $phelLine];
     }
 
     /**

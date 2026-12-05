@@ -843,7 +843,7 @@ Creates intermediate maps if they don't exist."
   ([smap coll]
    (let [lookup (fn [x] (if (contains? smap x) (get smap x) x))]
      (if (vector? coll)
-       (mapv lookup coll)
+       (copy-meta coll (mapv lookup coll))
        (map lookup coll)))))
 
 (defn find-index
@@ -1593,11 +1593,11 @@ Applies `f` to each element in `xs`. `f` is a two-argument function where the fi
          (copy-meta (first colls) result))))))
 
 (defn doall
-  "Forces realization of a lazy sequence and returns it as a vector."
+  "Forces realization of a lazy sequence and returns it as a vector, keeping its metadata."
   {:example "(doall (map println [1 2 3])) ; => [nil nil nil]"}
   [coll]
   (if (seq? coll)
-    (Phel/vector (.toArray coll))
+    (copy-meta coll (Phel/vector (.toArray coll)))
     coll))
 
 (defn dorun

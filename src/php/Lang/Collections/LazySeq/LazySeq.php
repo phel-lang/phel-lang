@@ -14,6 +14,7 @@ use NoDiscard;
 use Phel\Lang\AbstractType;
 use Phel\Lang\Collections\Exceptions\NotASeqException;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
+use Phel\Lang\Collections\SequentialEquality;
 use Phel\Lang\EqualizerInterface;
 use Phel\Lang\HasherInterface;
 use Phel\Lang\Seq;
@@ -606,17 +607,7 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
 
     public function equals(mixed $other): bool
     {
-        // Short-circuit on identity — avoids realizing infinite lazy-seqs when comparing against self.
-        if ($this === $other) {
-            return true;
-        }
-
-        $otherIter = LazySeqEquality::iteratorFor($other);
-        if (!$otherIter instanceof Generator) {
-            return false;
-        }
-
-        return LazySeqEquality::walkPairwise($this->getIterator(), $otherIter, $this->equalizer);
+        return SequentialEquality::equals($this, $other, $this->equalizer);
     }
 
     /**
