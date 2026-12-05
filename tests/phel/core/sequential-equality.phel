@@ -1,5 +1,6 @@
 (ns phel-test.core.sequential-equality
-  (:require phel.test :refer [deftest is]))
+  (:require phel.test :refer [deftest is])
+  (:use Phel.Lang.Collections.SequentialEquality))
 
 ;; #4043: every sequential value equals every other sequential value with the
 ;; same elements in order, in both argument orders, as in Clojure.
@@ -116,3 +117,9 @@
   (is (not= (iterate inc 1) (queue 1 2)))
   (is (not= (first {1 2}) (iterate inc 1)))
   (is (not= (iterate inc 1) (first {1 2}))))
+
+(deftest test-equality-agrees-with-sequential?
+  (doseq [x (concat (vals (shapes 1 2))
+                    [[] () (queue) (map identity []) #{1} (sorted-set 1) {1 2} (sorted-map 1 2)
+                     (pair 1 2) "12" (php-indexed-array 1 2) nil 1 :k (eduction (map inc) [1])])]
+    (is (= (sequential? x) (SequentialEquality/isSequential x)) (str "parity for " (type x)))))
