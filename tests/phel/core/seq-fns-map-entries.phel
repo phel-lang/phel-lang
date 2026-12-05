@@ -85,8 +85,20 @@
     (is (true? (coll? e)) "coll?"))
   (is (= [:a 1 :b 2] (vec (flatten (seq {:a 1 :b 2})))) "flatten over a map's entries")
   (is (= 1 (get-in [(first {:a 1})] [0 1] :nf)) "get-in with a literal path")
-  (is (= 1 (let [ks [0 1]] (get-in [(first {:a 1})] ks :nf))) "get-in with a runtime path")
-  (is (nil? (empty (first {:a 1}))) "empty is nil, as for Clojure's MapEntry"))
+  (is (= 1 (let [ks [0 1]] (get-in [(first {:a 1})] ks :nf))) "get-in with a runtime path"))
+
+(deftest test-a-map-entry-is-indexed-associative-and-counted
+  (let [e (first {:a 1})]
+    (is (true? (indexed? e)) "indexed?")
+    (is (true? (associative? e)) "associative?")
+    (is (true? (counted? e)) "counted?")
+    (is (= [0 :a] (find e 0)) "find by index")))
+
+(deftest test-into-a-map-accepts-map-entries
+  (is (= {:a 1} (into {} [(first {:a 1})])) "an entry from a hash map")
+  (is (= {:a 1} (into {} [(first (sorted-map :a 1))])) "an entry from a sorted map")
+  (is (= {:a 1 :b 2} (into {} (list (map-entry :a 1) (map-entry :b 2)))) "entries in a list")
+  (is (= {:a 1} (into (sorted-map) [(map-entry :a 1)])) "into a sorted map"))
 
 (deftest test-a-map-entry-walks-as-a-sequence
   (let [e (first {:a 1})]

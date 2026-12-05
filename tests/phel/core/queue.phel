@@ -52,7 +52,10 @@
   ;; #4037: Clojure's PersistentQueue is Sequential and IPersistentCollection.
   (is (true? (sequential? (queue 1 2))) "sequential?")
   (is (true? (coll? (queue 1 2))) "coll?")
-  (is (true? (sequential? (queue))) "an empty queue is sequential?"))
+  (is (true? (sequential? (queue))) "an empty queue is sequential?")
+  (is (true? (counted? (queue 1 2))) "counted?")
+  (is (false? (indexed? (queue 1 2))) "not indexed?, as in Clojure")
+  (is (false? (associative? (queue 1 2))) "not associative?, as in Clojure"))
 
 (deftest test-queue-empty
   (let [q (with-meta (queue 1 2) {:tag :q})]
