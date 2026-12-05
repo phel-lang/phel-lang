@@ -94,6 +94,42 @@ final class ProjectIndexCacheTest extends TestCase
         $cache->get();
     }
 
+    public function test_an_edit_that_puts_back_size_and_mtime_is_caught_by_its_ctime(): void
+    {
+        $api = $this->createMock(ApiFacadeInterface::class);
+        $api->expects(self::exactly(2))->method('indexProject')->willReturn(new ProjectIndex([], []));
+        $ctime = 1_700_000_000;
+        $cache = new ProjectIndexCache(
+            $api,
+            $this->command(),
+            static fn(): int => 1_700_000_100,
+            static function () use (&$ctime): array {
+                return [1_700_000_000, 6, $ctime];
+            },
+        );
+
+        $cache->get();
+        // `cp -p` or `touch -r`: same size, old mtime, but the write moved ctime.
+        file_put_contents($this->directory . '/a.phel', '(ns b)');
+        $ctime = 1_700_000_050;
+        $cache->get();
+    }
+
+    public function test_an_unchanged_stat_hashed_long_after_its_write_is_trusted(): void
+    {
+        $api = $this->createMock(ApiFacadeInterface::class);
+        $api->expects(self::once())->method('indexProject')->willReturn(new ProjectIndex([], []));
+        $cache = new ProjectIndexCache(
+            $api,
+            $this->command(),
+            static fn(): int => 1_700_000_100,
+            static fn(): array => [1_700_000_000, 6, 1_700_000_000],
+        );
+
+        $cache->get();
+        $cache->get();
+    }
+
     public function test_touching_a_file_without_changing_it_keeps_the_index(): void
     {
         $api = $this->createMock(ApiFacadeInterface::class);
