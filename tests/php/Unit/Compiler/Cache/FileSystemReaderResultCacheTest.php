@@ -83,6 +83,7 @@ final class FileSystemReaderResultCacheTest extends TestCase
         // as a literal string (#4026).
         $cache = new FileSystemReaderResultCache($this->cacheDir, 'v1');
         $cache->save('#""', 0, [$this->entry('x')]);
+
         $saved = glob($this->cacheDir . '/read-result/*.cache');
         self::assertIsArray($saved);
         self::assertCount(1, $saved);
