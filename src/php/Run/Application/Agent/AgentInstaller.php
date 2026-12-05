@@ -44,23 +44,41 @@ final readonly class AgentInstaller
      */
     private const int MAX_SOURCE_ROOT_LEVELS = 8;
 
+    /**
+     * @param string|null $searchFrom where the walk up to `resources/agents/` starts; this folder by default
+     */
     public function __construct(
         private AgentDocsSynchronizer $synchronizer = new AgentDocsSynchronizer(),
+        private ?string $searchFrom = null,
     ) {}
+
+    /**
+     * The bundled `resources/agents/` directory, or null when this `phel`
+     * has none (phel.phar ships only the examples).
+     */
+    public function findSourceRoot(): ?string
+    {
+        $from = $this->searchFrom ?? __DIR__;
+        for ($levels = 1; $levels <= self::MAX_SOURCE_ROOT_LEVELS; ++$levels) {
+            $candidate = dirname($from, $levels) . '/resources/agents';
+            // The VERSION marker ships only with the full agent docs tree, not
+            // with the examples-only subtree bundled inside phel.phar.
+            if (is_file($candidate . '/' . self::VERSION_FILE)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
 
     /**
      * Locate the bundled `resources/agents/` directory.
      */
     public function locateSourceRoot(): string
     {
-        for ($levels = 1; $levels <= self::MAX_SOURCE_ROOT_LEVELS; ++$levels) {
-            $candidate = dirname(__DIR__, $levels) . '/resources/agents';
-            // The VERSION marker ships only with the full agent docs tree, not
-            // with the examples-only subtree bundled inside phel.phar, so this
-            // keeps reporting the Composer-install hint when run from the PHAR.
-            if (is_file($candidate . '/' . self::VERSION_FILE)) {
-                return $candidate;
-            }
+        $sourceRoot = $this->findSourceRoot();
+        if ($sourceRoot !== null) {
+            return $sourceRoot;
         }
 
         throw new RuntimeException(

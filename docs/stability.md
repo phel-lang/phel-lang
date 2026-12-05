@@ -87,8 +87,8 @@ public value objects, so a host can construct and inspect them.
 
 ### Tooling and Shared plumbing
 
-The `Lint`, `Mutate`, `Profile`, `Run`, `Fiber`, `Lsp`, `Nrepl`, `Api`, `Balance`
-and `Watch` facades are internal CLI plumbing. Their `RunFacadeInterface` and
+The `Lint`, `Mutate`, `Profile`, `Run`, `Fiber`, `Lsp`, `Nrepl`, `Api`, `Balance`,
+`Watch` and `Mcp` facades are internal CLI plumbing. Their `RunFacadeInterface` and
 `ApiFacadeInterface` contracts under `Phel\Shared\Facade\` are internal too.
 They remain callable, but their PHP signatures have no semver guarantee. Use
 `\Phel::run()` to run a namespace from a PHP host, or the public Compiler,
@@ -106,13 +106,21 @@ These Shared and Lang classes are internal despite their namespace:
 - `Phel\Shared\FloatFormatter`
 - `Phel\Shared\Exceptions\SourceMappedErrorHandler`
 - `Phel\Lang\RegexDelimiter`
+- `Phel\Lang\Collections\LinkedList\ReleaseAnchorList`
 
 The same applies to these individual methods on otherwise public classes:
 `OptimizationLevel::pin()`, `NoColor::followOutput()`,
 `ExistingPaths::reportMissing()`, `CpuCountDetector::fromEnv()`,
 `PhelProjectDirectory::{cacheDirOverride,dirOverride,isAbsolutePath}()`,
-`ClassNotFoundHint::javaClassHint()` and
-`FrameworkNamespaces::{clojureTarget,isPhel}()`.
+`ClassNotFoundHint::javaClassHint()`,
+`FrameworkNamespaces::{clojureTarget,isPhel}()` and
+`PersistentList::detachRest()`.
+
+A list whose length is a multiple of 1024 is a `ReleaseAnchorList`, the cell that
+frees a long list without recursion, so `class` and `get_class` name it. Test for
+a list with `instanceof PersistentListInterface` or `list?`, never by class name.
+`PersistentList` is not `final` only so that `ReleaseAnchorList` can extend it:
+it is marked `@final`, and extending it is unsupported.
 
 Each exception carries `@internal` and is excluded by the snapshot rules.
 Generated-code entry points such as `\Phel::fnSlot()`, `Destructure`,
@@ -123,6 +131,9 @@ Depending on another internal member is unsupported. Reaching for one signals a
 missing public operation, which is worth an issue.
 
 ### What counts as a break
+
+A class marked `@final` in its docblock counts as final: extending it is
+unsupported, and its protected members are not public API.
 
 Breaking for a public symbol, major only:
 
@@ -305,7 +316,9 @@ Not covered, free to change in any release:
 - Symfony's `help`, `list` and `completion` and its global options, and the
   Gacela commands `cache:warm`, `debug:*`, `list:modules`, `profile:report` and
   `validate:config`. They follow those projects.
-- The hidden worker commands `_test-worker` and `_mutate-worker`.
+- The hidden worker commands `_test-worker`, `_mutate-worker` and `_mcp-worker`.
+- `phel mcp`, experimental: its tools, their arguments and results, and the
+  MCP revisions it serves ([details](cli-reference.md#phel-mcp)).
 - `profile --format=json`.
 - The baseline file `bench --store` writes and `bench --ref` reads.
 - The OPcache switches `PHEL_OPCACHE_REEXEC` and `PHEL_NO_OPCACHE_REEXEC`.

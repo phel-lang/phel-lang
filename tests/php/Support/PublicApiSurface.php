@@ -9,9 +9,14 @@ use Phel\Api\ApiFacade;
 use Phel\Balance\BalanceFacade;
 use Phel\Fiber\FiberFacade;
 use Phel\Lang\Collections\LazySeq\LazySeq;
+use Phel\Lang\Collections\LazySeq\MemoizedThunk;
+use Phel\Lang\Collections\LinkedList\PersistentList;
+use Phel\Lang\Collections\LinkedList\ReleaseAnchorList;
+use Phel\Lang\Collections\ReleaseErrors;
 use Phel\Lang\RegexDelimiter;
 use Phel\Lint\LintFacade;
 use Phel\Lsp\LspFacade;
+use Phel\Mcp\McpFacade;
 use Phel\Mutate\MutateFacade;
 use Phel\Nrepl\NreplFacade;
 use Phel\Profile\ProfileFacade;
@@ -55,6 +60,7 @@ use function implode;
 use function in_array;
 use function is_array;
 use function is_object;
+use function preg_match;
 use function sprintf;
 use function str_starts_with;
 
@@ -220,6 +226,7 @@ final readonly class PublicApiSurface
             ApiFacade::class,
             BalanceFacade::class,
             WatchFacade::class,
+            McpFacade::class,
             ApiFacadeInterface::class,
             RunFacadeInterface::class,
             SupersededSourceMaps::class,
@@ -232,6 +239,8 @@ final readonly class PublicApiSurface
             NumericOption::class,
             SourceMappedErrorHandler::class,
             RegexDelimiter::class,
+            ReleaseAnchorList::class,
+            ReleaseErrors::class,
         ], true);
     }
 
@@ -249,6 +258,9 @@ final readonly class PublicApiSurface
             FrameworkNamespaces::class . '::clojureTarget',
             FrameworkNamespaces::class . '::isPhel',
             LazySeq::class . '::fromCons',
+            LazySeq::class . '::__destruct',
+            MemoizedThunk::class . '::__destruct',
+            PersistentList::class . '::detachRest',
         ], true);
     }
 
@@ -368,6 +380,8 @@ final readonly class PublicApiSurface
 
         if ($class->isFinal() && !$class->isEnum()) {
             $modifiers[] = 'final';
+        } elseif ($this->isFinalByDocblock($class)) {
+            $modifiers[] = '@final';
         }
 
         if ($class->isAbstract() && !$class->isInterface()) {
@@ -646,7 +660,16 @@ final readonly class PublicApiSurface
             return false;
         }
 
-        return !$class->isFinal();
+        return !$class->isFinal() && !$this->isFinalByDocblock($class);
+    }
+
+    /**
+     * `docs/stability.md` counts a class marked `@final` as final: it is open only for
+     * an internal subclass.
+     */
+    private function isFinalByDocblock(ReflectionClass $class): bool
+    {
+        return preg_match('/^\s*\*\s*@final\b/m', (string) $class->getDocComment()) === 1;
     }
 
     private function visibilityOf(

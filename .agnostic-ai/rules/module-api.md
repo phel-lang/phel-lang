@@ -10,7 +10,7 @@ Editor and REPL tooling over the compiler: completion, docs, diagnostics, projec
 
 ## Facade
 
-Every method except `createApiDaemon()` is on `Phel\Shared\Facade\ApiFacadeInterface`, injected by Lint, Lsp, Nrepl, Run and Watch. `ApiDaemon` is an `Infrastructure` stdio adapter used only by `ApiDaemonCommand`, so it stays off the contract. Contract transfers live in `Phel\Shared\Api`; `Transfer/` holds only interop reflection types, which never cross the facade.
+Every method except `createApiDaemon()` is on `Phel\Shared\Facade\ApiFacadeInterface`, injected by Lint, Lsp, Mcp, Nrepl, Run and Watch. `ApiDaemon` is an `Infrastructure` stdio adapter used only by `ApiDaemonCommand`, so it stays off the contract. Contract transfers live in `Phel\Shared\Api`; `Transfer/` holds only interop reflection types, which never cross the facade.
 
 ## Dependencies
 
@@ -27,13 +27,14 @@ Every method except `createApiDaemon()` is on `Phel\Shared\Facade\ApiFacadeInter
 - Saved-source daemon requests (`analyzeDaemonSource`) refresh project compiler and scan state; `DaemonSourceAnalyzer` replays the latest unsaved buffers so cross-buffer definitions stay available. A saved secondary file preloads its owning primary; an unsaved secondary buffer skips it so disk signatures do not override buffer signatures.
 - `Shared\Api\Diagnostic::fromLocatedException()` builds every analyzer diagnostic (`errorCode`, `suggestions`, catalog `fix`), so `phel analyze` and `phel lint` agree. Columns are 1-based. `phel analyze` reports absolute paths and exits 1 on an error diagnostic, 2 on a missing or unreadable path.
 - Literal `load` paths resolve through `Shared\LoadedSourceLocator`, also used by the lint cache.
-- `ProjectIndexer` re-indexes from scratch; the caching hook is the `SymbolExtractor` call site.
+- `ProjectIndexer` re-reads every file, but `SymbolExtractionCache` keeps each file's extraction by path and content hash for the process, and `retain()` forgets files an index pass no longer saw, so a long-lived caller (MCP, api-daemon, LSP) re-extracts only changed files.
+- `ProjectIndex::$namespaceRequires` (each namespace's `:as` aliases and `:refer` names) lets `SymbolResolver` resolve `repo/find-user`; it stays out of `toArray()`, so the api-daemon wire shape is unchanged.
 
 ## Docs and signatures
 
 - Signatures: a fenced `phel` block a docstring spells out (`DocstringSignatureParser`, used by the native catalog), else the `:arglists` keyword metadata, a list of parameter vectors (`ArglistSignatureParser::fromMeta`). `defn` writes no fenced block since #3997, so every Phel definition's signatures come from `:arglists`.
 - `Infrastructure/NativeSymbolCatalog`: docs for special forms and built-ins with no `.phel` source. Special forms (`load`, `in-ns`, `use`) need an entry to show in `phel doc`. Its `signatures` **override** runtime ones and go stale: omit them when the symbol has a runtime definition.
-- `phel doc <x>` is a similarity search (`similar_text` >= 45%). No match is not an error: text prints "No function matches", json gives `[]`, both exit 0 (`DocCommandTest`).
+- `phel doc <x>` is a similarity search (`similar_text` >= 45%) in `Application/FunctionDocSearch`, shared by `DocCommand` and `searchFunctionDocs()` (the MCP `doc` tool, whose `$alsoNamespaces` adds project namespaces to the standard library; the loader loads them itself, since a precompiled PHAR stdlib breaks when namespaces were evaluated before its `Phel::clear`). No match is not an error: text prints "No function matches", json gives `[]`, both exit 0 (`DocCommandTest`).
 - Show a namespace through `Domain/RegistryNamespace::sourceName()`. The registry stores `phel.http-client` as `phel.http_client`, so only `phel.*` is decoded; `my_app` and `my-app` are different namespaces (#3645).
 
 ## PHP interop (`Application/Php*`)

@@ -34,6 +34,7 @@ Every directory under `src/php/` is a module. Most follow the [Gacela](https://g
 | `Formatter/` | Pretty-prints `.phel`. |
 | `Balance/` | `phel balance` over the token stream; the one module that writes a file it could not parse. |
 | `Lsp/` | LSP over stdio. |
+| `Mcp/` | `phel mcp`: Model Context Protocol tools for coding agents over stdio; `eval` runs in a child process. |
 | `Nrepl/` | nREPL bencode/TCP. |
 | `Watch/` | Hot reload watcher. |
 | `Profile/` | `phel profile` instrumentation and report. |

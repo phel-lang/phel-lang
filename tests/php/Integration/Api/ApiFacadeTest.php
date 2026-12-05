@@ -26,6 +26,24 @@ final class ApiFacadeTest extends TestCase
 {
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
+    public function test_function_doc_search_reads_a_short_namespace_and_ranks_the_closest_first(): void
+    {
+        Phel::bootstrap(__DIR__);
+        Phel::clear();
+        Symbol::resetGen();
+        GlobalEnvironmentSingleton::initializeNew();
+
+        $matches = new ApiFacade()->searchFunctionDocs('reduce-kv', ['core']);
+
+        self::assertNotSame([], $matches);
+        self::assertSame('core/reduce-kv', $matches[0]['name'], implode(',', array_column($matches, 'name')));
+        self::assertSame('phel.core', $matches[0]['requireNs']);
+        self::assertNull($matches[0]['require'], 'phel.core needs no require');
+        self::assertSame([], new ApiFacade()->searchFunctionDocs('zzzzzzzzzzzzzzzzzzzz', ['core']));
+    }
+
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
     public function test_multi_arity_signatures_keep_quoted_destructuring_defaults(): void
     {
         Phel::bootstrap(__DIR__);

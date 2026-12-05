@@ -41,8 +41,8 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
 
     /**
      * Set while a seq built by {@see self::fromGenerator()} has not pulled its
-     * first chunk: the generator, or for a `withMeta` copy the seq it copied,
-     * so the generator is read once. `true` while that pull runs, and the
+     * first chunk: the generator, or for a `withMeta` copy the seq that holds
+     * it, so the generator is read once. `true` while that pull runs, and the
      * error it threw if it failed, which every later read throws again.
      *
      * @var ChunkedSeq<T>|Generator<int, T>|Throwable|true|null
@@ -312,8 +312,12 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
     public function withMeta(?PersistentMapInterface $meta): static
     {
         $seq = new self($this->hasher, $this->equalizer, $this->chunk, $this->thunk, $meta);
-        if ($this->pending !== null) {
-            $seq->pending = $this;
+        $pending = $this->pending;
+        if ($pending !== null) {
+            // Point at the seq that holds the generator, never at another copy:
+            // copies of copies would chain, and freeing the last of a long
+            // chain recursed once per link.
+            $seq->pending = $pending instanceof self ? $pending : $this;
         }
 
         return $seq;

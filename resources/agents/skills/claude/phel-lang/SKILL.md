@@ -9,6 +9,8 @@ Lisp dialect compiling to PHP. PHP interop via `php/` prefix.
 
 ## Load order
 
+No `.agents/` in the project? Read the same files under `vendor/phel-lang/phel-lang/resources/agents/`.
+
 1. `.agents/RULES.md` — hard rules, modern features, CLI cheatsheet
 2. `.agents/tasks/common-gotchas.md` — read BEFORE writing code
 3. `.agents/index.md` — task map
@@ -20,6 +22,7 @@ Lisp dialect compiling to PHP. PHP interop via `php/` prefix.
 
 - Verify fn names with `./vendor/bin/phel doc <fn> --format=json`, `(doc <fn>)`, or grep `vendor/phel-lang/phel-lang/src/phel/core/`. Never invent.
 - Check loop after every edit: `./vendor/bin/phel lint <file> --format=json`, then `./vendor/bin/phel explain <PHELnnn>` for an unknown code, then `./vendor/bin/phel doc <fn> --format=json` for an unverified fn. Details in `.agents/RULES.md`.
+- `phel` MCP server connected? Call its tools (`lint`, `explain`, `doc`, `eval`, `test`, ...) instead of these shell commands. Tools and fallbacks: `.agents/mcp-tools.md`.
 - Collections immutable. `(conj v x)` returns new; rebind via `def`/`let`/`atom`.
 - CLI args: `*argv*`, not `php/$argv`.
 - Side effects: `doseq`; building sequences: `for`.
