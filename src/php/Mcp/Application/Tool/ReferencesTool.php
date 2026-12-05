@@ -38,8 +38,10 @@ final readonly class ReferencesTool implements ToolInterface
         return [
             'name' => self::NAME,
             'title' => 'Find references to a Phel symbol',
-            'description' => 'List the places in the project (configured source and test directories) that use a symbol. Each '
-                . 'reference has uri and 1-based line, col, endLine and endCol. An empty list means no use was found.',
+            'description' => 'List the places in the project (configured source and test directories) that use a symbol: '
+                . 'bare in its own namespace, fully qualified, through an :as alias or a :refer. Each reference has uri and '
+                . 'the 1-based span of the name (line, col, endLine, endCol; endCol is one past the last character). '
+                . 'Uses are read from the source text, so a use that only a macro expansion produces is not listed.',
             'inputSchema' => ToolSchema::symbolQuery(),
             'annotations' => ToolSchema::annotations('Find references to a Phel symbol', true),
         ];

@@ -8,6 +8,7 @@ use PhelTest\Support\Subprocess;
 use PHPUnit\Framework\TestCase;
 
 use function array_column;
+use function array_filter;
 use function array_map;
 use function bin2hex;
 use function dirname;
@@ -24,6 +25,7 @@ use function mkdir;
 use function random_bytes;
 use function realpath;
 use function sprintf;
+use function str_ends_with;
 use function sys_get_temp_dir;
 
 use function trim;
@@ -258,7 +260,8 @@ final class McpCommandTest extends TestCase
         self::assertSame('core/reduce-kv', $doc['structuredContent']['matches'][0]['name']);
         self::assertSame('add', $resolve['structuredContent']['definition']['name']);
         self::assertStringEndsWith('calc.phel', $resolve['structuredContent']['definition']['uri']);
-        self::assertNotSame([], $references['structuredContent']['references']);
+        $referenceUris = array_column($references['structuredContent']['references'], 'uri');
+        self::assertNotEmpty(array_filter($referenceUris, static fn(string $uri): bool => str_ends_with($uri, 'main.phel')), 'the calc/add use through its alias');
         self::assertContains('reduce-kv', array_column($complete['structuredContent']['completions'], 'label'));
         self::assertSame([], $analyze['structuredContent']['diagnostics']);
         self::assertStringContainsString('loading app.calc', $run['stderr']);

@@ -249,7 +249,10 @@ A definition carries `namespace`, `name`, `uri`, `line`, `col`, `kind` (`def`,
 `defn`, `defmacro`, `defstruct`, `definterface`, `defprotocol`, `defexception`
 or `unknown`), `signature` (a list of strings), `docstring`, `private` and
 `deprecated` (the deprecation message, or `""`). A location carries `uri`,
-`line`, `col`, `endLine` and `endCol`.
+`line`, `col`, `endLine` and `endCol`. A reference location spans the name,
+`add` in `calc/add` too, and is keyed by the namespace it names: a use through
+an `:as` alias or a `:refer` of the `ns` form counts under the required
+namespace.
 
 ### `api-daemon`
 
@@ -306,7 +309,7 @@ request gets no reply.
 | `doc` | in process | `search`, `namespaces` | `matches`, the `doc --format=json` list; no match is `[]` |
 | `analyze` | in process | `source` and `uri`, or `path` | `diagnostics`, as `api-daemon` `analyzeSource` returns them |
 | `resolve` | in process | `namespace`, `symbol` | `definition`, a [project index](#project-index) definition or `null` |
-| `references` | in process | `namespace`, `symbol` | `references`, a list of locations |
+| `references` | in process | `namespace`, `symbol` | `references`, a list of locations, aliases and `:refer` included |
 | `complete` | in process | `source`, `line`, `col` | `completions`: `label`, `kind`, `detail`, `documentation` |
 
 Every result carries its `structuredContent` object also as JSON in one text
