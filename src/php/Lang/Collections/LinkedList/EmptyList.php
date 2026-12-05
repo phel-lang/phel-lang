@@ -100,8 +100,7 @@ final class EmptyList extends AbstractType implements PersistentListInterface
             return true;
         }
 
-        if (!$other instanceof Traversable
-            || $other instanceof PersistentHashSetInterface
+        if ($other instanceof PersistentHashSetInterface
             || $other instanceof PersistentMapInterface
             || !SequentialEquality::isSequential($other)
         ) {

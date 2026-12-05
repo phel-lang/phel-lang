@@ -162,8 +162,7 @@ final class PersistentList extends AbstractType implements PersistentListInterfa
             return true;
         }
 
-        if (!$other instanceof Traversable
-            || $other instanceof PersistentHashSetInterface
+        if ($other instanceof PersistentHashSetInterface
             || $other instanceof PersistentMapInterface
             || !SequentialEquality::isSequential($other)
         ) {
