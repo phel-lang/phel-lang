@@ -101,6 +101,13 @@
     (postwalk-replace {2 :x} source)
     (is (= '(2 3 4) source) "the source seq is unchanged by the walk")))
 
+;; Sizes that crashed the process when the walked seq was released (#4038 #4049).
+(deftest test-walk-large-seqs
+  (is (= 50000 (count (first (postwalk identity [(map inc (range 50000))]))))
+      "a large lazy seq nested in a vector walks and is released")
+  (is (= 200000 (count (postwalk identity (seq (vec (range 200000))))))
+      "a large seq view walks and is released"))
+
 (deftest test-walk-seq-leaves
   (is (= "abc" (postwalk-replace {"a" :x} "abc"))
       "a string stays a leaf")
