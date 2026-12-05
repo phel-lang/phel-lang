@@ -663,8 +663,7 @@ Indexed sequences include lists, vectors, map entries, and indexed PHP arrays."
       (php/instanceof x LazySeqInterface)
       (php/instanceof x Cons)
       (php/instanceof x MapEntry)
-      (php/instanceof x PersistentQueue)
-      (php/instanceof x Eduction)))
+      (php/instanceof x PersistentQueue)))
 
 (defn seqable?
   "Returns true if `(seq x)` is supported: collections (vectors, lists, maps, sets, structs), lazy sequences, strings, PHP arrays, PHP `Traversable` objects, and nil. Returns false for numbers, booleans, keywords, symbols, and other types."

@@ -37,7 +37,7 @@ Generated PHP and cached artifacts call these FQNs: `Registry::readRoot` (`Globa
 ## Lazy values
 
 - `LazySeq` caches the raw thunk result (`$realized` is `mixed`). Private `realizeSeq()` is the one narrowing point; it throws `NotASeqException` for a non-seq body like `(lazy-seq 5)`. A `nil` body is the empty seq.
-- `Eduction` re-runs its chain on every consumption, so it has no size. `empty?`/`first` pull one element (`Seq::isEmpty`, `Seq::first`); `count` refuses with an actionable message.
+- `Eduction` re-runs its chain on every consumption, so it has no size. It is sequential: `equals()` and `hash()` treat it as an ordered collection of its elements and re-run the chain each time (Clojure hashes it by identity). `empty?`/`first` pull one element (`Seq::isEmpty`, `Seq::first`); `count` refuses with an actionable message.
 
 ## Compiled-path helpers
 

@@ -126,10 +126,10 @@
 
 (deftest test-an-eduction-is-sequential
   ;; Clojure's Eduction is Sequential, so it equals other sequentials both
-  ;; ways. Like Clojure it keeps an identity hash and has no `equals` of its
-  ;; own, so two eductions are equal only when they are the same object.
+  ;; ways. Phel also hashes it like an ordered collection of its elements.
   (let [ed (eduction (map inc) [0 1])]
     (is (true? (sequential? ed)))
+    (is (false? (coll? ed)) "not a persistent collection, as in Clojure")
     (is (= ed [1 2]))
     (is (= [1 2] ed))
     (is (= ed (list 1 2)))
@@ -138,10 +138,24 @@
     (is (= ed (queue 1 2)))
     (is (= ed (first {1 2})))
     (is (= ed ed))
+    (is (= ed (eduction (map identity) [1 2])) "two eductions over equal elements")
     (is (not= ed [1 3]))
     (is (not= ed [1 2 3]))
     (is (not= ed #{1 2}))
     (is (not= ed (php-indexed-array 1 2)))
-    (is (not= ed (eduction (map inc) [0 1])) "two eductions compare by identity")
     (is (not= [1 2] (eduction (map identity) (iterate inc 1))) "an infinite eduction terminates")
     (is (= [1 2 3] (flatten [(eduction (map inc) [0 1]) 3])) "flatten descends into an eduction")))
+
+(deftest test-an-eduction-hashes-like-a-vector
+  (let [ed     (eduction (map inc) [0 1])
+        filler (fn [n] (into {} (map (fn [i] [i i]) (range n))))]
+    (is (= (hash [1 2]) (hash ed)))
+    (is (= (hash []) (hash (eduction (map inc) []))))
+    (is (= (hash [[1 2]]) (hash [ed])))
+    (doseq [n [0 8 20]]
+      (let [m (assoc (filler n) [1 2] :v)
+            s (conj (set (range n)) [1 2])]
+        (is (= :v (get m ed)) (str "map lookup with " (count m) " entries"))
+        (is (contains? s ed) (str "set lookup with " (count s) " members"))))
+    (is (= 1 (count (distinct [[1 2] ed (list 1 2)]))))
+    (is (= {[1 2] 3} (frequencies [[1 2] ed (list 1 2)])))))

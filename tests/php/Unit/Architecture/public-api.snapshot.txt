@@ -1031,9 +1031,11 @@ final class Phel\Lang\DynamicScope
   public static function getInstance(): Phel\Lang\DynamicScope
   public static function hasBoundName(string $ns, string $name): bool
 
-final class Phel\Lang\Eduction implements IteratorAggregate
+final class Phel\Lang\Eduction implements IteratorAggregate, Phel\Lang\EqualsInterface, Phel\Lang\HashableInterface
   public function __construct(callable $xform, iterable $coll)
+  public function equals(mixed $other): bool
   public function getIterator(): Generator
+  public function hash(): int
 
 final class Phel\Lang\Equalizer implements Phel\Lang\EqualizerInterface
   public function equals(mixed $a, mixed $b): bool

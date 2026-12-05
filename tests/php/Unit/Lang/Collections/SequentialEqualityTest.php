@@ -175,6 +175,20 @@ final class SequentialEqualityTest extends TestCase
         self::assertSame($expected, SequentialEquality::isSequential($value));
     }
 
+    public function test_an_eduction_equals_and_hashes_like_a_vector(): void
+    {
+        $factory = TypeFactory::getInstance();
+        $eduction = new Eduction(static fn(callable $step): callable => $step, [1, 2]);
+        $vector = $factory->persistentVectorFromArray([1, 2]);
+        $equalizer = $factory->getEqualizer();
+
+        self::assertTrue($equalizer->equals($eduction, $vector));
+        self::assertTrue($equalizer->equals($vector, $eduction));
+        self::assertTrue($equalizer->equals($eduction, new Eduction(static fn(callable $step): callable => $step, [1, 2])));
+        self::assertFalse($equalizer->equals($eduction, $factory->persistentVectorFromArray([1, 3])));
+        self::assertSame($vector->hash(), $factory->getHasher()->hash($eduction));
+    }
+
     public function test_infinite_seq_against_finite_vector_pulls_a_bounded_number_of_elements(): void
     {
         $pulled = 0;
