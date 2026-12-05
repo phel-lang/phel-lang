@@ -64,14 +64,18 @@ final class ApiFacade extends AbstractFacade implements ApiFacadeInterface
 
     /**
      * @param list<string> $namespaces
+     * @param list<string> $alsoNamespaces
      *
      * @return list<FunctionDoc>
      */
-    public function searchFunctionDocs(string $search, array $namespaces = []): array
+    public function searchFunctionDocs(string $search, array $namespaces = [], array $alsoNamespaces = []): array
     {
         return $this->getFactory()
             ->createFunctionDocSearch()
-            ->search($this->getPhelFunctions(FunctionDocSearch::normalizeNamespaces($namespaces)), $search);
+            ->search(
+                $this->getPhelFunctions(FunctionDocSearch::searchedNamespaces($namespaces, $alsoNamespaces, ApiConfig::allNamespaces())),
+                $search,
+            );
     }
 
     /**

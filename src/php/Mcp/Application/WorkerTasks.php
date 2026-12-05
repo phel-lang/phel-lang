@@ -65,35 +65,28 @@ final readonly class WorkerTasks
 
     /**
      * Without `namespaces` the search covers the standard library and every
-     * project namespace, loaded first, so the answer does not depend on what
-     * an earlier call happened to load.
+     * project namespace, which the search loads itself in this fresh process,
+     * so the answer does not depend on what an earlier call happened to load.
+     * A project that fails to load still gets the standard library, and the
+     * reason in `projectLoadError`.
      *
      * @return array<string, mixed>
      */
     private function doc(ToolArguments $arguments): array
     {
+        $search = $arguments->requiredString('search');
         $namespaces = $arguments->optionalStringList('namespaces');
-        $loadError = $namespaces === [] ? $this->loadProjectNamespaces() : null;
-        $result = ['matches' => $this->apiFacade->searchFunctionDocs($arguments->requiredString('search'), $namespaces)];
+        if ($namespaces !== []) {
+            return ['matches' => $this->apiFacade->searchFunctionDocs($search, $namespaces)];
+        }
 
-        return $loadError === null ? $result : [...$result, 'projectLoadError' => $loadError];
-    }
-
-    private function loadProjectNamespaces(): ?string
-    {
         try {
-            $this->runFacade->loadPhelNamespaces();
-            $namespaces = $this->runFacade->getDependenciesForNamespace(
-                $this->runFacade->getAllPhelDirectories(),
-                $this->runFacade->getAllNamespaces(),
-            );
-            foreach ($namespaces as $namespace) {
-                $this->runFacade->evalFile($namespace);
-            }
-
-            return null;
+            return ['matches' => $this->apiFacade->searchFunctionDocs($search, [], $this->runFacade->getAllNamespaces())];
         } catch (Throwable $throwable) {
-            return $throwable->getMessage();
+            return [
+                'matches' => $this->apiFacade->searchFunctionDocs($search),
+                'projectLoadError' => $throwable->getMessage(),
+            ];
         }
     }
 }

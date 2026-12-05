@@ -258,10 +258,11 @@ final class McpCommandTest extends TestCase
             $this->call(6, 'references', ['namespace' => 'app.calc', 'symbol' => 'add']),
             $this->call(7, 'complete', ['source' => "(ns app.main)\n(reduce-", 'line' => 2, 'col' => 9]),
             $this->call(8, 'analyze', ['path' => 'src/app/main.phel']),
-        ], $project, 8);
+            $this->call(9, 'doc', ['search' => 'app.calc/add']),
+        ], $project, 9);
 
         self::assertSame(0, $run['exitCode'], $run['stderr']);
-        [$passing, $failing, $lint, $doc, $resolve, $references, $complete, $analyze] = array_column($run['lines'], 'result');
+        [$passing, $failing, $lint, $doc, $resolve, $references, $complete, $analyze, $projectDoc] = array_column($run['lines'], 'result');
 
         self::assertFalse($passing['isError'], json_encode($passing, JSON_THROW_ON_ERROR));
         self::assertSame(['tests' => 1, 'failures' => 0, 'errors' => 0, 'skipped' => 0], $passing['structuredContent']['counts']);
@@ -275,6 +276,7 @@ final class McpCommandTest extends TestCase
         self::assertNotEmpty(array_filter($referenceUris, static fn(string $uri): bool => str_ends_with($uri, 'main.phel')), 'the calc/add use through its alias');
         self::assertContains('reduce-kv', array_column($complete['structuredContent']['completions'], 'label'));
         self::assertSame([], $analyze['structuredContent']['diagnostics']);
+        self::assertSame('app.calc/add', $projectDoc['structuredContent']['matches'][0]['name'], 'doc loads the project in its child');
     }
 
     public function test_project_code_that_writes_stdout_and_exits_cannot_take_the_server_down(): void
