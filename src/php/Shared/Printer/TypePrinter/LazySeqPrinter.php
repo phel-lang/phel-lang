@@ -13,13 +13,25 @@ use Phel\Shared\Printer\PrinterInterface;
  */
 final readonly class LazySeqPrinter implements TypePrinterInterface
 {
-    public function __construct(private PrinterInterface $printer) {}
+    use RealizedElementsTrait;
+
+    /**
+     * @param bool $realizedOnly print only what is already realized, never running user code
+     */
+    public function __construct(
+        private PrinterInterface $printer,
+        private bool $realizedOnly = false,
+    ) {}
 
     /**
      * @param LazySeqInterface<mixed> $form
      */
     public function print(mixed $form): string
     {
+        if ($this->realizedOnly) {
+            return $this->printRealized($form);
+        }
+
         // Realize up to REPL_DISPLAY_LIMIT elements to prevent infinite realization
         $values = [];
         $count = 0;
@@ -40,6 +52,17 @@ final readonly class LazySeqPrinter implements TypePrinterInterface
         // so reading `@[2 3]` back produced `(deref [2 3])` rather than the
         // sequence it printed (#3113). Clojure prints the realized view the
         // same way, and a lazy sequence is a seq, not a vector.
+        return '(' . implode(' ', $values) . ')';
+    }
+
+    private function printRealized(mixed $form): string
+    {
+        [$elements, $more] = $this->realizedElements($form, LazySeqConfig::REPL_DISPLAY_LIMIT);
+        $values = array_map($this->printer->print(...), $elements);
+        if ($more) {
+            $values[] = '...';
+        }
+
         return '(' . implode(' ', $values) . ')';
     }
 }

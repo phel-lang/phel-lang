@@ -15,12 +15,15 @@ use Phel\Lang\Collections\SequentialEquality;
 use Phel\Lang\EqualizerInterface;
 use Phel\Lang\HasherInterface;
 use Phel\Lang\SeqInterface;
+use RuntimeException;
 
 use Throwable;
 use Traversable;
 
 use function array_slice;
 use function count;
+use function is_string;
+use function sprintf;
 
 /**
  * A chunked lazy sequence that realizes elements in batches for better performance.
@@ -43,12 +46,13 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
      * Set while a seq built by {@see self::fromGenerator()} has not pulled its
      * first chunk: the generator, or the anchor that holds it, or for a
      * `withMeta` copy the seq that holds it, so the generator is read once.
-     * `true` while that pull runs, and the error it threw if it failed, which
-     * every later read throws again.
+     * `true` while that pull runs. If the pull threw, a text naming the error,
+     * for the `RuntimeException` every later read throws: the error itself
+     * would tie the seq to its trace.
      *
-     * @var ChunkedSeq<T>|Generator<int, T>|GeneratorReleaseAnchor|Throwable|true|null
+     * @var ChunkedSeq<T>|Generator<int, T>|GeneratorReleaseAnchor|string|true|null
      */
-    private Generator|self|GeneratorReleaseAnchor|Throwable|true|null $pending = null;
+    private Generator|self|GeneratorReleaseAnchor|string|true|null $pending = null;
 
     private int $pendingChunkSize = 0;
 
@@ -143,6 +147,34 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
         $pending = $this->pending;
 
         return $pending === null || ($pending instanceof self && $pending->isRealized());
+    }
+
+    /**
+     * The values this seq holds and what follows them, or null while its first
+     * chunk is not pulled. What follows is `false` when reaching it would run
+     * the generator. Realizes nothing.
+     *
+     * @internal printers read it to show a seq without running its generator
+     *
+     * @return array{array<int, T>, mixed}|null
+     */
+    public function realizedStep(): ?array
+    {
+        $pending = $this->pending;
+        if ($pending instanceof self) {
+            return $pending->realizedStep();
+        }
+
+        if ($pending !== null) {
+            return null;
+        }
+
+        $thunk = $this->thunk;
+        if (!$thunk instanceof MemoizedThunk) {
+            return [$this->chunk->toArray(), null];
+        }
+
+        return [$this->chunk->toArray(), $thunk->isRealized() ? $thunk->invoke() : false];
     }
 
     /**
@@ -420,7 +452,7 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
                     $pending->next();
                 }
             } catch (Throwable $throwable) {
-                $this->pending = $throwable;
+                $this->pending = sprintf('A generator-backed seq failed on an earlier read with %s: %s', $throwable::class, $throwable->getMessage());
 
                 throw $throwable;
             }
@@ -459,8 +491,8 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
             return;
         }
 
-        if ($pending instanceof Throwable) {
-            throw $pending;
+        if (is_string($pending)) {
+            throw new RuntimeException($pending);
         }
 
         throw new LogicException('A generator-backed seq was read while its own first chunk was being pulled.');

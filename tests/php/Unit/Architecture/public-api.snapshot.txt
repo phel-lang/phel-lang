@@ -2223,7 +2223,7 @@ final class Phel\Shared\PhpAttributeRenderer
   public function render(mixed $specs): array
 
 final readonly class Phel\Shared\Printer\Printer implements Phel\Shared\Printer\PrinterInterface
-  public function __construct(bool $readable, bool $withColor = false)
+  public function __construct(bool $readable, bool $withColor = false, bool $realizedOnly = false)
   public function print(mixed $form): string
   public static function nonReadable(): Phel\Shared\Printer\Printer
   public static function readable(): Phel\Shared\Printer\Printer
@@ -2252,7 +2252,7 @@ final class Phel\Shared\Printer\TypePrinter\BooleanPrinter implements Phel\Share
   public function print(mixed $form): string
 
 final readonly class Phel\Shared\Printer\TypePrinter\ConsPrinter implements Phel\Shared\Printer\TypePrinter\TypePrinterInterface
-  public function __construct(Phel\Shared\Printer\PrinterInterface $printer)
+  public function __construct(Phel\Shared\Printer\PrinterInterface $printer, bool $realizedOnly = false)
   public function print(mixed $form): string
 
 final class Phel\Shared\Printer\TypePrinter\DateTimePrinter implements Phel\Shared\Printer\TypePrinter\TypePrinterInterface
@@ -2267,7 +2267,7 @@ final class Phel\Shared\Printer\TypePrinter\KeywordPrinter implements Phel\Share
   public function print(mixed $form): string
 
 final readonly class Phel\Shared\Printer\TypePrinter\LazySeqPrinter implements Phel\Shared\Printer\TypePrinter\TypePrinterInterface
-  public function __construct(Phel\Shared\Printer\PrinterInterface $printer)
+  public function __construct(Phel\Shared\Printer\PrinterInterface $printer, bool $realizedOnly = false)
   public function print(mixed $form): string
 
 final class Phel\Shared\Printer\TypePrinter\NonPrintableClassPrinter implements Phel\Shared\Printer\TypePrinter\TypePrinterInterface

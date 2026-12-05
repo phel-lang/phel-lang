@@ -24,6 +24,7 @@ use Throwable;
 
 use function count;
 use function dirname;
+use function gc_collect_cycles;
 use function in_array;
 use function memory_get_usage;
 use function method_exists;
@@ -76,6 +77,76 @@ final class LazySeqReleaseTest extends TestCase
 
         $this->assertSame(100_000, $fiber->getReturn());
         $this->assertSame(['released'], $log->getArrayCopy());
+    }
+
+    #[RunInSeparateProcess]
+    public function test_a_long_chain_whose_last_link_failed_is_released(): void
+    {
+        $hasher = $this->hasher;
+        $equalizer = $this->equalizer;
+        $log = new ArrayObject();
+        $marker = $this->marker($log);
+        $seq = new LazySeq($hasher, $equalizer, static function () use ($marker): never {
+            throw new RuntimeException('boom ' . $marker::class);
+        });
+        for ($i = 299_999; $i > 0; --$i) {
+            $next = $seq;
+            $seq = new LazySeq($hasher, $equalizer, static fn(): Cons => new Cons($hasher, $equalizer, $i, $next));
+        }
+
+        unset($next, $marker);
+
+        for ($round = 0; $round < 2; ++$round) {
+            try {
+                $this->walk($seq);
+                $this->fail('the last link throws');
+            } catch (RuntimeException $runtimeException) {
+                $this->assertStringStartsWith('boom', $runtimeException->getMessage());
+            }
+        }
+
+        unset($seq, $runtimeException);
+
+        $this->assertSame(['released'], $log->getArrayCopy());
+    }
+
+    /**
+     * The error's trace holds the seq as an argument of `walk()`, and with
+     * `$inError` the error holds it too. Keeping the error would make the
+     * chain a cycle, kept alive until the collector frees it recursively.
+     */
+    #[RunInSeparateProcess]
+    #[DataProvider('failedGeneratorSeqs')]
+    public function test_a_long_generator_seq_whose_last_element_failed_is_released(string $class, bool $inError): void
+    {
+        $log = new ArrayObject();
+        $holder = new ArrayObject();
+        $seq = $class::fromGenerator($this->hasher, $this->equalizer, $this->intsThenThrow(300_000, $this->marker($log), $inError ? $holder : null));
+        $holder['seq'] = $seq;
+
+        for ($round = 0; $round < 2; ++$round) {
+            try {
+                $this->walk($seq);
+                $this->fail('the last element throws');
+            } catch (RuntimeException) {
+            }
+        }
+
+        unset($seq, $holder);
+
+        $this->assertSame(['released'], $log->getArrayCopy());
+        gc_collect_cycles();
+    }
+
+    /**
+     * @return iterable<string, array{class-string, bool}>
+     */
+    public static function failedGeneratorSeqs(): iterable
+    {
+        yield 'lazy seq' => [LazySeq::class, false];
+        yield 'lazy seq, held by its error' => [LazySeq::class, true];
+        yield 'chunked seq' => [ChunkedSeq::class, false];
+        yield 'chunked seq, held by its error' => [ChunkedSeq::class, true];
     }
 
     #[RunInSeparateProcess]
@@ -422,6 +493,39 @@ final class LazySeqReleaseTest extends TestCase
 
         $this->assertSame(0, $process->exitCode, $process->stderr);
         $this->assertSame('freed', $process->stdout);
+    }
+
+    public function test_an_anchored_seq_whose_first_pull_fails_names_that_error_on_later_reads(): void
+    {
+        $pulls = new ArrayObject();
+        new ReflectionProperty(ChunkedSeq::class, 'untilAnchor')->setValue(null, 1);
+        $seq = ChunkedSeq::fromGenerator($this->hasher, $this->equalizer, (static function () use ($pulls): Generator {
+            $pulls[] = 'pull';
+            if (count($pulls) > 0) {
+                throw new RuntimeException('first pull');
+            }
+
+            yield 1;
+        })());
+        $this->assertInstanceOf(GeneratorReleaseAnchor::class, new ReflectionProperty(ChunkedSeq::class, 'pending')->getValue($seq));
+
+        try {
+            $seq->first();
+            $this->fail('The first read did not throw.');
+        } catch (RuntimeException $runtimeException) {
+            $this->assertSame('first pull', $runtimeException->getMessage());
+        }
+
+        foreach ([static fn(ChunkedSeq $s): mixed => $s->first(), static fn(ChunkedSeq $s): mixed => $s->toArray()] as $read) {
+            try {
+                $read($seq);
+                $this->fail('A later read did not throw.');
+            } catch (RuntimeException $runtimeException) {
+                $this->assertSame('A generator-backed seq failed on an earlier read with RuntimeException: first pull', $runtimeException->getMessage());
+            }
+        }
+
+        $this->assertSame(['pull'], $pulls->getArrayCopy());
     }
 
     public function test_an_ordinary_generator_seq_carries_no_destructor(): void
@@ -1076,6 +1180,32 @@ final class LazySeqReleaseTest extends TestCase
         // chain, not when the generator finishes. A given `$last` takes its
         // place, to close a cycle through the seq.
         yield $last ?? $this->marker($log);
+    }
+
+    /**
+     * The marker first, so it is freed with the head of the chain, then ints,
+     * then an error in place of the last element, holding `$holder`.
+     *
+     * @param ArrayObject<string, mixed>|null $holder
+     *
+     * @return Generator<int, int|object>
+     */
+    private function intsThenThrow(int $n, object $marker, ?ArrayObject $holder = null): Generator
+    {
+        yield $marker;
+        for ($i = 1; $i < $n - 1; ++$i) {
+            yield $i;
+        }
+
+        throw new class($holder) extends RuntimeException {
+            /**
+             * @param ArrayObject<string, mixed>|null $held
+             */
+            public function __construct(public readonly ?ArrayObject $held)
+            {
+                parent::__construct('boom');
+            }
+        };
     }
 
     /**

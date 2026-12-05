@@ -13,13 +13,31 @@ use Phel\Shared\Printer\PrinterInterface;
  */
 final readonly class ConsPrinter implements TypePrinterInterface
 {
-    public function __construct(private PrinterInterface $printer) {}
+    use RealizedElementsTrait;
+
+    /**
+     * @param bool $realizedOnly print only what is already realized, never running user code
+     */
+    public function __construct(
+        private PrinterInterface $printer,
+        private bool $realizedOnly = false,
+    ) {}
 
     /**
      * @param Cons<mixed> $form
      */
     public function print(mixed $form): string
     {
+        if ($this->realizedOnly) {
+            [$elements, $more] = $this->realizedElements($form, LazySeqConfig::REPL_DISPLAY_LIMIT);
+            $values = array_map($this->printer->print(...), $elements);
+            if ($more) {
+                $values[] = '...';
+            }
+
+            return '(' . implode(' ', $values) . ')';
+        }
+
         $values = [];
         $count = 0;
         $limit = LazySeqConfig::REPL_DISPLAY_LIMIT;

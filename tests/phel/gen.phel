@@ -39,7 +39,7 @@
 
 (deftest test-char-alpha
   (let [vs (g/sample g/char-alpha 50 {:seed fixed-seed})]
-    (is (every? (fn [c] (php/preg_match "/^[A-Za-z]$/" c)) vs))))
+    (is (every? (fn [c] (= 1 (php/preg_match "/^[A-Za-z]$/" c))) vs))))
 
 (deftest test-string-alpha
   (let [vs (g/sample g/string-alpha 50 {:size 8 :seed fixed-seed})]

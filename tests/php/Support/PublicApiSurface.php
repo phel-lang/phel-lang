@@ -8,6 +8,7 @@ use BackedEnum;
 use Phel\Api\ApiFacade;
 use Phel\Balance\BalanceFacade;
 use Phel\Fiber\FiberFacade;
+use Phel\Lang\Collections\LazySeq\ChunkedSeq;
 use Phel\Lang\Collections\LazySeq\GeneratorReleaseAnchor;
 use Phel\Lang\Collections\LazySeq\LazySeq;
 use Phel\Lang\Collections\LazySeq\MemoizedThunk;
@@ -262,6 +263,9 @@ final readonly class PublicApiSurface
             FrameworkNamespaces::class . '::isPhel',
             LazySeq::class . '::fromCons',
             LazySeq::class . '::realizedCell',
+            LazySeq::class . '::realizedValue',
+            ChunkedSeq::class . '::realizedStep',
+            MemoizedThunk::class . '::isRealized',
             LazySeq::class . '::__destruct',
             MemoizedThunk::class . '::__destruct',
             PersistentList::class . '::detachRest',
