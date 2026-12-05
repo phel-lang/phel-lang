@@ -21,6 +21,8 @@ use function count;
  * Sequential: equal to, and hashed like, an ordered collection of the
  * elements it yields. Each `equals()` or `hash()` re-runs the transducer, so
  * its side effects repeat, and hashing an infinite eduction never returns.
+ * An eduction used as a key or compared more than once needs a repeatable
+ * source and transducer: a generator source cannot be traversed twice.
  *
  * @implements IteratorAggregate<int, mixed>
  */
