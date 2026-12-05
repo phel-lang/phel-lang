@@ -128,6 +128,10 @@ final class PersistentList extends AbstractType implements PersistentListInterfa
     #[NoDiscard('the result is a new instance, the receiver is unchanged')]
     public function pop(): PersistentListInterface
     {
+        if ($this->count === 1) {
+            return $this->rest->withMeta($this->meta);
+        }
+
         return $this->rest;
     }
 
