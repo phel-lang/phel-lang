@@ -56,8 +56,8 @@ final readonly class ExceptionArgsPrinter implements ExceptionArgsPrinterInterfa
     }
 
     /**
-     * Printing realizes a lazy seq, and a seq whose body threw throws again,
-     * often the very error being reported.
+     * The printer runs no lazy seq body, but a value's own `__toString` can
+     * still throw, and the report must survive it.
      */
     private function printArg(mixed $arg): string
     {

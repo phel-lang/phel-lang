@@ -493,6 +493,17 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
     }
 
     /**
+     * Whatever the thunk returned, once {@see self::isRealized()} is true.
+     * Realizes nothing.
+     *
+     * @internal printers read it to show a seq without running its body
+     */
+    public function realizedValue(): mixed
+    {
+        return $this->fn === null ? $this->realized : null;
+    }
+
+    /**
      * @return T|null
      */
     public function first()

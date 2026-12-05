@@ -139,6 +139,34 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
     }
 
     /**
+     * The values this seq holds and what follows them, or null while its first
+     * chunk is not pulled. What follows is `false` when reaching it would run
+     * the generator. Realizes nothing.
+     *
+     * @internal printers read it to show a seq without running its generator
+     *
+     * @return array{array<int, T>, mixed}|null
+     */
+    public function realizedStep(): ?array
+    {
+        $pending = $this->pending;
+        if ($pending instanceof self) {
+            return $pending->realizedStep();
+        }
+
+        if ($pending !== null) {
+            return null;
+        }
+
+        $thunk = $this->thunk;
+        if (!$thunk instanceof MemoizedThunk) {
+            return [$this->chunk->toArray(), null];
+        }
+
+        return [$this->chunk->toArray(), $thunk->isRealized() ? $thunk->invoke() : false];
+    }
+
+    /**
      * @return T|null
      */
     public function first(): mixed

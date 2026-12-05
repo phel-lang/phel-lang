@@ -184,6 +184,14 @@ final class MemoizedThunk
     }
 
     /**
+     * @internal printers read it to show a seq without running its thunk
+     */
+    public function isRealized(): bool
+    {
+        return $this->realized;
+    }
+
+    /**
      * Invokes the thunk if not already invoked, and returns the memoized result.
      *
      * @return mixed The result of invoking the thunk

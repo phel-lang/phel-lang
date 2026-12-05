@@ -101,7 +101,7 @@ final class CommandFactory extends AbstractFactory
             $this->createFilePositionExtractor(),
             $this->createInternalPathDetector(),
             $this->createExceptionHintResolver(),
-            Printer::readable(),
+            new Printer(readable: true, realizedOnly: true),
             new RuntimeArityMessage(new CompiledFnName(new Munge())),
             $this->getConfig()->getStaleOutputHint(),
         );
@@ -131,7 +131,7 @@ final class CommandFactory extends AbstractFactory
     public function createExceptionPrinter(): ExceptionPrinterInterface
     {
         return new TextExceptionPrinter(
-            new ExceptionArgsPrinter(Printer::readable()),
+            new ExceptionArgsPrinter(new Printer(readable: true, realizedOnly: true)),
             NoColor::style(),
             new CompiledFnName(new Munge()),
             $this->createFilePositionExtractor(),

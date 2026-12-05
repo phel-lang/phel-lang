@@ -164,6 +164,15 @@ final class RuntimeErrorReportShapeTest extends AbstractTestCommand
         self::assertDoesNotMatchRegularExpression('~\[PHEL\d{3}\]~', $output);
     }
 
+    public function test_reporting_an_error_from_a_lazy_body_runs_no_body_again(): void
+    {
+        $output = $this->reportFor('lazy-body-error-script.phel');
+
+        self::assertSame(1, substr_count($output, 'tail body run'));
+        self::assertStringContainsString('(lazy-body-error-script/run (1 ...))', $output);
+        self::assertStringContainsString('data: {:rest (...)}', $output);
+    }
+
     private function reportFor(string $fixture, bool $stackTrace = false): string
     {
         $key = $fixture . ($stackTrace ? '|stack-trace' : '');
