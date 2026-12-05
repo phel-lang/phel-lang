@@ -310,7 +310,12 @@ final class CoreSeqBench extends CoreBenchCase
      * measure the call and the lazy-seq construction, not the realization, so a
      * regression in the dispatch is not hidden behind the elements.
      *
+     * Dropping the seq now runs the destructor that frees long chains without
+     * a segfault (#4030), so the budget is wider than the default 25%.
+     *
      * @Revs(1000)
+     *
+     * @Assert("mode(variant.time.avg) <= mode(baseline.time.avg) +/- 45%")
      */
     public function bench_map_unrealized(): void
     {
@@ -318,7 +323,12 @@ final class CoreSeqBench extends CoreBenchCase
     }
 
     /**
+     * Dropping the seq now runs the destructor that frees long chains without
+     * a segfault (#4030), so the budget is wider than the default 25%.
+     *
      * @Revs(1000)
+     *
+     * @Assert("mode(variant.time.avg) <= mode(baseline.time.avg) +/- 45%")
      */
     public function bench_filter_unrealized(): void
     {
@@ -541,7 +551,12 @@ final class CoreSeqBench extends CoreBenchCase
      * Floor-subtracted, same process: `concat` 2.22μs to 0.73μs, `dissoc`
      * 2.27μs to 0.98μs, `swap!` 1.75μs to 0.58μs at one extra argument.
      *
+     * Dropping the seq now runs the destructor that frees long chains without
+     * a segfault (#4030), so the budget is wider than the default 25%.
+     *
      * @Revs(1000)
+     *
+     * @Assert("mode(variant.time.avg) <= mode(baseline.time.avg) +/- 45%")
      */
     public function bench_concat_two(): void
     {
