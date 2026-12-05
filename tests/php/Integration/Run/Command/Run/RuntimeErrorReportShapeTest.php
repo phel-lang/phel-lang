@@ -10,6 +10,7 @@ use PhelTest\Support\Subprocess;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function dirname;
+use function ini_get;
 use function preg_quote;
 
 use const PHP_BINARY;
@@ -169,8 +170,11 @@ final class RuntimeErrorReportShapeTest extends AbstractTestCommand
         $output = $this->reportFor('lazy-body-error-script.phel');
 
         self::assertSame(1, substr_count($output, 'tail body run'));
-        self::assertStringContainsString('(lazy-body-error-script/run (1 ...))', $output);
         self::assertStringContainsString('data: {:rest (...)}', $output);
+        self::assertStringContainsString('(lazy-body-error-script/run', $output);
+        if (ini_get('zend.exception_ignore_args') !== '1') {
+            self::assertStringContainsString('(lazy-body-error-script/run (1 ...))', $output);
+        }
     }
 
     private function reportFor(string $fixture, bool $stackTrace = false): string
