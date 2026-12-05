@@ -150,9 +150,15 @@ This is a convenience function for converting strings to character sequences. Pr
   `/` between them and is longer than `//` reads as a regex. `\"//\"` and
   `\"/usr/local/\"` are literal; `\"/local/\"` is still a regex (#4026)."
   [match]
-  (if (and (php/str_starts_with match "/")
-           (php/=== 1 (php/preg_match #"(?s)\A/(?:[^\\/]|\\.)+/\z" match)))
-    match
+  (if (php/str_starts_with match "/")
+    ;; Possessive, so a long pattern cannot exhaust the PCRE JIT stack.
+    (let [shape (php/preg_match #"(?s)\A/(?:[^\\/]++|\\.)++/\z" match)]
+      (cond
+        (php/=== 1 shape)     match
+        (php/=== false shape) (throw (new RuntimeException
+                                          (str "replace: cannot tell whether the match is a regex: "
+                                               (php/preg_last_error_msg))))
+        :else                 (format "/%s/" (php/preg_quote match "/"))))
     (format "/%s/" (php/preg_quote match "/"))))
 
 (defn- replace-by-lookup

@@ -44,3 +44,10 @@
   (is (= "-a-b-" (s/replace "ab" #"" "-")))
   (is (= "-ab" (s/replace-first "ab" #"" "-")))
   (is (= "-a-b-" (s/replace "ab" (re-pattern "") "-"))))
+
+(deftest test-a-long-regex-stays-a-regex
+  (let [alternatives (s/join "|" (map #(str "word" %) (range 3000)))
+        pattern      (str "/" alternatives "/")]
+    (is (> (count pattern) 20000))
+    (is (= "a Z999 b" (s/replace "a word2999 b" pattern "Z")))
+    (is (= "a Z999 b" (s/replace-first "a word2999 b" pattern "Z")))))
