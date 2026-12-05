@@ -34,11 +34,11 @@ final class EvalToolTest extends TestCase
 
         $result = new EvalTool(new WorkerClient($runner, '_worker'))->call(new ToolArguments(['code' => '(+ 1 2)']), CancellationToken::none());
 
-        self::assertSame(['task' => 'eval', 'arguments' => ['code' => '(+ 1 2)'], 'timeLimitSeconds' => 35], $request);
+        self::assertSame(['task' => 'eval', 'arguments' => ['code' => '(+ 1 2)'], 'timeLimitSeconds' => 35, 'memoryLimit' => '1G'], $request);
         self::assertSame('_worker', $runner->calls[0]['arguments'][0]);
         self::assertSame(30, $runner->calls[0]['timeout']);
         self::assertFalse($result->isError);
-        self::assertSame(['value' => '3', 'output' => "hi\n"], $result->payload);
+        self::assertSame(['value' => '3', 'output' => "hi\n", 'stderr' => ''], $result->payload);
         self::assertFileDoesNotExist($runner->calls[0]['arguments'][1]);
         self::assertFileDoesNotExist($runner->calls[0]['arguments'][2]);
     }

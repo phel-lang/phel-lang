@@ -32,7 +32,21 @@ final readonly class EvalWorker
         $result = $this->runFacade->structuredEval($code, new CompileOptions()->setStartingLine(1));
 
         if ($result->success) {
-            return ['success' => true, 'value' => $this->print($result->value), 'output' => $result->output];
+            try {
+                $value = Printer::readable()->print($result->value);
+            } catch (Throwable $throwable) {
+                // A lazy value that throws while it is realized for printing
+                // failed the evaluation, as it does at the REPL.
+                return [
+                    'success' => false,
+                    'error' => $throwable->getMessage(),
+                    'exceptionClass' => $throwable::class,
+                    'phase' => 'print',
+                    'output' => $result->output,
+                ];
+            }
+
+            return ['success' => true, 'value' => $value, 'output' => $result->output];
         }
 
         $error = $result->error;
@@ -66,14 +80,5 @@ final readonly class EvalWorker
     private function oneBased(?int $column): ?int
     {
         return $column === null ? null : $column + 1;
-    }
-
-    private function print(mixed $value): string
-    {
-        try {
-            return Printer::readable()->print($value);
-        } catch (Throwable $throwable) {
-            return '#<unprintable: ' . $throwable->getMessage() . '>';
-        }
     }
 }

@@ -74,18 +74,20 @@ final readonly class EvalTool implements ToolInterface
         [$outcome, $payload] = $this->worker->run(WorkerTasks::EVAL, ['code' => $code], $timeout, $cancellation);
 
         return ProcessFailure::unfinished($outcome, 'Evaluation', $timeout)
-            ?? $this->toResult($payload, $outcome->stdout)
+            ?? $this->toResult($payload, $outcome->stdout, $outcome->stderr)
             ?? ProcessFailure::noResult($outcome, 'The evaluation process');
     }
 
     /**
      * The worker captures what the code prints; the child's stdout holds what
      * bypassed that capture (a direct write to `php://stdout`), so both count
-     * as output.
+     * as output, the bypassing writes first: two streams keep no common
+     * order. What the child wrote to stderr (warnings, `php/STDERR`) comes
+     * back as `stderr`.
      *
      * @param array<string, mixed>|null $payload
      */
-    private function toResult(?array $payload, string $stdout): ?ToolResult
+    private function toResult(?array $payload, string $stdout, string $stderr): ?ToolResult
     {
         if ($payload === null) {
             return null;
@@ -95,6 +97,7 @@ final readonly class EvalTool implements ToolInterface
         unset($payload['success']);
         $output = $payload['output'] ?? '';
         $payload['output'] = TextLimit::head($stdout . (is_string($output) ? $output : ''));
+        $payload['stderr'] = TextLimit::tail($stderr);
         if (is_string($payload['value'] ?? null)) {
             $payload['value'] = TextLimit::head($payload['value']);
         }
