@@ -80,9 +80,11 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
             // `cons()` wraps its result in another `LazySeq` holding another
             // thunk, so that spelling allocated two `LazySeq`s and two closures
             // per element and put a second thunk call between the caller and
-            // the value. `fromGenerator` does not pull from the generator, so
-            // building the tail here is still lazy. Realizing 64 elements of a
-            // `concat` went from 95.9μs to 61.4μs.
+            // the value. Building the tail does not pull from the generator, so
+            // it is still lazy. Realizing 64 elements of a `concat` went from
+            // 95.9μs to 61.4μs. Built inline rather than through `tailOf()`:
+            // `map` and `filter` return this unrealized, and the extra call
+            // frame measured at 7% to 11% on that path.
             static function () use ($generator, $hasher, $equalizer): ?SeqInterface {
                 if (!$generator->valid()) {
                     return null;
@@ -90,14 +92,8 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
 
                 /** @var TValue $value valid() was checked, so this is a yielded value. */
                 $value = $generator->current();
-                $generator->next();
 
-                return new Cons(
-                    $hasher,
-                    $equalizer,
-                    $value,
-                    self::fromGenerator($hasher, $equalizer, $generator),
-                );
+                return new Cons($hasher, $equalizer, $value, self::tailOf($hasher, $equalizer, $generator));
             },
             $meta,
         );
@@ -468,6 +464,46 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
         }
 
         return LazySeqEquality::walkPairwise($this->getIterator(), $otherIter, $this->equalizer);
+    }
+
+    /**
+     * The rest of a {@see self::fromGenerator()} seq after the element the
+     * generator is on.
+     *
+     * The tail advances the generator when it is realized, not when the head
+     * is: `next()` resumes the generator body, which for `map` or `filter` runs
+     * user code on the following element. Advancing right after reading the
+     * head made `(take 2 (map f xs))` call `f` three times (#4007).
+     *
+     * @template TValue
+     *
+     * @param Generator<mixed, TValue> $generator
+     *
+     * @return self<TValue>
+     */
+    private static function tailOf(
+        HasherInterface $hasher,
+        EqualizerInterface $equalizer,
+        Generator $generator,
+    ): self {
+        /** @var self<TValue> $result */
+        $result = new self(
+            $hasher,
+            $equalizer,
+            static function () use ($generator, $hasher, $equalizer): ?SeqInterface {
+                $generator->next();
+                if (!$generator->valid()) {
+                    return null;
+                }
+
+                /** @var TValue $value valid() was checked, so this is a yielded value. */
+                $value = $generator->current();
+
+                return new Cons($hasher, $equalizer, $value, self::tailOf($hasher, $equalizer, $generator));
+            },
+        );
+
+        return $result;
     }
 
     /**

@@ -479,6 +479,22 @@
     (first one)
     (is (= 1 @fires) "single-cell lazy-seq realizes its thunk exactly once")))
 
+(deftest test-lazy-map-realizes-no-lookahead
+  ;; Realizing a cell of a lazy map must not run the mapper on the next
+  ;; element (#4007). `map` and `filter` do not chunk, so the count is exact.
+  (let [calls (atom 0)
+        xs    (map (fn [x] (swap! calls inc) x) (vec (range 9)))]
+    (is (= [0 1] (vec (take 2 xs))) "take returns the first two mapped values")
+    (is (= 2 @calls) "take 2 calls the mapper twice"))
+  (let [calls (atom 0)
+        xs    (map (fn [x] (swap! calls inc) x) [1 2 3])]
+    (first xs)
+    (is (= 1 @calls) "first calls the mapper once"))
+  (let [calls (atom 0)
+        xs    (filter (fn [x] (swap! calls inc) (odd? x)) [1 2 3 4 5])]
+    (is (= [1] (vec (take 1 xs))) "take 1 of a filter returns the first match")
+    (is (= 1 @calls) "take 1 of a filter tests one element")))
+
 (deftest test-compact
   (is (= [1 2 3] (compact [1 nil 2 nil 3])) "compact removes nil by default")
   (is (= [1 2 3] (compact [1 0 2 false 3] 0 false)) "compact removes specified values")

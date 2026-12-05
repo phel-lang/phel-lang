@@ -140,7 +140,12 @@ string: `capitalize`, `lower-case`, `upper-case`, `starts-with?`, `ends-with?`,
 ClojureScript, Basilisp and ClojureCLR; the JVM's coercing `:default` branch is
 the outlier.
 
-## 6. `sort-by` calls its key function once per element
+## 6. User functions can run fewer times
+
+Results match Clojure in both cases below. Only the number of calls differs,
+which a pure function cannot observe and one with side effects can.
+
+### `sort-by` calls its key function once per element
 
 Clojure's `sort-by` builds a comparator that applies `keyfn` to both arguments,
 so the key function runs twice per comparison, O(n log n) times. Phel computes
@@ -158,6 +163,21 @@ grow as `n log n` while the computed keys grow as `n`.
 
 `sort` is unaffected. It applies the comparator to elements directly and there
 is no key function to call.
+
+### How many elements a lazy seq realizes is unspecified
+
+On the JVM, a lazy seq over a vector or `range` is chunked: realizing one element
+realizes its whole chunk of 32. `(take 2 (map f (vec (range 9))))` calls `f`
+nine times in Clojure. Phel does not follow Clojure's chunk boundaries. `map`,
+`filter`, `concat`, `distinct` and `reductions` realize one element at a time,
+so the same form calls `f` twice
+([#4007](https://github.com/phel-lang/phel-lang/issues/4007)). Others, such as
+`keep`, `mapcat`, `take-while` and `partition-by`, realize in small batches and
+may call their function a few elements ahead.
+
+Clojure does not promise a count, and neither does Phel: a later release may
+realize more or fewer elements. Code that needs a side effect to run a set
+number of times should use `doseq`, `run!` or `dotimes` instead of a lazy seq.
 
 ## 7. Host interop
 
