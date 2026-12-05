@@ -18,7 +18,8 @@ use function in_array;
 use function is_array;
 use function json_decode;
 use function preg_split;
-use function str_starts_with;
+use function strpos;
+use function substr;
 use function trim;
 
 use const JSON_THROW_ON_ERROR;
@@ -89,18 +90,20 @@ final readonly class LintTool implements ToolInterface
     {
         $lines = preg_split('/\R/', trim($stdout)) ?: [];
         for ($i = count($lines) - 1; $i >= 0; --$i) {
-            if (!str_starts_with($lines[$i], '[')) {
-                continue;
-            }
+            // Project output without a trailing newline runs into the list on
+            // the same line, so try each `[` from the left.
+            $offset = 0;
+            while (($start = strpos($lines[$i], '[', $offset)) !== false) {
+                $offset = $start + 1;
+                try {
+                    $decoded = json_decode(substr($lines[$i], $start), true, 512, JSON_THROW_ON_ERROR);
+                } catch (JsonException) {
+                    continue;
+                }
 
-            try {
-                $decoded = json_decode($lines[$i], true, 512, JSON_THROW_ON_ERROR);
-            } catch (JsonException) {
-                continue;
-            }
-
-            if (is_array($decoded) && array_is_list($decoded)) {
-                return $decoded;
+                if (is_array($decoded) && array_is_list($decoded)) {
+                    return $decoded;
+                }
             }
         }
 

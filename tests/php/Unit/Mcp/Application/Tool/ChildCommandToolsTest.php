@@ -99,6 +99,16 @@ final class ChildCommandToolsTest extends TestCase
         self::assertSame(['diagnostics' => [['code' => 'phel/x', 'startLine' => 1]]], $result->payload);
     }
 
+    public function test_lint_reads_its_list_after_output_without_a_trailing_newline(): void
+    {
+        $stdout = 'raw [stdout' . '[{"code":"phel/x","startLine":1}]' . "\n";
+        $runner = new FakePhelProcessRunner(static fn(): ProcessOutcome => new ProcessOutcome(1, $stdout, ''));
+
+        $result = new LintTool($runner)->call(new ToolArguments([]), CancellationToken::none());
+
+        self::assertSame(['diagnostics' => [['code' => 'phel/x', 'startLine' => 1]]], $result->payload);
+    }
+
     public function test_lint_that_cannot_run_is_a_tool_error(): void
     {
         $runner = new FakePhelProcessRunner(static fn(): ProcessOutcome => new ProcessOutcome(2, '', 'Bad config'));
