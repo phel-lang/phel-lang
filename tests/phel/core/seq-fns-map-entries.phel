@@ -77,3 +77,13 @@
   (is (= [] (take 1 {})))
   (is (= [] (rest {})))
   (is (nil? (last {}))))
+
+(deftest test-a-map-entry-is-a-sequential-collection
+  ;; #4037: Clojure's MapEntry is a vector, so it is sequential? and coll?.
+  (foreach [e [(first {:a 1}) (map-entry :a 1) (first (sorted-map :a 1))]]
+    (is (true? (sequential? e)) "sequential?")
+    (is (true? (coll? e)) "coll?"))
+  (is (= [:a 1 :b 2] (vec (flatten (seq {:a 1 :b 2})))) "flatten over a map's entries")
+  (is (= 1 (get-in [(first {:a 1})] [0 1] :nf)) "get-in with a literal path")
+  (is (= 1 (let [ks [0 1]] (get-in [(first {:a 1})] ks :nf))) "get-in with a runtime path")
+  (is (nil? (empty (first {:a 1}))) "empty is nil, as for Clojure's MapEntry"))

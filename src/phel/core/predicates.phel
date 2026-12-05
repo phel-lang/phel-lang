@@ -533,12 +533,16 @@ A non-countable iterable (an `eduction` pipeline, a PHP generator) is answered b
   [coll]
   (let [empty-coll (cond
                      (nil? coll)                                      nil
+                     ;; Before `vector?`, which accepts an entry: Clojure's
+                     ;; MapEntry has no empty value.
+                     (php/instanceof coll MapEntry)                   nil
                      (vector? coll)                                   []
                      (map? coll)                                      {}
                      (php/instanceof coll PersistentHashSetInterface) (hash-set)
                      (list? coll)                                     '()
                      (php/instanceof coll LazySeqInterface)           '()
                      (php/instanceof coll Cons)                       '()
+                     (php/instanceof coll PersistentQueue)            (Phel/queue)
                      (php-array? coll)                                (php-indexed-array)
                      :else                                            nil)]
     (if (and empty-coll (php/instanceof coll MetaInterface))
@@ -630,19 +634,21 @@ Indexed sequences include lists, vectors, and indexed PHP arrays."
       (php/is_array x)))
 
 (defn sequential?
-  "Returns true if `x` is a sequential collection (vector, list, lazy sequence, or a `Cons` cell such as `(next (concat [1 2] []))`), false otherwise. Sequential collections maintain insertion order and support indexed or linear access. Maps, sets, and structs are not sequential, matching Clojure's `Sequential` marker."
+  "Returns true if `x` is a sequential collection (vector, list, lazy sequence, a `Cons` cell such as `(next (concat [1 2] []))`, a map entry, or a queue), false otherwise. Sequential collections maintain insertion order and support indexed or linear access. Maps, sets, and structs are not sequential, matching Clojure's `Sequential` marker."
   {:example "(sequential? [1 2 3]) ; => true\n(sequential? {:a 1}) ; => false"
    :see-also ["coll?" "vector?" "list?" "seq?"]}
   [x]
   (or (php/instanceof x PersistentVectorInterface)
       (php/instanceof x PersistentListInterface)
       (php/instanceof x LazySeqInterface)
-      (php/instanceof x Cons)))
+      (php/instanceof x Cons)
+      (php/instanceof x MapEntry)
+      (php/instanceof x PersistentQueue)))
 
 (defn coll?
   "Returns true if `x` is a persistent collection (vector, list, hash-map
-   including sorted-map, struct, set including sorted-set, lazy-seq, or a
-   `Cons` seq cell) and false otherwise. Strings, numbers, `nil`, booleans, keywords, symbols,
+   including sorted-map, struct, set including sorted-set, lazy-seq, a
+   `Cons` seq cell, a map entry, or a queue) and false otherwise. Strings, numbers, `nil`, booleans, keywords, symbols,
    and plain PHP arrays are not considered collections, matching Clojure's
    `IPersistentCollection` membership."
   {:example "(coll? [1 2 3]) ; => true\n(coll? \"abc\") ; => false"
@@ -653,7 +659,9 @@ Indexed sequences include lists, vectors, and indexed PHP arrays."
       (php/instanceof x PersistentMapInterface)
       (php/instanceof x PersistentHashSetInterface)
       (php/instanceof x LazySeqInterface)
-      (php/instanceof x Cons)))
+      (php/instanceof x Cons)
+      (php/instanceof x MapEntry)
+      (php/instanceof x PersistentQueue)))
 
 (defn seqable?
   "Returns true if `(seq x)` is supported: collections (vectors, lists, maps, sets, structs), lazy sequences, strings, PHP arrays, PHP `Traversable` objects, and nil. Returns false for numbers, booleans, keywords, symbols, and other types."

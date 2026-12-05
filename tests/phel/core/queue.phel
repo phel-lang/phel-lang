@@ -47,3 +47,22 @@
                  (recur (pop q) (conj acc (peek q)))))]
     (is (= [:a :b :c] seen) "iteration via peek/pop preserves FIFO order"))
   (is (= 6 (reduce + 0 (queue 1 2 3))) "reduce iterates queue values"))
+
+(deftest test-queue-is-a-sequential-collection
+  ;; #4037: Clojure's PersistentQueue is Sequential and IPersistentCollection.
+  (is (true? (sequential? (queue 1 2))) "sequential?")
+  (is (true? (coll? (queue 1 2))) "coll?")
+  (is (true? (sequential? (queue))) "an empty queue is sequential?"))
+
+(deftest test-queue-empty
+  (let [q (with-meta (queue 1 2) {:tag :q})]
+    (is (queue? (empty q)) "empty returns a queue")
+    (is (= 0 (count (empty q))) "the queue is empty")
+    (is (= {:tag :q} (meta (empty q))) "empty keeps the metadata")))
+
+(deftest test-queue-get-is-not-found
+  ;; Clojure's `get` does not index a queue.
+  (is (nil? (get (queue 1 2) 0)) "get without a default")
+  (is (= :nf (get (queue 1 2) 0 :nf)) "get with a default")
+  (is (= :nf (get-in {:q (queue 1 2)} [:q 0] :nf)) "get-in with a literal path")
+  (is (= :nf (let [ks [:q 0]] (get-in {:q (queue 1 2)} ks :nf))) "get-in with a runtime path"))
