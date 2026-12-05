@@ -366,9 +366,23 @@ Pinned by `tests/php/Unit/Lang/Generators/FileGeneratorTest.php`
 With a regex match, `phel.string/replace` and `replace-first` read a string
 replacement as `preg_replace` does: `$n`, `${n}` and `\n` with up to two
 digits. So with one group, `"$12"` names group 12 and throws `No group 12`,
-where Java reads group 1 followed by `2`. Write `"${1}2"`. A missing group
-throws as in Clojure, and a plain string match replaces literally
-([#4011](https://github.com/phel-lang/phel-lang/issues/4011)).
+where Java reads group 1 followed by `2`. Write `"${1}2"`. Past two digits a
+reference stops: `"$100"` is group 10 followed by `0`, and `"${100}"` is
+literal text. `${name}` names a group as in Java, a name may contain `_`
+(Java rejects it), and a named group past group 99 throws. A name that two
+groups share under `(?J)` throws; under a branch reset `(?|...)` the groups
+share one number, so the name works. One mix is not caught: under `(?J)`, a
+branch reset beside another group of the same name, as in
+`(replace "c" "/(?J)(?|(?<n>a)|(?<n>b))|(?<n>c)/" "[${n}]")`, gives `"[]"`
+instead of throwing. A missing group or name throws as in Clojure, and a plain
+string match replaces literally
+([#4011](https://github.com/phel-lang/phel-lang/issues/4011),
+[#4044](https://github.com/phel-lang/phel-lang/issues/4044)).
+
+A `$` that starts no valid reference stays literal, as PHP reads it, where
+Java throws `IllegalArgumentException`: a lone `"$"`, `"$n"`, `"${n"`, `"${}"`,
+`"${1a}"` and `"${123}"`. So does a trailing backslash. `(replace "ab" #"a"
+"$")` is `"$b"`.
 
 A regex is a string here (see `Pattern objects` below), so these functions
 decide from the shape of a string `match` whether it is a regex. Only a string
