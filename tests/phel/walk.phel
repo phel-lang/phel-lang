@@ -1,5 +1,5 @@
 (ns phel-test.walk
-  (:require phel.test :refer [deftest is])
+  (:require phel.test :refer [deftest is thrown?])
   (:require phel.walk :refer [walk postwalk prewalk postwalk-replace
                               prewalk-replace keywordize-keys stringify-keys]))
 
@@ -22,8 +22,8 @@
       "walk applies outer to the result"))
 
 (deftest test-walk-hash-map
-  (is (= {2 3 4 5} (walk inc identity {1 2 3 4}))
-      "walk applies inner to map keys and values"))
+  (is (= {2 3 4 5} (walk (fn [[k v]] [(inc k) (inc v)]) identity {1 2 3 4}))
+      "walk applies inner to each map entry"))
 
 (deftest test-walk-hash-set
   (is (= (hash-set 2 3 4) (walk inc identity (hash-set 1 2 3)))
@@ -31,13 +31,99 @@
 
 (deftest test-walk-struct
   (let [p      (point 1 2)
-        result (walk #(if (number? %) (inc %) %) identity p)]
-    (is (= {:x 2 :y 3} result)
+        result (walk (fn [[k v]] [k (inc v)]) identity p)]
+    (is (= (point 2 3) result)
         "walk applies inner to struct values")))
 
 (deftest test-walk-non-collection
   (is (= 42 (walk inc identity 42))
       "walk returns non-collections as-is"))
+
+;; ---------------------------------------------
+;; walk keeps the shape clojure.walk keeps (#4040)
+;; ---------------------------------------------
+
+(deftest test-walk-keeps-metadata
+  (let [m {:m 1}]
+    (is (= m (meta (postwalk identity (with-meta [1 2] m)))) "a vector")
+    (is (= m (meta (postwalk identity (with-meta '(1 2) m)))) "a list")
+    (is (= m (meta (postwalk identity (with-meta {:a 1} m)))) "a map")
+    (is (= m (meta (postwalk identity (with-meta #{1 2} m)))) "a set")
+    (is (= m (meta (postwalk identity (with-meta (map inc [1 2]) m)))) "a lazy seq")
+    (is (= m (meta (postwalk identity (with-meta (sorted-map :a 1) m)))) "a sorted map")
+    (is (= m (meta (postwalk identity (with-meta (sorted-set 1) m)))) "a sorted set")
+    (is (= m (meta (postwalk identity (with-meta (point 1 2) m)))) "a struct")
+    (is (= m (meta (postwalk identity (with-meta (conj (queue) 1) m)))) "a queue")
+    (is (= m (meta (prewalk identity (with-meta [1 2] m)))) "prewalk keeps it too")
+    (is (= m (meta (walk inc identity (with-meta [1 2] m)))) "walk keeps it"))
+  (let [tree (postwalk identity {:a (with-meta [(with-meta {:b 1} {:level 2})] {:level 1})})]
+    (is (= {:level 1} (meta (get tree :a))) "on a nested vector")
+    (is (= {:level 2} (meta (first (get tree :a)))) "on a map nested two levels down"))
+  (is (nil? (meta (postwalk identity [1 2]))) "no metadata stays no metadata"))
+
+(deftest test-walk-map-entries
+  (let [seen   (atom [])
+        result (walk (fn [x] (swap! seen conj x) x) identity {:a 1})]
+    (is (= [[:a 1]] (deref seen)) "inner receives one [k v] entry")
+    (is (= {:a 1} result) "the result is the same map")))
+
+(deftest test-walk-inner-call-order
+  (let [seen (atom [])]
+    (postwalk (fn [x] (swap! seen conj x) x) {:a 1})
+    (is (= [:a 1 [:a 1] {:a 1}] (deref seen)) "postwalk: key, value, entry, map"))
+  (let [seen (atom [])]
+    (prewalk (fn [x] (swap! seen conj x) x) {:a 1})
+    (is (= [{:a 1} [:a 1] :a 1] (deref seen)) "prewalk: map, entry, key, value")))
+
+(deftest test-walk-entry-results
+  (is (= {} (walk (fn [_] nil) identity {:a 1})) "nil adds nothing")
+  (is (= {1 :a :z 0} (walk (fn [[k v]] {v k :z 0}) identity {:a 1}))
+      "a map adds each of its entries")
+  (is (= {1 :a 2 :b} (postwalk (fn [x] (if (map-entry? x) [(second x) (first x)] x)) {:a 1 :b 2}))
+      "a walker can swap keys and values through the entry")
+  (is (thrown? \InvalidArgumentException (walk (fn [_] 5) identity {:a 1}))
+      "anything else throws, as conj on a map does"))
+
+(deftest test-walk-typed-map-entry
+  (let [result (walk inc identity (map-entry 1 2))]
+    (is (php/instanceof result Phel.Lang.Collections.Map.MapEntry) "a typed map entry stays one")
+    (is (= [2 3] result) "with its key and value walked")))
+
+(deftest test-walk-struct-stays-struct
+  (let [result (postwalk identity (point 1 2))]
+    (is (struct? result) "the result is a struct")
+    (is (= (point 1 2) result) "equal to the input"))
+  (is (= [(point 2 3)] (postwalk #(if (int? %) (inc %) %) [(point 1 2)]))
+      "a struct nested in a vector stays a struct")
+  (is (struct? (first (postwalk identity [(point 1 2)]))) "and is a struct")
+  (is (= (point 1 2) (walk (fn [_] nil) identity (point 1 2)))
+      "a nil entry keeps the field as it was"))
+
+(deftest test-walk-struct-with-a-new-key
+  (let [result (postwalk-replace {:x :z} (point 1 2))]
+    (is (= {:x 1 :y 2 :z 1} result) "the fields stay and the new key is added")
+    (is (not (struct? result)) "the result is a hash map: a struct has no room for :z")))
+
+(deftest test-walk-sorted-collections
+  (let [result (postwalk identity (sorted-map :b 1 :a 2))]
+    (is (php/instanceof result \Phel\Lang\Collections\SortedMap\PersistentSortedMap) "a sorted map stays sorted")
+    (is (= [:a :b] (keys result)) "in key order"))
+  (let [result (postwalk identity (sorted-set 2 1))]
+    (is (php/instanceof result \Phel\Lang\Collections\SortedSet\PersistentSortedSet) "a sorted set stays sorted")
+    (is (= [1 2] (vec result)) "in order"))
+  (is (= [30 20 10] (keys (postwalk #(if (int? %) (* 10 %) %) (sorted-map-by > 1 :a 2 :b 3 :c))))
+      "a sorted map keeps its comparator after its keys are rewritten")
+  (is (= [30 20 10] (vec (postwalk #(if (int? %) (* 10 %) %) (sorted-set-by > 1 2 3))))
+      "a sorted set keeps its comparator after its elements are rewritten"))
+
+(deftest test-walk-queue
+  (let [result (walk inc identity (conj (queue) 1))]
+    (is (php/instanceof result \Phel\Lang\Collections\Queue\PersistentQueue) "a queue stays a queue")
+    (is (= [2] (vec result)) "holding the walked element"))
+  (is (= [2 3 4] (vec (walk inc identity (conj (queue) 1 2 3)))) "in the same order")
+  (let [result (postwalk #(if (int? %) (inc %) %) {:q (conj (queue) 1 2)})]
+    (is (php/instanceof (get result :q) \Phel\Lang\Collections\Queue\PersistentQueue) "a queue nested in a map is walked")
+    (is (= [2 3] (vec (get result :q))) "and keeps its order")))
 
 ;; ----------------------
 ;; walk over lazy and seq
@@ -200,3 +286,10 @@
   (is (= {"a" {"b" 1}}
          (stringify-keys {:a {:b 1}}))
       "stringify-keys works recursively"))
+
+(deftest test-key-helpers-on-structs-and-sorted-maps
+  (is (= {"x" 1 "y" 2} (stringify-keys (point 1 2))) "a struct becomes a hash map with string keys")
+  (is (= {:x 1 :y 2} (keywordize-keys (point 1 2))) "keywordize-keys turns a struct into a hash map")
+  (is (not (struct? (keywordize-keys (point 1 2)))) "which is no longer a struct")
+  (is (not (php/instanceof (keywordize-keys (sorted-map "a" 1)) \Phel\Lang\Collections\SortedMap\PersistentSortedMap))
+      "a sorted map becomes a hash map"))

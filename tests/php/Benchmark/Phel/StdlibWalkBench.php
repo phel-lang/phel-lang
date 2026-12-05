@@ -51,7 +51,13 @@ final class StdlibWalkBench extends CoreBenchCase
     private mixed $nestedSeq = null;
 
     /**
+     * `walk` hands `inner` each map entry as a `[k v]` vector, as
+     * `clojure.walk` does (#4040). Every pair allocates and walks that vector,
+     * so the budget is wider than the default 25%.
+     *
      * @Revs(1000)
+     *
+     * @Assert("mode(variant.time.avg) <= mode(baseline.time.avg) +/- 100%")
      */
     public function bench_keywordize_keys(): void
     {
@@ -59,7 +65,13 @@ final class StdlibWalkBench extends CoreBenchCase
     }
 
     /**
+     * `walk` hands `inner` each map entry as a `[k v]` vector, as
+     * `clojure.walk` does (#4040). Every pair allocates and walks that vector,
+     * so the budget is wider than the default 25%.
+     *
      * @Revs(1000)
+     *
+     * @Assert("mode(variant.time.avg) <= mode(baseline.time.avg) +/- 100%")
      */
     public function bench_stringify_keys(): void
     {
@@ -69,7 +81,12 @@ final class StdlibWalkBench extends CoreBenchCase
     /**
      * The traversal on its own, with nothing to rewrite.
      *
+     * Each map entry is walked as a `[k v]` vector, as `clojure.walk` does
+     * (#4040), so the budget is wider than the default 25%.
+     *
      * @Revs(1000)
+     *
+     * @Assert("mode(variant.time.avg) <= mode(baseline.time.avg) +/- 150%")
      */
     public function bench_postwalk_identity(): void
     {

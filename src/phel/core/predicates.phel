@@ -528,14 +528,19 @@ A non-countable iterable (an `eduction` pipeline, a PHP generator) is answered b
     coll))
 
 (defn empty
-  "Returns an empty collection of the same category as `coll`, preserving the original metadata, or nil if `coll` has no empty equivalent. A queue gives an empty queue."
+  "Returns an empty collection of the same category as `coll`, preserving the original metadata, or nil if `coll` has no empty equivalent. A queue gives an empty queue. A sorted map or sorted set gives an empty one with the same comparator."
   {:example "(empty [1 2 3]) ; => []\n(empty {:a 1}) ; => {}\n(empty (range 10)) ; => ()\n(empty (queue 1 2)) ; => <-()-<"
    :see-also ["empty?" "not-empty"]}
   [coll]
   (let [empty-coll (cond
                      (nil? coll)                                      nil
                      (vector? coll)                                   []
+                     (php/instanceof coll PersistentSortedMap)        (let [c (.getComparator coll)]
+                                                                        (if c
+                                                                          (Phel/sortedMapBy c (php/array))
+                                                                          (Phel/sortedMap (php/array))))
                      (map? coll)                                      {}
+                     (php/instanceof coll PersistentSortedSet)        (Phel/sortedSetBy (.getEffectiveComparator coll) (php/array))
                      (php/instanceof coll PersistentHashSetInterface) (hash-set)
                      (list? coll)                                     '()
                      (php/instanceof coll LazySeqInterface)           '()

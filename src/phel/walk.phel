@@ -1,59 +1,98 @@
-(ns phel.walk)
+(ns phel.walk
+  (:use Phel.Lang.Collections.Map.MapEntry)
+  (:use Phel.Lang.Collections.Queue.PersistentQueue)
+  (:use Phel.Lang.Collections.SortedMap.PersistentSortedMap)
+  (:use Phel.Lang.Collections.SortedSet.PersistentSortedSet)
+  (:use Phel.Lang.Collections.Vector.PersistentVectorInterface))
+
+(defn- struct-conj
+  [s entry]
+  (cond
+    (php/=== entry nil)
+    s
+
+    (and (php/instanceof entry PersistentVectorInterface) (php/=== 2 (php/count entry)))
+    (let [k (.get entry 0)]
+      ;; A struct has no room for a key outside its fields: the walk goes on in a hash map holding every field.
+      (if (or (not (struct? s)) (and (keyword? k) (contains? s k)))
+        (assoc s k (.get entry 1))
+        (assoc (into {} s) k (.get entry 1))))
+
+    (or (map? entry) (struct? entry))
+    (reduce struct-conj s (seq entry))
+
+    :else
+    (struct-conj s (conj {} entry))))
 
 (defn walk
-  "Traverses `form`, an arbitrary data structure. Applies `inner` to each element of `form`, building up a data structure of the same type, then applies `outer` to the result. Recognizes vectors, lists, seqs, hash-maps, and hash-sets. Other types are returned as-is. A seq, lazy or not, is realized in full and comes back as a realized seq, not a list or a lazy seq; an infinite seq never returns."
+  "Traverses `form`, an arbitrary data structure, as Clojure's `clojure.walk/walk` does. Applies `inner` to each element of `form`, building up a data structure of the same type, then applies `outer` to the result. For a map or struct, `inner` receives each entry as a `[k v]` vector, and its result is added as `conj` adds to a map: a `[k v]` pair, a map of entries, or nil for nothing. Walks lists, vectors, maps, sorted maps, structs, sets, sorted sets, seqs and queues; the result keeps the type, the comparator and the metadata of `form`. A struct stays a struct unless `inner` returns a key that is not one of its fields; the result is then a hash map holding the fields and the new key. A seq, lazy or not, is realized in full and comes back as a realized seq, not a list or a lazy seq; an infinite seq never returns. Other values, PHP arrays among them, are returned as-is."
   {:doc "Generic tree walker for nested data structures."
    :see-also ["postwalk" "prewalk"]
    :example "(walk inc identity [1 2 3]) ; => [2 3 4]"}
   [inner outer form]
-  ;; Each branch builds its result through a transient rather than through
-  ;; `map` and `into`. `map` returns a lazy sequence whose first chunk is
-  ;; realized on construction, and `into` then walks that sequence a second
-  ;; time; the map branch also allocated a `[k v]` vector per pair only for
-  ;; `into` to take it apart again. Walkers recurse, so every one of those is
-  ;; paid once per node of the tree.
+  ;; Each branch builds its result once, through a PHP array or a transient, rather than through `map` and `into`:
+  ;; walkers recurse, so every intermediate is paid once per node of the tree.
   (outer
    (cond
      (list? form)
-     ;; Collected into a PHP array and built once, as the vector branch is.
-     ;; Building a transient vector, persisting it, and spreading it through
-     ;; `apply` put five intermediates between the walk and the list.
-     (let [arr (php/array)]
+     (let [arr (php/array)
+           m   (.getMeta form)]
        (foreach [x form]
          (php/apush arr (inner x)))
-       (Phel/list arr))
+       (if (php/=== m nil) (Phel/list arr) (.withMeta (Phel/list arr) m)))
 
      (vector? form)
-     ;; Collected into a PHP array and built once, as `vec` is (#3134).
-     (let [arr (php/array)]
-       (foreach [x form]
-         (php/apush arr (inner x)))
-       (Phel/vector arr))
+     (if (php/instanceof form MapEntry)
+       (MapEntry/create (inner (.key form)) (inner (.value form)))
+       (let [arr (php/array)
+             m   (.getMeta form)]
+         (foreach [x form]
+           (php/apush arr (inner x)))
+         (if (php/=== m nil) (Phel/vector arr) (.withMeta (Phel/vector arr) m))))
 
-     (or (map? form) (struct? form))
-     ;; `foreach` and not `for … :pairs`: the destructuring was most of the
-     ;; cost (#3140). Built from empty because `inner` may rewrite the keys.
-     (let [acc (transient {})]
+     (map? form)
+     ;; `foreach` and not `for … :pairs`: the destructuring was most of the cost (#3140).
+     (let [m   (.getMeta form)
+           acc (transient (if (php/instanceof form PersistentSortedMap) (empty form) {}))]
        (foreach [k v form]
-         (.put acc (inner k) (inner v)))
-       (persistent acc))
+         (let [entry (inner [k v])]
+           (if (and (php/instanceof entry PersistentVectorInterface) (php/=== 2 (php/count entry)))
+             (.put acc (.get entry 0) (.get entry 1))
+             (conj! acc entry))))
+       (let [result (persistent acc)]
+         (if (php/=== m nil) result (.withMeta result m))))
+
+     (struct? form)
+     (let [m       (.getMeta form)
+           entries (php/array)]
+       (foreach [k v form]
+         (php/apush entries (inner [k v])))
+       (let [result (reduce struct-conj form entries)]
+         (if (php/=== m nil) result (.withMeta result m))))
 
      (set? form)
-     (persistent (for [x :in form :reduce [acc (transient (hash-set))]]
-                   (conj! acc (inner x))))
+     (let [m      (.getMeta form)
+           result (persistent (for [x :in form :reduce [acc (transient (if (php/instanceof form PersistentSortedSet)
+                                                                         (empty form)
+                                                                         (hash-set)))]]
+                                (conj! acc (inner x))))]
+       (if (php/=== m nil) result (.withMeta result m)))
 
      (seq? form)
-     ;; Lazy seqs, `Cons` cells and seq views, realized eagerly as Clojure's
-     ;; `doall` does. Not `(doall (map ...))`: Phel's `doall` returns a vector.
-     (let [arr (php/array)]
+     ;; Realized eagerly as Clojure's `doall` does. Not `(doall (map ...))`: Phel's `doall` returns a vector.
+     (let [arr (php/array)
+           m   (meta form)]
        (foreach [x form]
          (php/apush arr (inner x)))
-       (Phel/seqList arr))
+       (if (php/=== m nil) (Phel/seqList arr) (with-meta (Phel/seqList arr) m)))
+
+     (php/instanceof form PersistentQueue)
+     (reduce (fn [acc x] (conj acc (inner x))) (empty form) form)
 
      form)))
 
 (defn postwalk
-  "Performs a depth-first, post-order traversal of `form`. Calls `f` on each sub-form, uses `f`'s return value in place of the original. Walks into vectors, lists, seqs, hash-maps, and hash-sets. A seq is realized in full, so an infinite seq never returns."
+  "Performs a depth-first, post-order traversal of `form`. Calls `f` on each sub-form, uses `f`'s return value in place of the original. Walks what `walk` walks, so `f` also sees each map entry as a `[k v]` vector, after its key and value. A seq is realized in full, so an infinite seq never returns."
   {:doc "Bottom-up tree walk — applies f after recursing into children."
    :see-also ["prewalk" "walk" "postwalk-replace"]
    :example "(postwalk #(if (int? %) (inc %) %) [1 [2 3]]) ; => [2 [3 4]]"}
@@ -61,7 +100,7 @@
   (walk #(postwalk f %) f form))
 
 (defn prewalk
-  "Like `postwalk`, but does a pre-order traversal (applies `f` before recursing into children). A seq is realized in full, so an infinite seq never returns."
+  "Like `postwalk`, but does a pre-order traversal (applies `f` before recursing into children), so `f` sees each map entry as a `[k v]` vector before its key and value. A seq is realized in full, so an infinite seq never returns."
   {:doc "Top-down tree walk — applies f before recursing into children."
    :see-also ["postwalk" "walk" "prewalk-replace"]
    :example "(prewalk identity [1 [2 3]]) ; => [1 [2 3]]"}
@@ -87,14 +126,14 @@
   (prewalk (fn [x] (if (contains? smap x) (get smap x) x)) form))
 
 (defn keywordize-keys
-  "Recursively transforms all string keys in hash-maps to keywords."
+  "Recursively transforms all string keys in maps to keywords. Every map comes back as a hash map: a sorted map loses its order and a struct becomes a hash map, as in Clojure."
   {:doc "Convert string map keys to keywords, recursively."
    :see-also ["stringify-keys"]
    :example "(keywordize-keys {\"name\" \"phel\"}) ; => {:name \"phel\"}"}
   [m]
   (postwalk
    (fn [form]
-     (if (map? form)
+     (if (or (map? form) (struct? form))
        ;; Built through a transient for the same reason `walk` is: the pair
        ;; vector and `into`'s second walk are both avoidable, and this runs
        ;; once per map in the tree.
@@ -106,14 +145,14 @@
    m))
 
 (defn stringify-keys
-  "Recursively transforms all keyword keys in hash-maps to strings."
+  "Recursively transforms all keyword keys in maps to strings. Every map comes back as a hash map: a sorted map loses its order and a struct becomes a hash map, as in Clojure."
   {:doc "Convert keyword map keys to strings, recursively."
    :see-also ["keywordize-keys"]
    :example "(stringify-keys {:name \"phel\"}) ; => {\"name\" \"phel\"}"}
   [m]
   (postwalk
    (fn [form]
-     (if (map? form)
+     (if (or (map? form) (struct? form))
        ;; Built through a transient for the same reason `walk` is: the pair
        ;; vector and `into`'s second walk are both avoidable, and this runs
        ;; once per map in the tree.
