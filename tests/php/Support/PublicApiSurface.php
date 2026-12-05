@@ -258,6 +258,7 @@ final readonly class PublicApiSurface
             FrameworkNamespaces::class . '::clojureTarget',
             FrameworkNamespaces::class . '::isPhel',
             LazySeq::class . '::fromCons',
+            LazySeq::class . '::realizedCell',
             LazySeq::class . '::__destruct',
             MemoizedThunk::class . '::__destruct',
             PersistentList::class . '::detachRest',
