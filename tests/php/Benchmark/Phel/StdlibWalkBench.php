@@ -6,6 +6,7 @@ namespace PhelTest\Benchmark\Phel;
 
 use Override;
 use Phel;
+use PhpBench\Benchmark\Metadata\Annotations\Assert;
 use PhpBench\Benchmark\Metadata\Annotations\BeforeMethods;
 use PhpBench\Benchmark\Metadata\Annotations\Revs;
 
@@ -47,6 +48,8 @@ final class StdlibWalkBench extends CoreBenchCase
 
     private mixed $nestedList = null;
 
+    private mixed $nestedSeq = null;
+
     /**
      * @Revs(1000)
      */
@@ -83,6 +86,22 @@ final class StdlibWalkBench extends CoreBenchCase
     public function bench_postwalk_list(): void
     {
         ($this->postwalk)($this->identity, $this->nestedList);
+    }
+
+    /**
+     * The seq branch: seq views of PHP arrays, which are seqs but not lists.
+     *
+     * An absolute budget instead of the baseline comparison: before #4034 the
+     * seq was returned unwalked (0.3 µs), so the baseline measured no work.
+     * The ceiling is about twice `bench_postwalk_list` on CI (35 µs).
+     *
+     * @Revs(1000)
+     *
+     * @Assert("mode(variant.time.avg) < 70 microseconds")
+     */
+    public function bench_postwalk_seq(): void
+    {
+        ($this->postwalk)($this->identity, $this->nestedSeq);
     }
 
     #[Override]
@@ -126,5 +145,12 @@ final class StdlibWalkBench extends CoreBenchCase
         }
 
         $this->nestedList = Phel::list($leaves);
+
+        $seqLeaves = [];
+        for ($i = 0; $i < self::WIDTH; ++$i) {
+            $seqLeaves[] = Phel::seqList([$i, 'n' . $i]);
+        }
+
+        $this->nestedSeq = Phel::seqList($seqLeaves);
     }
 }
