@@ -48,6 +48,9 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
     /** Keys only a streamable HTTP server takes; a stdio entry drops them. */
     private const array REMOTE_KEYS = ['url', 'bearer_token_env_var', 'http_headers', 'env_http_headers'];
 
+    /** A bare, basic or literal key, or several joined by dots. */
+    private const string KEY_PATH = '(?:"(?:[^"\\\\]|\\\\.)*"|\'[^\']*\'|[A-Za-z0-9_-]+)(?:\s*\.\s*(?:"(?:[^"\\\\]|\\\\.)*"|\'[^\']*\'|[A-Za-z0-9_-]+))*';
+
     public function read(string $contents): ?McpServerEntry
     {
         $layout = $this->layout($this->lines($contents));
@@ -56,12 +59,10 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
         }
 
         $lines = $this->lines($contents);
-        foreach (self::REMOTE_KEYS as $key) {
-            if ($this->findKey($lines, $layout['own'], $key) !== null) {
-                // A remote server reads as no command, so it compares as
-                // outdated and an install rewrites it.
-                return new McpServerEntry('', []);
-            }
+        if ($this->remoteAssignments($lines, $layout['own']) !== []) {
+            // A remote server reads as no command, so it compares as
+            // outdated and an install rewrites it.
+            return new McpServerEntry('', []);
         }
 
         $command = $this->findKey($lines, $layout['own'], 'command');
@@ -118,11 +119,8 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
             $edits[] = [$args['first'], $args['last'] - $args['first'] + 1, [$argsLine]];
         }
 
-        foreach (self::REMOTE_KEYS as $key) {
-            $found = $this->findKey($lines, $block, $key);
-            if ($found !== null) {
-                $edits[] = [$found['first'], $found['last'] - $found['first'] + 1, []];
-            }
+        foreach ($this->remoteAssignments($lines, $block) as $found) {
+            $edits[] = [$found['first'], $found['last'] - $found['first'] + 1, []];
         }
 
         usort($edits, static fn(array $a, array $b): int => $b[0] <=> $a[0]);
@@ -258,7 +256,13 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
                 continue;
             }
 
-            if (preg_match('/^\s*(\[\[?)\s*(.+?)\s*\]\]?\s*(?:#.*)?$/', rtrim($line, "\r\n"), $match) === 1 && !str_contains($match[2], '=')) {
+            // No key starts with `[`, so outside a value such a line is always
+            // a table header.
+            if (str_starts_with($trimmed, '[')) {
+                if (preg_match('/^\s*(\[\[?)\s*(' . self::KEY_PATH . ')\s*(\]\]?)\s*(?:#.*)?$/', rtrim($line, "\r\n"), $match) !== 1 || strlen($match[1]) !== strlen($match[3])) {
+                    throw $this->unsupported(sprintf('it has a table header it cannot read on line %d', $i + 1));
+                }
+
                 $this->closeBlock($current, $own, $subtables);
                 $table = $this->keyPath($match[2]);
                 $isArray = $match[1] === '[[';
@@ -285,7 +289,7 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
                 $current['last'] = $i;
             }
 
-            if (preg_match('/^\s*([^=]+?)\s*=(.*)$/', rtrim($line, "\r\n"), $match) === 1) {
+            if (preg_match('/^\s*(' . self::KEY_PATH . ')\s*=(.*)$/', rtrim($line, "\r\n"), $match) === 1) {
                 $full = [...$table, ...$this->keyPath($match[1])];
                 if (!$tableIsOurs && $this->startsWith($full, self::TABLE)) {
                     throw $this->unsupported('it defines the phel server with an inline table or dotted keys');
@@ -343,20 +347,65 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
      */
     private function findKey(array $lines, array $block, string $key): ?array
     {
-        for ($i = $block['header'] + 1; $i <= $block['last']; ++$i) {
-            if (preg_match('/^\s*([^=#\[]+?)\s*=(.*)$/s', $lines[$i], $match) !== 1) {
+        foreach ($this->assignments($lines, $block) as $assignment) {
+            if ($assignment['path'] !== [$key]) {
                 continue;
             }
 
-            $isKey = $this->keyPath($match[1]) === [$key];
-            $value = $match[2];
-            $first = $i;
-            [$balance, $inString] = $this->scanValue($value);
-            if ($isKey && $inString !== null) {
+            if ($assignment['multilineString']) {
                 throw $this->unsupported(sprintf('its phel server has a multi-line string for %s', $key));
             }
 
-            // Take in, or skip, the rest of a value that spans lines.
+            return $assignment;
+        }
+
+        return null;
+    }
+
+    /**
+     * The assignments whose first key segment is a remote-only key, dotted
+     * ones (`http_headers.X = ...`) included.
+     *
+     * @param list<string>                  $lines
+     * @param array{header: int, last: int} $block
+     *
+     * @return list<array{first: int, last: int}>
+     */
+    private function remoteAssignments(array $lines, array $block): array
+    {
+        $found = [];
+        foreach ($this->assignments($lines, $block) as $assignment) {
+            if (in_array($assignment['path'][0] ?? '', self::REMOTE_KEYS, true)) {
+                $found[] = ['first' => $assignment['first'], 'last' => $assignment['last']];
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * Every `key = value` directly in the block, with the lines its value
+     * spans. The key pattern is the one layout() uses.
+     *
+     * @param list<string>                  $lines
+     * @param array{header: int, last: int} $block
+     *
+     * @return list<array{path: list<string>, first: int, last: int, value: string, multilineString: bool}>
+     */
+    private function assignments(array $lines, array $block): array
+    {
+        $assignments = [];
+        for ($i = $block['header'] + 1; $i <= $block['last']; ++$i) {
+            if (preg_match('/^\s*(' . self::KEY_PATH . ')\s*=(.*)$/s', $lines[$i], $match) !== 1) {
+                continue;
+            }
+
+            $value = $match[2];
+            $first = $i;
+            [$balance, $inString] = $this->scanValue($value);
+            $multilineString = $inString !== null;
+
+            // Take in the rest of a value that spans lines.
             while (($balance > 0 || $inString !== null) && $i < $block['last']) {
                 ++$i;
                 $value .= $lines[$i];
@@ -364,12 +413,10 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
                 $balance += $more;
             }
 
-            if ($isKey) {
-                return ['first' => $first, 'last' => $i, 'value' => $value];
-            }
+            $assignments[] = ['path' => $this->keyPath($match[1]), 'first' => $first, 'last' => $i, 'value' => $value, 'multilineString' => $multilineString];
         }
 
-        return null;
+        return $assignments;
     }
 
     /**

@@ -153,6 +153,42 @@ TOML,
         );
     }
 
+    public function test_a_quoted_table_name_with_an_equals_sign_is_still_a_table(): void
+    {
+        $other = "[mcp_servers.\"a=b\"]\ncommand = \"keepme\"\n";
+        $original = "[mcp_servers.phel]\nurl = \"https://x\"\n\n" . $other;
+
+        $installed = $this->editor->withEntry($original, $this->entry);
+        self::assertSame("[mcp_servers.phel]\ncommand = \"./vendor/bin/phel\"\nargs = [\"mcp\"]\n\n" . $other, $installed);
+
+        $withKeyEqVal = "[mcp_servers.phel]\ncommand = \"x\"\n\n[mcp_servers.\"key=val\"]\ncommand = \"keepme\"\n";
+        self::assertSame("[mcp_servers.\"key=val\"]\ncommand = \"keepme\"\n", $this->editor->withoutEntry($withKeyEqVal, false));
+    }
+
+    public function test_dotted_remote_keys_are_dropped_too(): void
+    {
+        $original = "[mcp_servers.phel]\nurl = \"https://x\"\nhttp_headers.X = \"y\"\nenv_http_headers.T = \"TOK\"\nstartup_timeout_sec = 5\n";
+
+        self::assertSame(
+            "[mcp_servers.phel]\ncommand = \"./vendor/bin/phel\"\nargs = [\"mcp\"]\nstartup_timeout_sec = 5\n",
+            $this->editor->withEntry($original, $this->entry),
+        );
+        self::assertEquals(
+            new McpServerEntry('', []),
+            $this->editor->read("[mcp_servers.phel]\ncommand = \"./vendor/bin/phel\"\nargs = [\"mcp\"]\nhttp_headers.X = \"y\"\n"),
+        );
+    }
+
+    public function test_a_quoted_key_with_a_hash_skips_its_multiline_value(): void
+    {
+        $original = "[mcp_servers.phel]\n\"a#b\" = \"\"\"\ncommand = \"inside\"\n\"\"\"\ncommand = \"old\"\nargs = [\"mcp\"]\n";
+
+        self::assertSame(
+            "[mcp_servers.phel]\n\"a#b\" = \"\"\"\ncommand = \"inside\"\n\"\"\"\ncommand = \"./vendor/bin/phel\"\nargs = [\"mcp\"]\n",
+            $this->editor->withEntry($original, $this->entry),
+        );
+    }
+
     public function test_brackets_and_quotes_inside_multiline_strings_do_not_open_an_array(): void
     {
         foreach (["notes = '''it's [todo'''\nmodel = \"x\"\n", "x = [\"\"\"\n[[\n\"\"\"]\nmodel = \"x\"\n"] as $original) {
@@ -238,6 +274,7 @@ TOML;
         yield 'multi-line command' => ["[mcp_servers.phel]\ncommand = \"\"\"\nphp\"\"\"\nargs = [\"mcp\"]\n"];
         yield 'subtable without its table' => ["[mcp_servers.phel.env]\nFOO = \"bar\"\n"];
         yield 'inline mcp_servers without phel' => ["mcp_servers = { ctx = { command = \"npx\" } }\n"];
+        yield 'unreadable table header' => ["[mcp_servers.phel\ncommand = \"x\"\n"];
         yield 'unclosed array' => ["x = [\n\"a\",\n"];
         yield 'unclosed multi-line string' => ["x = \"\"\"\nabc\n"];
         yield 'remote-only subtable' => ["[mcp_servers.phel]\nurl = \"http://x\"\n[mcp_servers.phel.http_headers]\nA = \"b\"\n"];
