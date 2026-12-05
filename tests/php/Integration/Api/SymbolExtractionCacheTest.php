@@ -53,8 +53,18 @@ final class SymbolExtractionCacheTest extends TestCase
             unlink($dir . '/gone.phel');
             $indexer->index([$dir]);
 
-            $cached = new ReflectionProperty(SymbolExtractionCache::class, 'byFile')->getValue();
-            self::assertSame([realpath($dir) . '/kept.phel'], array_keys((array) $cached));
+            $cached = (array) new ReflectionProperty(SymbolExtractionCache::class, 'byFile')->getValue();
+            self::assertContains(realpath($dir) . '/kept.phel', array_keys($cached));
+            self::assertNotContains(realpath($dir) . '/gone.phel', array_keys($cached));
+
+            $other = $dir . '-other';
+            mkdir($other);
+            file_put_contents($other . '/o.phel', "(ns o)\n(defn o [] 1)");
+            $indexer->index([$other]);
+            $cached = (array) new ReflectionProperty(SymbolExtractionCache::class, 'byFile')->getValue();
+            unlink($other . '/o.phel');
+            rmdir($other);
+            self::assertContains(realpath($dir) . '/kept.phel', array_keys($cached), 'indexing another root keeps this one');
         } finally {
             @unlink($dir . '/kept.phel');
             @unlink($dir . '/gone.phel');

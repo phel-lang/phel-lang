@@ -46,6 +46,8 @@ final readonly class ProjectIndexer implements ProjectIndexerInterface
         $namespaceRequires = [];
         /** @var array<string, true> $seen */
         $seen = [];
+        /** @var list<string> $roots */
+        $roots = [];
 
         foreach ($srcDirs as $dir) {
             $real = realpath($dir);
@@ -56,6 +58,8 @@ final readonly class ProjectIndexer implements ProjectIndexerInterface
             if (!is_dir($real)) {
                 continue;
             }
+
+            $roots[] = $real;
 
             foreach (PhelFileIterator::iterate($real, $this->excludedPrefixesFor($real)) as $file) {
                 $contents = @file_get_contents($file);
@@ -86,7 +90,7 @@ final readonly class ProjectIndexer implements ProjectIndexerInterface
             }
         }
 
-        SymbolExtractionCache::retain($seen);
+        SymbolExtractionCache::retain($roots, $seen);
 
         return new ProjectIndex($definitions, $references, $namespaceLocations, $namespaceRequires);
     }

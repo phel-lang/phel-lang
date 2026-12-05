@@ -7,8 +7,11 @@ namespace Phel\Api\Application;
 use Phel\Shared\Api\Definition;
 use Phel\Shared\Api\Location;
 
-use function array_intersect_key;
+use function array_keys;
 use function hash;
+use function str_starts_with;
+
+use const DIRECTORY_SEPARATOR;
 
 /**
  * What `SymbolExtractor` found in each file, keyed by path and content hash,
@@ -42,12 +45,26 @@ final class SymbolExtractionCache
     }
 
     /**
-     * Forgets the files an index pass no longer saw (deleted or renamed).
+     * Forgets the files under the pass's roots that it no longer saw (deleted
+     * or renamed). Files under other roots stay, for a caller that indexes
+     * several projects in turn.
      *
+     * @param list<string>        $roots real paths of the indexed directories
      * @param array<string, true> $seen
      */
-    public static function retain(array $seen): void
+    public static function retain(array $roots, array $seen): void
     {
-        self::$byFile = array_intersect_key(self::$byFile, $seen);
+        foreach (array_keys(self::$byFile) as $file) {
+            if (isset($seen[$file])) {
+                continue;
+            }
+
+            foreach ($roots as $root) {
+                if (str_starts_with($file, $root . DIRECTORY_SEPARATOR)) {
+                    unset(self::$byFile[$file]);
+                    break;
+                }
+            }
+        }
     }
 }
