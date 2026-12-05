@@ -220,6 +220,7 @@ final class McpCommandTest extends TestCase
             $this->request(2, 'nope/nope'),
             'this is not json',
             $this->request(3, 'tools/list'),
+            ['jsonrpc' => '2.0', 'id' => 4, 'method' => 'nope/nope'],
         ]);
 
         self::assertSame(0, $run['exitCode'], $run['stderr']);
@@ -229,6 +230,7 @@ final class McpCommandTest extends TestCase
         self::assertNull($run['lines'][2]['id']);
         self::assertSame(3, $run['lines'][3]['id']);
         self::assertArrayHasKey('result', $run['lines'][3]);
+        self::assertSame(-32601, $run['lines'][4]['error']['code'], 'an unknown method without _meta is still -32601');
     }
 
     public function test_project_tools_in_a_project_that_prints_while_it_loads(): void

@@ -106,6 +106,13 @@ final class McpRequestHandlerTest extends TestCase
         self::assertSame(-32022, $error['code']);
     }
 
+    public function test_an_unknown_method_is_method_not_found_even_without_version_meta(): void
+    {
+        $error = $this->errorOf($this->handler()->handle(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'nope/nope']));
+
+        self::assertSame(-32601, $error['code']);
+    }
+
     public function test_ping_answers_an_empty_object(): void
     {
         $response = $this->handler()->handle(['jsonrpc' => '2.0', 'id' => 'p', 'method' => 'ping']);

@@ -41,6 +41,9 @@ final class McpRequestHandler
     /** How long a client may cache `server/discover` and `tools/list`: the tool set never changes while the server runs. */
     private const int CACHE_TTL_MS = 3_600_000;
 
+    /** The methods `dispatch()` serves after `initialize`. */
+    private const array METHODS = ['ping', 'server/discover', 'tools/list', 'tools/call'];
+
     private const string INSTRUCTIONS = 'Phel is a Lisp that compiles to PHP. These tools work on the Phel project in the '
         . "server's working directory. eval runs code in a fresh child process, so nothing persists between calls: send "
         . "the whole program each time. test and lint run the project's own commands. analyze, resolve, references, "
@@ -120,13 +123,18 @@ final class McpRequestHandler
             return $this->initialize($params);
         }
 
+        // An unknown method is -32601 whatever `_meta` says: the version rules
+        // only apply to methods the server has.
+        if (!in_array($method, self::METHODS, true)) {
+            throw JsonRpcError::methodNotFound($method);
+        }
+
         $modern = $this->isModernRequest($method, $params);
         $result = match ($method) {
             'ping' => [],
             'server/discover' => $this->discover(),
             'tools/list' => $this->listTools($modern),
-            'tools/call' => $this->callTool($params, $cancellation),
-            default => throw JsonRpcError::methodNotFound($method),
+            default => $this->callTool($params, $cancellation),
         };
 
         if (!$modern) {
