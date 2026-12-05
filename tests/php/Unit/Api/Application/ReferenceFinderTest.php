@@ -25,6 +25,16 @@ final class ReferenceFinderTest extends TestCase
         self::assertSame(10, $refs[0]->line);
     }
 
+    public function test_a_backslash_namespace_finds_references_keyed_by_the_dotted_one(): void
+    {
+        $index = new ProjectIndex([], ['app.user-repository/find-user' => [new Location('main.phel', 5, 3)]]);
+
+        $refs = new ReferenceFinder()->find($index, 'app\\user-repository', 'find-user');
+
+        self::assertCount(1, $refs);
+        self::assertSame(5, $refs[0]->line);
+    }
+
     public function test_it_returns_empty_when_no_references_known(): void
     {
         $finder = new ReferenceFinder();
