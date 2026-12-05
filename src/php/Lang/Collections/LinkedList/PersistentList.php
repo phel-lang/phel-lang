@@ -28,6 +28,8 @@ use function is_int;
  * @extends AbstractType<PersistentListInterface<T>>
  *
  * @psalm-consistent-templates
+ *
+ * @final open only for the internal ReleaseAnchorList
  */
 class PersistentList extends AbstractType implements PersistentListInterface
 {

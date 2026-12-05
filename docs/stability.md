@@ -118,7 +118,9 @@ The same applies to these individual methods on otherwise public classes:
 
 A list whose length is a multiple of 1024 is a `ReleaseAnchorList`, the cell that
 frees a long list without recursion, so `class` and `get_class` name it. Test for
-a list with `instanceof PersistentList` or `list?`, never by class name.
+a list with `instanceof PersistentListInterface` or `list?`, never by class name.
+`PersistentList` is not `final` only so that `ReleaseAnchorList` can extend it:
+it is marked `@final`, and extending it is unsupported.
 
 Each exception carries `@internal` and is excluded by the snapshot rules.
 Generated-code entry points such as `\Phel::fnSlot()`, `Destructure`,

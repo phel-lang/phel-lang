@@ -110,6 +110,106 @@ final class PersistentListReleaseTest extends TestCase
         self::assertSame('300000', $process->stdout);
     }
 
+    public function test_a_destructor_in_the_same_garbage_cycle_still_reads_and_saves_the_whole_list(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-r', <<<'PHP'
+            require $argv[1];
+            set_error_handler(static function (int $level, string $message): bool {
+                echo "warning: {$message}\n";
+                return true;
+            });
+            final class Saved
+            {
+                public static $list;
+            }
+            final class Reader
+            {
+                public $list;
+                public function __destruct()
+                {
+                    echo 'read ', iterator_count($this->list->getIterator()), "\n";
+                    Saved::$list = $this->list;
+                }
+            }
+            $reader = new Reader();
+            $list = \Phel::list([...range(1, 5000), $reader]);
+            $reader->list = $list;
+            $reader = null;
+            $list = null;
+            gc_collect_cycles();
+            gc_collect_cycles();
+            echo 'saved ', iterator_count(Saved::$list->getIterator()), "\n";
+            PHP, $this->autoloadPath()]);
+
+        self::assertSame(0, $process->exitCode, $process->stderr);
+        self::assertSame("read 5001\nsaved 5001\n", $process->stdout);
+    }
+
+    public function test_a_throwing_element_destructor_does_not_strand_the_rest_of_the_list(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-r', <<<'PHP'
+            require $argv[1];
+            final class Element
+            {
+                public static int $destructed = 0;
+                public function __construct(private bool $throws) {}
+                public function __destruct()
+                {
+                    ++self::$destructed;
+                    if ($this->throws) {
+                        throw new RuntimeException('element ' . self::$destructed);
+                    }
+                }
+            }
+            $list = \Phel::list(array_map(static fn(int $i): Element => new Element($i === 3000), range(1, 5000)));
+            try {
+                $list = null;
+            } catch (RuntimeException $e) {
+                echo 'caught ', $e->getMessage(), "\n";
+            }
+            echo 'destructed ', Element::$destructed, "\n";
+            PHP, $this->autoloadPath()]);
+
+        self::assertSame(0, $process->exitCode, $process->stderr);
+        self::assertMatchesRegularExpression('/^caught element \d+\ndestructed 5000\n$/', $process->stdout);
+    }
+
+    public function test_a_suspended_drain_in_a_fiber_does_not_stall_releases_elsewhere(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-r', <<<'PHP'
+            require $argv[1];
+            final class Pause
+            {
+                public function __destruct()
+                {
+                    Fiber::suspend();
+                }
+            }
+            final class Counted
+            {
+                public static int $destructed = 0;
+                public function __destruct()
+                {
+                    ++self::$destructed;
+                }
+            }
+            $fiber = new Fiber(static function (): void {
+                $list = \Phel::list([...range(1, 3000), new Pause(), ...range(1, 3000)]);
+                $list = null;
+            });
+            $fiber->start();
+            echo $fiber->isSuspended() ? "suspended\n" : "not suspended\n";
+            $other = \Phel::list(array_map(static fn(): Counted => new Counted(), range(1, 5000)));
+            $other = null;
+            echo 'destructed ', Counted::$destructed, "\n";
+            $fiber->resume();
+            echo $fiber->isTerminated() ? "terminated\n" : "running\n";
+            PHP, $this->autoloadPath()]);
+
+        self::assertSame(0, $process->exitCode, $process->stderr);
+        self::assertSame("suspended\ndestructed 5000\nterminated\n", $process->stdout);
+    }
+
     private function autoloadPath(): string
     {
         return dirname(__DIR__, 6) . '/vendor/autoload.php';
