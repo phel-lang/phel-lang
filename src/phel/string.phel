@@ -213,21 +213,50 @@ This is a convenience function for converting strings to character sequences. Pr
 (defn- group-ref-numbers [found]
   (php/array_map (fn [a b] (php/intval (php/. a b))) (php/aget found 1) (php/aget found 2)))
 
+(defn- match-empty-probe
+  "Matches `probe`, which always matches the empty string, and returns the match
+  array with every group, or the warning text when PCRE rejects `probe`."
+  [probe]
+  (let [m (php-indexed-array)]
+    (php/set_error_handler (fn [_ message & _] (throw (new \ErrorException message))))
+    (try
+      (php/preg_match probe "" m php/PREG_UNMATCHED_AS_NULL)
+      m
+      (catch \ErrorException e (.getMessage e))
+      (finally (php/restore_error_handler)))))
+
 (defn- names-several-groups?
   "Whether `pattern` gives `name` to groups with different numbers, as `(?J)`
   allows. A branch reset `(?|...)` gives one number to all of them. The match
-  array keeps one key per name, so this renames each definition apart: PCRE
-  refuses different names on one number, and compiles them on several."
+  array keeps one key per name, so this renames each definition but the first
+  apart, keeping what refers to the name valid, and reads the numbers from a
+  match. Text that only looks like a definition, in a class, a comment or after
+  an escape, gets no key. PCRE refuses different names on one number, which
+  means a branch reset. Throws when PCRE rejects the probe for another reason."
   [pattern name]
   (let [definition (str "/\\(\\?(?:P?<|')" name "[>']/")]
     (when (php/> (php/preg_match_all definition pattern) 1)
-      (let [pieces (php-indexed-array)]
+      (let [pieces (php-indexed-array)
+            prefix (str name "__phel")]
         (foreach [i part (php/preg_split definition pattern)]
-          (php/array_push pieces (if (php/=== 0 i) part (str "(?<" name "__" i ">" part))))
-        (php/set_error_handler (fn [& _] true))
-        (try
-          (php/!== false (php/preg_match (php/implode "" pieces) ""))
-          (finally (php/restore_error_handler)))))))
+          (php/array_push pieces (cond
+                                   (php/=== 0 i) part
+                                   (php/=== 1 i) (str "(?<" name ">" part)
+                                   :else         (str "(?<" prefix i ">" part))))
+        (let [body (php/substr (php/implode "" pieces) 1 -1)
+              m    (match-empty-probe (str "/(?:" body ")|/"))]
+          (if (php/is_string m)
+            (if (php/str_contains m "different names for subpatterns of the same number")
+              false
+              (throw (new OutOfBoundsException
+                          (str "replace: cannot tell which groups the name {" name "} refers to: " m))))
+            (let [keys    (php/array_keys m)
+                  numbers (php-associative-array)]
+              (foreach [j k keys]
+                (when (and (php/is_string k)
+                           (or (php/=== name k) (php/str_starts_with k prefix)))
+                  (php/aset numbers (php/aget keys (php/+ j 1)) true)))
+              (php/> (php/count numbers) 1))))))))
 
 (defn- checked-replacement
   "Throws `OutOfBoundsException` when `replacement` refers to a group that the

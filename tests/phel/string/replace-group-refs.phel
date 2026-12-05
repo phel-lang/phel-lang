@@ -125,6 +125,19 @@
   (is (= "[b]" (s/replace "b" #"(?J)(?<n>a)|(?<n>b)" "[$2]")))
   (is (= "xy" (s/replace "xy" #"(?J)(?<n>a)|(?<n>b)" "[${n}]"))))
 
+(deftest test-text-that-only-looks-like-a-definition-is-not-a-group
+  (is (= "[a]" (s/replace "a(" "/(?<n>a)[(?<n>]/" "[${n}]")))
+  (is (= "[a]" (s/replace "a(<n>" "/(?<n>a)\\(?<n>/" "[${n}]")))
+  (is (= "[a]" (s/replace "a(?<n>" "/(?<n>a)\\Q(?<n>\\E/" "[${n}]")))
+  (is (= "[a]" (s/replace "ab" "/(?x)(?<n>a) # not (?<n>x)\n b/" "[${n}]")))
+  (is (= "[a]" (s/replace "(a" "/[(?<n>](?<n>a)/" "[${n}]"))))
+
+(deftest test-a-backreference-beside-a-shared-name
+  (is (thrown-with-msg? \OutOfBoundsException #"belongs to more than one group"
+                        (s/replace "\"x\"" "/(?J)(?:(?<q>')|(?<q>\"))x\\k<q>/" "[${q}]")))
+  (is (= "[a]" (s/replace "aa" "/(?|(?<q>a)|(?<q>b))\\k<q>/" "[${q}]")))
+  (is (= "[a]" (s/replace "aa" "/(?<q>a)\\k<q>/" "[${q}]"))))
+
 (deftest test-a-branch-reset-name-shares-one-group
   (is (= "[b]" (s/replace "b" #"(?|(?<n>a)|(?<n>b))" "[${n}]")))
   (is (= "[a]" (s/replace "a" #"(?|(?<n>a)|(?<n>b))" "[${n}]")))
