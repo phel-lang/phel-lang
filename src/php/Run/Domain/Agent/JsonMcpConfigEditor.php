@@ -180,7 +180,9 @@ final readonly class JsonMcpConfigEditor implements McpConfigEditorInterface
                 continue;
             }
 
-            $existing = json_decode(substr($contents, $member['valueStart'], $member['valueEnd'] - $member['valueStart']), true);
+            // Decoded without assoc, so an object such as {"0": "mcp"} never
+            // equals the list it should be and gets rewritten.
+            $existing = json_decode(substr($contents, $member['valueStart'], $member['valueEnd'] - $member['valueStart']));
             if ($existing !== $value) {
                 $contents = substr_replace($contents, $this->renderInline($value), $member['valueStart'], $member['valueEnd'] - $member['valueStart']);
             }

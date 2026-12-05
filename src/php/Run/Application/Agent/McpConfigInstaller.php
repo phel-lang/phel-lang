@@ -211,6 +211,10 @@ final readonly class McpConfigInstaller
             throw new UnsupportedMcpConfigException('it is a symlink to a missing file');
         }
 
+        if (file_exists($path) && !is_file($path)) {
+            throw new UnsupportedMcpConfigException('it is not a regular file');
+        }
+
         $resolved = realpath($path);
         if ($resolved !== false) {
             if (!is_writable($resolved) || !is_writable(dirname($resolved))) {

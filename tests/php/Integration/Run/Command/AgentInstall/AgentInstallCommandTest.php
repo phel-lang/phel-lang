@@ -519,6 +519,20 @@ final class AgentInstallCommandTest extends TestCase
         self::assertStringContainsString('Cannot edit .mcp.json: it is a symlink to a missing file', $output->fetch());
     }
 
+    public function test_mcp_refuses_a_directory_in_place_of_the_config(): void
+    {
+        $this->givenComposerInstall();
+        mkdir($this->testDir . '/.mcp.json');
+        $output = new BufferedOutput();
+
+        $result = $this->install(['platform' => 'claude', '--mcp' => true], $output);
+
+        self::assertSame(Command::INVALID, $result);
+        self::assertDirectoryExists($this->testDir . '/.mcp.json');
+        self::assertFileDoesNotExist($this->testDir . '/.claude/skills/phel-lang/SKILL.md');
+        self::assertStringContainsString('Cannot edit .mcp.json: it is not a regular file', $output->fetch());
+    }
+
     public function test_uninstall_keeps_a_phel_entry_the_user_had_before_unless_mcp_is_passed(): void
     {
         $this->givenComposerInstall();

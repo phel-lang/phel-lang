@@ -95,6 +95,17 @@ JSON,
         self::assertEquals($this->entry, $this->editor->read('{"mcpServers": {"phel": {"type": "stdio", "command": "./vendor/bin/phel", "args": ["mcp"]}}}'));
     }
 
+    public function test_args_written_as_an_object_are_repaired(): void
+    {
+        $contents = '{"mcpServers": {"phel": {"command": "./vendor/bin/phel", "args": {"0": "mcp"}}}}';
+
+        self::assertNotEquals($this->entry, $this->editor->read($contents));
+        self::assertSame(
+            '{"mcpServers": {"phel": {"command": "./vendor/bin/phel", "args": ["mcp"]}}}',
+            $this->editor->withEntry($contents, $this->entry),
+        );
+    }
+
     public function test_an_update_keeps_the_bytes_of_the_other_keys(): void
     {
         $original = "{\n  \"mcpServers\": {\n    \"phel\": {\n      \"command\": \"old\",\n      \"timeout\": 12345678901234567890,\n      \"ratio\": 1.0,\n      \"env\": {\"A\": \"\\u00e9\"}\n    }\n  }\n}\n";
