@@ -92,7 +92,7 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
     ) {
         $this->fn = $fn;
         if (!self::$hooked) {
-            self::hookShutdown();
+            $this->hookShutdown();
         }
     }
 
@@ -605,7 +605,7 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
         return LazySeqEquality::walkPairwise($this->getIterator(), $otherIter, $this->equalizer);
     }
 
-    private static function hookShutdown(): void
+    private function hookShutdown(): void
     {
         self::$hooked = true;
         register_shutdown_function(static function (): void {

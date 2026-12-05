@@ -17,6 +17,8 @@ use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
+use function dirname;
+
 /**
  * Releasing a long lazy seq must not recurse once per link: PHP frees nested
  * objects recursively with no stack guard, so a chain of tens of thousands of
@@ -320,7 +322,7 @@ final class LazySeqReleaseTest extends TestCase
                 public mixed $seq = null;
 
                 /**
-                 * @param ArrayObject<int, string|int> $log
+                 * @param ArrayObject<int, int|string> $log
                  */
                 public function __construct(private readonly ArrayObject $log) {}
 

@@ -69,7 +69,7 @@ final class MemoizedThunk
     {
         $this->fn = $fn;
         if (!self::$hooked) {
-            self::hookShutdown();
+            $this->hookShutdown();
         }
     }
 
@@ -179,7 +179,7 @@ final class MemoizedThunk
         return $this->result;
     }
 
-    private static function hookShutdown(): void
+    private function hookShutdown(): void
     {
         self::$hooked = true;
         register_shutdown_function(static function (): void {
