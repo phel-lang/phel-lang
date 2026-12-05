@@ -30,8 +30,8 @@ final class McpConfig extends AbstractConfig
     public const int DOC_TIMEOUT_SECONDS = 120;
 
     /**
-     * The `_mcp-worker` child's memory_limit (ADR 0024). A cold `eval`
-     * peaked at 173 MB, a cold `doc` loading 400 project namespaces at 216 MB.
+     * The `_mcp-worker` child's memory_limit (ADR 0024); `McpCommandTest`
+     * checks that runaway code hits it.
      */
     public const string WORKER_MEMORY_LIMIT = '1G';
 

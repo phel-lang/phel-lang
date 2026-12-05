@@ -53,12 +53,25 @@ The server stops its child when it stops itself:
   a sleeping child died at the limit) and Windows count wall time. Without
   ext-pcntl (Windows) the server cannot stop its child on any signal, so
   that case relies on this backstop and is best effort.
-- A server killed with SIGKILL cannot remove the request, result and JUnit
-  temporary files (mode 0600) of the call it was running. The next server
-  removes this user's `phel-mcp-*` files older than the longest deadline.
-- A child leads a process group of its own (ext-posix), and stopping it
-  signals the group, so what it started (`(php/shell_exec "sleep 99")`)
-  stops too. Without ext-posix only the child itself is signalled.
+- A server killed with SIGKILL cannot remove the request, result, JUnit and
+  output capture temporary files (mode 0600) of the call it was running. The
+  next server removes this user's `phel-mcp-*` files older than the longest
+  deadline.
+- A child leads a process group of its own (ext-posix). Stopping it signals
+  the group, and so does its normal end: a child is one-shot, so what it
+  started (`(php/shell_exec "sleep 99")`, or `sleep 99 &` left in the
+  background) ends with the call. Without ext-posix only the child itself is
+  signalled.
+
+Limits that remain:
+
+- Because the child leads its own group, a client that kills the server's
+  process group (`kill -9 -<pgid>`) does not reach the child. The child ends
+  at its own time limit; what it started may stay. PHP has no portable way to
+  have the kernel signal a child when its parent dies (`PR_SET_PDEATHSIG`),
+  and a worker that polled `getppid()` would need a `SIGALRM` timer, which
+  cuts short the `sleep` calls of the code it runs and, on macOS, replaces
+  the timer behind `max_execution_time`.
 
 The server serves one project root: `--project-dir`, or the project its
 working directory is in. `bin/phel` changes into it before the config loads,
@@ -66,9 +79,13 @@ so the children, the project index and path confinement agree on it whatever
 directory the client starts the server in.
 
 The worker sets a 1G `memory_limit` from its request, since `bin/phel` lifts
-the limit for compiles: runaway code ends with PHP's memory error. A cold
-stdlib compile in the worker peaked at 173 MB, and a cold `doc` loading 400
-project namespaces at 216 MB.
+the limit for compiles: runaway code ends with PHP's memory error
+(`McpCommandTest` asserts it).
+
+`2026-07-28` removed `ping`, so a request in that era gets `-32601`; legacy
+sessions keep it. An error to a request whose id cannot be read leaves `id`
+out: the `2026-07-28` and `2025-11-25` `schema.ts` type it `id?: RequestId`
+(a string or a number), so `null` would not validate.
 
 The server keeps no state an agent depends on. The project index behind
 `resolve`, `references` and `complete` is a cache: rebuilt when a `.phel` file
