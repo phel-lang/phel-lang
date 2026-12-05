@@ -28,7 +28,8 @@ is not connected, run the shell command.
   Processes the code starts are stopped when the call ends only while they stay in its process group (with
   ext-posix); one that leaves the group keeps running.
 - `resolve` and `references` take the namespace the symbol is used in and the symbol bare (`greet`) or qualified by
-  its full namespace (`app.greeter/greet`), not by an alias.
+  its full namespace (`app.greeter/greet`), not by an alias. `references` also lists uses through an `:as` alias, a
+  `:refer` or a `\` namespace (`app\greeter/greet`).
 - Long lists are cut: `failed`, `diagnostics`, `matches`, `references` and `completions` hold the first entries, and
   `failedOmitted`, `diagnosticsOmitted` and so on count the rest. A count above 0 means narrow the call (fewer
   `paths`, a longer prefix).
