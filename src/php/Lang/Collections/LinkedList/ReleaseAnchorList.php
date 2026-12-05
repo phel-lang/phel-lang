@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Phel\Lang\Collections\LinkedList;
 
+use Error;
+use Exception;
 use Fiber;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\EqualizerInterface;
 use Phel\Lang\HasherInterface;
+use ReflectionProperty;
 use Throwable;
 
 use function array_pop;
@@ -25,6 +28,9 @@ use function spl_object_id;
  *   256 KB of C stack: a fiber with a smaller `fiber.stack_size` can crash.
  * - Once PHP's shutdown starts, tails are kept, never freed: memory stays held
  *   until the process exits.
+ * - A tail kept during a cycle collection, or left by a fiber dropped mid-release,
+ *   is freed by the next release or the next anchor built. A program that then
+ *   builds only lists shorter than 1024 holds it until it builds a long one.
  * - `exit()` inside a shutdown function skips the hook that marks shutdown, so
  *   PHP's destructor pass can then cut a long list still in use, and a
  *   destructor that runs later reads it short.
@@ -54,48 +60,16 @@ final class ReleaseAnchorList extends PersistentList
     {
         // PHP also destructs lists that survive: every live object at shutdown, and cycle
         // members during collection, which another destructor can still read or save.
-        // Keep the tail whole, and alive past this cell, for the next drain to free.
+        // Keep the tail whole, and alive past this cell, for a later drain to free.
         if (self::$shuttingDown || gc_status()['running']) {
             self::$graveyard[] = $this->pop();
             return;
         }
 
         // Detached, or the engine recurses into the tail after this returns.
-        $rest = $this->detachRest();
-        $owner = self::$burying;
-        if ($owner === true || ($owner !== false && ($fiber = Fiber::getCurrent()) instanceof Fiber && $owner === spl_object_id($fiber))) {
-            self::$graveyard[] = $rest;
-            return;
-        }
-
-        $fiber = Fiber::getCurrent();
-        self::$burying = $fiber instanceof Fiber ? spl_object_id($fiber) : true;
-        // A drain can be suspended with this frame; holding the fiber would keep it alive.
-        unset($fiber);
-        $error = null;
-        try {
-            // An element's destructor can throw: keep draining, so no tail is stranded.
-            while (true) {
-                try {
-                    while (true) {
-                        $rest = null;
-                        if (self::$graveyard === []) {
-                            break 2;
-                        }
-
-                        $rest = array_pop(self::$graveyard);
-                    }
-                } catch (Throwable $throwable) {
-                    $error ??= $throwable;
-                }
-            }
-        } finally {
-            // Never back to an earlier owner: drains in two fibers can end in either order.
-            self::$burying = false;
-        }
-
-        if ($error instanceof Throwable) {
-            throw $error;
+        self::$graveyard[] = $this->detachRest();
+        if (!self::isDrainingHere()) {
+            self::drain();
         }
     }
 
@@ -117,6 +91,12 @@ final class ReleaseAnchorList extends PersistentList
         int $count,
         bool $isList,
     ): self {
+        // Tails kept during a collection or by a dropped fiber wait for a drain: building
+        // a long list is a cheap point to run one.
+        if (self::$graveyard !== [] && !self::$shuttingDown && !self::isDrainingHere() && !gc_status()['running']) {
+            self::drain();
+        }
+
         if (!self::$shutdownHooked) {
             self::$shutdownHooked = true;
             // Registered from a shutdown function, so it runs after the ones the program registered.
@@ -128,5 +108,74 @@ final class ReleaseAnchorList extends PersistentList
         }
 
         return new self($hasher, $equalizer, $meta, $first, $rest, $count, $isList);
+    }
+
+    private static function isDrainingHere(): bool
+    {
+        $owner = self::$burying;
+
+        return $owner === true
+            || ($owner !== false && ($fiber = Fiber::getCurrent()) instanceof Fiber && $owner === spl_object_id($fiber));
+    }
+
+    private static function drain(): void
+    {
+        $fiber = Fiber::getCurrent();
+        self::$burying = $fiber instanceof Fiber ? spl_object_id($fiber) : true;
+        // A drain can be suspended with this frame; holding the fiber would keep it alive.
+        unset($fiber);
+        $error = null;
+        try {
+            // An element's destructor can throw: keep draining, so no tail is stranded.
+            while (true) {
+                try {
+                    while (true) {
+                        $rest = null;
+                        if (self::$graveyard === []) {
+                            break 2;
+                        }
+
+                        $rest = array_pop(self::$graveyard);
+                    }
+                } catch (Throwable $throwable) {
+                    if ($error instanceof Throwable) {
+                        self::appendPrevious($error, $throwable);
+                    } else {
+                        $error = $throwable;
+                    }
+                }
+            }
+        } finally {
+            // Never back to an earlier owner: drains in two fibers can end in either order.
+            self::$burying = false;
+        }
+
+        if ($error instanceof Throwable) {
+            throw $error;
+        }
+    }
+
+    /**
+     * Puts a later error at the end of the first one's `previous` chain, so the drain
+     * throws the first error and loses none.
+     */
+    private static function appendPrevious(Throwable $first, Throwable $later): void
+    {
+        $last = $first;
+        for ($link = $first; $link instanceof Throwable; $link = $link->getPrevious()) {
+            if ($link === $later) {
+                return;
+            }
+
+            $last = $link;
+        }
+
+        for ($link = $later; $link instanceof Throwable; $link = $link->getPrevious()) {
+            if ($link === $first) {
+                return;
+            }
+        }
+
+        new ReflectionProperty($last instanceof Exception ? Exception::class : Error::class, 'previous')->setValue($last, $later);
     }
 }

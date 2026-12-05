@@ -210,6 +210,103 @@ final class PersistentListReleaseTest extends TestCase
         self::assertSame("suspended\ndestructed 5000\nterminated\n", $process->stdout);
     }
 
+    public function test_tails_kept_during_cycle_collections_do_not_pile_up(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-r', <<<'PHP'
+            require $argv[1];
+            final class Owner
+            {
+                public $list;
+            }
+            $round = static function (): void {
+                $owner = new Owner();
+                $owner->list = \Phel::list([...range(1, 5000), $owner]);
+                $owner = null;
+                gc_collect_cycles();
+            };
+            for ($i = 0; $i < 50; ++$i) {
+                $round();
+            }
+            $before = memory_get_usage();
+            for ($i = 0; $i < 300; ++$i) {
+                $round();
+            }
+            echo intdiv(memory_get_usage() - $before, 1024 * 1024);
+            PHP, $this->autoloadPath()]);
+
+        self::assertSame(0, $process->exitCode, $process->stderr);
+        self::assertLessThan(5, (int) $process->stdout, 'MB still held after 300 more rounds');
+    }
+
+    public function test_every_error_from_element_destructors_is_kept_in_the_chain(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-r', <<<'PHP'
+            require $argv[1];
+            final class Element
+            {
+                public function __construct(private ?string $error) {}
+                public function __destruct()
+                {
+                    if ($this->error !== null) {
+                        throw new RuntimeException($this->error);
+                    }
+                }
+            }
+            $list = \Phel::list(array_map(
+                static fn(int $i): Element => new Element(in_array($i, [1500, 4000], true) ? "boom{$i}" : null),
+                range(1, 5000),
+            ));
+            try {
+                $list = null;
+            } catch (RuntimeException $e) {
+                $messages = [];
+                for ($link = $e; $link !== null; $link = $link->getPrevious()) {
+                    $messages[] = $link->getMessage();
+                }
+                sort($messages);
+                echo implode(' ', $messages);
+            }
+            PHP, $this->autoloadPath()]);
+
+        self::assertSame(0, $process->exitCode, $process->stderr);
+        self::assertSame('boom1500 boom4000', $process->stdout);
+    }
+
+    public function test_a_tail_left_by_a_fiber_dropped_mid_release_is_freed_by_the_next_long_list(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-r', <<<'PHP'
+            require $argv[1];
+            final class Pause
+            {
+                public function __destruct()
+                {
+                    Fiber::suspend();
+                }
+            }
+            final class Counted
+            {
+                public static int $destructed = 0;
+                public function __destruct()
+                {
+                    ++self::$destructed;
+                }
+            }
+            $fiber = new Fiber(static function (): void {
+                $counted = static fn(int $n): array => array_map(static fn(): Counted => new Counted(), range(1, $n));
+                $list = \Phel::list([...$counted(2000), new Pause(), ...$counted(3000)]);
+                $list = null;
+            });
+            $fiber->start();
+            $fiber = null;
+            $kept = Counted::$destructed;
+            $next = \Phel::list(range(1, 2048));
+            echo $kept < 5000 ? 'kept ' : 'none kept ', Counted::$destructed, "\n";
+            PHP, $this->autoloadPath()]);
+
+        self::assertSame(0, $process->exitCode, $process->stderr);
+        self::assertSame("kept 5000\n", $process->stdout);
+    }
+
     private function autoloadPath(): string
     {
         return dirname(__DIR__, 6) . '/vendor/autoload.php';
