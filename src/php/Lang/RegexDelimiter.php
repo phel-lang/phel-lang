@@ -8,7 +8,9 @@ use function addcslashes;
 use function mb_strcut;
 use function rtrim;
 use function sprintf;
+use function str_contains;
 use function strlen;
+use function substr;
 
 /**
  * @internal
@@ -25,6 +27,14 @@ final class RegexDelimiter
         // `phel.string/replace` reads `//` as the literal two-slash string (#4026).
         if ($pattern === '') {
             return '/(?:)/';
+        }
+
+        // A callout string or an extended-mode comment can hold a `\Q` PCRE reads as text, so those keep the plain escaping.
+        if (str_contains($pattern, '\\Q')
+            && !str_contains($pattern, '(?C')
+            && (!str_contains($pattern, '#') || preg_match('/\(\?\^?[A-Za-z-]*x/', $pattern) !== 1)
+        ) {
+            return '/' . self::escapeWithQuotes($pattern) . '/';
         }
 
         $escaped = '';
@@ -64,5 +74,60 @@ final class RegexDelimiter
             'invalid pattern "%s": it ends in a lone backslash, which escapes the closing delimiter',
             addcslashes($excerpt, '"\\'),
         );
+    }
+
+    /**
+     * Inside `\Q...\E` a backslash is literal, so a `/` there cannot be escaped
+     * in place: the quote is closed around an escaped slash and reopened.
+     */
+    private static function escapeWithQuotes(string $pattern): string
+    {
+        $escaped = '';
+        $oddBackslashes = false;
+        $quoted = false;
+        $comment = false;
+        $controlOperand = false;
+
+        for ($i = 0, $length = strlen($pattern); $i < $length; ++$i) {
+            $char = $pattern[$i];
+
+            if ($quoted) {
+                if ($char === '\\' && ($pattern[$i + 1] ?? '') === 'E') {
+                    $escaped .= '\\E';
+                    ++$i;
+                    $quoted = false;
+                } elseif ($char === '/') {
+                    $escaped .= '\\E\\/\\Q';
+                } else {
+                    $escaped .= $char;
+                }
+
+                continue;
+            }
+
+            if ($comment) {
+                $comment = $char !== ')';
+            } elseif ($char === '(' && !$oddBackslashes
+                && (substr($pattern, $i + 1, 2) === '?#' || preg_match('/\G\*[A-Z:]/', $pattern, $verb, 0, $i + 1) === 1)
+            ) {
+                $comment = true;
+            } elseif ($char === '\\' && !$oddBackslashes && !$controlOperand && ($pattern[$i + 1] ?? '') === 'Q') {
+                $escaped .= '\\Q';
+                ++$i;
+                $quoted = true;
+                continue;
+            }
+
+            if ($char === '/' && !$oddBackslashes) {
+                $escaped .= '\\';
+            }
+
+            $escaped .= $char;
+            // The byte after `\c` is its operand, so a `\Q` there opens no quote.
+            $controlOperand = $char === 'c' && $oddBackslashes;
+            $oddBackslashes = $char === '\\' && !$oddBackslashes;
+        }
+
+        return $escaped;
     }
 }

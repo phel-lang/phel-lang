@@ -263,6 +263,24 @@
   (is (= '(2 3) (pop '(1 2 3))) "pop on list returns rest")
   (is (= '(2 3) (pop '((range) 2 3))) "pop on quoted list does not evaluate popped value"))
 
+(deftest test-pop-as-a-value
+  (is (= '([1] [3]) (map pop [[1 2] [3 4]])) "map pop over vectors")
+  (is (= [1] (apply pop [[1 2]])) "apply pop on a vector")
+  (is (= [1] ((comp pop vec) '(1 2))) "pop in comp")
+  (is (nil? (apply pop [nil])) "apply pop on nil")
+  (is (= '(2 3) (apply pop ['(1 2 3)])) "apply pop on a list")
+  (is (= [2] (apply pop [(subvec [1 2 3 4] 1 3)])) "apply pop on a subvec")
+  (is (= [2 3] (vec (apply pop [(queue 1 2 3)]))) "apply pop on a queue")
+  (is (thrown? InvalidArgumentException (apply pop [1])) "apply pop on a number throws")
+  ;; PHP passes arrays by value, so the function pops its own copy.
+  (let [arr (php-indexed-array 1 2)]
+    (is (= 2 (apply pop [arr])) "apply pop on a PHP array returns the last element")
+    (is (= (php-indexed-array 1 2) arr) "apply pop leaves the caller's PHP array unchanged"))
+  (let [p pop
+        a (php-indexed-array 1 2)]
+    (is (= 2 (p a)) "pop through an alias returns the last element of a PHP array")
+    (is (= (php-indexed-array 1 2) a) "pop through an alias leaves the caller's PHP array unchanged")))
+
 (deftest test-remove
   (is (= [1 3 5] (into [] (remove even? [1 2 3 4 5 6]))) "remove even numbers from vector")
   (is (= [-2 -1 0] (into [] (remove pos? [1 -2 2 -1 3 7 0]))) "remove positive numbers")

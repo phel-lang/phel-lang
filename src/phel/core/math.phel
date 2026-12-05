@@ -38,9 +38,7 @@
 ;; every call site passes its own bare parameters.
 ;;
 ;; The `:inline` forms below still call the variadic `assert-non-nil` instead.
-;; They expand into the *caller's* namespace, where a `defmacro-` private to
-;; `phel.core` is not in scope, and three of them splice `~@args` and so have no
-;; fixed arity to target.
+;; Three of them splice `~@args` and so have no fixed arity to target.
 (defmacro- assert-non-nil-1
   [a]
   `(when (php/=== nil ~a)
