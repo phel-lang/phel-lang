@@ -614,22 +614,36 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
   ;; The same cap the printer uses for a lazy seq, so an infinite seq is never realized.
   LazySeqConfig/REPL_DISPLAY_LIMIT)
 
+(defn- diff-side
+  "Returns `[items more?]`: every element of a counted `coll`, or at most `cap` elements of an uncounted one, with `more?` true when it holds more."
+  [coll cap]
+  (if (counted? coll)
+    [(vec coll) false]
+    (let [head (vec (take (inc cap) coll))]
+      (if (> (count head) cap)
+        [(vec (take cap head)) true]
+        [head false]))))
+
+(defn- diff-side-cap
+  "How far to read an uncounted side: one past the other side's length when that one is counted, else `diff-seq-limit`."
+  [other]
+  (if (counted? other) (inc (count other)) diff-seq-limit))
+
 (defn- sequential-diff-rows [path expected actual]
-  (let [exp-head (vec (take (inc diff-seq-limit) expected))
-        act-head (vec (take (inc diff-seq-limit) actual))
-        more?    (or (> (count exp-head) diff-seq-limit)
-                     (> (count act-head) diff-seq-limit))
-        exp-n    (min diff-seq-limit (count exp-head))
-        act-n    (min diff-seq-limit (count act-head))]
+  (let [[exp-items exp-more?] (diff-side expected (diff-side-cap actual))
+        [act-items act-more?] (diff-side actual (diff-side-cap expected))
+        exp-n                 (count exp-items)
+        act-n                 (count act-items)
+        n                     (max exp-n act-n)]
     (concat
      (apply concat
-            (for [i :range [0 (max exp-n act-n)]]
+            (for [i :range [0 n]]
               (cond
-                (>= i act-n)                          [[:removed (conj path i) (nth exp-head i)]]
-                (>= i exp-n)                          [[:added (conj path i) (nth act-head i)]]
-                (= (nth exp-head i) (nth act-head i)) []
-                :else                                 (diff-rows (conj path i) (nth exp-head i) (nth act-head i)))))
-     (if more? [[:more (conj path diff-seq-limit)]] []))))
+                (>= i act-n)                            [[:removed (conj path i) (nth exp-items i)]]
+                (>= i exp-n)                            [[:added (conj path i) (nth act-items i)]]
+                (= (nth exp-items i) (nth act-items i)) []
+                :else                                   (diff-rows (conj path i) (nth exp-items i) (nth act-items i)))))
+     (if (or exp-more? act-more?) [[:more (conj path n)]] []))))
 
 (defn- set-diff-rows [path expected actual]
   (concat
