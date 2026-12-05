@@ -262,6 +262,31 @@ final class MachineModeStdoutTest extends TestCase
         self::assertStringContainsString('loading app.calc', $result->stderr);
     }
 
+    public function test_mcp_answers_with_json_lines_only(): void
+    {
+        $request = json_encode([
+            'jsonrpc' => '2.0',
+            'id' => 1,
+            'method' => 'tools/call',
+            'params' => [
+                '_meta' => [
+                    'io.modelcontextprotocol/protocolVersion' => '2026-07-28',
+                    'io.modelcontextprotocol/clientCapabilities' => (object) [],
+                ],
+                'name' => 'analyze',
+                'arguments' => ['path' => 'src/app/main.phel'],
+            ],
+        ], JSON_THROW_ON_ERROR);
+
+        $result = $this->phel(['mcp'], $request . "\n");
+
+        self::assertSame(0, $result->exitCode, $result->stderr . $result->stdout);
+        $lines = explode("\n", trim($result->stdout));
+        self::assertCount(1, $lines, $result->stdout);
+        self::assertSame(1, json_decode($lines[0], true, 512, JSON_THROW_ON_ERROR)['id']);
+        self::assertStringContainsString('loading app.calc', $result->stderr);
+    }
+
     /**
      * @param list<string> $args
      */

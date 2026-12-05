@@ -6,12 +6,11 @@ namespace Phel\Api\Infrastructure\Command;
 
 use Gacela\Framework\ServiceResolver\ServiceMap;
 use Gacela\Framework\ServiceResolverAwareTrait;
-use Phel;
 use Phel\Api\ApiFacade;
 use Phel\Api\ApiFactory;
-use Phel\Api\Domain\RegistryNamespace;
+use Phel\Api\Application\FunctionDocSearch;
 use Phel\Shared\Api\PhelFunction;
-use Phel\Shared\CompilerConstants;
+use Phel\Shared\Facade\ApiFacadeInterface;
 use Phel\Shared\InvocationError;
 use Phel\Shared\ScalarCoercion;
 use Symfony\Component\Console\Command\Command;
@@ -25,7 +24,6 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Terminal;
 
 use function array_filter;
-use function array_flip;
 use function array_map;
 use function array_values;
 use function implode;
@@ -37,6 +35,8 @@ use function sprintf;
 /**
  * @method ApiFacade getFacade()
  * @method ApiFactory getFactory()
+ *
+ * @phpstan-import-type FunctionDoc from ApiFacadeInterface
  *
  * @internal
  */
@@ -59,8 +59,6 @@ final class DocCommand extends Command
     private const array AVAILABLE_FORMATS = [self::FORMAT_TEXT, self::FORMAT_JSON];
 
     private const string FORMER_TEXT_FORMAT = 'table';
-
-    private const string INTEROP_LABEL = 'php';
 
     protected function configure(): void
     {
@@ -113,11 +111,11 @@ HELP)
             ));
         }
 
-        $namespaces = $this->normalizeNamespaces(ScalarCoercion::toStringList($input->getOption(self::OPTION_NAMESPACES)));
+        $namespaces = FunctionDocSearch::normalizeNamespaces(ScalarCoercion::toStringList($input->getOption(self::OPTION_NAMESPACES)));
         $phelFunctions = $this->getFacade()->getPhelFunctions($namespaces);
 
         $search = ScalarCoercion::toString($input->getArgument('search'));
-        $normalized = $this->normalizeGroupedFunctions($phelFunctions, $search);
+        $normalized = $this->getFactory()->createFunctionDocSearch()->search($phelFunctions, $search);
 
         if ($format === self::FORMAT_JSON) {
             $this->printFunctionsAsJson($output, $normalized);
@@ -248,41 +246,7 @@ HELP)
     }
 
     /**
-     * @param list<string> $namespaces
-     *
-     * @return list<string>
-     */
-    private function normalizeNamespaces(array $namespaces): array
-    {
-        array_walk($namespaces, static function (string &$ns): void {
-            if (!in_array($ns, ['core', 'http', 'html', 'test', 'json'], true)) {
-                return;
-            }
-
-            if (str_starts_with($ns, 'phel\\')) {
-                return;
-            }
-
-            $ns = 'phel\\' . $ns;
-        });
-
-        return $namespaces;
-    }
-
-    /**
-     * @param list<array{
-     *     percent:int,
-     *     namespace:string,
-     *     name:string,
-     *     requireNs:string|null,
-     *     require:string|null,
-     *     signatures:list<string>,
-     *     doc:string,
-     *     description:string,
-     *     githubUrl:string,
-     *     docUrl:string,
-     *     example:string
-     * }> $phelFunctions
+     * @param list<FunctionDoc> $phelFunctions
      */
     private function printFunctionsAsTable(OutputInterface $output, array $phelFunctions): void
     {
@@ -303,28 +267,11 @@ HELP)
     }
 
     /**
-     * @param list<array{
-     *     percent:int,
-     *     namespace:string,
-     *     name:string,
-     *     requireNs:string|null,
-     *     require:string|null,
-     *     signatures:list<string>,
-     *     doc:string,
-     *     description:string,
-     *     githubUrl:string,
-     *     docUrl:string,
-     *     example:string,
-     * }> $phelFunctions
+     * @param list<FunctionDoc> $phelFunctions
      */
     private function printFunctionsAsJson(OutputInterface $output, array $phelFunctions): void
     {
-        $jsonData = array_map(static function (array $func): array {
-            unset($func['percent']);
-            return $func;
-        }, $phelFunctions);
-
-        $output->writeln(json_encode($jsonData, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT));
+        $output->writeln(json_encode($phelFunctions, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT));
     }
 
     /**
@@ -345,81 +292,5 @@ HELP)
         $width3 = max(self::MIN_DESCRIPTION_WIDTH, $colCount - ($width1 + $width2 + 10));
 
         return [$width1, $width2, $width3];
-    }
-
-    /**
-     * @param list<PhelFunction> $phelFunctions
-     *
-     * @return list<array{
-     *   percent: int,
-     *   namespace: string,
-     *   name: string,
-     *   requireNs: string|null,
-     *   require: string|null,
-     *   signatures: list<string>,
-     *   doc: string,
-     *   description: string,
-     *   githubUrl: string,
-     *   docUrl: string,
-     *   example: string,
-     * }>
-     */
-    private function normalizeGroupedFunctions(array $phelFunctions, string $search): array
-    {
-        $normalized = [];
-        $loadedNamespaces = array_flip(array_map(RegistryNamespace::sourceName(...), Phel::getNamespaces()));
-
-        foreach ($phelFunctions as $phelFunction) {
-            $fnName = $phelFunction->namespace . '/' . $phelFunction->name;
-            $percent = 0.0;
-            similar_text($fnName, $search, $percent);
-            if ($search && $percent < 45) {
-                continue;
-            }
-
-            $description = preg_replace('/\r?\n/', '', $phelFunction->description) ?? '';
-            $requireNs = $this->requireNamespace($phelFunction->namespace, $loadedNamespaces);
-
-            $normalized[] = [
-                'namespace' => $phelFunction->namespace,
-                'name' => $fnName,
-                'requireNs' => $requireNs,
-                'require' => $requireNs === null || $requireNs === CompilerConstants::PHEL_CORE_NAMESPACE
-                    ? null
-                    : sprintf('(:require %s :refer [%s])', $requireNs, $phelFunction->name),
-                'signatures' => $phelFunction->signatures,
-                'doc' => $phelFunction->doc,
-                'description' => $description,
-                'example' => ScalarCoercion::toString($phelFunction->meta['example'] ?? null),
-                'githubUrl' => $phelFunction->githubUrl,
-                'docUrl' => $phelFunction->docUrl,
-                'percent' => (int) round($percent),
-            ];
-        }
-
-        usort($normalized, static fn(array $a, array $b): int => $b['percent'] <=> $a['percent']);
-
-        return $normalized;
-    }
-
-    /**
-     * The `namespace` label drops the `phel.` prefix of the stdlib (`string`
-     * for `phel.string`), and a `php/...` special form has nothing to require.
-     *
-     * @param array<string, int> $loadedNamespaces
-     */
-    private function requireNamespace(string $label, array $loadedNamespaces): ?string
-    {
-        if ($label === self::INTEROP_LABEL) {
-            return null;
-        }
-
-        if ($label === 'core') {
-            return CompilerConstants::PHEL_CORE_NAMESPACE;
-        }
-
-        $stdlib = 'phel.' . $label;
-
-        return isset($loadedNamespaces[$stdlib]) ? $stdlib : $label;
     }
 }

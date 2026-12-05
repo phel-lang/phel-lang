@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PhelTest\Unit\Mcp\Application;
+
+use Phel\Mcp\Application\ProjectIndexCache;
+use Phel\Shared\Api\ProjectIndex;
+use Phel\Shared\Facade\ApiFacadeInterface;
+use Phel\Shared\Facade\CommandFacadeInterface;
+use PHPUnit\Framework\TestCase;
+
+use function file_put_contents;
+use function glob;
+use function is_dir;
+use function mkdir;
+use function rmdir;
+use function sys_get_temp_dir;
+use function time;
+use function touch;
+use function uniqid;
+use function unlink;
+
+final class ProjectIndexCacheTest extends TestCase
+{
+    private string $directory;
+
+    protected function setUp(): void
+    {
+        $this->directory = sys_get_temp_dir() . '/phel-mcp-index-' . uniqid('', true);
+        mkdir($this->directory);
+        file_put_contents($this->directory . '/a.phel', '(ns a)');
+    }
+
+    protected function tearDown(): void
+    {
+        foreach (glob($this->directory . '/*') ?: [] as $file) {
+            unlink($file);
+        }
+
+        if (is_dir($this->directory)) {
+            rmdir($this->directory);
+        }
+    }
+
+    public function test_the_index_is_reused_while_no_phel_file_changes(): void
+    {
+        $api = $this->createMock(ApiFacadeInterface::class);
+        $api->expects(self::once())->method('indexProject')->willReturn(new ProjectIndex([], []));
+        $cache = new ProjectIndexCache($api, $this->command());
+
+        $cache->get();
+        $cache->get();
+    }
+
+    public function test_an_edited_added_or_removed_phel_file_rebuilds_the_index(): void
+    {
+        $api = $this->createMock(ApiFacadeInterface::class);
+        $api->expects(self::exactly(4))->method('indexProject')->willReturn(new ProjectIndex([], []));
+        $cache = new ProjectIndexCache($api, $this->command());
+
+        $cache->get();
+        touch($this->directory . '/a.phel', time() + 10);
+        $cache->get();
+        file_put_contents($this->directory . '/b.phel', '(ns b)');
+        $cache->get();
+        unlink($this->directory . '/b.phel');
+        $cache->get();
+    }
+
+    public function test_no_existing_directory_gives_an_empty_index_without_indexing(): void
+    {
+        $api = $this->createMock(ApiFacadeInterface::class);
+        $api->expects(self::never())->method('indexProject');
+        $command = $this->createStub(CommandFacadeInterface::class);
+        $command->method('getSourceDirectories')->willReturn([$this->directory . '/missing']);
+        $command->method('getTestDirectories')->willReturn([]);
+
+        self::assertEquals(new ProjectIndex([], []), new ProjectIndexCache($api, $command)->get());
+    }
+
+    private function command(): CommandFacadeInterface
+    {
+        $command = $this->createStub(CommandFacadeInterface::class);
+        $command->method('getSourceDirectories')->willReturn([$this->directory]);
+        $command->method('getTestDirectories')->willReturn([]);
+
+        return $command;
+    }
+}
