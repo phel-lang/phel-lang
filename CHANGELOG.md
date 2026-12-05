@@ -90,9 +90,9 @@ PHP API:
 - Built entry points, exported wrappers and `\Phel::assertBuiltWith(string $version)` reject a different runtime version; rebuild after upgrading. Builds warn when their version differs from the lock file, and public `Phel\Shared\VersionResolver` reports the running version. (#3519, ADR 0020)
 - Generated PHP goes to an owner-only `<system temp>/phel-<uid>/tmp`, and Phel rejects temp directories another user owns or can replace. Public `PhelConfig::defaultTempDir()` and `Phel\Shared\CurrentUser` expose the directory and user. (#3532)
 - Public `Phel\Shared\Parser\Node\ReaderConditionalNode` exposes the selected reader-conditional branch. `Phel\Shared\SourceMap\InlineSourceMapComments` encodes and reads filename headers, and `SourcePathMarker` round-trips source paths through opaque comments. (#3669 #3882)
-
 - Public `Phel\Lang\ReferenceCheck`, since compiled `deref` and `reset!` call it. (#3958)
 - `AbstractPersistentStruct::setMutableField(string $field, mixed $value)` writes a field marked mutable, since compiled `deftype` methods call it; a generated struct lists those fields in `MUTABLE_KEYS`. (#3987)
+
 ### Removed
 
 - **BREAKING (PHP API)**: The unused `DynamicScope::$anyActive` property, with no replacement. (#3521)
@@ -120,7 +120,6 @@ Language:
 - Compiled code matches Clojure in more corners: `(aset arr i v)` inside an expression keeps the write, `deref`, `reset!` and `swap!` on a value that is not a reference throw `InvalidArgumentException`, a discarded `(conj v x)` and a `throw` after an unused `let` binding run without a PHP warning, and `:post` conditions accept `%` for the return value. The reader treats a lone carriage return as a line break. (#3958)
 - Definition forms: `defmethod` returns the multimethod, `defn` and `defmacro` accept an attr-map after their arities, `letfn` accepts multi-arity specs, `with-redefs` evaluates every value before redefining any var, and `macroexpand-1` finds macros in a namespace whose name has a `-`. (#3961)
 - `deref` on a promise sees a value that a `future` delivers, both at the top level and inside `future-fiber`, and a timed `deref` still times out. A `future` that throws reports the error only when it is derefed, as in Clojure. (#3965)
-- Compiled code matches Clojure in more corners: `(aset arr i v)` inside an expression keeps the write, `(deref 1)` and `(reset! nil 2)` throw `InvalidArgumentException`, a discarded `(conj v x)` runs without a PHP warning, and `:post` conditions accept `%` for the return value. The reader treats a lone carriage return as a line break. (#3958)
 - `_` is an ordinary local, as in Clojure: `(let [_ 1] _)` is `1` and `((fn [_ _] _) 1 2)` is `2`. Several `_` in one binding form still compile, and `(_ "msg")` still calls PHP's gettext when no `_` is bound. (#3977)
 - At `-O2`, a function nested in a `defn` that calls the `defn` by name in tail position no longer turns that call into a loop over its own arguments, which never ended. (#3959)
 - A multi-arity `fn`, or a `reify`, `defstruct` or `defenum` method, inside a `defn` that calls the `defn` by name now calls the `defn`, not itself; and a call to `a` from inside `(defn a.b ...)` calls `a`. (#3983)
