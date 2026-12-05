@@ -32,11 +32,14 @@ use function usort;
  * - A tail kept during a cycle collection, or left by a fiber dropped mid-release,
  *   is freed by the next release or the next anchor built. A program that then
  *   builds only lists shorter than 1024 holds it until it builds a long one.
- * - PHP runs a destructor once. A long list that a destructor saves during a cycle
- *   collection has spent anchors, so freeing it later recurses through all of it
- *   and can crash, as before this class existed.
- * - An element destructor's error from a drain that a list build ran is thrown by
- *   the next release, not by the build.
+ * - PHP runs a destructor once. A long list in a garbage cycle through one of its
+ *   own elements past its first anchor (beyond its first 1024 cells) has spent
+ *   anchors after a collection, so a later collection or drain can recurse through
+ *   it and crash, as the first collection did before this class existed. A list a
+ *   destructor saves during a collection is one such case.
+ * - An element destructor's error from a drain that a list build ran is held for
+ *   the next release of a long list, which then throws it: an unrelated release,
+ *   possibly in another fiber. It is lost if the process ends before one.
  * - `exit()` inside a shutdown function skips the hook that marks shutdown, so
  *   PHP's destructor pass can then cut a long list still in use, and a
  *   destructor that runs later reads it short.
