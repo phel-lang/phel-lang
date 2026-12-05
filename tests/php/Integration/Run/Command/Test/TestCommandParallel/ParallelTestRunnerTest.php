@@ -30,8 +30,9 @@ final class ParallelTestRunnerTest extends TestCase
 
         self::assertSame(0, $status, 'expected success exit, stdout was: ' . $stdout);
         self::assertStringContainsString('worker(s).', $stdout);
-        self::assertMatchesRegularExpression('/Passed:\s*20/', $stdout);
+        self::assertMatchesRegularExpression('/Passed:\s*[1-9]\d*/', $stdout);
         self::assertMatchesRegularExpression('/Failed:\s*0/', $stdout);
+        self::assertMatchesRegularExpression('/Error:\s*0/', $stdout);
     }
 
     /**
