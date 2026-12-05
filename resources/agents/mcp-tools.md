@@ -10,7 +10,7 @@ is not connected, run the shell command.
 | Tool | Use it to | Shell fallback |
 |------|-----------|----------------|
 | `eval` | run a form in a fresh child process and read its value and output | `./vendor/bin/phel eval '<code>'` |
-| `test` | run tests, all or by `paths` and `filter`, and read the failures | `./vendor/bin/phel test [<paths>] [--filter=<name>]` |
+| `test` | run the tests in `paths`, optionally only those matching `filter`, and read the failures | `./vendor/bin/phel test <paths> [--filter=<name>]` |
 | `lint` | check files after every edit | `./vendor/bin/phel lint <paths> --format=json` |
 | `explain` | read what a `PHELnnn` code or lint rule means and how to fix it | `./vendor/bin/phel explain <code> --format=json` |
 | `doc` | verify a function exists and read its signature before using it | `./vendor/bin/phel doc <search> --format=json` |
