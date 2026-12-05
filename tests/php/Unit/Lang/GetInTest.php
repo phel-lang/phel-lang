@@ -7,6 +7,8 @@ namespace PhelTest\Unit\Lang;
 use Phel;
 use Phel\Lang\Collections\LazySeq\Cons;
 use Phel\Lang\Collections\LazySeq\LazySeq;
+use Phel\Lang\Collections\Map\MapEntry;
+use Phel\Lang\Collections\Queue\PersistentQueue;
 use Phel\Lang\Equalizer;
 use Phel\Lang\GetIn;
 use Phel\Lang\Hasher;
@@ -153,5 +155,23 @@ final class GetInTest extends TestCase
         $cell = new Cons($hasher, $equalizer, 1, LazySeq::empty($hasher, $equalizer));
 
         self::assertSame('get:0', GetIn::path($cell, [0]));
+    }
+
+    /**
+     * A map entry and a queue are `coll?` (#4037), so the runtime `get-in`
+     * hands them to `get` and so must this.
+     */
+    public function test_a_map_entry_and_a_queue_delegate_to_core_get(): void
+    {
+        Registry::getInstance()->addDefinition(
+            'phel.core',
+            'get',
+            static fn(mixed $ds, mixed $k): string => 'get:' . $k,
+        );
+
+        $queue = PersistentQueue::fromArray(new Hasher(), new Equalizer(), [1, 2]);
+
+        self::assertSame('get:1', GetIn::path(MapEntry::create('a', 1), [1]));
+        self::assertSame('get:0', GetIn::path($queue, [0]));
     }
 }
