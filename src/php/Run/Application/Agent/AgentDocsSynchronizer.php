@@ -35,6 +35,12 @@ final readonly class AgentDocsSynchronizer
 {
     private const string EXAMPLES_SUBDIR = 'examples';
 
+    /**
+     * The agnostic-ai pack is applied from `vendor/` by agnostic-ai itself;
+     * a copy under `.agents/` would only be a second, stale source.
+     */
+    private const string PACK_SUBDIR = 'agent-pack';
+
     /** Change detection only, never a security boundary. */
     private const string HASH_ALGO = 'xxh128';
 
@@ -130,7 +136,13 @@ final readonly class AgentDocsSynchronizer
             }
         }
 
-        $this->manifestStore->delete($docsDir);
+        if ($manifest->mcp === []) {
+            $this->manifestStore->delete($docsDir);
+        } else {
+            // MCP entries another platform still has must stay removable.
+            $this->manifestStore->save($docsDir, $manifest->withoutDocs());
+        }
+
         $this->pruneEmptyDirectories($docsDir);
     }
 
@@ -155,7 +167,7 @@ final readonly class AgentDocsSynchronizer
      */
     private function sourceFiles(string $sourceRoot, bool $withExamples): iterable
     {
-        $skipTopLevel = $withExamples ? [] : [self::EXAMPLES_SUBDIR];
+        $skipTopLevel = $withExamples ? [self::PACK_SUBDIR] : [self::PACK_SUBDIR, self::EXAMPLES_SUBDIR];
 
         $iterator = new RecursiveIteratorIterator(
             new RecursiveDirectoryIterator($sourceRoot, FilesystemIterator::SKIP_DOTS),

@@ -192,7 +192,7 @@ problem on stderr and leaves stdout empty. The rule and what it covers:
 | `doctor` | a check failed | |
 | `init` | a file could not be written | an unknown `--template` |
 | `watch` | the watcher stopped on an error | a path is missing, an unknown `--backend`, a bad `--poll` or `--debounce` value |
-| `agent-install` | `--check` found no installed docs, or a version other than the bundled one | an unknown platform |
+| `agent-install` | `--check` found no installed docs, a version other than the bundled one, or a missing or outdated `--mcp` entry | an unknown platform; `--mcp` met a tool config it cannot edit safely |
 | `api-daemon`, `lsp`, `mcp`, `nrepl` | the server could not start or stopped on an error | `nrepl`: a bad `--port` value |
 
 Every command exits `2`, before it starts, on an unknown command or option, a
@@ -291,6 +291,15 @@ and path argument works from there; a `--project-dir` that is not a directory
 exits `2`. Nothing reaches stdout before the first reply: what
 `phel-config.php` prints goes to stderr. Register it with an agent, for
 example `claude mcp add phel -- vendor/bin/phel mcp --project-dir "$PWD"`.
+Or let `phel agent-install <claude|codex|cursor> --mcp` add a `phel` entry to
+`.mcp.json`, `.codex/config.toml` or `.cursor/mcp.json`. That changes only the
+`phel` entry, leaves the rest of the file as written, and `--uninstall` takes
+it out again. It runs `php vendor/bin/phel mcp`, or `php phel.phar mcp` when the
+project has a `phel.phar` and no `vendor/bin/phel`; the Cursor entry adds
+`--project-dir ${workspaceFolder}`
+([details](../resources/agents/skills/INSTALL.md#mcp-server---mcp)). For other tools,
+`agnostic-ai packs apply ./vendor/phel-lang/phel-lang/resources/agents/agent-pack`
+writes the same entry (Cursor aside: see the details).
 
 It is dual-era. A `2026-07-28` client sends
 `io.modelcontextprotocol/protocolVersion` and
