@@ -84,6 +84,17 @@ final class ChildCommandToolsTest extends TestCase
         self::assertSame(['diagnostics' => [['code' => 'phel/x', 'startLine' => 1]]], $result->payload);
     }
 
+    public function test_lint_reads_its_list_past_what_project_code_printed(): void
+    {
+        $stdout = "loading app.calc\n[not json\n" . '[{"code":"phel/x","startLine":1}]' . "\n";
+        $runner = new FakePhelProcessRunner(static fn(): ProcessOutcome => new ProcessOutcome(0, $stdout, ''));
+
+        $result = new LintTool($runner)->call(new ToolArguments([]), CancellationToken::none());
+
+        self::assertFalse($result->isError);
+        self::assertSame(['diagnostics' => [['code' => 'phel/x', 'startLine' => 1]]], $result->payload);
+    }
+
     public function test_lint_that_cannot_run_is_a_tool_error(): void
     {
         $runner = new FakePhelProcessRunner(static fn(): ProcessOutcome => new ProcessOutcome(2, '', 'Bad config'));

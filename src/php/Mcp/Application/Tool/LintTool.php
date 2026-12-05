@@ -13,9 +13,13 @@ use Phel\Mcp\Domain\Tool\ToolResult;
 use Phel\Mcp\McpConfig;
 
 use function array_is_list;
+use function count;
 use function in_array;
 use function is_array;
 use function json_decode;
+use function preg_split;
+use function str_starts_with;
+use function trim;
 
 use const JSON_THROW_ON_ERROR;
 
@@ -74,16 +78,31 @@ final readonly class LintTool implements ToolInterface
     }
 
     /**
+     * `phel lint --format=json` writes its list as the last line. Project
+     * code the lint loads can print to stdout before it, so the list is the
+     * last line that starts with `[`.
+     *
      * @return list<mixed>|null
      */
-    private function decodeList(string $json): ?array
+    private function decodeList(string $stdout): ?array
     {
-        try {
-            $decoded = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
-            return null;
+        $lines = preg_split('/\R/', trim($stdout)) ?: [];
+        for ($i = count($lines) - 1; $i >= 0; --$i) {
+            if (!str_starts_with($lines[$i], '[')) {
+                continue;
+            }
+
+            try {
+                $decoded = json_decode($lines[$i], true, 512, JSON_THROW_ON_ERROR);
+            } catch (JsonException) {
+                continue;
+            }
+
+            if (is_array($decoded) && array_is_list($decoded)) {
+                return $decoded;
+            }
         }
 
-        return is_array($decoded) && array_is_list($decoded) ? $decoded : null;
+        return null;
     }
 }
