@@ -776,6 +776,29 @@
     (is (true? (seq? result))
         "variadic map should return a lazy sequence")))
 
+(deftest test-map-variadic-reads-no-element-ahead
+  (let [pulled (atom 0)
+        xs     (map (fn [x] (swap! pulled inc) x) (iterate inc 0))]
+    (is (= [0 2] (doall (take 2 (map + xs xs)))))
+    (is (= 2 @pulled) "two collections"))
+  (let [pulled (atom 0)
+        xs     (map (fn [x] (swap! pulled inc) x) (iterate inc 0))]
+    (is (= [0 3] (doall (take 2 (map + xs xs xs)))))
+    (is (= 2 @pulled) "three collections")))
+
+(deftest test-map-variadic-does-not-touch-an-element-past-the-last-read
+  (let [xs (lazy-seq (cons 1 (lazy-seq (cons 2 (lazy-seq (throw (new \RuntimeException "read ahead")))))))]
+    (is (= [111 114] (doall (take 2 (map + xs (iterate inc 10) (range 100 200)))))
+        "the element after the second is never realized")))
+
+(deftest test-map-variadic-infinite-next-to-finite
+  (is (= [10 21 32] (doall (map + (range) [10 20 30]))))
+  (is (= [10 21 32] (doall (map + [10 20 30] (range))))))
+
+(deftest test-map-variadic-shortest-and-empty
+  (is (= [11 22] (doall (map + [1 2 3] [10 20]))))
+  (is (= [] (doall (map vector [] [1])))))
+
 ;; Tests for partition
 (deftest test-partition-rejects-non-positive-integer-sizes-before-realization
   (doseq [n [0 -1 0N -1N]]
@@ -1047,6 +1070,42 @@
       "lazy-cat should work with finite lazy sequences")
   (is (= [1 2 3 4 5 6] (lazy-cat [1 2 3] [4 5 6]))
       "lazy-cat should work with vectors"))
+
+(deftest test-lazy-cat-expands-to-concat-of-lazy-seqs
+  (is (= '(phel.core/concat (phel.core/lazy-seq (phel.core/seq [0 1])) (phel.core/lazy-seq (phel.core/seq (map + fib (rest fib)))))
+         (macroexpand-1 '(lazy-cat [0 1] (map + fib (rest fib))))))
+  (is (= '(phel.core/concat) (macroexpand-1 '(lazy-cat)))))
+
+(def- lazy-cat-fib (lazy-cat [0 1] (map + lazy-cat-fib (rest lazy-cat-fib))))
+
+(deftest test-lazy-cat-self-referencing-fib
+  (is (= [0 1 1 2 3 5 8 13 21 34] (take 10 lazy-cat-fib)))
+  (is (= 63245986 (last (take 40 lazy-cat-fib)))))
+
+(def- concat-fib (concat [0 1] (lazy-seq (map + concat-fib (rest concat-fib)))))
+
+(deftest test-concat-self-referencing-fib
+  (is (= [0 1 1 2 3 5 8 13 21 34] (take 10 concat-fib))))
+
+(deftest test-lazy-cat-evaluates-each-argument-at-its-first-read-once
+  (let [n  (atom 0)
+        xs (lazy-cat (do (swap! n inc) [1]) (do (swap! n inc) [2]))]
+    (is (= 0 @n) "nothing runs before the first read")
+    (is (= 1 (first xs)))
+    (is (= 1 @n) "the first read runs only the first argument")
+    (is (= [1 2] (doall xs)))
+    (is (= 2 @n) "a full read runs each argument")
+    (is (= [1 2] (doall xs)))
+    (is (= 2 @n) "reading again runs nothing")))
+
+(deftest test-lazy-cat-reads-every-seqable-argument
+  (is (= [[:a 1] "x" "y" 3 2 [:b 2]]
+         (doall (lazy-cat {:a 1} "xy" (php-indexed-array 3) #{2} nil (sorted-map :b 2))))))
+
+(deftest test-lazy-cat-ignores-local-concat-and-lazy-seq
+  (let [concat   (fn [& _] :local-concat)
+        lazy-seq (fn [& _] :local-lazy-seq)]
+    (is (= [1 2] (vec (lazy-cat [1] [2]))))))
 
 ;; `lazy-seq` splices its body verbatim, so nothing stops the body from
 ;; producing a scalar. Realizing it used to leak a PHP TypeError naming the

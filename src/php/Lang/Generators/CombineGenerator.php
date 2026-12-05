@@ -49,12 +49,12 @@ final class CombineGenerator
     /**
      * Interleaves multiple iterables.
      * Returns elements by taking one from each iterable in turn.
-     * Continues until the first iterable is exhausted, padding others with null.
+     * Stops as soon as any iterable is exhausted, without a partial round.
      *
      * Examples:
      *   interleave([1, 2, 3], ['a', 'b', 'c'])  // => [1, 'a', 2, 'b', 3, 'c']
      *   interleave([1, 2], ['a', 'b'], ['x', 'y'])  // => [1, 'a', 'x', 2, 'b', 'y']
-     *   interleave([1, 2, 3], ['a', 'b'])  // => [1, 'a', 2, 'b', 3, null]
+     *   interleave([1, 2, 3], ['a', 'b'])  // => [1, 'a', 2, 'b']
      *
      * @param mixed ...$iterables The sequences to interleave
      *
@@ -74,18 +74,15 @@ final class CombineGenerator
 
         $iterators = array_map(SequenceGenerator::toIterator(...), $iterables);
 
-        while (true) {
-            foreach ($iterators as $iterator) {
-                if (!$iterator->valid()) {
-                    return;
-                }
-            }
+        if (!self::allIteratorsValid($iterators)) {
+            return;
+        }
 
+        do {
             foreach ($iterators as $iterator) {
                 yield $iterator->current();
-                $iterator->next();
             }
-        }
+        } while (self::advanceAll($iterators));
     }
 
     /**
@@ -135,10 +132,18 @@ final class CombineGenerator
 
         $iterators = array_map(SequenceGenerator::toIterator(...), $iterables);
 
-        while (self::allIteratorsValid($iterators)) {
-            $values = self::extractCurrentValues($iterators);
-            yield $f(...$values);
+        if (!self::allIteratorsValid($iterators)) {
+            return;
         }
+
+        do {
+            $values = [];
+            foreach ($iterators as $iterator) {
+                $values[] = $iterator->current();
+            }
+
+            yield $f(...$values);
+        } while (self::advanceAll($iterators));
     }
 
     /**
@@ -152,20 +157,21 @@ final class CombineGenerator
     }
 
     /**
-     * Extracts current values from all iterators and advances them.
+     * Moves every iterator to its next element, in order, and stops at the
+     * first one that ends. Called at the start of a round rather than after a
+     * read: advancing a lazy seq realizes its next element.
      *
      * @param Iterator<mixed, mixed>[] $iterators
-     *
-     * @return list<mixed>
      */
-    private static function extractCurrentValues(array &$iterators): array
+    private static function advanceAll(array $iterators): bool
     {
-        $values = [];
         foreach ($iterators as $iterator) {
-            $values[] = $iterator->current();
             $iterator->next();
+            if (!$iterator->valid()) {
+                return false;
+            }
         }
 
-        return $values;
+        return true;
     }
 }

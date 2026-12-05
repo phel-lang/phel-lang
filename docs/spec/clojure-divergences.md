@@ -174,10 +174,11 @@ is no key function to call.
 
 On the JVM, a lazy seq over a vector or `range` is chunked: realizing one element
 realizes its whole chunk of 32. `(take 2 (map f (vec (range 9))))` calls `f`
-nine times in Clojure. Phel does not follow Clojure's chunk boundaries. `map`,
-`filter`, `concat`, `distinct` and `reductions` realize one element at a time,
-so the same form calls `f` twice
-([#4007](https://github.com/phel-lang/phel-lang/issues/4007)). Others, such as
+nine times in Clojure. Phel does not follow Clojure's chunk boundaries. `map`
+over one or more collections, `filter`, `concat`, `distinct` and `reductions`
+realize one element at a time, so the same form calls `f` twice
+([#4007](https://github.com/phel-lang/phel-lang/issues/4007),
+[#4058](https://github.com/phel-lang/phel-lang/issues/4058)). Others, such as
 `keep`, `mapcat`, `take-while` and `partition-by`, realize in small batches and
 may call their function a few elements ahead.
 

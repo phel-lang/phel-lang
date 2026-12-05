@@ -1384,10 +1384,11 @@ With one argument returns an infinite lazy sequence of calls to f."
         (fn [] ~@body)))
 
 (defmacro lazy-cat
-  "Concatenates collections into a lazy sequence (expands to concat)."
-  {:example "(lazy-cat [1 2] [3 4]) ; => (1 2 3 4)"}
+  "Concatenates collections into a lazy sequence. Each argument is wrapped in `lazy-seq`, so it is evaluated when the sequence first reads it, once, not at the call. That lets a sequence refer to itself: `(def fib (lazy-cat [0 1] (map + fib (rest fib))))`."
+  {:example "(lazy-cat [1 2] [3 4]) ; => (1 2 3 4)"
+   :see-also ["concat" "lazy-seq"]}
   [& colls]
-  (apply list 'phel.core/concat colls))
+  `(phel.core/concat ~@(map (fn [coll-form] `(phel.core/lazy-seq (phel.core/seq ~coll-form))) colls)))
 
 (defn iterate
   "Returns an infinite lazy sequence of x, (f x), (f (f x)), and so on."
