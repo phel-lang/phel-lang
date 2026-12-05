@@ -134,7 +134,7 @@ brew install Chemaclass/tap/agnostic-ai   # or: go install github.com/chemaclass
 agnostic-ai sync
 ```
 
-Edit the specs under `.agnostic-ai/`, never the generated files. Add a target (Gemini, Cursor, ...) under `targets:` in `agnostic-ai.yaml`. Run `agnostic-ai validate`, `agnostic-ai lint --strict`, `agnostic-ai sync`, and `agnostic-ai sync --check` after spec changes. CI runs the same checks. For scope changes, inspect a representative file with `agnostic-ai explain --file <path> --target codex` and `--target claude`; for instruction size, use `agnostic-ai explain --context --target <target>`.
+Edit the specs under `.agnostic-ai/`, never the generated files. Add a target (Gemini, Cursor, ...) under `targets:` in `agnostic-ai.yaml`. Run `agnostic-ai validate`, `agnostic-ai lint --strict`, `agnostic-ai sync`, and `agnostic-ai sync --check` after spec changes. CI runs the same checks. When you delete, rename or rescope a spec, also delete its generated `AGENTS.md` and `.claude/rules/` copies: sync without a local ledger keeps them, and CI fails on the leftover. For scope changes, inspect a representative file with `agnostic-ai explain --file <path> --target codex` and `--target claude`; for instruction size, use `agnostic-ai explain --context --target <target>`.
 
 ## Where to Start
 

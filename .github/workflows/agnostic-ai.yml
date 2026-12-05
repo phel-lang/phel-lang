@@ -55,6 +55,17 @@ jobs:
       - name: Lint specs and instruction budgets
         run: agnostic-ai lint --strict
 
+      # The sync ledger (.agnostic-ai/.sync-state) is gitignored, so sync here
+      # cannot prune the copies of a deleted, renamed or rescoped spec. Delete
+      # every committed instruction file first: sync recreates what the specs
+      # produce, and a leftover shows as deleted. resources/agents/ is shipped
+      # product, not generated.
+      - name: Remove committed generated instructions
+        run: |
+          set -euo pipefail
+          git ls-files -z -- AGENTS.md '**/AGENTS.md' CLAUDE.md .claude/rules ':!resources/agents' \
+            | xargs -0 -r rm -f
+
       - name: Sync (rewrite committed and ignored outputs)
         run: agnostic-ai sync
 
@@ -62,8 +73,8 @@ jobs:
         run: agnostic-ai sync --check
 
       # `sync` above rewrites everything it owns, so `sync --check` after it
-      # cannot fail. Compare the tree instead: a spec that sync rewrites, or a
-      # file sync adds, means the committed sources are out of date.
+      # cannot fail. Compare the tree instead: a file sync rewrites, adds or
+      # no longer produces means the committed sources are out of date.
       - name: Verify sync changed no file
         run: |
           if [ -n "$(git status --porcelain)" ]; then
