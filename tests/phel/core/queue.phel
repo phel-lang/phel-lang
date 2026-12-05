@@ -35,7 +35,7 @@
 (deftest test-queue-equality
   (is (= (queue 1 2 3) (queue 1 2 3)) "queues with same elements are equal")
   (is (not= (queue 1 2 3) (queue 1 2 4)) "queues with different elements are not equal")
-  (is (not= (queue 1 2 3) [1 2 3]) "queue is not equal to a vector")
+  (is (= (queue 1 2 3) [1 2 3]) "a queue equals a vector with the same elements (#4043)")
   (is (= (queue 1 2 3) (-> (queue) (conj 1) (conj 2) (conj 3)))
       "queue built via conj equals queue built via constructor"))
 

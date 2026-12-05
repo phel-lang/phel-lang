@@ -9,17 +9,15 @@ use NoDiscard;
 use Phel\Lang\AbstractType;
 use Phel\Lang\Collections\Exceptions\IndexOutOfBoundsException;
 use Phel\Lang\Collections\Exceptions\MethodNotSupportedException;
-use Phel\Lang\Collections\LazySeq\LazySeqInterface;
 use Phel\Lang\Collections\Map\MapEntry;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
+use Phel\Lang\Collections\SequentialEquality;
 use Phel\Lang\EqualizerInterface;
 use Phel\Lang\HasherInterface;
 
 use Phel\Lang\IteratorUnwrapper;
 
-use function count;
 use function is_int;
-use function is_object;
 
 /**
  * @template T
@@ -129,25 +127,7 @@ abstract class AbstractPersistentVector extends AbstractType implements Persiste
             return $other->equals($this);
         }
 
-        // Lazy sequences may be infinite — delegate to their own `equals`
-        // method which walks both sides pairwise, avoiding eager realization.
-        if ($other instanceof LazySeqInterface) {
-            return $other->equals($this);
-        }
-
-        // Duck-typed array-like objects; a lazy sequence already returned above.
-        if (is_object($other) && method_exists($other, 'toArray')) {
-            $thisArray = $this->toArray();
-            $otherArray = $other->toArray();
-
-            if (count($thisArray) !== count($otherArray)) {
-                return false;
-            }
-
-            return array_all($thisArray, fn($value, int $i): bool => $this->equalizer->equals($value, $otherArray[$i]));
-        }
-
-        return false;
+        return SequentialEquality::equals($this, $other, $this->equalizer);
     }
 
     /**

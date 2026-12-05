@@ -1,0 +1,118 @@
+(ns phel-test.core.sequential-equality
+  (:require phel.test :refer [deftest is]))
+
+;; #4043: every sequential value equals every other sequential value with the
+;; same elements in order, in both argument orders, as in Clojure.
+
+(defstruct pair [a b])
+
+(defn- shapes [a b]
+  {:vector      [a b]
+   :subvector   (subvec [0 a b 0] 1 3)
+   :list        (list a b)
+   :lazy-seq    (map identity [a b])
+   :chunked-seq (seq (range a (inc b)))
+   :cons        (next (map identity [0 a b]))
+   :queue       (queue a b)
+   :map-entry   (first {a b})})
+
+(deftest test-every-pair-of-shapes-is-equal-both-ways
+  (doseq [[lname l] (shapes 1 2)
+          [rname r] (shapes 1 2)]
+    (is (= l r) (str lname " = " rname))
+    (is (= (hash l) (hash r)) (str "hash " lname " = " rname))))
+
+(deftest test-every-pair-of-shapes-with-another-element-is-unequal
+  (doseq [[lname l] (shapes 1 2)
+          [rname r] (shapes 1 3)]
+    (is (not= l r) (str lname " /= " rname))
+    (is (not= r l) (str rname " /= " lname))))
+
+(deftest test-longer-and-shorter-sequentials-are-unequal
+  (doseq [[name x] (dissoc (shapes 1 2) :map-entry)]
+    (is (not= x [1]) (str name " /= shorter"))
+    (is (not= [1] x) (str "shorter /= " name))
+    (is (not= x [1 2 3]) (str name " /= longer"))
+    (is (not= [1 2 3] x) (str "longer /= " name))))
+
+(deftest test-empty-sequentials
+  (is (= () []))
+  (is (= [] ()))
+  (is (= (queue) []))
+  (is (= [] (queue)))
+  (is (= (queue) ()))
+  (is (= () (map identity [])))
+  (is (not= nil ()))
+  (is (not= () nil))
+  (is (not= nil (queue)))
+  (is (not= (queue) nil))
+  (is (not= [] #{}))
+  (is (not= () {})))
+
+(deftest test-non-sequentials-are-never-equal
+  (doseq [[name x] (shapes 1 2)
+          other [#{1 2} (sorted-set 1 2) {1 2} {:a 1 :b 2} (pair 1 2) "12" (php-indexed-array 1 2)]]
+    (is (not= x other) (str name " /= " (type other)))
+    (is (not= other x) (str (type other) " /= " name)))
+  (is (not= (map identity [1 2]) #{1 2}) "a lazy seq is not a set")
+  (is (not= (map identity [1 2]) {:a 1 :b 2}) "a lazy seq is not a map with matching values")
+  (is (not= (map identity [1 2]) (php-indexed-array 1 2)) "a lazy seq is not a PHP array"))
+
+(deftest test-issue-acceptance
+  (let [q (queue 1 2)
+        e (first {:a 1})
+        l (list :a 1)]
+    (is (= q [1 2]))
+    (is (= [1 2] q))
+    (is (= q (list 1 2)))
+    (is (= q (map identity q)))
+    (is (= (map identity q) q))
+    (is (not= q [1 3]))
+    (is (not= q [1 2 3]))
+    (is (= e l))
+    (is (= l e))
+    (is (= e (seq e)))
+    (is (not= e (list :a 2)))
+    (is (= 1 (count (hash-set e [:a 1] l))))
+    (is (= :l (get {l :l} e)))
+    (is (= q (queue 1 2)))
+    (is (not= q #{1 2}))
+    (is (not= e {:a 1}))))
+
+(deftest test-transitivity
+  (let [e (first {:a 1})
+        v [:a 1]
+        l (list :a 1)]
+    (is (and (= e v) (= v l) (= e l)))
+    (is (and (= l v) (= v e) (= l e)))))
+
+(deftest test-hash-collections-treat-shapes-as-one-key
+  (let [e       (first {:a 1})
+        l       (list :a 1)
+        big-map (into {[1 2] :v} (map (fn [i] [i i]) (range 10)))]
+    (is (= :l (get {l :l} e)))
+    (is (= :v (get {[1 2] :v} (queue 1 2))))
+    (is (= :v (get big-map (queue 1 2))) "a map with more than 8 entries")
+    (is (= :v (get big-map (list 1 2))))
+    (is (= 1 (count (distinct [e [:a 1] l (queue :a 1)]))))))
+
+(deftest test-nested-mixes
+  (is (= [(queue 1 2) (list 3 4)] (list [1 2] (map identity [3 4]))))
+  (is (= {:k (queue 1 2)} {:k [1 2]}))
+  (is (= #{(list 1 2)} #{(queue 1 2)})))
+
+(deftest test-metadata-is-ignored
+  (is (= (with-meta [1 2] {:a 1}) (with-meta (queue 1 2) {:b 2})))
+  (is (= (with-meta (list 1 2) {:a 1}) (queue 1 2))))
+
+(deftest test-infinite-seqs-terminate-against-finite-sequentials
+  (is (not= [1 2] (iterate inc 1)))
+  (is (not= (iterate inc 1) [1 2]))
+  (is (not= (repeat :a) [:a :a]))
+  (is (not= [:a :a] (repeat :a)))
+  (is (not= [1 2] (next (iterate inc 0))))
+  (is (not= (next (iterate inc 0)) [1 2]))
+  (is (not= (queue 1 2) (iterate inc 1)))
+  (is (not= (iterate inc 1) (queue 1 2)))
+  (is (not= (first {1 2}) (iterate inc 1)))
+  (is (not= (iterate inc 1) (first {1 2}))))

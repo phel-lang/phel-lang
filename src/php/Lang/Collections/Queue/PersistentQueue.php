@@ -12,6 +12,7 @@ use Phel\Lang\CdrInterface;
 use Phel\Lang\Collections\LinkedList\PersistentList;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
+use Phel\Lang\Collections\SequentialEquality;
 use Phel\Lang\ConsInterface;
 use Phel\Lang\EqualizerInterface;
 use Phel\Lang\FirstInterface;
@@ -210,22 +211,7 @@ final class PersistentQueue extends AbstractType implements TypeInterface, Count
 
     public function equals(mixed $other): bool
     {
-        if ($this === $other) {
-            return true;
-        }
-
-        if (!$other instanceof self || $other->count !== $this->count) {
-            return false;
-        }
-
-        $right = iterator_to_array($other, false);
-        foreach ($this as $idx => $value) {
-            if (!$this->equalizer->equals($value, $right[$idx])) {
-                return false;
-            }
-        }
-
-        return true;
+        return SequentialEquality::equals($this, $other, $this->equalizer);
     }
 
     public function hash(): int

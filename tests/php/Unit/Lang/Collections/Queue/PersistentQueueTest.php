@@ -114,12 +114,28 @@ final class PersistentQueueTest extends TestCase
         self::assertSame($a->hash(), $b->hash());
     }
 
-    public function test_equality_rejects_non_queue(): void
+    public function test_equality_rejects_non_sequential(): void
     {
         $q = PersistentQueue::fromArray($this->hasher, $this->equalizer, [1, 2]);
 
         self::assertFalse($q->equals([1, 2]));
         self::assertFalse($q->equals(null));
+        self::assertFalse($q->equals(Phel::set([1, 2])));
+    }
+
+    public function test_equals_any_sequential_with_the_same_elements(): void
+    {
+        $q = PersistentQueue::fromArray($this->hasher, $this->equalizer, [1, 2]);
+        $vector = Phel::vector([1, 2]);
+        $list = Phel::list([1, 2]);
+
+        self::assertTrue($q->equals($vector));
+        self::assertTrue($vector->equals($q));
+        self::assertTrue($q->equals($list));
+        self::assertTrue($list->equals($q));
+        self::assertSame($q->hash(), $vector->hash());
+        self::assertFalse($q->equals(Phel::vector([1, 3])));
+        self::assertFalse($q->equals(Phel::vector([1, 2, 3])));
     }
 
     public function test_with_meta_preserves_contents(): void

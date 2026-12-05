@@ -10,10 +10,9 @@ use NoDiscard;
 use Phel\Lang\AbstractType;
 use Phel\Lang\Collections\Exceptions\IndexOutOfBoundsException;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
+use Phel\Lang\Collections\SequentialEquality;
 use Phel\Lang\EqualizerInterface;
 use Phel\Lang\HasherInterface;
-
-use Phel\Lang\SeqInterface;
 
 use Traversable;
 
@@ -162,10 +161,7 @@ final class PersistentList extends AbstractType implements PersistentListInterfa
             return true;
         }
 
-        // Sequential collections compare equal when they yield the same elements
-        // in order, regardless of concrete type (list vs vector vs lazy seq).
-        // Maps and sets do not implement SeqInterface, so they are excluded.
-        if (!$other instanceof SeqInterface || !$other instanceof Traversable) {
+        if (!SequentialEquality::isSequential($other)) {
             return false;
         }
 

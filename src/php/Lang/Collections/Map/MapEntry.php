@@ -10,10 +10,10 @@ use IteratorAggregate;
 use NoDiscard;
 use Phel\Lang\CdrInterface;
 use Phel\Lang\Collections\Exceptions\MethodNotSupportedException;
+use Phel\Lang\Collections\SequentialEquality;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 use Phel\Lang\ContainsInterface;
 use Phel\Lang\CopyLocationFromTrait;
-use Phel\Lang\EqualsInterface;
 use Phel\Lang\FirstInterface;
 use Phel\Lang\SourceLocation;
 use Phel\Lang\TypeFactory;
@@ -31,10 +31,10 @@ use function sprintf;
 /**
  * Typed two-element entry returned by map iteration helpers.
  *
- * Equal to a two-element {@see PersistentVectorInterface} by value, so
- * callers that destructure `[k v]` keep working; the difference is that
- * `(map-entry? x)` distinguishes a real entry from a coincidental
- * 2-vector.
+ * Sequential: equal to any sequential value with the same two elements
+ * (a `[k v]` vector, a list, a seq), so callers that destructure `[k v]`
+ * keep working; `(map-entry? x)` distinguishes a real entry from a
+ * coincidental 2-vector.
  *
  * @implements IteratorAggregate<int, mixed>
  * @implements ArrayAccess<int, mixed>
@@ -145,17 +145,24 @@ final readonly class MapEntry implements TypeInterface, Stringable, Countable, I
 
     public function equals(mixed $other): bool
     {
+        if ($this === $other) {
+            return true;
+        }
+
+        $equalizer = TypeFactory::getInstance()->getEqualizer();
+
         if ($other instanceof self) {
-            return $this->scalarEquals($this->key, $other->key)
-                && $this->scalarEquals($this->value, $other->value);
+            return $equalizer->equals($this->key, $other->key)
+                && $equalizer->equals($this->value, $other->value);
         }
 
-        if ($other instanceof PersistentVectorInterface && $other->count() === 2) {
-            return $this->scalarEquals($this->key, $other->get(0))
-                && $this->scalarEquals($this->value, $other->get(1));
+        if ($other instanceof PersistentVectorInterface) {
+            return $other->count() === 2
+                && $equalizer->equals($this->key, $other->get(0))
+                && $equalizer->equals($this->value, $other->get(1));
         }
 
-        return false;
+        return SequentialEquality::equals($this, $other, $equalizer);
     }
 
     public function hash(): int
@@ -200,19 +207,6 @@ final readonly class MapEntry implements TypeInterface, Stringable, Countable, I
     public function getEndLocation(): ?SourceLocation
     {
         return $this->endLocation;
-    }
-
-    private function scalarEquals(mixed $a, mixed $b): bool
-    {
-        if ($a instanceof EqualsInterface) {
-            return $a->equals($b);
-        }
-
-        if ($b instanceof EqualsInterface) {
-            return $b->equals($a);
-        }
-
-        return $a === $b;
     }
 
     private function render(mixed $value): string
