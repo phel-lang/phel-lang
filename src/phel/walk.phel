@@ -1,7 +1,7 @@
 (ns phel.walk)
 
 (defn walk
-  "Traverses `form`, an arbitrary data structure. Applies `inner` to each element of `form`, building up a data structure of the same type, then applies `outer` to the result. Recognizes vectors, lists, seqs, hash-maps, and hash-sets. Other types are returned as-is. A seq, lazy or not, is realized in full, so an infinite seq never returns."
+  "Traverses `form`, an arbitrary data structure. Applies `inner` to each element of `form`, building up a data structure of the same type, then applies `outer` to the result. Recognizes vectors, lists, seqs, hash-maps, and hash-sets. Other types are returned as-is. A seq, lazy or not, is realized in full and comes back as a realized seq, not a list or a lazy seq; an infinite seq never returns."
   {:doc "Generic tree walker for nested data structures."
    :see-also ["postwalk" "prewalk"]
    :example "(walk inc identity [1 2 3]) ; => [2 3 4]"}
