@@ -95,7 +95,8 @@ function maybeReexecWithOpcacheFileCache(string $appRootDir): void
     );
 
     // argv[0] is the bin/phel script path; preserve the rest as user args. cwd
-    // is unchanged across the exec, so a relative script path still resolves.
+    // is unchanged across the exec, so a relative script path still resolves
+    // (`phel mcp` changes directory, but made the path absolute first).
     $args = array_merge($decision->flags, $scriptArgv);
 
     // Breadcrumb the child inherits so it can never re-exec again, even if it
@@ -142,12 +143,84 @@ function pruneOpcacheFileCache(string $appRootDir): void
 
 // NOTE: When packaged as a PHAR, the stub requires the PHAR's vendor/autoload.php first.
 // The host project's autoloader is loaded after, allowing access to project dependencies.
+/**
+ * For `phel mcp`, before config loads: change into `--project-dir` when
+ * given (exit 2 when it is not a directory), and send what config or
+ * bootstrap prints to stderr, since stdout carries JSON-RPC from its first
+ * byte. The server writes replies to the STDOUT stream, which bypasses the
+ * buffer. Returns whether this run is `phel mcp`.
+ */
+function prepareMcpServer(): bool
+{
+    $arguments = array_slice(array_values(array_map('strval', (array) ($_SERVER['argv'] ?? []))), 1);
+    $command = null;
+    foreach ($arguments as $index => $argument) {
+        if (!str_starts_with($argument, '-')) {
+            $command = $index;
+            break;
+        }
+    }
+
+    if ($command === null || $arguments[$command] !== 'mcp') {
+        return false;
+    }
+
+    // The server changes directory below, while child processes and the
+    // OPcache re-exec start this script again by the path it was run with.
+    foreach (['SCRIPT_FILENAME', 'PHP_SELF', 'SCRIPT_NAME'] as $key) {
+        if (is_string($_SERVER[$key] ?? null) && ($real = realpath($_SERVER[$key])) !== false) {
+            $_SERVER[$key] = $real;
+        }
+    }
+
+    if (is_array($_SERVER['argv'] ?? null) && is_string($_SERVER['argv'][0] ?? null) && ($real = realpath($_SERVER['argv'][0])) !== false) {
+        $_SERVER['argv'][0] = $real;
+        $GLOBALS['argv'][0] = $real;
+    }
+
+    $projectDir = null;
+    for ($i = $command + 1, $count = count($arguments); $i < $count; ++$i) {
+        if ($arguments[$i] === '--project-dir') {
+            $projectDir = $arguments[$i + 1] ?? '';
+        } elseif (str_starts_with($arguments[$i], '--project-dir=')) {
+            $projectDir = substr($arguments[$i], strlen('--project-dir='));
+        }
+    }
+
+    // The OPcache re-exec keeps argv and the new working directory, so a
+    // relative --project-dir is applied once, before it.
+    if ($projectDir !== null && getenv('PHEL_MCP_PROJECT_DIR_APPLIED') === false) {
+        if ($projectDir === '' || !is_dir($projectDir) || !@chdir($projectDir)) {
+            fwrite(STDERR, sprintf('phel mcp: --project-dir "%s" is not a directory.%s', $projectDir, PHP_EOL));
+            exit(2);
+        }
+
+        putenv('PHEL_MCP_PROJECT_DIR_APPLIED=1');
+    }
+
+    ob_start(static function (string $buffer): string {
+        fwrite(STDERR, $buffer);
+
+        return '';
+    }, 1);
+
+    return true;
+}
+
 (static function (): void {
     $runningInPhar = \Phar::running() !== '';
 
     // getcwd() only returns false in pathological cases (e.g. the working dir was
     // deleted under us); __DIR__ is a last-resort anchor so we never pass false on.
     $cwd = getcwd() ?: __DIR__;
+
+    // Before the autoloader: `phel mcp` changes into --project-dir first, so
+    // the project's vendor/autoload.php loads, and what it prints goes to
+    // stderr instead of ahead of the first protocol line.
+    $isMcpServer = prepareMcpServer();
+    if ($isMcpServer) {
+        $cwd = getcwd() ?: $cwd;
+    }
 
     if ($runningInPhar) {
         // We're inside phel.phar. Autoload is already in place (from the stub).
@@ -201,12 +274,29 @@ function pruneOpcacheFileCache(string $appRootDir): void
     // global or PHAR install reads the user's project — not the binary dir.
     $appRootDir = ProjectRootResolver::resolveFromCwd($cwd);
 
+    // The MCP server serves the project root: its children, its project
+    // index and the paths agents pass all resolve from there, whatever
+    // directory the client started it in.
+    if ($isMcpServer && $appRootDir !== $cwd) {
+        chdir($appRootDir);
+    }
+
     // Re-exec once with a persistent OPcache file cache so warm run/eval/repl
     // reuse compiled opcode instead of re-parsing every required .php. These
     // ini settings are startup-only, so the only way to apply them within this
     // invocation is to replace the process image; pcntl_exec keeps the same PID,
     // stdin/stdout/stderr + TTY, and signals, so the interactive REPL and exit
     // codes survive transparently. Best-effort — any miss just runs in-process.
+    // A child of `phel mcp` leads a process group of its own, so the server
+    // stops what it started too (PhelChildProcessRunner::PROCESS_GROUP_ENV).
+    // Cleared first, so a phel the child starts stays in this group.
+    if (getenv('PHEL_MCP_PROCESS_GROUP') === '1') {
+        putenv('PHEL_MCP_PROCESS_GROUP');
+        if (function_exists('posix_setpgid')) {
+            @posix_setpgid(0, 0);
+        }
+    }
+
     maybeReexecWithOpcacheFileCache($appRootDir);
     pruneOpcacheFileCache($appRootDir);
 

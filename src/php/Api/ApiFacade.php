@@ -6,6 +6,7 @@ namespace Phel\Api;
 
 use Gacela\Framework\AbstractFacade;
 use Gacela\Framework\ServiceResolver\ServiceMap;
+use Phel\Api\Application\FunctionDocSearch;
 use Phel\Api\Infrastructure\Daemon\ApiDaemon;
 use Phel\Shared\Api\Completion;
 use Phel\Shared\Api\CompletionResultTransfer;
@@ -20,6 +21,7 @@ use Phel\Shared\Facade\ApiFacadeInterface;
  * @internal
  *
  * @phpstan-import-type SignatureHelp from ApiFacadeInterface
+ * @phpstan-import-type FunctionDoc from ApiFacadeInterface
  *
  * @extends AbstractFacade<ApiFactory>
  */
@@ -58,6 +60,22 @@ final class ApiFacade extends AbstractFacade implements ApiFacadeInterface
         return $this->getFactory()
             ->createPhelFnNormalizer()
             ->getPhelFunctions($namespaces);
+    }
+
+    /**
+     * @param list<string> $namespaces
+     * @param list<string> $alsoNamespaces
+     *
+     * @return list<FunctionDoc>
+     */
+    public function searchFunctionDocs(string $search, array $namespaces = [], array $alsoNamespaces = []): array
+    {
+        return $this->getFactory()
+            ->createFunctionDocSearch()
+            ->search(
+                $this->getPhelFunctions(FunctionDocSearch::searchedNamespaces($namespaces, $alsoNamespaces, ApiConfig::allNamespaces())),
+                $search,
+            );
     }
 
     /**

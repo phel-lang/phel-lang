@@ -103,11 +103,12 @@ parameters:
         #
         # The console is the composition root. Registering every module's
         # commands is the one job it has, so naming their classes is not a
-        # boundary violation. 29 of the 40 (`MutateCommands` adds two, #3208).
+        # boundary violation. 31 of the 42 (`MutateCommands` adds two, #3208;
+        # `McpCommands` two, #3931).
         -
             identifier: gacela.crossModuleWithoutFacade
             path: src/php/Console/Infrastructure/Command/*Commands.php
-            count: 29
+            count: 31
         - identifier: trait.unused
         # Psalm 7's Fiber stub has no value templates, only a purity one, so
         # `Fiber<mixed, mixed, mixed, mixed>` fails there. Every Fiber in src/

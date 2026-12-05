@@ -1635,8 +1635,9 @@ final readonly class Phel\Shared\Api\PhelFunction
 final readonly class Phel\Shared\Api\ProjectIndex
   public readonly array $definitions
   public readonly array $namespaceLocations
+  public readonly array $namespaceRequires
   public readonly array $references
-  public function __construct(array $definitions, array $references = [], array $namespaceLocations = [])
+  public function __construct(array $definitions, array $references = [], array $namespaceLocations = [], array $namespaceRequires = [])
   public function countDefinitions(): int
   public function countNamespaces(): int
   public function definitionsInNamespace(string $namespace): array
