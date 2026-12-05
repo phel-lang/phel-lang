@@ -42,6 +42,14 @@ final class RegexTagHandlerTest extends TestCase
         self::assertSame('/(?:)/', ($this->handler)(''));
     }
 
+    public function test_it_rejects_a_pattern_ending_in_a_lone_backslash(): void
+    {
+        $this->expectException(TagHandlerException::class);
+        $this->expectExceptionMessage('#regex: invalid pattern "a\\\\": ');
+
+        ($this->handler)('a\\');
+    }
+
     public function test_it_rejects_non_string(): void
     {
         $this->expectException(TagHandlerException::class);

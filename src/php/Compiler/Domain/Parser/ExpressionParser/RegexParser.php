@@ -41,26 +41,11 @@ final class RegexParser
 
     private function assertCompiles(string $delimited, string $literal): void
     {
-        $problem = null;
-        set_error_handler(static function (int $level, string $message) use (&$problem): bool {
-            $problem = $message;
-
-            return true;
-        });
-
-        try {
-            $result = preg_match($delimited, '');
-        } finally {
-            restore_error_handler();
-        }
-
-        if ($result !== false) {
+        $problem = RegexDelimiter::compileError($delimited);
+        if ($problem === null) {
             return;
         }
 
-        $message = $problem ?? preg_last_error_msg();
-        $message = preg_replace('/^preg_match\(\): (Compilation failed: )?/', '', $message) ?? $message;
-
-        throw new RegexParserException(sprintf('Invalid regex %s: %s', $literal, $message));
+        throw new RegexParserException(sprintf('Invalid regex %s: %s', $literal, $problem));
     }
 }

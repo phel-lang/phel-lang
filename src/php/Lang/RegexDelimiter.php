@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Phel\Lang;
 
+use function preg_last_error_msg;
+use function preg_match;
+use function preg_replace;
+use function restore_error_handler;
+use function set_error_handler;
 use function strlen;
 
 /**
@@ -35,5 +40,32 @@ final class RegexDelimiter
         }
 
         return '/' . $escaped . '/';
+    }
+
+    /**
+     * Returns why PCRE rejects the delimited `$pattern`, or null when it compiles.
+     */
+    public static function compileError(string $pattern): ?string
+    {
+        $problem = null;
+        set_error_handler(static function (int $level, string $message) use (&$problem): bool {
+            $problem = $message;
+
+            return true;
+        });
+
+        try {
+            $result = preg_match($pattern, '');
+        } finally {
+            restore_error_handler();
+        }
+
+        if ($result !== false) {
+            return null;
+        }
+
+        $message = $problem ?? preg_last_error_msg();
+
+        return preg_replace('/^preg_match\(\): (Compilation failed: )?/', '', $message) ?? $message;
     }
 }

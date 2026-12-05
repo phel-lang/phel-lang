@@ -1,5 +1,5 @@
 (ns phel-test.string.replace-literal-match
-  (:require phel.test :refer [deftest is thrown?])
+  (:require phel.test :refer [deftest is thrown? thrown-with-msg?])
   (:require phel.string :as s))
 
 ;; A string match reads as a regex only when it has the shape of a regex
@@ -77,3 +77,7 @@ b
 (deftest test-the-empty-regex-literal-is-an-empty-group
   (is (= "/(?:)/" (str #"")))
   (is (not= "//" #"")))
+
+(deftest test-re-pattern-rejects-a-body-that-does-not-compile
+  (is (thrown-with-msg? \InvalidArgumentException #"re-pattern: invalid pattern" (re-pattern "a\\")))
+  (is (thrown? \InvalidArgumentException (re-pattern "[a-"))))

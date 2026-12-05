@@ -45,7 +45,12 @@
            (= (php/substr s 0 1) (php/substr s -1))
            (not (php/ctype_alnum (php/substr s 0 1))))
       s
-      :else (RegexDelimiter/wrap s))))
+      :else (let [re      (RegexDelimiter/wrap s)
+                  problem (RegexDelimiter/compileError re)]
+              (if (nil? problem)
+                re
+                (throw (new InvalidArgumentException
+                            (str "re-pattern: invalid pattern " (.print (Printer/readable) s) ": " problem))))))))
 
 (defn- check-regex-args
   "Throws unless `re` is a pattern string and `s` a string or Stringable
