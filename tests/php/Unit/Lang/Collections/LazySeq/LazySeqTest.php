@@ -364,6 +364,67 @@ final class LazySeqTest extends TestCase
         $this->assertSame([0, 1, 2, 3], $consed->toArray());
     }
 
+    public function test_next_of_a_cons_onto_a_cons_is_that_cons(): void
+    {
+        $meta = TypeFactory::getInstance()->persistentMapFromKVs('a', 1);
+        $cell = LazySeq::fromArray($this->hasher, $this->equalizer, [2, 3])?->cons(1)->withMeta($meta);
+        $this->assertInstanceOf(Cons::class, $cell);
+
+        $next = $cell->cons(0)->nextSeq();
+
+        $this->assertSame($cell, $next);
+        $this->assertSame($meta, $next->getMeta());
+    }
+
+    public function test_with_meta_on_a_cons_wrapper_puts_the_metadata_on_the_cell(): void
+    {
+        $meta = TypeFactory::getInstance()->persistentMapFromKVs('b', 2);
+        $cell = LazySeq::fromArray($this->hasher, $this->equalizer, [2, 3])?->cons(1);
+        $this->assertInstanceOf(Cons::class, $cell);
+
+        $tagged = LazySeq::fromCons($this->hasher, $this->equalizer, $cell)->withMeta($meta);
+
+        $this->assertSame($meta, $tagged->getMeta());
+        $this->assertSame($meta, $tagged->realizedCell()?->getMeta());
+        $this->assertNull($cell->getMeta());
+        $this->assertSame([1, 2, 3], $tagged->toArray());
+    }
+
+    public function test_realized_cell_looks_through_a_cons_wrapper(): void
+    {
+        $cell = LazySeq::fromArray($this->hasher, $this->equalizer, [2])?->cons(1);
+        $this->assertInstanceOf(Cons::class, $cell);
+        $wrapper = LazySeq::fromCons($this->hasher, $this->equalizer, $cell);
+        $lazySeq = new LazySeq($this->hasher, $this->equalizer, static fn(): LazySeq => $wrapper);
+
+        $lazySeq->first();
+
+        $this->assertSame($cell, $lazySeq->realizedCell());
+    }
+
+    public function test_next_of_a_lazy_seq_realized_to_a_cons_is_that_cons(): void
+    {
+        $cell = LazySeq::fromArray($this->hasher, $this->equalizer, [3])?->cons(2);
+        $this->assertInstanceOf(Cons::class, $cell);
+        $lazySeq = new LazySeq($this->hasher, $this->equalizer, static fn(): Cons => $cell->cons(1));
+
+        $this->assertSame($cell, $lazySeq->nextSeq());
+    }
+
+    public function test_realized_cell_does_not_realize(): void
+    {
+        $cell = LazySeq::fromArray($this->hasher, $this->equalizer, [2])?->cons(1);
+        $this->assertInstanceOf(Cons::class, $cell);
+        $lazySeq = new LazySeq($this->hasher, $this->equalizer, static fn(): Cons => $cell);
+
+        $this->assertNull($lazySeq->realizedCell());
+        $this->assertFalse($lazySeq->isRealized());
+
+        $lazySeq->first();
+
+        $this->assertSame($cell, $lazySeq->realizedCell());
+    }
+
     public function test_to_array_realizes_entire_sequence(): void
     {
         $lazySeq = LazySeq::fromArray($this->hasher, $this->equalizer, [1, 2, 3, 4, 5]);
