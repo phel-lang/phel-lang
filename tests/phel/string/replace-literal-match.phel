@@ -1,0 +1,97 @@
+(ns phel-test.string.replace-literal-match
+  (:require phel.test :refer [deftest is thrown? thrown-with-msg?])
+  (:require phel.string :as s))
+
+;; A string match reads as a regex only when it has the shape of a regex
+;; literal: `/`, a body with no unescaped `/`, then an unescaped `/`. Any other
+;; string, `"//"` included, replaces literally (#4026).
+
+(deftest test-double-slash-is-literal
+  (is (= "http:/x.com/a/b" (s/replace "http://x.com//a//b" "//" "/")))
+  (is (= "a/b//c" (s/replace-first "a//b//c" "//" "/")))
+  (is (= "abc" (s/replace "abc" "//" "/"))))
+
+(deftest test-a-string-with-an-inner-slash-is-literal
+  (is (= "/opt/bin" (s/replace "/usr/local/bin" "/usr/local/" "/opt/")))
+  (is (= "/opt/bin/usr/local/" (s/replace-first "/usr/local/bin/usr/local/" "/usr/local/" "/opt/")))
+  (is (= "x$1y" (s/replace "x/a/b/y" "/a/b/" "$1"))))
+
+(deftest test-a-string-ending-in-an-escaped-slash-is-literal
+  (is (= "-" (s/replace "/a\\/" "/a\\/" "-"))))
+
+;; Ambiguous: a regex literal and this string are the same value, so these stay
+;; regexes. `php/str_replace` replaces such a string literally.
+
+(deftest test-a-regex-shaped-string-stays-a-regex
+  (is (thrown? \OutOfBoundsException (s/replace "a/b/c" "/b/" "$1")))
+  (is (= "/usr//$HOME//bin" (s/replace "/usr/local/bin" "/local/" "/$HOME/")))
+  (is (= "/usr/$HOME/bin" (php/str_replace "/local/" "/$HOME/" "/usr/local/bin")))
+  (is (= "a$1c" (php/str_replace "/b/" "$1" "a/b/c"))))
+
+(deftest test-regex-literals-with-a-slash-stay-regexes
+  (is (= "xZy" (s/replace "xa/by" #"a/b" "Z")))
+  (is (= "xZy" (s/replace "xa/y" #"a/" "Z")))
+  (is (= "xZy" (s/replace "x/ay" #"/a" "Z")))
+  (is (= "aZbZc" (s/replace "a/b/c" #"/" "Z")))
+  (is (= "aZb/c" (s/replace-first "a/b/c" #"/" "Z")))
+  (is (= "a-c" (s/replace "a//c" #"//" "-")))
+  (is (= "[b]" (s/replace "/b/" #"/(\w)/" "[$1]")))
+  (is (= "xZy" (s/replace "x\\y" #"\\" "Z")))
+  (is (= "xZy" (s/replace "xAy" #"(?i)a" "Z"))))
+
+(deftest test-the-empty-regex
+  (is (= "-a-b-" (s/replace "ab" #"(?:)" "-")))
+  (is (= "-a-b-" (s/replace "ab" #"" "-")))
+  (is (= "-ab" (s/replace-first "ab" #"" "-")))
+  (is (= "-a-b-" (s/replace "ab" (re-pattern "") "-"))))
+
+(deftest test-a-long-regex-stays-a-regex
+  (let [alternatives (s/join "|" (map #(str "word" %) (range 3000)))
+        pattern      (str "/" alternatives "/")]
+    (is (> (count pattern) 20000))
+    (is (= "a Z999 b" (s/replace "a word2999 b" pattern "Z")))
+    (is (= "a Z999 b" (s/replace-first "a word2999 b" pattern "Z")))))
+
+(deftest test-regex-tagged-literals
+  (is (= "-a-b-" (s/replace "ab" #regex "" "-")))
+  (is (= "xZy" (s/replace "xa/by" #regex "a/b" "Z")))
+  (is (= "xZy" (s/replace "xa\\/by" #regex "a\\\\/b" "Z"))))
+
+(deftest test-re-pattern-builds-literal-shaped-regexes
+  (is (= "/(?:)/" (re-pattern "")))
+  (is (= "/(?:)/" (re-pattern "//")))
+  (is (= "-a-b-" (s/replace "ab" (re-pattern "") "-")))
+  (is (= "-a-b-" (s/replace "ab" (re-pattern "//") "-")))
+  (is (= "/a\\/b/" (re-pattern "a/b")))
+  (is (= "Z" (s/replace "a/b" (re-pattern "a/b") "Z")))
+  (is (= "/a\\/b/" (re-pattern "a\\/b"))))
+
+(deftest test-more-regex-literal-shapes-stay-regexes
+  (is (= "aZb" (s/replace "a\\/b" #"\\/" "Z")))
+  (is (= "Zb" (s/replace "a\\b" #"a\\" "Z")))
+  (is (= "aZb" (s/replace "a/b" #"[/]" "Z")))
+  (is (= "aZc" (s/replace "a\nb\nc" #"
+b
+" "Z"))))
+
+(deftest test-the-empty-regex-literal-is-an-empty-group
+  (is (= "/(?:)/" (str #"")))
+  (is (not= "//" #"")))
+
+(deftest test-a-lone-trailing-backslash-throws
+  (is (thrown-with-msg? \InvalidArgumentException #"re-pattern: invalid pattern \"a\\\\\": it ends in a lone backslash"
+                        (re-pattern "a\\")))
+  (is (thrown? \InvalidArgumentException (re-pattern "a\\\\\\")))
+  (is (= "/a\\\\/" (re-pattern "a\\\\"))))
+
+(deftest test-re-pattern-leaves-other-invalid-bodies-to-pcre
+  (is (= "/[a-/" (re-pattern "[a-")))
+  (is (= "😀" (re-find (str (re-pattern "\\x{1F600}") "u") "a😀b")))
+  (is (some? (re-find (str (re-pattern "(?<n>a)|(?<n>b)") "J") "b")))
+  (is (= "😀" (re-find (str #regex "\\x{1F600}" "u") "a😀b"))))
+
+(deftest test-re-pattern-returns-a-delimited-string-unchanged
+  (is (= "#a#" (re-pattern "#a#")))
+  (is (= "xayZ" (s/replace "xay#a#" (re-pattern "#a#") "Z")))
+  (is (= "/a/b/" (re-pattern "/a/b/")))
+  (is (= "Z" (s/replace "/a/b/" (re-pattern "/a/b/") "Z"))))

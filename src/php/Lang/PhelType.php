@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Phel\Lang;
 
 use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
+use Phel\Lang\Collections\LazySeq\Cons;
+use Phel\Lang\Collections\LazySeq\LazySeqInterface;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Map\MapEntry;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
@@ -32,8 +34,8 @@ use function is_string;
  * `bool` for `boolean`, and a concrete collection class that changes with the
  * size of the collection.
  *
- * `PhelTypeMatchesCoreTypeTest` pins this against `phel.core/type` itself, so
- * the two cannot drift.
+ * `tests/phel/core/phel-type-parity.phel` pins this against `phel.core/type`
+ * itself, so the two cannot drift.
  */
 final readonly class PhelType
 {
@@ -63,6 +65,7 @@ final readonly class PhelType
             $value instanceof BigDecimal => 'bigdec',
             $value instanceof UUID => 'uuid',
             $value instanceof PhpClass => 'php/class',
+            $value instanceof LazySeqInterface, $value instanceof Cons => 'lazy-seq',
             is_int($value) => 'int',
             is_float($value) => 'float',
             is_string($value) => 'string',

@@ -1,0 +1,67 @@
+(ns phel-test.core.cons-cell-seq-ops
+  (:require phel.test :refer [deftest is])
+  (:use Phel.Lang.Collections.LazySeq.Cons))
+
+;; `(next some-lazy-seq)` returns a realized `Cons` cell, which answers `coll?`
+;; and `sequential?` (#4016). Every core function that takes a seq has to take
+;; one too (#4028).
+
+(defn- cell []
+  (next (map inc [1 2 3])))
+
+(deftest test-the-fixture-is-a-cons-cell
+  (is (php/instanceof (cell) Cons)))
+
+(deftest test-conj-adds-at-the-front
+  (is (= '(0 3 4) (conj (cell) 0)))
+  (is (= '(-1 0 3 4) (conj (cell) 0 -1)))
+  (is (seq? (conj (cell) 0)))
+  (is (nil? (meta (conj (with-meta (cell) {:a 1}) 0))) "as Clojure, the new cell carries no metadata"))
+
+(deftest test-into-a-cons-cell-adds-at-the-front
+  (is (= '(0 3 4) (into (cell) [0])))
+  (is (= '(-1 0 3 4) (into (cell) [0 -1])))
+  (is (= '(3 4) (into (cell) []))))
+
+(deftest test-into-a-lazy-seq-adds-at-the-front
+  (is (= '(0 2 3) (into (map inc [1 2]) [0])))
+  (is (= '(-1 0 2 3) (into (map inc [1 2]) [0 -1]))))
+
+(deftest test-into-metadata
+  ;; Pins today's answer. Clojure drops the metadata for both; whether a lazy
+  ;; seq should too is #4035.
+  (is (= {:a 1} (meta (into (with-meta (map inc [1 2]) {:a 1}) [0]))))
+  (is (nil? (meta (into (with-meta (cell) {:a 1}) [0])))))
+
+(deftest test-into-a-vector-is-unchanged
+  (is (= [1 3 4] (into [1] (cell)))))
+
+(deftest test-empty-is-the-empty-list
+  (is (= '() (empty (cell))))
+  (is (list? (empty (cell))))
+  (is (= {:a 1} (meta (empty (with-meta (cell) {:a 1}))))))
+
+(deftest test-type-is-lazy-seq
+  (is (= :lazy-seq (type (cell))))
+  (is (false? (php-object? (cell)))))
+
+(deftest test-get-in-reads-through-a-cons-cell
+  (is (= 4 (get-in [(cell)] [0 1] :nf)) "literal path")
+  (let [ks [0 1]]
+    (is (= 4 (get-in [(cell)] ks :nf)) "runtime path")))
+
+(deftest test-cons-onto-a-cons-cell-is-a-seq
+  (let [c (cons 0 (cell))]
+    (is (= '(0 3 4) c))
+    (is (seq? c))
+    (is (not (vector? c)))))
+
+(deftest test-cons-onto-an-infinite-cons-cell-stays-lazy
+  (is (php/instanceof (next (iterate inc 0)) Cons))
+  (is (= '(0 1 2) (take 3 (cons 0 (next (iterate inc 0)))))))
+
+(deftest test-peek-returns-the-head
+  ;; As for a lazy seq: Clojure throws here, Phel's `peek` returns the head
+  ;; of any seq.
+  (is (= 3 (peek (cell))))
+  (is (= 2 (peek (map inc [1 2])))))
