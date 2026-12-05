@@ -58,10 +58,7 @@
     (php/instanceof coll PopInterface) (.pop coll)
     (throw (new InvalidArgumentException "Cannot pop"))))
 
-(defmacro pop
-  "Removes the last element of a collection. Returns nil for nil."
-  {:example "(pop [1 2 3]) ; => [1 2]"
-   :see-also ["conj" "rest"]}
+(defmacro- pop-in-place
   [coll]
   ;; `pop*` takes its argument by reference. A global or a mutable deftype
   ;; field compiles to an expression, which PHP rejects with a notice.
@@ -72,6 +69,16 @@
     (let [coll-sym (gensym)]
       `(let [~coll-sym ~coll]
          (pop* ~coll-sym)))))
+
+(defn pop
+  "Removes the last element of a collection. Returns nil for nil."
+  {:inline (fn [coll] `(pop-in-place ~coll))
+   :inline-arity (fn [n] (php/=== n 1))
+   :example "(pop [1 2 3]) ; => [1 2]"
+   :see-also ["conj" "rest"]}
+  [coll]
+  ;; Called as a value, `coll` is this function's own copy of a PHP array.
+  (pop* coll))
 
 (defn- transient-vector?
   [coll]
