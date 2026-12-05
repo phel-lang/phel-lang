@@ -1,0 +1,25 @@
+(ns phel-bench.string
+  (:require phel.bench :refer [defbench])
+  (:require phel.string :as s))
+
+;; `replace` with a regex and a group reference checks that each group exists.
+;; A subject the pattern misses must cost about one `preg_replace`, as a match
+;; on a pair already checked does.
+
+(def- long-miss (s/repeat "no digits here at all " 500))
+
+(defbench bench-replace-group-ref-match
+  {:revs 2000}
+  (s/replace "on 2026-12-05 at noon" #"(\d+)-(\d+)-(\d+)" "$3/$2/$1"))
+
+(defbench bench-replace-group-ref-miss
+  {:revs 2000}
+  (s/replace "no digits here at all" #"(\d+)-(\d+)-(\d+)" "$3/$2/$1"))
+
+(defbench bench-replace-group-ref-miss-long
+  {:revs 500}
+  (s/replace long-miss #"(\d+)-(\d+)-(\d+)" "$3/$2/$1"))
+
+(defbench bench-replace-named-group-match
+  {:revs 2000}
+  (s/replace "on 2026-12-05 at noon" #"(?<y>\d+)-(?<m>\d+)-(?<d>\d+)" "${d}/${m}/${y}"))
