@@ -56,6 +56,33 @@ JSON,
         self::assertSame('stdio', json_decode($cursor->withEntry($untyped, $this->entry), true)['mcpServers']['phel']['type']);
     }
 
+    public function test_a_crlf_file_keeps_crlf_line_endings(): void
+    {
+        $original = "{\r\n  \"mcpServers\": {\r\n    \"a\": {}\r\n  }\r\n}\r\n";
+
+        $installed = $this->editor->withEntry($original, $this->entry);
+
+        self::assertDoesNotMatchRegularExpression("/(?<!\r)\n/", $installed, 'no bare LF');
+        self::assertSame($original, $this->editor->withoutEntry($installed, false));
+    }
+
+    public function test_a_single_line_update_keeps_an_object_with_numeric_keys_an_object(): void
+    {
+        $updated = new JsonMcpConfigEditor('stdio')->withEntry('{"mcpServers": {"phel": {"command": "old", "env": {"0": "a"}}}}', $this->entry);
+
+        self::assertStringContainsString('"env": {"0": "a"}', $updated);
+    }
+
+    public function test_rewriting_a_remote_entry_drops_what_made_it_remote(): void
+    {
+        $updated = new JsonMcpConfigEditor('stdio')->withEntry('{"mcpServers": {"phel": {"type": "http", "url": "http://x", "headers": {}, "env": {}}}}', $this->entry);
+
+        self::assertSame(
+            ['env' => [], 'type' => 'stdio', 'command' => './vendor/bin/phel', 'args' => ['mcp']],
+            json_decode($updated, true)['mcpServers']['phel'],
+        );
+    }
+
     public function test_adds_phel_after_another_server_and_removal_restores_the_bytes(): void
     {
         $original = <<<'JSON'

@@ -48,7 +48,12 @@ final readonly class McpServerLauncher
             }
         }
 
-        return new McpServerEntry($this->runningBinaryFrom($projectRoot), ['mcp']);
+        $binary = $this->runningBinaryFrom($projectRoot);
+
+        // A PHAR need not be executable; run it the way the candidate does.
+        return str_ends_with($binary, '.phar')
+            ? new McpServerEntry('php', [$binary, 'mcp'])
+            : new McpServerEntry($binary, ['mcp']);
     }
 
     private function runningBinaryFrom(string $projectRoot): string

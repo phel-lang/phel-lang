@@ -51,9 +51,19 @@ final class McpServerLauncherTest extends TestCase
             new McpServerEntry('./bin/phel', ['mcp']),
             new McpServerLauncher($this->projectRoot . '/bin/phel')->resolve($this->projectRoot),
         );
-        self::assertEquals(
-            new McpServerEntry('/elsewhere/phel', ['mcp']),
-            new McpServerLauncher('/elsewhere/phel')->resolve($this->projectRoot),
-        );
+        $elsewhere = new McpServerLauncher('/elsewhere/phel')->resolve($this->projectRoot);
+        self::assertEquals(new McpServerEntry('/elsewhere/phel', ['mcp']), $elsewhere);
+        self::assertTrue($elsewhere->isMachineSpecific());
+    }
+
+    public function test_a_running_phar_elsewhere_runs_through_php(): void
+    {
+        mkdir($this->projectRoot . '/tools');
+        touch($this->projectRoot . '/tools/phel.phar');
+
+        $entry = new McpServerLauncher($this->projectRoot . '/tools/phel.phar')->resolve($this->projectRoot);
+
+        self::assertEquals(new McpServerEntry('php', ['./tools/phel.phar', 'mcp']), $entry);
+        self::assertFalse($entry->isMachineSpecific());
     }
 }

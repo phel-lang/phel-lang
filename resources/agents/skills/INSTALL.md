@@ -50,11 +50,14 @@ run project code, and a tool such as `claude -p` starts a project server without
 | `cursor` | `.cursor/mcp.json` | as in `.mcp.json`, plus `"type": "stdio"`, which Cursor's docs list as required |
 
 - With a `phel.phar` in the project root and no `vendor/bin/phel`, the entry runs `php` with `["phel.phar", "mcp"]`.
-- The files are yours: the command adds or updates only the `phel` entry and keeps every other byte. It refuses a file
-  it cannot edit safely (invalid JSON, comments, a `phel` server written as an inline TOML table) and names the
-  manual step.
+  With neither, it runs the `phel` you started, relative to the project when it lives inside it; an absolute path
+  gets a warning, since it works on your machine only.
+- The files are yours: the command adds or updates only the `phel` entry and keeps every other byte. If any file
+  cannot be edited safely (invalid JSON, comments, a `phel` server written as an inline TOML table), it changes
+  nothing, names the manual step on stderr and exits 2.
 - `--dry-run` prints the change and writes nothing. `--uninstall` removes the entry, and deletes the file only when
-  `--mcp` created it and nothing else is in it. `--check` reports a missing or outdated entry that `--mcp` installed.
+  `--mcp` created it and nothing else is in it. A `phel` entry you had before the install stays unless you also pass
+  `--mcp`. `--check` reports a missing or outdated entry that `--mcp` installed.
   `.agents/.phel-agent-manifest.json` records each entry, so it is written under `--no-docs` too.
 - Claude Code asks once, in an interactive `claude` session, before it starts a server from `.mcp.json`; `claude mcp
   list` shows it as pending until then. Codex reads `.codex/config.toml` only in a trusted project. The command is

@@ -287,7 +287,8 @@ let `phel agent-install <claude|codex|cursor> --mcp` add a `phel` entry to
 `.mcp.json`, `.codex/config.toml` or `.cursor/mcp.json`. That changes only the
 `phel` entry, keeps the rest of the file byte for byte, and `--uninstall` takes
 it out again. It runs `./vendor/bin/phel mcp`, or `php phel.phar mcp` when the
-project has a `phel.phar` and no `vendor/bin/phel`. For other tools,
+project has a `phel.phar` and no `vendor/bin/phel`
+([details](../resources/agents/skills/INSTALL.md#mcp-server---mcp)). For other tools,
 `agnostic-ai packs apply ./vendor/phel-lang/phel-lang/resources/agents/agent-pack`
 writes the same entry.
 

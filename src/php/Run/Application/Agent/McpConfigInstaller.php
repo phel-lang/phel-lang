@@ -53,10 +53,11 @@ final readonly class McpConfigInstaller
         $entry = $this->entryFor($projectRoot);
 
         $updated = $this->edit($target, static fn(): string => $target->editor->withEntry($contents, $entry));
+        $hadEntry = $target->editor->read($contents) instanceof McpServerEntry;
         $change = match (true) {
             !$existed => McpConfigChange::Created,
             $updated === $contents => McpConfigChange::Unchanged,
-            !$target->editor->read($contents) instanceof McpServerEntry => McpConfigChange::Added,
+            !$hadEntry => McpConfigChange::Added,
             default => McpConfigChange::Updated,
         };
 
@@ -71,13 +72,16 @@ final readonly class McpConfigInstaller
             AgentFileOperations::write($path, $updated);
         }
 
+        // Adding the entry describes the file as it is now. Over an existing
+        // entry, an earlier record still knows what was there before it.
         $manifest = $this->manifest($projectRoot);
-        if (!$manifest->mcpRecord($target->path) instanceof McpInstallRecord) {
-            // A re-run keeps the first record: it alone knows what was there before.
+        if (!$hadEntry || !$manifest->mcpRecord($target->path) instanceof McpInstallRecord) {
             $this->saveManifest($projectRoot, $manifest->withMcp($target->path, new McpInstallRecord(
                 createdFile: !$existed,
                 createdContainer: !$existed || !$target->editor->hasContainer($contents),
                 createdDirectory: $createdDirectory,
+                createdEntry: !$hadEntry,
+                emptyOriginal: $existed && $target->editor->isEmpty($contents) ? $contents : null,
             )));
         }
 
@@ -95,22 +99,31 @@ final readonly class McpConfigInstaller
     /**
      * Removes only the `phel` entry, plus whatever the install created to hold
      * it (the server map, the file, its directory) once nothing else is there.
+     * An entry that was there before the install stays, unless $evenIfForeign
+     * (the user passed `--mcp` to the uninstall).
      *
      * @throws UnsupportedMcpConfigException when the file cannot be edited safely
      */
-    public function uninstall(string $projectRoot, McpConfigTarget $target, bool $dryRun): McpConfigChange
+    public function uninstall(string $projectRoot, McpConfigTarget $target, bool $dryRun, bool $evenIfForeign = false): McpConfigChange
     {
         $path = $projectRoot . '/' . $target->path;
         $manifest = $this->manifest($projectRoot);
-        $record = $manifest->mcpRecord($target->path) ?? new McpInstallRecord();
+        $recorded = $manifest->mcpRecord($target->path);
+        $record = $recorded ?? new McpInstallRecord();
 
         $contents = is_file($path) ? $this->read($path) : '';
         $present = $contents !== '' && $this->edit($target, static fn(): ?McpServerEntry => $target->editor->read($contents)) instanceof McpServerEntry;
 
         $change = McpConfigChange::Absent;
         $remaining = $contents;
-        if ($present) {
+        if ($present && !$record->createdEntry && !$evenIfForeign) {
+            $change = McpConfigChange::Kept;
+        } elseif ($present) {
             $remaining = $this->edit($target, static fn(): string => $target->editor->withoutEntry($contents, $record->createdContainer));
+            if ($record->emptyOriginal !== null && $target->editor->isEmpty($remaining)) {
+                $remaining = $record->emptyOriginal;
+            }
+
             $change = $record->createdFile && $target->editor->isEmpty($remaining)
                 ? McpConfigChange::Deleted
                 : McpConfigChange::Removed;
@@ -129,7 +142,7 @@ final readonly class McpConfigInstaller
             AgentFileOperations::write($path, $remaining);
         }
 
-        if ($manifest->mcpRecord($target->path) instanceof McpInstallRecord) {
+        if ($recorded instanceof McpInstallRecord) {
             $this->saveManifest($projectRoot, $manifest->withoutMcp($target->path));
         }
 

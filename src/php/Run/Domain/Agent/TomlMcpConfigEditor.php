@@ -86,6 +86,11 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
         }
 
         $block = $layout['own'];
+        if (!str_ends_with($lines[$block['header']], "\n")) {
+            // A header on the last line, with no line break to insert after.
+            array_splice($lines, $block['header'], 1, [$lines[$block['header']] . $eol]);
+        }
+
         $command = $this->findKey($lines, $block, 'command');
         $args = $this->findKey($lines, $block, 'args');
         [$commandLine, $argsLine] = $this->entryLines($entry, $eol);
@@ -266,18 +271,16 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
                     throw $this->unsupported('it defines the phel server inside an inline mcp_servers table');
                 }
 
-                $value = ltrim($match[2]);
-                foreach (['"""', "'''"] as $quotes) {
-                    if (str_starts_with($value, $quotes) && substr_count($value, $quotes) === 1) {
-                        $inString = $quotes;
-                    }
-                }
-
-                $openBrackets = $this->bracketBalance($value);
+                $inString = $this->openMultilineString($match[2]);
+                $openBrackets = $inString === null ? $this->bracketBalance($match[2]) : 0;
             }
         }
 
         $this->closeBlock($current, $own, $subtables);
+
+        if ($own === null && $subtables !== []) {
+            throw $this->unsupported('it has a [mcp_servers.phel.*] table without [mcp_servers.phel]');
+        }
 
         return ['own' => $own, 'subtables' => $subtables];
     }
@@ -313,7 +316,26 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
     private function findKey(array $lines, array $block, string $key): ?array
     {
         for ($i = $block['header'] + 1; $i <= $block['last']; ++$i) {
-            if (preg_match('/^\s*([^=#\[]+?)\s*=(.*)$/s', $lines[$i], $match) !== 1 || $this->keyPath($match[1]) !== [$key]) {
+            if (preg_match('/^\s*([^=#\[]+?)\s*=(.*)$/s', $lines[$i], $match) !== 1) {
+                continue;
+            }
+
+            $quotes = $this->openMultilineString($match[2]);
+            if ($quotes !== null) {
+                if ($this->keyPath($match[1]) === [$key]) {
+                    throw $this->unsupported(sprintf('its phel server has a multi-line string for %s', $key));
+                }
+
+                // Skip the rest of another key's multi-line string.
+                while ($i < $block['last'] && substr_count($lines[$i + 1], $quotes) % 2 === 0) {
+                    ++$i;
+                }
+
+                ++$i;
+                continue;
+            }
+
+            if ($this->keyPath($match[1]) !== [$key]) {
                 continue;
             }
 
@@ -327,6 +349,22 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
             }
 
             return ['first' => $i, 'last' => $last, 'value' => $value];
+        }
+
+        return null;
+    }
+
+    /**
+     * The quotes of a `"""` or `'''` string that $value opens and does not
+     * close on the same line, or null.
+     */
+    private function openMultilineString(string $value): ?string
+    {
+        $value = ltrim($value);
+        foreach (['"""', "'''"] as $quotes) {
+            if (str_starts_with($value, $quotes) && substr_count($value, $quotes) === 1) {
+                return $quotes;
+            }
         }
 
         return null;

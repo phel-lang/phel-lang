@@ -72,7 +72,7 @@ final readonly class AgentDocsManifest
      * The `mcp` key appears only once an entry is installed, so a manifest
      * written without `--mcp` keeps the shape older releases wrote.
      *
-     * @return array{version: string, files: array<string, string>, mcp?: array<string, array{createdFile: bool, createdContainer: bool, createdDirectory: bool}>}
+     * @return array{version: string, files: array<string, string>, mcp?: array<string, array{createdFile: bool, createdContainer: bool, createdDirectory: bool, createdEntry: bool, emptyOriginal?: string}>}
      */
     public function toArray(): array
     {

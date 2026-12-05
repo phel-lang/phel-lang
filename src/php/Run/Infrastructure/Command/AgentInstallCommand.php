@@ -57,14 +57,11 @@ final class AgentInstallCommand extends Command
 
     private readonly McpConfigInstaller $mcpInstaller;
 
-    /** Set when a tool config could not be edited safely; the run then exits 2. */
-    private bool $mcpRefused = false;
-
-    public function __construct(?McpConfigInstaller $mcpInstaller = null)
+    public function __construct()
     {
         $this->registry = new AgentPlatformRegistry();
         $this->installer = new AgentInstaller();
-        $this->mcpInstaller = $mcpInstaller ?? new McpConfigInstaller();
+        $this->mcpInstaller = new McpConfigInstaller();
         parent::__construct();
     }
 
@@ -135,14 +132,18 @@ HELP)
             $withExamples = false;
         }
 
-        if ((bool) $input->getOption(self::OPT_UNINSTALL)) {
+        $uninstall = (bool) $input->getOption(self::OPT_UNINSTALL);
+        $mcpTargets = $this->mcpTargets($platforms, $projectRoot, $uninstall, $mcp);
+        if (!$this->mcpTargetsAreEditable($output, $projectRoot, $mcpTargets, $uninstall)) {
+            return Command::INVALID;
+        }
+
+        if ($uninstall) {
             foreach ($platforms as $platformKey) {
                 $platform = $this->registry->get($platformKey);
                 $this->renderUninstall($output, $projectRoot, $platform, $dryRun);
-                // A recorded entry goes with its platform even without --mcp,
-                // so an uninstall leaves no server behind that it added.
-                if ($platform->mcp instanceof McpConfigTarget && ($mcp || $this->mcpInstaller->isRecorded($projectRoot, $platform->mcp))) {
-                    $this->renderMcpUninstall($output, $projectRoot, $platform, $platform->mcp, $dryRun);
+                if (isset($mcpTargets[$platformKey])) {
+                    $this->renderMcpUninstall($output, $projectRoot, $platform, $mcpTargets[$platformKey], $dryRun, $mcp);
                 }
             }
 
@@ -150,7 +151,7 @@ HELP)
                 $this->renderRemoveDocs($output, $projectRoot, $dryRun);
             }
 
-            return $this->mcpRefused ? Command::INVALID : Command::SUCCESS;
+            return Command::SUCCESS;
         }
 
         foreach ($platforms as $platformKey) {
@@ -172,7 +173,66 @@ HELP)
             ShellCompletionTip::writeTo($output);
         }
 
-        return $this->mcpRefused ? Command::INVALID : Command::SUCCESS;
+        return Command::SUCCESS;
+    }
+
+    /**
+     * The tool configs this run edits, by platform key. An uninstall also
+     * takes a recorded entry without --mcp, so it leaves no server behind
+     * that an install added.
+     *
+     * @param list<string> $platforms
+     *
+     * @return array<string, McpConfigTarget>
+     */
+    private function mcpTargets(array $platforms, string $projectRoot, bool $uninstall, bool $mcp): array
+    {
+        $targets = [];
+        foreach ($platforms as $platformKey) {
+            $target = $this->registry->get($platformKey)->mcp;
+            if (!$target instanceof McpConfigTarget) {
+                continue;
+            }
+
+            if ($mcp || ($uninstall && $this->mcpInstaller->isRecorded($projectRoot, $target))) {
+                $targets[$platformKey] = $target;
+            }
+        }
+
+        return $targets;
+    }
+
+    /**
+     * Tries every edit before writing anything, so a file that cannot be
+     * edited safely stops the run (exit 2) with nothing changed.
+     *
+     * @param array<string, McpConfigTarget> $targets
+     */
+    private function mcpTargetsAreEditable(OutputInterface $output, string $projectRoot, array $targets, bool $uninstall): bool
+    {
+        $editable = true;
+        $stderr = StandardError::of($output);
+        foreach ($targets as $target) {
+            try {
+                if ($uninstall) {
+                    $this->mcpInstaller->uninstall($projectRoot, $target, true, true);
+                } else {
+                    $this->mcpInstaller->install($projectRoot, $target, true);
+                }
+            } catch (UnsupportedMcpConfigException $unsupportedMcpConfigException) {
+                $editable = false;
+                $stderr->writeln(sprintf('<error>%s</error>', $unsupportedMcpConfigException->getMessage()));
+                $stderr->writeln($uninstall
+                    ? 'Remove its phel server by hand.'
+                    : sprintf('Add a server named phel that runs `%s` to it by hand.', $this->mcpInstaller->entryFor($projectRoot)->commandLine()));
+            }
+        }
+
+        if (!$editable) {
+            $stderr->writeln('Nothing was changed.');
+        }
+
+        return $editable;
     }
 
     private function renderInstall(OutputInterface $output, string $sourceRoot, string $projectRoot, AgentPlatform $platform, bool $force, bool $dryRun): void
@@ -205,13 +265,7 @@ HELP)
             return;
         }
 
-        try {
-            $change = $this->mcpInstaller->install($projectRoot, $target, $dryRun);
-        } catch (UnsupportedMcpConfigException $unsupportedMcpConfigException) {
-            $this->refuseMcp($output, $unsupportedMcpConfigException, sprintf('Add a server named phel that runs `%s` to it by hand.', $entry->commandLine()));
-
-            return;
-        }
+        $change = $this->mcpInstaller->install($projectRoot, $target, $dryRun);
 
         $message = match ($change) {
             McpConfigChange::Created => 'Created %s with the phel MCP server',
@@ -226,6 +280,10 @@ HELP)
             sprintf($message, $target->path),
             $entry->commandLine(),
         ));
+
+        if ($entry->isMachineSpecific()) {
+            $output->writeln('  <comment>That path works on this machine only; teammates need their own entry, so keep the file out of version control.</comment>');
+        }
 
         if (!$dryRun && $target->note !== '') {
             $output->writeln(sprintf('  <comment>%s</comment>', $target->note));
@@ -257,30 +315,17 @@ HELP)
         };
     }
 
-    private function renderMcpUninstall(OutputInterface $output, string $projectRoot, AgentPlatform $platform, McpConfigTarget $target, bool $dryRun): void
+    private function renderMcpUninstall(OutputInterface $output, string $projectRoot, AgentPlatform $platform, McpConfigTarget $target, bool $dryRun, bool $mcp): void
     {
-        try {
-            $change = $this->mcpInstaller->uninstall($projectRoot, $target, $dryRun);
-        } catch (UnsupportedMcpConfigException $unsupportedMcpConfigException) {
-            $this->refuseMcp($output, $unsupportedMcpConfigException, 'Remove its phel server by hand.');
-
-            return;
-        }
+        $change = $this->mcpInstaller->uninstall($projectRoot, $target, $dryRun, $mcp);
 
         $prefix = $dryRun ? '[dry-run] ' : '';
         match ($change) {
             McpConfigChange::Deleted => $output->writeln(sprintf('%s<info>Removed</info> %s (it held only the phel MCP server)', $prefix, $target->path)),
             McpConfigChange::Removed => $output->writeln(sprintf('%s<info>Removed</info> the phel MCP server from %s', $prefix, $target->path)),
+            McpConfigChange::Kept => $output->writeln(sprintf('%sKept the phel MCP server in %s: it was there before agent-install --mcp. Add --mcp to remove it too.', $prefix, $target->path)),
             default => $output->writeln(sprintf('  %-8s no phel MCP server in %s; skip', $platform->key, $target->path)),
         };
-    }
-
-    private function refuseMcp(OutputInterface $output, UnsupportedMcpConfigException $exception, string $manualStep): void
-    {
-        $this->mcpRefused = true;
-        $stderr = StandardError::of($output);
-        $stderr->writeln(sprintf('<error>%s</error>', $exception->getMessage()));
-        $stderr->writeln($manualStep);
     }
 
     /**

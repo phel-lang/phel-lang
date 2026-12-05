@@ -27,7 +27,7 @@ final class AgentPlatformRegistry
             'cursor' => new AgentPlatform('cursor', 'skills/cursor/phel.mdc', '.cursor/rules/phel.mdc', ['.cursor'], new McpConfigTarget(
                 '.cursor/mcp.json',
                 new JsonMcpConfigEditor('stdio'),
-                'The command is relative: open this folder as the Cursor workspace.',
+                'Open this folder as the Cursor workspace root, then enable phel under MCP in Cursor settings if it asks.',
             )),
             'codex' => new AgentPlatform('codex', 'skills/codex/AGENTS.md', 'AGENTS.md', ['AGENTS.md', '.codex'], new McpConfigTarget(
                 '.codex/config.toml',

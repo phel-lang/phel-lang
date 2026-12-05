@@ -488,13 +488,35 @@ final class AgentInstallCommandTest extends TestCase
         file_put_contents($this->testDir . '/.mcp.json', "{\n  // a comment\n}\n");
         $output = new BufferedOutput();
 
-        $result = $this->install(['platform' => 'claude', '--mcp' => true, '--no-docs' => true], $output);
+        $result = $this->install(['--all' => true, '--mcp' => true], $output);
 
         self::assertSame(Command::INVALID, $result);
         self::assertSame("{\n  // a comment\n}\n", file_get_contents($this->testDir . '/.mcp.json'));
+        self::assertFileDoesNotExist($this->testDir . '/.claude/skills/phel-lang/SKILL.md', 'a refusal writes nothing at all');
+        self::assertFileDoesNotExist($this->testDir . '/.codex/config.toml');
+        self::assertDirectoryDoesNotExist($this->testDir . '/.agents');
         $rendered = $output->fetch();
         self::assertStringContainsString('Cannot edit .mcp.json: it is not valid JSON', $rendered);
         self::assertStringContainsString('by hand', $rendered);
+        self::assertStringContainsString('Nothing was changed.', $rendered);
+    }
+
+    public function test_uninstall_keeps_a_phel_entry_the_user_had_before_unless_mcp_is_passed(): void
+    {
+        $this->givenComposerInstall();
+        $original = "{\"mcpServers\": {\"phel\": {\"command\": \"php\", \"args\": [\"bin/phel\", \"mcp\"], \"env\": {\"X\": \"1\"}}}}\n";
+        file_put_contents($this->testDir . '/.mcp.json', $original);
+
+        $this->install(['platform' => 'claude', '--mcp' => true, '--no-docs' => true]);
+        $installed = (string) file_get_contents($this->testDir . '/.mcp.json');
+        $output = new BufferedOutput();
+        $this->install(['platform' => 'claude', '--uninstall' => true, '--no-docs' => true], $output);
+
+        self::assertSame($installed, file_get_contents($this->testDir . '/.mcp.json'));
+        self::assertStringContainsString('Kept the phel MCP server in .mcp.json', $output->fetch());
+
+        $this->install(['platform' => 'claude', '--uninstall' => true, '--no-docs' => true, '--mcp' => true]);
+        self::assertSame("{\"mcpServers\": {}}\n", file_get_contents($this->testDir . '/.mcp.json'));
     }
 
     public function test_check_reports_a_recorded_entry_that_went_missing(): void

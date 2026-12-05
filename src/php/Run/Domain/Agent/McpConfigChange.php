@@ -37,6 +37,10 @@ enum McpConfigChange
      */
     case Deleted;
     /**
+     * The `phel` entry was there before the install, so a plain uninstall left it.
+     */
+    case Kept;
+    /**
      * There was no `phel` entry to remove.
      */
     case Absent;

@@ -28,6 +28,15 @@ final readonly class McpServerEntry
     }
 
     /**
+     * Whether the entry names an absolute path, which works on this machine
+     * only and should not be committed for a team.
+     */
+    public function isMachineSpecific(): bool
+    {
+        return array_any([$this->command, ...$this->args], fn($part): bool => preg_match('#^(/|[A-Za-z]:[\\\\/])#', $part) === 1);
+    }
+
+    /**
      * The command line as a person would type it, for messages.
      */
     public function commandLine(): string

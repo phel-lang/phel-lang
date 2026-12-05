@@ -13,6 +13,8 @@ use Phel\Run\Domain\Agent\UnsupportedMcpConfigException;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
 
+use function dirname;
+
 final class McpConfigInstallerTest extends TestCase
 {
     use RemoveDirTrait;
@@ -73,6 +75,42 @@ final class McpConfigInstallerTest extends TestCase
         self::assertSame($original, file_get_contents($this->projectRoot . '/.mcp.json'));
     }
 
+    public function test_an_empty_file_comes_back_byte_for_byte(): void
+    {
+        foreach (['.mcp.json' => "{ }\n", '.codex/config.toml' => "\n\n"] as $file => $original) {
+            $target = $file === '.mcp.json' ? $this->target('claude') : $this->target('codex');
+            @mkdir(dirname($this->projectRoot . '/' . $file));
+            file_put_contents($this->projectRoot . '/' . $file, $original);
+
+            $this->installer->install($this->projectRoot, $target, false);
+            self::assertSame(McpConfigChange::Removed, $this->installer->uninstall($this->projectRoot, $target, false));
+
+            self::assertSame($original, file_get_contents($this->projectRoot . '/' . $file), $file);
+        }
+    }
+
+    public function test_an_entry_the_user_had_is_kept_unless_asked(): void
+    {
+        $claude = $this->target('claude');
+        file_put_contents($this->projectRoot . '/.mcp.json', '{"mcpServers": {"phel": {"command": "phel", "args": ["mcp"]}}}');
+
+        self::assertSame(McpConfigChange::Updated, $this->installer->install($this->projectRoot, $claude, false));
+        self::assertSame(McpConfigChange::Kept, $this->installer->uninstall($this->projectRoot, $claude, true));
+        self::assertSame(McpConfigChange::Removed, $this->installer->uninstall($this->projectRoot, $claude, false, true));
+    }
+
+    public function test_adding_the_entry_again_replaces_a_stale_record(): void
+    {
+        $claude = $this->target('claude');
+        file_put_contents($this->projectRoot . '/.mcp.json', '{"mcpServers": {}}');
+        $this->installer->install($this->projectRoot, $claude, false);
+        unlink($this->projectRoot . '/.mcp.json');
+
+        self::assertSame(McpConfigChange::Created, $this->installer->install($this->projectRoot, $claude, false));
+        self::assertSame(McpConfigChange::Deleted, $this->installer->uninstall($this->projectRoot, $claude, false));
+        self::assertFileDoesNotExist($this->projectRoot . '/.mcp.json');
+    }
+
     public function test_dry_run_reports_the_change_and_writes_nothing(): void
     {
         self::assertSame(McpConfigChange::Created, $this->installer->install($this->projectRoot, $this->target('cursor'), true));
@@ -121,7 +159,7 @@ final class McpConfigInstallerTest extends TestCase
         $manifest = json_decode((string) file_get_contents($this->projectRoot . '/.agents/.phel-agent-manifest.json'), true);
 
         self::assertSame(
-            ['createdFile' => true, 'createdContainer' => true, 'createdDirectory' => false],
+            ['createdFile' => true, 'createdContainer' => true, 'createdDirectory' => false, 'createdEntry' => true],
             $manifest['mcp']['.mcp.json'],
         );
     }

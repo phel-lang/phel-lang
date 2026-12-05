@@ -111,7 +111,10 @@ final readonly class JsonMcpConfigEditor implements McpConfigEditorInterface
             return $contents;
         }
 
+        // Keep the user's other keys (`env`, `cwd`, ...) but drop what makes
+        // it a remote server, or the entry would say two things at once.
         $merged = $current instanceof stdClass ? clone $current : new stdClass();
+        unset($merged->type, $merged->url, $merged->headers);
         if ($this->type !== null) {
             $merged->type = $this->type;
         }
@@ -123,7 +126,7 @@ final readonly class JsonMcpConfigEditor implements McpConfigEditorInterface
             ? $this->render($merged, $this->lineIndent($contents, $phel['keyStart']), $unit)
             : $this->renderInline($merged);
 
-        return substr_replace($contents, $rendered, $phel['valueStart'], $phel['valueEnd'] - $phel['valueStart']);
+        return substr_replace($contents, $this->withEol($rendered, $contents), $phel['valueStart'], $phel['valueEnd'] - $phel['valueStart']);
     }
 
     public function withoutEntry(string $contents, bool $dropEmptyContainer): string
@@ -229,7 +232,7 @@ final readonly class JsonMcpConfigEditor implements McpConfigEditorInterface
                     . "\n" . str_repeat($unit, $depth - 1)
                 : $this->renderInlineMember($key, $value);
 
-            return substr_replace($contents, $inner, $open + 1, $close - $open - 1);
+            return substr_replace($contents, $this->withEol($inner, $contents), $open + 1, $close - $open - 1);
         }
 
         $last = $members[count($members) - 1];
@@ -238,7 +241,16 @@ final readonly class JsonMcpConfigEditor implements McpConfigEditorInterface
             ? ",\n" . $indent . $this->renderMember($key, $value, $indent, $unit)
             : ', ' . $this->renderInlineMember($key, $value);
 
-        return substr_replace($contents, $insertion, $last['valueEnd'], 0);
+        return substr_replace($contents, $this->withEol($insertion, $contents), $last['valueEnd'], 0);
+    }
+
+    /**
+     * $fragment with the line endings $contents uses. JSON strings escape
+     * their own newlines, so every raw `\n` in a fragment is a line break.
+     */
+    private function withEol(string $fragment, string $contents): string
+    {
+        return str_contains($contents, "\r\n") ? str_replace("\n", "\r\n", $fragment) : $fragment;
     }
 
     /**
@@ -485,14 +497,17 @@ final readonly class JsonMcpConfigEditor implements McpConfigEditorInterface
 
     private function renderInline(mixed $value): string
     {
+        // A decoded object stays an object even when its keys are "0", "1".
+        $isObject = $value instanceof stdClass || (is_array($value) && !array_is_list($value));
         if ($value instanceof stdClass) {
             $value = get_object_vars($value);
+        }
+
+        if ($isObject && is_array($value)) {
             if ($value === []) {
                 return '{}';
             }
-        }
 
-        if (is_array($value) && !array_is_list($value)) {
             $members = [];
             foreach ($value as $key => $member) {
                 $members[] = $this->renderInlineMember((string) $key, $member);

@@ -116,6 +116,21 @@ TOML,
         );
     }
 
+    public function test_a_header_on_the_last_line_without_a_line_break_gets_one(): void
+    {
+        self::assertSame(
+            "[mcp_servers.phel]\ncommand = \"./vendor/bin/phel\"\nargs = [\"mcp\"]\n",
+            $this->editor->withEntry('[mcp_servers.phel]', $this->entry),
+        );
+    }
+
+    public function test_another_keys_multiline_string_is_skipped_inside_the_table(): void
+    {
+        $original = "[mcp_servers.phel]\nnote = \"\"\"\ncommand = \"fake\"\n\"\"\"\ncommand = \"./vendor/bin/phel\"\nargs = [\"mcp\"]\n";
+
+        self::assertSame($original, $this->editor->withEntry($original, $this->entry));
+    }
+
     public function test_removal_in_the_middle_keeps_neighbours_and_their_comments(): void
     {
         $installed = <<<'TOML'
@@ -173,5 +188,7 @@ TOML;
         yield 'inline map at the root' => ["mcp_servers = { phel = { command = \"phel\" } }\n"];
         yield 'array of tables' => ["[[mcp_servers.phel]]\ncommand = \"phel\"\n"];
         yield 'table twice' => ["[mcp_servers.phel]\n[mcp_servers.phel]\n"];
+        yield 'multi-line command' => ["[mcp_servers.phel]\ncommand = \"\"\"\nphp\"\"\"\nargs = [\"mcp\"]\n"];
+        yield 'subtable without its table' => ["[mcp_servers.phel.env]\nFOO = \"bar\"\n"];
     }
 }
