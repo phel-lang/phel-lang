@@ -132,6 +132,13 @@
   (is (= "[a]" (s/replace "ab" "/(?x)(?<n>a) # not (?<n>x)\n b/" "[${n}]")))
   (is (= "[a]" (s/replace "(a" "/[(?<n>](?<n>a)/" "[${n}]"))))
 
+(deftest test-pattern-verbs-and-comments-do-not-defeat-the-shared-name-check
+  (is (thrown-with-msg? \OutOfBoundsException #"belongs to more than one group"
+                        (s/replace "b" "/(*COMMIT)(?J)(?:(?<n>a)|(?<n>b))/" "[${n}]")))
+  (is (= "[a]" (s/replace "ab" "/(?x)(?<n>a) b # not (?<n>x)/" "[${n}]")))
+  (is (= "[a]b" (s/replace "ab" "/(*UTF8)(?<n>a)[(?<n>]?/" "[${n}]")))
+  (is (= "[a]b" (s/replace "ab" "/(*UCP)(*LIMIT_MATCH=1000)(?<n>a)[(?<n>]?/" "[${n}]"))))
+
 (deftest test-a-backreference-beside-a-shared-name
   (is (thrown-with-msg? \OutOfBoundsException #"belongs to more than one group"
                         (s/replace "\"x\"" "/(?J)(?:(?<q>')|(?<q>\"))x\\k<q>/" "[${q}]")))

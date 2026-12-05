@@ -225,6 +225,10 @@ This is a convenience function for converting strings to character sequences. Pr
       (catch \ErrorException e (.getMessage e))
       (finally (php/restore_error_handler)))))
 
+;; The `(*...)` settings PCRE accepts only at the very start of a pattern.
+(def- start-of-pattern-verbs
+  #"\A(?:\(\*(?:UTF8?|UCP|CR|LF|CRLF|ANYCRLF|ANY|NUL|BSR_ANYCRLF|BSR_UNICODE|NO_AUTO_POSSESS|NO_START_OPT|NO_DOTSTAR_ANCHOR|NO_JIT|NOTEMPTY_ATSTART|NOTEMPTY|LIMIT_(?:MATCH|DEPTH|HEAP|RECURSION)=\d+)\))*")
+
 (defn- names-several-groups?
   "Whether `pattern` gives `name` to groups with different numbers, as `(?J)`
   allows. A branch reset `(?|...)` gives one number to all of them. The match
@@ -243,13 +247,26 @@ This is a convenience function for converting strings to character sequences. Pr
                                    (php/=== 0 i) part
                                    (php/=== 1 i) (str "(?<" name ">" part)
                                    :else         (str "(?<" prefix i ">" part))))
-        (let [body (php/substr (php/implode "" pieces) 1 -1)
-              m    (match-empty-probe (str "/(?:" body ")|/"))]
-          (if (php/is_string m)
+        (let [body  (php/substr (php/implode "" pieces) 1 -1)
+              verbs (php-indexed-array)
+              _     (php/preg_match start-of-pattern-verbs body verbs)
+              lead  (php/aget verbs 0)
+              ;; The empty branch comes first so a backtracking verb in the
+              ;; body cannot fail the match, and the newline ends a `(?x)`
+              ;; comment before the closing paren.
+              m     (match-empty-probe (str "/" lead "|(?:" (php/substr body (php/strlen lead)) "\n)/"))]
+          (cond
+            (php/is_string m)
             (if (php/str_contains m "different names for subpatterns of the same number")
               false
               (throw (new OutOfBoundsException
                           (str "replace: cannot tell which groups the name {" name "} refers to: " m))))
+
+            (php/=== 0 (php/count m))
+            (throw (new OutOfBoundsException
+                        (str "replace: cannot tell which groups the name {" name "} refers to")))
+
+            :else
             (let [keys    (php/array_keys m)
                   numbers (php-associative-array)]
               (foreach [j k keys]
