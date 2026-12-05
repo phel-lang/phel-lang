@@ -341,13 +341,16 @@ reference stops: `"$100"` is group 10 followed by `0`, and `"${100}"` is
 literal text. `${name}` names a group as in Java, a name may contain `_`
 (Java rejects it), and a named group past group 99 throws. A name that two
 groups share under `(?J)` throws; under a branch reset `(?|...)` the groups
-share one number, so the name works. A missing group or name throws as in
-Clojure, and a plain string match replaces literally
+share one number, so the name works. One mix is not caught: under `(?J)`, a
+branch reset beside another group of the same name, as in
+`(replace "c" "/(?J)(?|(?<n>a)|(?<n>b))|(?<n>c)/" "[${n}]")`, gives `"[]"`
+instead of throwing. A missing group or name throws as in Clojure, and a plain
+string match replaces literally
 ([#4011](https://github.com/phel-lang/phel-lang/issues/4011),
 [#4044](https://github.com/phel-lang/phel-lang/issues/4044)).
 
 A `$` that starts no valid reference stays literal, as PHP reads it, where
-Java throws `Illegal group reference`: a lone `"$"`, `"$n"`, `"${n"`, `"${}"`,
+Java throws `IllegalArgumentException`: a lone `"$"`, `"$n"`, `"${n"`, `"${}"`,
 `"${1a}"` and `"${123}"`. So does a trailing backslash. `(replace "ab" #"a"
 "$")` is `"$b"`.
 
