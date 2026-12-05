@@ -79,6 +79,14 @@ final class PersistentListTest extends TestCase
         $this->assertCount(0, $list);
     }
 
+    public function test_pop_to_empty_keeps_meta(): void
+    {
+        $meta = Phel::map('a', 1);
+        $list = PersistentList::fromArray(new ModuloHasher(), new SimpleEqualizer(), ['foo'])->withMeta($meta);
+
+        $this->assertSame($meta, $list->pop()->getMeta());
+    }
+
     public function test_get(): void
     {
         $list = PersistentList::fromArray(new ModuloHasher(), new SimpleEqualizer(), ['foo', 'bar', 'foobar']);

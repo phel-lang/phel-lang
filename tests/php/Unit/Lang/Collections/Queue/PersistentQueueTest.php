@@ -56,6 +56,14 @@ final class PersistentQueueTest extends TestCase
         self::assertSame([1, 2, 3, 4], $values);
     }
 
+    public function test_pop_to_empty_keeps_meta(): void
+    {
+        $meta = Phel::map('a', 1);
+        $q = PersistentQueue::fromArray($this->hasher, $this->equalizer, [1])->withMeta($meta);
+
+        self::assertSame($meta, $q->pop()->getMeta());
+    }
+
     public function test_pop_on_empty_throws(): void
     {
         $this->expectException(UnderflowException::class);

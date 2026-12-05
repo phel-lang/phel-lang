@@ -144,6 +144,14 @@ final class PersistentVectorTest extends TestCase
         $this->assertCount(0, $vEmpty);
     }
 
+    public function test_pop_to_empty_keeps_meta(): void
+    {
+        $meta = Phel::map('a', 1);
+        $v1 = PersistentVector::fromArray(new ModuloHasher(), new SimpleEqualizer(), [1])->withMeta($meta);
+
+        $this->assertSame($meta, $v1->pop()->getMeta());
+    }
+
     public function test_pop_from_tail(): void
     {
         $v1 = PersistentVector::fromArray(new ModuloHasher(), new SimpleEqualizer(), [1, 2]);

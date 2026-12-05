@@ -149,7 +149,7 @@ final class PersistentQueue extends AbstractType implements TypeInterface, Count
         $newCount = $this->count - 1;
 
         if ($newCount === 0) {
-            return self::empty($this->hasher, $this->equalizer);
+            return self::empty($this->hasher, $this->equalizer)->withMeta($this->meta);
         }
 
         if ($newFront->count() === 0) {
