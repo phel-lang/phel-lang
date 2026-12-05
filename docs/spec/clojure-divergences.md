@@ -194,7 +194,7 @@ says otherwise, this holds for a vector, list, set, map or lazy seq input.
 | `map`, `interleave`, `mapcat` with several collections | only the first collection's metadata is carried: `(meta (map + [1 2] v))` and `(meta (interleave [4 5 6] v))` are `nil` when only `v` has metadata. `mapcat` with two or more collections carries none, even when the first has metadata |
 | `cons` | onto a list, it keeps the list's metadata and returns a list: `(meta (cons 0 (with-meta '(1) {:a 1})))` is `{:a 1}` and `(list? (cons 0 '(1)))` is `true`, where Clojure returns a `Cons` seq with no metadata |
 
-Some functions carry no metadata from a vector, as in Clojure: `concat`,
+Some functions carry no metadata, as in Clojure: `concat`,
 `dedupe`, `partition-by`, `reductions`, `nthnext`, `cycle`, `group-by`,
 `zipmap`, `vec`, `set`, `mapv` and `filterv`. For a non-empty input, `sort`
 and `sort-by` keep the input's metadata in both languages. An empty result is

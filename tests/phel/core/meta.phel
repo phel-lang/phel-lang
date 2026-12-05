@@ -77,9 +77,9 @@
 
 (deftest sequence-functions-preserve-meta-for-every-input-kind
   (let [m {:foo "bar"}]
-    (doseq [coll [(with-meta '(3 1 2) m) (with-meta #{3 1 2} m) (with-meta {:x 1 :y 2} m)]
+    (doseq [coll [(with-meta '(3 1 2) m) (with-meta #{3 1 2} m) (with-meta {:x 1 :y 2} m) (with-meta (map inc [3 1 2]) m)]
             f [#(map identity %) #(filter identity %) #(remove nil? %) #(take 2 %) #(drop 1 %) distinct reverse]]
-      (is (= m (meta (f coll))) "a list, set or map input keeps its metadata"))))
+      (is (= m (meta (f coll))) "a list, set, map or lazy seq input keeps its metadata"))))
 
 (deftest functions-that-carry-no-meta
   (let [data (with-meta [3 1 2] {:foo "bar"})]
