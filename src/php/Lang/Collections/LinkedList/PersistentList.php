@@ -19,6 +19,7 @@ use Traversable;
 
 use function count;
 use function is_int;
+use function is_object;
 
 /**
  * @template T
@@ -162,7 +163,8 @@ final class PersistentList extends AbstractType implements PersistentListInterfa
             return true;
         }
 
-        if ($other instanceof PersistentHashSetInterface
+        if (!is_object($other)
+            || $other instanceof PersistentHashSetInterface
             || $other instanceof PersistentMapInterface
             || !SequentialEquality::isSequential($other)
         ) {

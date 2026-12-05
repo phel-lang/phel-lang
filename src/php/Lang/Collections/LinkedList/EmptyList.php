@@ -17,6 +17,8 @@ use Phel\Lang\HasherInterface;
 use RuntimeException;
 use Traversable;
 
+use function is_object;
+
 /**
  * @template T
  *
@@ -100,7 +102,8 @@ final class EmptyList extends AbstractType implements PersistentListInterface
             return true;
         }
 
-        if ($other instanceof PersistentHashSetInterface
+        if (!is_object($other)
+            || $other instanceof PersistentHashSetInterface
             || $other instanceof PersistentMapInterface
             || !SequentialEquality::isSequential($other)
         ) {
