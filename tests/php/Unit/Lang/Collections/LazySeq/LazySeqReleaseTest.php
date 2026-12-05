@@ -106,11 +106,19 @@ final class LazySeqReleaseTest extends TestCase
         $this->assertSame(['released'], $log->getArrayCopy());
     }
 
+    /**
+     * The error's trace holds the seq as an argument of `walk()`, and with
+     * `$inError` the error holds it too. Keeping the error would make the
+     * chain a cycle, kept alive until the collector frees it recursively.
+     */
     #[RunInSeparateProcess]
-    public function test_a_long_generator_seq_whose_last_element_failed_is_released(): void
+    #[DataProvider('failedGeneratorSeqs')]
+    public function test_a_long_generator_seq_whose_last_element_failed_is_released(string $class, bool $inError): void
     {
         $log = new ArrayObject();
-        $seq = LazySeq::fromGenerator($this->hasher, $this->equalizer, $this->intsThenThrow(300_000, $this->marker($log)));
+        $holder = new ArrayObject();
+        $seq = $class::fromGenerator($this->hasher, $this->equalizer, $this->intsThenThrow(300_000, $this->marker($log), $inError ? $holder : null));
+        $holder['seq'] = $seq;
 
         for ($round = 0; $round < 2; ++$round) {
             try {
@@ -120,10 +128,21 @@ final class LazySeqReleaseTest extends TestCase
             }
         }
 
-        unset($seq);
-        gc_collect_cycles();
+        unset($seq, $holder);
 
         $this->assertSame(['released'], $log->getArrayCopy());
+        gc_collect_cycles();
+    }
+
+    /**
+     * @return iterable<string, array{class-string, bool}>
+     */
+    public static function failedGeneratorSeqs(): iterable
+    {
+        yield 'lazy seq' => [LazySeq::class, false];
+        yield 'lazy seq, held by its error' => [LazySeq::class, true];
+        yield 'chunked seq' => [ChunkedSeq::class, false];
+        yield 'chunked seq, held by its error' => [ChunkedSeq::class, true];
     }
 
     #[RunInSeparateProcess]
@@ -847,18 +866,28 @@ final class LazySeqReleaseTest extends TestCase
 
     /**
      * The marker first, so it is freed with the head of the chain, then ints,
-     * then an error in place of the last element.
+     * then an error in place of the last element, holding `$holder`.
+     *
+     * @param ArrayObject<string, mixed>|null $holder
      *
      * @return Generator<int, int|object>
      */
-    private function intsThenThrow(int $n, object $marker): Generator
+    private function intsThenThrow(int $n, object $marker, ?ArrayObject $holder = null): Generator
     {
         yield $marker;
         for ($i = 1; $i < $n - 1; ++$i) {
             yield $i;
         }
 
-        throw new RuntimeException('boom');
+        throw new class($holder) extends RuntimeException {
+            /**
+             * @param ArrayObject<string, mixed>|null $held
+             */
+            public function __construct(public readonly ?ArrayObject $held)
+            {
+                parent::__construct('boom');
+            }
+        };
     }
 
     /**

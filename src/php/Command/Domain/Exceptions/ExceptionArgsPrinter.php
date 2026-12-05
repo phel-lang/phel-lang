@@ -6,6 +6,7 @@ namespace Phel\Command\Domain\Exceptions;
 
 use Phel\Shared\Printer\PrinterInterface;
 use Phel\Shared\ScalarCoercion;
+use Throwable;
 
 use function is_array;
 use function is_bool;
@@ -34,7 +35,7 @@ final readonly class ExceptionArgsPrinter implements ExceptionArgsPrinterInterfa
     public function parseArgsAsString(array $frameArgs): string
     {
         $argParts = array_map(
-            fn($arg): string => $this->truncate($this->printer->print($arg)),
+            fn($arg): string => $this->truncate($this->printArg($arg)),
             $frameArgs,
         );
 
@@ -52,6 +53,19 @@ final readonly class ExceptionArgsPrinter implements ExceptionArgsPrinterInterfa
         );
 
         return implode(', ', $result);
+    }
+
+    /**
+     * Printing realizes a lazy seq, and a seq whose body threw throws again,
+     * often the very error being reported.
+     */
+    private function printArg(mixed $arg): string
+    {
+        try {
+            return $this->printer->print($arg);
+        } catch (Throwable $throwable) {
+            return '#<unprintable: ' . $throwable::class . '>';
+        }
     }
 
     private function truncate(string $s): string

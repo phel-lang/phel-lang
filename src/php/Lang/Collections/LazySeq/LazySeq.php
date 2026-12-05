@@ -6,7 +6,6 @@ namespace Phel\Lang\Collections\LazySeq;
 
 use Closure;
 use Countable;
-use Error;
 use Exception;
 use Fiber;
 use Generator;
@@ -22,7 +21,7 @@ use Phel\Lang\EqualizerInterface;
 use Phel\Lang\HasherInterface;
 use Phel\Lang\Seq;
 use Phel\Lang\SeqInterface;
-use ReflectionProperty;
+use RuntimeException;
 use Throwable;
 use Traversable;
 
@@ -32,6 +31,7 @@ use function gc_status;
 use function is_array;
 use function is_object;
 use function register_shutdown_function;
+use function sprintf;
 use function spl_object_id;
 
 /**
@@ -47,7 +47,12 @@ use function spl_object_id;
  */
 final class LazySeq extends AbstractType implements LazySeqInterface, Countable, IteratorAggregate
 {
-    /** @var (callable(): mixed)|null The thunk that produces the sequence (null once realized) */
+    /**
+     * The thunk that produces the sequence: null once realized, and the cell
+     * itself while its thunk runs, so a read from inside that run throws.
+     *
+     * @var (callable(): mixed)|self<T>|null
+     */
     private $fn;
 
     /**
@@ -59,10 +64,11 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
 
     private static ?Closure $noThunk = null;
 
-    /** The thunk of a cell while its own thunk runs: a read from inside that run throws. */
-    private static ?Closure $realizing = null;
+    private const string SELF_READ = 'A lazy seq was read while its own body was being realized.';
 
-    /** The error a generator thunk is rethrowing, so its cell keeps it instead of retrying. */
+    private const string INTERRUPTED = 'A generator-backed seq was read after an earlier read of it was interrupted, so its generator cannot run again.';
+
+    /** The error a generator thunk is throwing, so its cell fails for good instead of retrying. */
     private static ?Throwable $generatorError = null;
 
     /**
@@ -284,7 +290,7 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
             static function () use ($generator, $hasher, $equalizer): ?SeqInterface {
                 try {
                     if (!$generator->valid()) {
-                        return null;
+                        return self::endOf($generator);
                     }
                 } catch (Throwable $throwable) {
                     self::$generatorError = $throwable;
@@ -740,10 +746,6 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
 
     private function settle(): void
     {
-        self::$realizing ??= static function (): never {
-            throw new LogicException('A lazy seq was read while its own body was being realized.');
-        };
-
         if (!self::$hooked) {
             self::$hooked = true;
             // Registered on first use, so it runs before shutdown functions
@@ -810,7 +812,7 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
                 try {
                     $generator->next();
                     if (!$generator->valid()) {
-                        return null;
+                        return self::endOf($generator);
                     }
                 } catch (Throwable $throwable) {
                     self::$generatorError = $throwable;
@@ -898,8 +900,8 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
      * sequence after the first call.
      *
      * A thunk that throws, or whose fiber is dropped while it runs, stays, so
-     * the next read runs it again, as in Clojure. A generator thunk cannot
-     * run again: its cell throws the same error on every read instead.
+     * the next read runs it again, as in Clojure. A generator thunk that threw
+     * cannot run again: see {@see self::retryAfter()}.
      */
     private function realize(): mixed
     {
@@ -908,79 +910,89 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
             return $this->realized;
         }
 
-        $this->fn = self::$realizing;
-        $stolen = [];
+        if ($fn instanceof self) {
+            throw new LogicException(self::SELF_READ);
+        }
+
+        $this->fn = $this;
         try {
             $result = $fn();
+            if ($result instanceof self && $result->fn !== null) {
+                $result = $this->realizeNested($result);
+            }
 
-            // Iteratively realize nested LazySeqs to avoid recursion. Each nested
-            // seq whose thunk is taken here gets the final result too, so another
-            // holder of it does not read it as empty.
-            while ($result instanceof self && $result->fn !== null) {
-                if ($result->fn === self::$realizing) {
-                    throw new LogicException('A lazy seq was read while its own body was being realized.');
+            $this->realized = $result;
+            $this->fn = null;
+
+            return $result;
+        } finally {
+            // A `finally`, not a `catch`: a dropped fiber unwinds without one.
+            if ($this->fn === $this) {
+                $this->fn = self::retryAfter($fn);
+            }
+        }
+    }
+
+    /**
+     * Realizes the seq a thunk returned, and the ones that returns, iteratively
+     * to avoid recursion. Each nested seq whose thunk is taken here gets the
+     * final result too, so another holder of it does not read it as empty. If
+     * one fails, it keeps its thunk, and the cells whose thunk already returned
+     * resume at it.
+     *
+     * @param self<mixed> $result
+     */
+    private function realizeNested(self $result): mixed
+    {
+        $stolen = [];
+        try {
+            do {
+                if ($result->fn instanceof self) {
+                    throw new LogicException(self::SELF_READ);
                 }
 
                 $nestedFn = $result->fn;
-
-                $result->fn = self::$realizing;
+                $result->fn = $result;
                 $stolen[] = $result;
                 $result = $nestedFn();
-            }
+            } while ($result instanceof self && $result->fn !== null);
 
             foreach ($stolen as $nested) {
                 $nested->fn = null;
                 $nested->realized = $result;
             }
 
-            $this->fn = null;
-            $this->realized = $result;
-
             return $result;
         } finally {
-            // A `finally`, not a `catch`: a dropped fiber unwinds without one.
-            if ($this->fn === self::$realizing) {
-                $this->keepThunks($fn, $stolen, $nestedFn ?? $fn);
+            $failed = $stolen === [] ? null : $stolen[count($stolen) - 1];
+            if ($failed instanceof self && $failed->fn === $failed && isset($nestedFn)) {
+                $failed->fn = self::retryAfter($nestedFn);
+                $resume = static fn(): self => $failed;
+                array_pop($stolen);
+                foreach ($stolen as $nested) {
+                    $nested->fn = $resume;
+                }
+
+                $this->fn = $resume;
             }
         }
     }
 
     /**
-     * Gives back the thunks a failed {@see self::realize()} took. The cell that
-     * threw keeps its own; the cells whose thunk returned the next one resume at it.
-     *
-     * @param callable(): mixed $fn
-     * @param list<self<mixed>> $stolen
-     * @param callable(): mixed $nestedFn
-     */
-    private function keepThunks(callable $fn, array $stolen, callable $nestedFn): void
-    {
-        $failed = array_pop($stolen);
-        if ($failed === null) {
-            $this->fn = $this->retryAfter($fn);
-
-            return;
-        }
-
-        $failed->fn = $this->retryAfter($nestedFn);
-        $resume = static fn(): self => $failed;
-        foreach ($stolen as $nested) {
-            $nested->fn = $resume;
-        }
-
-        $this->fn = $resume;
-    }
-
-    /**
-     * The thunk a cell keeps after `$fn` failed: `$fn` itself, or after a
-     * generator thunk threw, one that throws the same error, as its generator
-     * is closed.
+     * The thunk a cell keeps after `$fn` failed: `$fn` itself, unless a
+     * generator thunk threw. A generator that threw is closed, so that cell
+     * fails for good: later reads throw a `RuntimeException` naming the
+     * original error. Holding the original would tie the seq to its trace,
+     * whose arguments often hold the seq's head: a cycle that keeps the chain
+     * alive and that the collector frees recursively, crashing PHP on a long
+     * one. Nor is it the previous error: PHP appends an error in flight to the
+     * end of that chain, which would change the user's error.
      *
      * @param callable(): mixed $fn
      *
      * @return callable(): mixed
      */
-    private function retryAfter(callable $fn): callable
+    private static function retryAfter(callable $fn): callable
     {
         $error = self::$generatorError;
         if (!$error instanceof Throwable) {
@@ -988,36 +1000,30 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
         }
 
         self::$generatorError = null;
-        $this->dropTraceArguments($error);
+        $message = $error->getMessage() === self::INTERRUPTED
+            ? self::INTERRUPTED
+            : sprintf('A generator-backed seq failed on an earlier read with %s: %s', $error::class, $error->getMessage());
 
-        return static function () use ($error): never {
-            throw $error;
+        return static function () use ($message): never {
+            throw new RuntimeException($message);
         };
     }
 
     /**
-     * Drops the call arguments from the traces of a kept error and its causes.
-     * They often hold the seq's head, which made the kept error a cycle through
-     * the whole chain, and the cycle collector frees a long chain recursively,
-     * which crashed PHP at about 60,000 elements.
+     * The end of a generator seq. A generator that did not return was closed
+     * when the fiber reading it was dropped: running it again reads nothing,
+     * so that ends the seq with an error instead of cutting it short.
+     *
+     * @param Generator<mixed, mixed> $generator
      */
-    private function dropTraceArguments(Throwable $error): void
+    private static function endOf(Generator $generator): null
     {
-        $seen = [];
-        for ($current = $error; $current instanceof Throwable && !isset($seen[spl_object_id($current)]); $current = $current->getPrevious()) {
-            $seen[spl_object_id($current)] = true;
-            $trace = $current->getTrace();
-            $changed = false;
-            foreach ($trace as $i => $frame) {
-                if (isset($frame['args'])) {
-                    unset($trace[$i]['args']);
-                    $changed = true;
-                }
-            }
-
-            if ($changed) {
-                new ReflectionProperty($current instanceof Exception ? Exception::class : Error::class, 'trace')->setValue($current, $trace);
-            }
+        try {
+            $generator->getReturn();
+        } catch (Exception) {
+            throw new RuntimeException(self::INTERRUPTED);
         }
+
+        return null;
     }
 }

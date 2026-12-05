@@ -15,12 +15,15 @@ use Phel\Lang\Collections\SequentialEquality;
 use Phel\Lang\EqualizerInterface;
 use Phel\Lang\HasherInterface;
 use Phel\Lang\SeqInterface;
+use RuntimeException;
 
 use Throwable;
 use Traversable;
 
 use function array_slice;
 use function count;
+use function is_string;
+use function sprintf;
 
 /**
  * A chunked lazy sequence that realizes elements in batches for better performance.
@@ -42,12 +45,13 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
     /**
      * Set while a seq built by {@see self::fromGenerator()} has not pulled its
      * first chunk: the generator, or for a `withMeta` copy the seq that holds
-     * it, so the generator is read once. `true` while that pull runs, and the
-     * error it threw if it failed, which every later read throws again.
+     * it, so the generator is read once. `true` while that pull runs. If the
+     * pull threw, a text naming the error, for the `RuntimeException` every
+     * later read throws: the error itself would tie the seq to its trace.
      *
-     * @var ChunkedSeq<T>|Generator<int, T>|Throwable|true|null
+     * @var ChunkedSeq<T>|Generator<int, T>|string|true|null
      */
-    private Generator|self|Throwable|true|null $pending = null;
+    private Generator|self|string|true|null $pending = null;
 
     private int $pendingChunkSize = 0;
 
@@ -409,7 +413,7 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
                     $pending->next();
                 }
             } catch (Throwable $throwable) {
-                $this->pending = $throwable;
+                $this->pending = sprintf('A generator-backed seq failed on an earlier read with %s: %s', $throwable::class, $throwable->getMessage());
 
                 throw $throwable;
             }
@@ -439,8 +443,8 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
             return;
         }
 
-        if ($pending instanceof Throwable) {
-            throw $pending;
+        if (is_string($pending)) {
+            throw new RuntimeException($pending);
         }
 
         throw new LogicException('A generator-backed seq was read while its own first chunk was being pulled.');
