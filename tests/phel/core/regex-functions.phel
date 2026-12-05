@@ -132,3 +132,13 @@
 
 (deftest test-re-pattern-with-re-find
   (is (= "42" (re-find (re-pattern "\\d+") "abc42def")) "re-pattern result works with re-find"))
+
+(deftest test-regex-literal-slash-inside-quote
+  (is (= "/" (re-find #"\Q/\E" "/")))
+  (is (= "a/b" (re-find #"a\Q/\Eb" "a/b")))
+  (is (= "[a/b]" (re-find #"\Q[a/b]" "x[a/b]")) "an unterminated quote runs to the end")
+  (is (= "/" (re-find #"[\Q/\E]" "a/b")) "a quote inside a class"))
+
+(deftest test-regex-quoted-slash-agrees-across-forms
+  (is (= #"a\Q/\Eb" #regex "a\\Q/\\Eb" (re-pattern "a\\Q/\\Eb")))
+  (is (= "a/b" (re-find (re-pattern "a\\Q/\\Eb") "a/b"))))
