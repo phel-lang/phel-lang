@@ -34,7 +34,7 @@ final class SequentialEqualityTest extends TestCase
                 ->persistentVectorFromArray([0, ...$xs, 0])
                 ->slice(1, count($xs)),
             'list' => static fn(array $xs): EqualsInterface => TypeFactory::getInstance()->persistentListFromArray($xs),
-            'lazy-seq' => static fn(array $xs): EqualsInterface => self::lazySeq($xs),
+            'lazy-seq' => self::lazySeq(...),
             'chunked-seq' => static function (array $xs): EqualsInterface {
                 $factory = TypeFactory::getInstance();
                 $seq = ChunkedSeq::fromArray($factory->getHasher(), $factory->getEqualizer(), $xs, 32);
@@ -176,7 +176,7 @@ final class SequentialEqualityTest extends TestCase
     public function test_infinite_seq_against_finite_vector_pulls_a_bounded_number_of_elements(): void
     {
         $pulled = 0;
-        $infinite = self::countingInfiniteSeq($pulled);
+        $infinite = $this->countingInfiniteSeq($pulled);
         $vector = TypeFactory::getInstance()->persistentVectorFromArray([0, 1, 2]);
 
         self::assertFalse($vector->equals($infinite));
@@ -187,7 +187,7 @@ final class SequentialEqualityTest extends TestCase
     public function test_infinite_cons_against_finite_vector_terminates(): void
     {
         $pulled = 0;
-        $cons = self::countingInfiniteSeq($pulled)->nextSeq();
+        $cons = $this->countingInfiniteSeq($pulled)->nextSeq();
         self::assertInstanceOf(Cons::class, $cons);
         $vector = TypeFactory::getInstance()->persistentVectorFromArray([1, 2]);
         $equalizer = TypeFactory::getInstance()->getEqualizer();
@@ -222,7 +222,7 @@ final class SequentialEqualityTest extends TestCase
         return $seq;
     }
 
-    private static function countingInfiniteSeq(int &$pulled): LazySeq
+    private function countingInfiniteSeq(int &$pulled): LazySeq
     {
         $generator = (static function () use (&$pulled): Generator {
             $i = 0;

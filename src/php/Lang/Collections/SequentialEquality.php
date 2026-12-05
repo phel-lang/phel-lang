@@ -49,7 +49,9 @@ final readonly class SequentialEquality
             return true;
         }
 
-        if (!self::isSequential($other) || !self::isSequential($self)) {
+        if (!self::isSequential($other)
+            || !($self instanceof SeqInterface || $self instanceof MapEntry || $self instanceof PersistentQueue)
+        ) {
             return false;
         }
 
