@@ -52,16 +52,19 @@ run project code, and a tool such as `claude -p` starts a project server without
 - With a `phel.phar` in the project root and no `vendor/bin/phel`, the entry runs `php` with `["phel.phar", "mcp"]`.
   With neither, it runs the `phel` you started, relative to the project when it lives inside it; an absolute path
   gets a warning, since it works on your machine only.
-- The files are yours: the command adds or updates only the `phel` entry and keeps every other byte. If any file
+- The files are yours: the command adds or updates only the `phel` entry and leaves the rest as written. If any file
   cannot be edited safely (invalid JSON, comments, a `phel` server written as an inline TOML table), it changes
-  nothing, names the manual step on stderr and exits 2.
+  nothing, names the manual step on stderr and exits 2. That also holds for a later `--uninstall`: fix or delete the
+  file first.
 - `--dry-run` prints the change and writes nothing. `--uninstall` removes the entry, and deletes the file only when
-  `--mcp` created it and nothing else is in it. A `phel` entry you had before the install stays unless you also pass
-  `--mcp`. `--check` reports a missing or outdated entry that `--mcp` installed.
+  `--mcp` created it and nothing else is in it; removing an entry `--mcp` added gives the file back as it was, except
+  that the whitespace inside an emptied `"mcpServers": {}` and a missing final newline in TOML are not restored. A
+  `phel` entry you had before the install stays (with the command `--mcp` wrote into it) unless you also pass `--mcp`.
+  `--check` reports a missing or outdated entry that `--mcp` installed.
   `.agents/.phel-agent-manifest.json` records each entry, so it is written under `--no-docs` too.
 - Claude Code asks once, in an interactive `claude` session, before it starts a server from `.mcp.json`; `claude mcp
-  list` shows it as pending until then. Codex reads `.codex/config.toml` only in a trusted project. The command is
-  relative, so start the tool from the project root.
+  list` shows it as pending until then. Codex reads `.codex/config.toml` only in a trusted project. A relative command
+  resolves against the directory the tool starts in, so start it from the project root.
 - Gemini CLI, Copilot and Aider get no entry: register `./vendor/bin/phel mcp` in their settings, or use the pack below.
 
 ### Other tools: the agnostic-ai pack

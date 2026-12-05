@@ -33,7 +33,7 @@ final readonly class McpServerEntry
      */
     public function isMachineSpecific(): bool
     {
-        return array_any([$this->command, ...$this->args], fn($part): bool => preg_match('#^(/|[A-Za-z]:[\\\\/])#', $part) === 1);
+        return array_any([$this->command, ...$this->args], static fn($part): bool => preg_match('#^(/|[A-Za-z]:[\\\\/])#', $part) === 1);
     }
 
     /**

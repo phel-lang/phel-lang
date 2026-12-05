@@ -285,7 +285,7 @@ then it exits `0`. It works on the project in its working directory. Register
 it with an agent, for example `claude mcp add phel -- vendor/bin/phel mcp`, or
 let `phel agent-install <claude|codex|cursor> --mcp` add a `phel` entry to
 `.mcp.json`, `.codex/config.toml` or `.cursor/mcp.json`. That changes only the
-`phel` entry, keeps the rest of the file byte for byte, and `--uninstall` takes
+`phel` entry, leaves the rest of the file as written, and `--uninstall` takes
 it out again. It runs `./vendor/bin/phel mcp`, or `php phel.phar mcp` when the
 project has a `phel.phar` and no `vendor/bin/phel`
 ([details](../resources/agents/skills/INSTALL.md#mcp-server---mcp)). For other tools,

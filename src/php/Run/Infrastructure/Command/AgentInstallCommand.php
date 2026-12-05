@@ -323,7 +323,7 @@ HELP)
         match ($change) {
             McpConfigChange::Deleted => $output->writeln(sprintf('%s<info>Removed</info> %s (it held only the phel MCP server)', $prefix, $target->path)),
             McpConfigChange::Removed => $output->writeln(sprintf('%s<info>Removed</info> the phel MCP server from %s', $prefix, $target->path)),
-            McpConfigChange::Kept => $output->writeln(sprintf('%sKept the phel MCP server in %s: it was there before agent-install --mcp. Add --mcp to remove it too.', $prefix, $target->path)),
+            McpConfigChange::Kept => $output->writeln(sprintf('%sKept the phel MCP server in %s: a phel entry was there before agent-install --mcp updated it. Add --mcp to remove it too.', $prefix, $target->path)),
             default => $output->writeln(sprintf('  %-8s no phel MCP server in %s; skip', $platform->key, $target->path)),
         };
     }
