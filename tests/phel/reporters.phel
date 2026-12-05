@@ -178,7 +178,7 @@
     (rep {:type :begin-test-run})
     (rep {:type :begin-test-ns :ns (str "ns" (php/chr 1))})
     (rep {:type :failed :state :failed :test-name (str "t" (php/chr 2))
-          :message (str "a\nb" color) :form (str "(= \"" color "\" x)")
+          :message (str "a\nb" color " caf" (php/chr 233)) :form (str "(= \"" color "\" x)")
           :location {:file "a.phel" :line 2}})
     (rep {:type :error :state :error :test-name "t3"
           :exception (new \RuntimeException (str "boom" color))
@@ -189,7 +189,8 @@
     (let [xml (php/file_get_contents path)
           doc (new \DOMDocument)]
       (is (true? (.loadXML doc xml)) "the report parses as XML 1.0")
-      (is (not (php/str_contains xml (php/chr 27))) "no raw escape character"))
+      (is (not (php/str_contains xml (php/chr 27))) "no raw escape character")
+      (is (php/str_contains xml "caf") "the message text survives"))
     (php/unlink path)))
 
 (deftest test-junit-xml-reporter-renders-a-skipped-test
