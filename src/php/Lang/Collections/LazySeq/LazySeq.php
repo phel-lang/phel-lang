@@ -400,7 +400,7 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
      * A `LazySeq` already realized to `$cell`, holding no thunk: a closure
      * that captures the cell costs more memory than the cell itself. It takes
      * the cell's metadata, so `rest` of a `cons` onto the cell reads as the
-     * cell, as in Clojure.
+     * cell, as in Clojure, and `next` returns the cell itself.
      *
      * @internal only `Cons::cons()` builds one
      *
@@ -418,6 +418,26 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
         $lazy->realized = $cell;
 
         return $lazy;
+    }
+
+    /**
+     * The `Cons` cell this seq is realized to, or `null` when it is not
+     * realized yet or realized to another seq. Realizes nothing.
+     *
+     * @internal only `Cons::fromCdr()` reads it, so `next` hands back that cell
+     *
+     * @return Cons<T>|null
+     */
+    public function realizedCell(): ?Cons
+    {
+        if ($this->fn !== null || !$this->realized instanceof Cons) {
+            return null;
+        }
+
+        /** @var Cons<T> $cell */
+        $cell = $this->realized;
+
+        return $cell;
     }
 
     /**

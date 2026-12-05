@@ -54,6 +54,31 @@
     (is (seq? c))
     (is (not (vector? c)))))
 
+(deftest test-the-tail-of-cons-onto-a-cons-cell-is-the-cell
+  (let [s (with-meta (cell) {:a 1})]
+    (is (identical? s (next (cons 0 s))))
+    (is (= {:a 1} (meta (next (cons 0 s)))))
+    (is (= {:a 1} (meta (rest (cons 0 s))))))
+  (let [s (with-meta (cons 1 (map inc [1 2])) {:a 1})]
+    (is (identical? s (next (cons 0 s))))
+    (is (= {:a 1} (meta (next (cons 0 s)))))
+    (is (= {:a 1} (meta (rest (cons 0 s))))))
+  (let [s (with-meta (cell) {:a 1})]
+    (is (identical? s (nnext (cons -1 (cons 0 s))))) "two cells deep"))
+
+(deftest test-the-tail-of-cons-onto-a-list-keeps-its-metadata
+  (is (= {:a 1} (meta (next (cons 0 (with-meta '(1 2) {:a 1}))))))
+  (is (= {:a 1} (meta (rest (cons 0 (with-meta '(1 2) {:a 1}))))))
+  (is (= {:a 1} (meta (next (cons 0 (with-meta (seq [1 2]) {:a 1}))))) "a vector seq"))
+
+(deftest test-the-next-of-cons-onto-a-lazy-seq-is-its-inner-seq
+  ;; As Clojure: `next` is `(seq lazy)`, the realized inner seq, which does
+  ;; not carry the lazy seq's metadata. `rest` is the lazy seq itself.
+  (let [s (with-meta (map inc [1 2]) {:a 1})]
+    (is (nil? (meta (next (cons 0 s)))))
+    (is (= {:a 1} (meta (rest (cons 0 s)))))
+    (is (= '(2 3) (next (cons 0 s))))))
+
 (deftest test-cons-onto-an-infinite-cons-cell-stays-lazy
   (is (php/instanceof (next (iterate inc 0)) Cons))
   (is (= '(0 1 2) (take 3 (cons 0 (next (iterate inc 0)))))))
