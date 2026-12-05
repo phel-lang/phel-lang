@@ -196,6 +196,7 @@ says otherwise, this holds for a vector, list, set, map or lazy seq input.
 | `rest`, `next`, `nthrest`, `take-last` | on a vector, a result that drops elements carries its metadata, where Clojure returns `nil`. On a list, set, map or lazy seq it carries none, as in Clojure |
 | `map`, `interleave`, `mapcat` with several collections | only the first collection's metadata is carried: `(meta (map + [1 2] v))` and `(meta (interleave [4 5 6] v))` are `nil` when only `v` has metadata. `mapcat` with two or more collections carries none, even when the first has metadata |
 | `cons` | onto a list, it keeps the list's metadata and returns a list: `(meta (cons 0 (with-meta '(1) {:a 1})))` is `{:a 1}` and `(list? (cons 0 '(1)))` is `true`, where Clojure returns a `Cons` seq with no metadata |
+| `next` of `cons` onto a chunked seq | a `range` or other chunked seq counts as a lazy seq, so `next` returns a new seq without its metadata: `(meta (next (cons 0 (with-meta (range 5) {:a 1}))))` is `nil`, where Clojure returns the `range` itself with `{:a 1}`. Onto a list or the seq `next` returns from a lazy seq, `next` returns that seq, metadata included, as in Clojure |
 | `pop` on a subvec | popping the last element keeps the subvec's metadata: `(meta (pop (with-meta (subvec [1 2] 0 1) {:a 1})))` is `{:a 1}`, where Clojure returns `PersistentVector.EMPTY` with no metadata |
 | `doall` | on a seq or list, it returns a realized vector, where Clojure returns its argument, realized. The vector keeps the input's metadata, so `(meta (doall (with-meta '(1 2) {:a 1})))` is `{:a 1}` in both languages |
 
@@ -212,7 +213,8 @@ These rows are pinned in this repository, in `tests/phel/core/meta.phel`:
 `associative-functions-preserve-meta`, `vector-only-functions-preserve-meta`,
 `multi-collection-meta-comes-from-the-first`, `functions-that-carry-no-meta`,
 `cons-onto-a-list-keeps-meta`, `pop-to-empty-preserves-meta` and
-`doall-preserves-meta`.
+`doall-preserves-meta`. The `next` of `cons` row is pinned in
+`tests/phel/core/cons-cell-seq-ops.phel`.
 
 ## 8. Host interop
 

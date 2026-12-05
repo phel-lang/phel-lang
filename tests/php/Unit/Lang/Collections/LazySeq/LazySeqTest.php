@@ -376,6 +376,20 @@ final class LazySeqTest extends TestCase
         $this->assertSame($meta, $next->getMeta());
     }
 
+    public function test_with_meta_on_a_cons_wrapper_puts_the_metadata_on_the_cell(): void
+    {
+        $meta = TypeFactory::getInstance()->persistentMapFromKVs('b', 2);
+        $cell = LazySeq::fromArray($this->hasher, $this->equalizer, [2, 3])?->cons(1);
+        $this->assertInstanceOf(Cons::class, $cell);
+
+        $tagged = LazySeq::fromCons($this->hasher, $this->equalizer, $cell)->withMeta($meta);
+
+        $this->assertSame($meta, $tagged->getMeta());
+        $this->assertSame($meta, $tagged->realizedCell()?->getMeta());
+        $this->assertNull($cell->getMeta());
+        $this->assertSame([1, 2, 3], $tagged->toArray());
+    }
+
     public function test_next_of_a_lazy_seq_realized_to_a_cons_is_that_cons(): void
     {
         $cell = LazySeq::fromArray($this->hasher, $this->equalizer, [3])?->cons(2);

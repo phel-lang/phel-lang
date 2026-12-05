@@ -54,6 +54,9 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
      */
     private mixed $realized = null;
 
+    /** Built by {@see self::fromCons()}: its metadata is the cell's. */
+    private bool $wrapsCell = false;
+
     private static ?Closure $noThunk = null;
 
     /**
@@ -416,6 +419,7 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
         $lazy = new self($hasher, $equalizer, self::$noThunk ??= static fn(): null => null, $cell->getMeta());
         $lazy->fn = null;
         $lazy->realized = $cell;
+        $lazy->wrapsCell = true;
 
         return $lazy;
     }
@@ -656,6 +660,14 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
     public function withMeta(?PersistentMapInterface $meta): static
     {
         if ($this->fn === null) {
+            // `next` hands back the wrapped cell, so the new metadata goes on a copy of it.
+            if ($this->wrapsCell && $this->realized instanceof Cons) {
+                /** @var static $rewrapped */
+                $rewrapped = self::fromCons($this->hasher, $this->equalizer, $this->realized->withMeta($meta));
+
+                return $rewrapped;
+            }
+
             $clone = clone $this;
             $clone->meta = $meta;
 
