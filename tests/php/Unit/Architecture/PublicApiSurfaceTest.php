@@ -7,6 +7,7 @@ namespace PhelTest\Unit\Architecture;
 use Phel\Compiler\Application\Analyzer;
 use Phel\Compiler\Application\Lexer;
 use Phel\Compiler\CompilerFactory;
+use Phel\Lang\Collections\LinkedList\PersistentList;
 use Phel\Run\Infrastructure\Command\ReplCommand;
 use Phel\Run\RunFacade;
 use Phel\Run\RunProvider;
@@ -153,6 +154,7 @@ final class PublicApiSurfaceTest extends TestCase
             ['class' => ClassNotFoundHint::class, 'method' => 'javaClassHint'],
             ['class' => FrameworkNamespaces::class, 'method' => 'clojureTarget'],
             ['class' => FrameworkNamespaces::class, 'method' => 'isPhel'],
+            ['class' => PersistentList::class, 'method' => 'detachRest'],
         ];
 
         $rendered = $surface->render();

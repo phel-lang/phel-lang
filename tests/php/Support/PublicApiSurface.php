@@ -8,6 +8,8 @@ use BackedEnum;
 use Phel\Api\ApiFacade;
 use Phel\Balance\BalanceFacade;
 use Phel\Fiber\FiberFacade;
+use Phel\Lang\Collections\LinkedList\PersistentList;
+use Phel\Lang\Collections\LinkedList\ReleaseAnchorList;
 use Phel\Lang\RegexDelimiter;
 use Phel\Lint\LintFacade;
 use Phel\Lsp\LspFacade;
@@ -55,6 +57,7 @@ use function implode;
 use function in_array;
 use function is_array;
 use function is_object;
+use function preg_match;
 use function sprintf;
 use function str_starts_with;
 
@@ -233,6 +236,7 @@ final readonly class PublicApiSurface
             NumericOption::class,
             SourceMappedErrorHandler::class,
             RegexDelimiter::class,
+            ReleaseAnchorList::class,
         ], true);
     }
 
@@ -249,6 +253,7 @@ final readonly class PublicApiSurface
             ClassNotFoundHint::class . '::javaClassHint',
             FrameworkNamespaces::class . '::clojureTarget',
             FrameworkNamespaces::class . '::isPhel',
+            PersistentList::class . '::detachRest',
         ], true);
     }
 
@@ -368,6 +373,8 @@ final readonly class PublicApiSurface
 
         if ($class->isFinal() && !$class->isEnum()) {
             $modifiers[] = 'final';
+        } elseif ($this->isFinalByDocblock($class)) {
+            $modifiers[] = '@final';
         }
 
         if ($class->isAbstract() && !$class->isInterface()) {
@@ -646,7 +653,16 @@ final readonly class PublicApiSurface
             return false;
         }
 
-        return !$class->isFinal();
+        return !$class->isFinal() && !$this->isFinalByDocblock($class);
+    }
+
+    /**
+     * `docs/stability.md` counts a class marked `@final` as final: it is open only for
+     * an internal subclass.
+     */
+    private function isFinalByDocblock(ReflectionClass $class): bool
+    {
+        return preg_match('/^\s*\*\s*@final\b/m', (string) $class->getDocComment()) === 1;
     }
 
     private function visibilityOf(
