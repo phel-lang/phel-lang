@@ -106,13 +106,21 @@ These Shared and Lang classes are internal despite their namespace:
 - `Phel\Shared\FloatFormatter`
 - `Phel\Shared\Exceptions\SourceMappedErrorHandler`
 - `Phel\Lang\RegexDelimiter`
+- `Phel\Lang\Collections\LinkedList\ReleaseAnchorList`
 
 The same applies to these individual methods on otherwise public classes:
 `OptimizationLevel::pin()`, `NoColor::followOutput()`,
 `ExistingPaths::reportMissing()`, `CpuCountDetector::fromEnv()`,
 `PhelProjectDirectory::{cacheDirOverride,dirOverride,isAbsolutePath}()`,
-`ClassNotFoundHint::javaClassHint()` and
-`FrameworkNamespaces::{clojureTarget,isPhel}()`.
+`ClassNotFoundHint::javaClassHint()`,
+`FrameworkNamespaces::{clojureTarget,isPhel}()` and
+`PersistentList::detachRest()`.
+
+A list whose length is a multiple of 1024 is a `ReleaseAnchorList`, the cell that
+frees a long list without recursion, so `class` and `get_class` name it. Test for
+a list with `instanceof PersistentListInterface` or `list?`, never by class name.
+`PersistentList` is not `final` only so that `ReleaseAnchorList` can extend it:
+it is marked `@final`, and extending it is unsupported.
 
 Each exception carries `@internal` and is excluded by the snapshot rules.
 Generated-code entry points such as `\Phel::fnSlot()`, `Destructure`,
@@ -123,6 +131,9 @@ Depending on another internal member is unsupported. Reaching for one signals a
 missing public operation, which is worth an issue.
 
 ### What counts as a break
+
+A class marked `@final` in its docblock counts as final: extending it is
+unsupported, and its protected members are not public API.
 
 Breaking for a public symbol, major only:
 

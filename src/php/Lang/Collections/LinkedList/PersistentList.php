@@ -27,9 +27,15 @@ use function is_object;
  * @implements PersistentListInterface<T>
  *
  * @extends AbstractType<PersistentListInterface<T>>
+ *
+ * @psalm-consistent-templates
+ *
+ * @final open only for the internal ReleaseAnchorList
  */
-final class PersistentList extends AbstractType implements PersistentListInterface
+class PersistentList extends AbstractType implements PersistentListInterface
 {
+    private const int RELEASE_ANCHOR_SPACING = 1024;
+
     private ?int $hashCache = null;
 
     /**
@@ -37,7 +43,7 @@ final class PersistentList extends AbstractType implements PersistentListInterfa
      * @param T                                         $first
      * @param PersistentListInterface<T>                $rest
      */
-    public function __construct(
+    final public function __construct(
         private readonly HasherInterface $hasher,
         private readonly EqualizerInterface $equalizer,
         private readonly ?PersistentMapInterface $meta,
@@ -103,7 +109,7 @@ final class PersistentList extends AbstractType implements PersistentListInterfa
     #[NoDiscard('the result is a new instance, the receiver is unchanged')]
     public function withMeta(?PersistentMapInterface $meta): static
     {
-        return new self($this->hasher, $this->equalizer, $meta, $this->first, $this->rest, $this->count, $this->isList);
+        return new static($this->hasher, $this->equalizer, $meta, $this->first, $this->rest, $this->count, $this->isList);
     }
 
     public function isList(): bool
@@ -119,7 +125,13 @@ final class PersistentList extends AbstractType implements PersistentListInterfa
     #[NoDiscard('the result is a new instance, the receiver is unchanged')]
     public function prepend($value): PersistentListInterface
     {
-        return new self($this->hasher, $this->equalizer, $this->meta, $value, $this, $this->count + 1, $this->isList);
+        $count = $this->count + 1;
+        // Bounds the engine's recursive release at RELEASE_ANCHOR_SPACING plain cells.
+        if ($count % self::RELEASE_ANCHOR_SPACING === 0) {
+            return ReleaseAnchorList::anchor($this->hasher, $this->equalizer, $this->meta, $value, $this, $count, $this->isList);
+        }
+
+        return new self($this->hasher, $this->equalizer, $this->meta, $value, $this, $count, $this->isList);
     }
 
     /**
@@ -311,5 +323,18 @@ final class PersistentList extends AbstractType implements PersistentListInterfa
     public function contains($key): bool
     {
         return $this->offsetExists($key);
+    }
+
+    /**
+     * @internal
+     *
+     * @return PersistentListInterface<T>
+     */
+    protected function detachRest(): PersistentListInterface
+    {
+        $rest = $this->rest;
+        unset($this->rest);
+
+        return $rest;
     }
 }
