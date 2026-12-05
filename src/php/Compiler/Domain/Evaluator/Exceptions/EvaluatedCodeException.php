@@ -28,6 +28,7 @@ final class EvaluatedCodeException extends RuntimeException
         Throwable $original,
         private readonly string $phelFile,
         private readonly int $phelLine,
+        private readonly ?int $snippetLine,
     ) {
         parent::__construct($original->getMessage(), 0, $original);
     }
@@ -39,7 +40,7 @@ final class EvaluatedCodeException extends RuntimeException
     ): self {
         [$file, $line] = self::extractSourceLocation($compiledCode, $original->getLine() - $headerOffset);
 
-        return new self($original, $file, $line);
+        return new self($original, $file, $line, self::snippetLine($original, $compiledCode, $headerOffset));
     }
 
     public function getPhelFile(): string
@@ -52,6 +53,19 @@ final class EvaluatedCodeException extends RuntimeException
         return $this->phelLine;
     }
 
+    /**
+     * The line, in the evaluated source, of the frame that belongs to it:
+     * where the throw is when it sits in that source, else the call that
+     * led out of it, such as `(f)` for a throw inside `f`'s body defined
+     * elsewhere. Null when the source map does not cover that frame.
+     * `getPhelLine()` maps the throw site through this source's map even
+     * when the throw is in other code, so it can name an unrelated line.
+     */
+    public function getSnippetLine(): ?int
+    {
+        return $this->snippetLine;
+    }
+
     public function getOriginalException(): Throwable
     {
         $previous = $this->getPrevious();
@@ -60,31 +74,51 @@ final class EvaluatedCodeException extends RuntimeException
     }
 
     /**
+     * The innermost `eval()` frame runs this code. When it is the first
+     * frame the throw is in this code; otherwise the frame above it is the
+     * call this code made.
+     */
+    private static function snippetLine(Throwable $original, string $compiledCode, int $headerOffset): ?int
+    {
+        $trace = $original->getTrace();
+        foreach ($trace as $index => $frame) {
+            // PHP always sets `function`, but Psalm's stub marks it optional
+            // and PHPStan's required (as in `TextExceptionPrinter`).
+            // @phpstan-ignore nullCoalesce.offset
+            if (($frame['function'] ?? null) !== 'eval' || isset($frame['class'])) {
+                continue;
+            }
+
+            $line = $index === 0 ? $original->getLine() : ($trace[$index - 1]['line'] ?? null);
+
+            return $line === null ? null : self::mappedLine($compiledCode, $line - $headerOffset);
+        }
+
+        return null;
+    }
+
+    private static function mappedLine(string $compiledCode, int $generatedLine): ?int
+    {
+        $sourceMapComment = explode("\n", $compiledCode, 3)[1] ?? '';
+        if (!str_starts_with($sourceMapComment, InlineSourceMapComments::MAPPINGS_PREFIX)) {
+            return null;
+        }
+
+        $mappings = trim(substr($sourceMapComment, strlen(InlineSourceMapComments::MAPPINGS_PREFIX)));
+
+        return $mappings === '' ? null : new SourceMapConsumer(';;' . $mappings)->getOriginalLine($generatedLine);
+    }
+
+    /**
      * @return array{0: string, 1: int}
      */
     private static function extractSourceLocation(string $compiledCode, int $generatedLine): array
     {
-        $lines = explode("\n", $compiledCode, 3);
-        $filenameComment = $lines[0];
-        $sourceMapComment = $lines[1] ?? '';
-
-        $file = InlineSourceMapComments::parseFilenameComment($filenameComment) ?? 'string';
-
-        if (!str_starts_with($sourceMapComment, InlineSourceMapComments::MAPPINGS_PREFIX)) {
-            return [$file, $generatedLine];
-        }
-
-        $mappings = trim(substr($sourceMapComment, strlen(InlineSourceMapComments::MAPPINGS_PREFIX)));
-        if ($mappings === '') {
-            return [$file, $generatedLine];
-        }
+        $file = InlineSourceMapComments::parseFilenameComment(explode("\n", $compiledCode, 2)[0]) ?? 'string';
 
         // The two metadata comment lines sit above the generated code, so the
-        // `;;` padding shifts the mapping by two lines and lets the consumer
-        // take raw eval line numbers directly.
-        $consumer = new SourceMapConsumer(';;' . $mappings);
-        $originalLine = $consumer->getOriginalLine($generatedLine);
-
-        return [$file, $originalLine ?? $generatedLine];
+        // `;;` padding in `mappedLine()` shifts the mapping by two lines and
+        // lets the consumer take raw eval line numbers directly.
+        return [$file, self::mappedLine($compiledCode, $generatedLine) ?? $generatedLine];
     }
 }

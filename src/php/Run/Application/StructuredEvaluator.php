@@ -96,7 +96,7 @@ final readonly class StructuredEvaluator
     private function errorFromThrowable(Throwable $t, string $phase): EvalError
     {
         // Compiled code that throws arrives wrapped: report what it threw,
-        // at the Phel line the source map resolves, not the wrapper.
+        // at the line of the evaluated source that led to it, not the wrapper.
         $thrown = $t instanceof EvaluatedCodeException ? $t->getOriginalException() : $t;
 
         return new EvalError(
@@ -104,7 +104,7 @@ final readonly class StructuredEvaluator
             message: $thrown->getMessage(),
             errorCode: RuntimeErrorCodeResolver::codeFor($t)?->value,
             file: $t instanceof EvaluatedCodeException ? $t->getPhelFile() : $t->getFile(),
-            line: $t instanceof EvaluatedCodeException ? $t->getPhelLine() : $t->getLine(),
+            line: $t instanceof EvaluatedCodeException ? $t->getSnippetLine() : $t->getLine(),
             column: null,
             endLine: null,
             endColumn: null,
