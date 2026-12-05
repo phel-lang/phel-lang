@@ -149,20 +149,19 @@ final readonly class MapEntry implements TypeInterface, Stringable, Countable, I
             return true;
         }
 
-        $equalizer = TypeFactory::getInstance()->getEqualizer();
-
         if ($other instanceof self) {
-            return $equalizer->equals($this->key, $other->key)
-                && $equalizer->equals($this->value, $other->value);
+            return $this->pairEquals($other->key, $other->value);
         }
 
         if ($other instanceof PersistentVectorInterface) {
-            return $other->count() === 2
-                && $equalizer->equals($this->key, $other->get(0))
-                && $equalizer->equals($this->value, $other->get(1));
+            return $other->count() === 2 && $this->pairEquals($other->get(0), $other->get(1));
         }
 
-        return SequentialEquality::equals($this, $other, $equalizer);
+        if (!$other instanceof Traversable) {
+            return false;
+        }
+
+        return SequentialEquality::equals($this, $other, TypeFactory::getInstance()->getEqualizer());
     }
 
     public function hash(): int
@@ -207,6 +206,20 @@ final readonly class MapEntry implements TypeInterface, Stringable, Countable, I
     public function getEndLocation(): ?SourceLocation
     {
         return $this->endLocation;
+    }
+
+    /**
+     * Identity answers most comparisons without fetching the equalizer.
+     */
+    private function pairEquals(mixed $key, mixed $value): bool
+    {
+        if ($this->key === $key && $this->value === $value) {
+            return true;
+        }
+
+        $equalizer = TypeFactory::getInstance()->getEqualizer();
+
+        return $equalizer->equals($this->key, $key) && $equalizer->equals($this->value, $value);
     }
 
     private function render(mixed $value): string

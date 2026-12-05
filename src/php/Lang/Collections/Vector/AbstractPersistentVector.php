@@ -9,6 +9,8 @@ use NoDiscard;
 use Phel\Lang\AbstractType;
 use Phel\Lang\Collections\Exceptions\IndexOutOfBoundsException;
 use Phel\Lang\Collections\Exceptions\MethodNotSupportedException;
+use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
+use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Map\MapEntry;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\SequentialEquality;
@@ -16,6 +18,7 @@ use Phel\Lang\EqualizerInterface;
 use Phel\Lang\HasherInterface;
 
 use Phel\Lang\IteratorUnwrapper;
+use Traversable;
 
 use function is_int;
 
@@ -123,8 +126,34 @@ abstract class AbstractPersistentVector extends AbstractType implements Persiste
             return true;
         }
 
+        if ($other instanceof PersistentListInterface) {
+            if ($this->count() !== $other->count()) {
+                return false;
+            }
+
+            $node = $other;
+            foreach ($this->toArray() as $value) {
+                if (!$this->equalizer->equals($value, $node->first())) {
+                    return false;
+                }
+
+                $node = $node->pop();
+            }
+
+            return true;
+        }
+
         if ($other instanceof MapEntry) {
-            return $other->equals($this);
+            return $this->count() === 2
+                && $this->equalizer->equals($this->get(0), $other->key())
+                && $this->equalizer->equals($this->get(1), $other->value());
+        }
+
+        if (!$other instanceof Traversable
+            || $other instanceof PersistentHashSetInterface
+            || $other instanceof PersistentMapInterface
+        ) {
+            return false;
         }
 
         return SequentialEquality::equals($this, $other, $this->equalizer);

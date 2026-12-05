@@ -9,6 +9,7 @@ use Exception;
 use NoDiscard;
 use Phel\Lang\AbstractType;
 use Phel\Lang\Collections\Exceptions\IndexOutOfBoundsException;
+use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\SequentialEquality;
 use Phel\Lang\EqualizerInterface;
@@ -99,7 +100,11 @@ final class EmptyList extends AbstractType implements PersistentListInterface
             return true;
         }
 
-        if (!SequentialEquality::isSequential($other)) {
+        if (!$other instanceof Traversable
+            || $other instanceof PersistentHashSetInterface
+            || $other instanceof PersistentMapInterface
+            || !SequentialEquality::isSequential($other)
+        ) {
             return false;
         }
 
