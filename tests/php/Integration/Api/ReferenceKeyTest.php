@@ -26,9 +26,9 @@ final class ReferenceKeyTest extends TestCase
         );
 
         self::assertSame(
-            [[4, 7, 4, 10], [4, 23, 4, 26], [4, 30, 4, 33]],
+            [[2, 39, 2, 42], [4, 7, 4, 10], [4, 23, 4, 26], [4, 30, 4, 33]],
             $this->spans($references['app.calc/add'] ?? []),
-            'calc/add, app.calc/add and the referred add, each spanning `add`',
+            'the add in :refer, calc/add, app.calc/add and the referred add, each spanning `add`',
         );
         self::assertSame([[4, 39, 4, 45]], $this->spans($references['app.util/helper'] ?? []));
         self::assertArrayNotHasKey('calc/add', $references);

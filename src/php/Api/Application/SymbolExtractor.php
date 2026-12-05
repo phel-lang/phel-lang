@@ -113,6 +113,7 @@ final readonly class SymbolExtractor
                             $this->oneBasedColumn($end),
                         );
                         $requires = $this->requires($form);
+                        $this->collectReferReferences($form, $uri, $namespace, $requires, $references);
                         continue;
                     }
                 }
@@ -443,6 +444,31 @@ final readonly class SymbolExtractor
         }
 
         return $requires;
+    }
+
+    /**
+     * The names in an `ns` form's `:refer` vectors are uses too: a rename
+     * must rewrite `add` in `(:require app.calc :refer [add])`.
+     *
+     * @param array{aliases: array<string, string>, refers: array<string, string>} $requires
+     * @param array<string, list<Location>>                                        $references
+     */
+    private function collectReferReferences(mixed $form, string $uri, string $namespace, array $requires, array &$references): void
+    {
+        if (!$form instanceof PersistentListInterface && !$form instanceof PersistentVectorInterface) {
+            return;
+        }
+
+        $previous = null;
+        foreach ($form as $item) {
+            if ($previous instanceof Keyword && $previous->getName() === 'refer' && $item instanceof PersistentVectorInterface) {
+                $this->collectSymbolReferences($item, $uri, $namespace, $requires, $references);
+            } else {
+                $this->collectReferReferences($item, $uri, $namespace, $requires, $references);
+            }
+
+            $previous = $item;
+        }
     }
 
     /**
