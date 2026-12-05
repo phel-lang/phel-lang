@@ -93,6 +93,8 @@ These return `nil` or a benign value where Clojure throws.
 | `last` | `(last 0)` is `nil`. Other scalars, such as `5`, `1.5`, `true` or a keyword, throw |
 | `nth` | `(nth nil _)` is `nil` for any index. A map or set is walked in its seq order, so `(nth {:a 1} 0)` is `[:a 1]` where Clojure throws. Out of bounds, an empty list included, still throws |
 | `get`, `get-in` | a list or any seq is read by index: `(get '(1 2 3) 1)` is `2` and `(get-in [(map inc [1 2])] [0 1])` is `3`, where Clojure returns `nil` or the not-found value |
+| `map`, `map-indexed`, `mapcat`, `filter`, `keep`, `keep-indexed`, `take`, `take-while`, `take-nth`, `distinct`, `reverse`, `sort`, `sort-by`, `shuffle`, `interpose`, `interleave`, `frequencies` | the result carries the input's metadata: `(meta (map inc (with-meta [1 2] {:a 1})))` is `{:a 1}`, where Clojure returns `nil`. `tests/phel/core/meta.phel` pins this |
+| `cons` | onto a list, it keeps the list's metadata and returns a list: `(meta (cons 0 (with-meta '(1) {:a 1})))` is `{:a 1}` and `(list? (cons 0 '(1)))` is `true`, where Clojure returns a `Cons` seq with no metadata |
 | `reduce-kv` | a set, list, string or lazy seq is reduced with ordinal keys: `(reduce-kv f [] #{:x})` calls `(f [] 0 :x)` where Clojure throws |
 | `key` | `nil` for empty or non-pair collections; the first element for sequential pairs |
 | `val` | calls `next` and returns the second element; only a non-seqable scalar like `0` throws |
