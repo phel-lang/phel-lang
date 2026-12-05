@@ -18,6 +18,8 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Throwable;
 
+use function ini_get;
+
 final class LazySeqErrorTest extends TestCase
 {
     private ModuloHasher $hasher;
@@ -119,10 +121,10 @@ final class LazySeqErrorTest extends TestCase
         $this->assertSame(3, $calls);
 
         foreach ([
-            static fn(): array => $seq->toArray(),
-            static fn(): int => $seq->count(),
+            $seq->toArray(...),
+            $seq->count(...),
             static fn(): array => iterator_to_array($seq, false),
-            static fn(): array => $seq->toArray(),
+            $seq->toArray(...),
         ] as $read) {
             $this->assertEarlierFailure('DomainException: boom at 2', $this->errorOf($read));
         }
@@ -178,7 +180,7 @@ final class LazySeqErrorTest extends TestCase
 
         $later = [];
         for ($i = 0; $i < 3; ++$i) {
-            $later[] = $this->errorOf(static function () use ($seq, $i): void {
+            $later[] = $this->errorOf(static function () use ($seq, $i): never {
                 try {
                     throw new LogicException('other ' . $i);
                 } finally {

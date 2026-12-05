@@ -31,8 +31,8 @@ use function gc_status;
 use function is_array;
 use function is_object;
 use function register_shutdown_function;
-use function sprintf;
 use function spl_object_id;
+use function sprintf;
 
 /**
  * A lazy sequence that defers computation until values are actually needed.
@@ -47,6 +47,10 @@ use function spl_object_id;
  */
 final class LazySeq extends AbstractType implements LazySeqInterface, Countable, IteratorAggregate
 {
+    private const string SELF_READ = 'A lazy seq was read while its own body was being realized.';
+
+    private const string INTERRUPTED = 'A generator-backed seq was read after an earlier read of it was interrupted, so its generator cannot run again.';
+
     /**
      * The thunk that produces the sequence: null once realized, and the cell
      * itself while its thunk runs, so a read from inside that run throws.
@@ -66,10 +70,6 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
     private bool $wrapsCell = false;
 
     private static ?Closure $noThunk = null;
-
-    private const string SELF_READ = 'A lazy seq was read while its own body was being realized.';
-
-    private const string INTERRUPTED = 'A generator-backed seq was read after an earlier read of it was interrupted, so its generator cannot run again.';
 
     /** The error a generator thunk is throwing, so its cell fails for good instead of retrying. */
     private static ?Throwable $generatorError = null;
@@ -969,7 +969,7 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
         } finally {
             // A `finally`, not a `catch`: a dropped fiber unwinds without one.
             if ($this->fn === $this) {
-                $this->fn = self::retryAfter($fn);
+                $this->fn = $this->retryAfter($fn);
             }
         }
     }
@@ -988,11 +988,12 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
         $stolen = [];
         try {
             do {
-                if ($result->fn instanceof self) {
+                $next = $result->fn;
+                if ($next === null || $next instanceof self) {
                     throw new LogicException(self::SELF_READ);
                 }
 
-                $nestedFn = $result->fn;
+                $nestedFn = $next;
                 $result->fn = $result;
                 $stolen[] = $result;
                 $result = $nestedFn();
@@ -1007,7 +1008,7 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
         } finally {
             $failed = $stolen === [] ? null : $stolen[count($stolen) - 1];
             if ($failed instanceof self && $failed->fn === $failed && isset($nestedFn)) {
-                $failed->fn = self::retryAfter($nestedFn);
+                $failed->fn = $this->retryAfter($nestedFn);
                 $resume = static fn(): self => $failed;
                 array_pop($stolen);
                 foreach ($stolen as $nested) {
@@ -1033,7 +1034,7 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
      *
      * @return callable(): mixed
      */
-    private static function retryAfter(callable $fn): callable
+    private function retryAfter(callable $fn): callable
     {
         $error = self::$generatorError;
         if (!$error instanceof Throwable) {
