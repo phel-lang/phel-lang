@@ -540,7 +540,10 @@ A non-countable iterable (an `eduction` pipeline, a PHP generator) is answered b
                                                                           (Phel/sortedMapBy c (php/array))
                                                                           (Phel/sortedMap (php/array))))
                      (map? coll)                                      {}
-                     (php/instanceof coll PersistentSortedSet)        (Phel/sortedSetBy (.getEffectiveComparator coll) (php/array))
+                     (php/instanceof coll PersistentSortedSet)        (let [c (.getUserComparator coll)]
+                                                                        (if c
+                                                                          (Phel/sortedSetBy c (php/array))
+                                                                          (Phel/sortedSet (php/array))))
                      (php/instanceof coll PersistentHashSetInterface) (hash-set)
                      (list? coll)                                     '()
                      (php/instanceof coll LazySeqInterface)           '()

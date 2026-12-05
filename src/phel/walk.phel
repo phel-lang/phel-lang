@@ -43,7 +43,9 @@
 
      (vector? form)
      (if (php/instanceof form MapEntry)
-       (MapEntry/create (inner (.key form)) (inner (.value form)))
+       (let [m     (.getMeta form)
+             entry (MapEntry/create (inner (.key form)) (inner (.value form)))]
+         (if (php/=== m nil) entry (.withMeta entry m)))
        (let [arr (php/array)
              m   (.getMeta form)]
          (foreach [x form]

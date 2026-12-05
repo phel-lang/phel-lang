@@ -87,7 +87,9 @@
 (deftest test-walk-typed-map-entry
   (let [result (walk inc identity (map-entry 1 2))]
     (is (php/instanceof result Phel.Lang.Collections.Map.MapEntry) "a typed map entry stays one")
-    (is (= [2 3] result) "with its key and value walked")))
+    (is (= [2 3] result) "with its key and value walked"))
+  (is (= {:m 1} (meta (walk inc identity (with-meta (map-entry 1 2) {:m 1}))))
+      "and keeps its metadata"))
 
 (deftest test-walk-struct-stays-struct
   (let [result (postwalk identity (point 1 2))]
@@ -115,6 +117,28 @@
       "a sorted map keeps its comparator after its keys are rewritten")
   (is (= [30 20 10] (vec (postwalk #(if (int? %) (* 10 %) %) (sorted-set-by > 1 2 3))))
       "a sorted set keeps its comparator after its elements are rewritten"))
+
+(defn- postwalk-times [form n]
+  (loop [f form i 0]
+    (if (< i n) (recur (postwalk identity f) (inc i)) f)))
+
+(deftest test-walking-sorted-collections-again-does-not-wrap-the-comparator
+  (let [s0 (into (sorted-set-by (fn [a b] (compare a b))) (range 50))
+        s  (postwalk-times s0 300)]
+    (is (identical? (.getUserComparator s0) (.getUserComparator s))
+        "sorted-set-by walked 300 times keeps the very same comparator")
+    (is (contains? s 37) "and still finds an element"))
+  (let [m0 (into (sorted-map-by (fn [a b] (compare a b))) (map (fn [i] [i i]) (range 50)))
+        m  (postwalk-times m0 300)]
+    (is (identical? (.getComparator m0) (.getComparator m))
+        "sorted-map-by walked 300 times keeps the very same comparator")
+    (is (contains? m 37) "and still finds a key"))
+  (let [s (postwalk-times (sorted-set 3 1 2) 300)]
+    (is (nil? (.getUserComparator s)) "sorted-set walked 300 times keeps the natural order, unwrapped")
+    (is (= [1 2 3] (vec s)) "in order"))
+  (let [m (postwalk-times (sorted-map 3 0 1 0 2 0) 300)]
+    (is (nil? (.getComparator m)) "sorted-map walked 300 times keeps the natural order, unwrapped")
+    (is (= [1 2 3] (keys m)) "in order")))
 
 (deftest test-walk-queue
   (let [result (walk inc identity (conj (queue) 1))]
@@ -289,6 +313,9 @@
 
 (deftest test-key-helpers-on-structs-and-sorted-maps
   (is (= {"x" 1 "y" 2} (stringify-keys (point 1 2))) "a struct becomes a hash map with string keys")
+  (is (= {"a" {"x" 1 "y" 2}} (stringify-keys {:a (point 1 2)})) "a nested struct too, without its keyword keys")
+  (is (= {:x 1 :y 2 "x" 1 "y" 2} (postwalk #(if (keyword? %) (name %) %) (point 1 2)))
+      "a generic walker that rewrites struct keys keeps the fields, as a Clojure record keeps them")
   (is (= {:x 1 :y 2} (keywordize-keys (point 1 2))) "keywordize-keys turns a struct into a hash map")
   (is (not (struct? (keywordize-keys (point 1 2)))) "which is no longer a struct")
   (is (not (php/instanceof (keywordize-keys (sorted-map "a" 1)) \Phel\Lang\Collections\SortedMap\PersistentSortedMap))

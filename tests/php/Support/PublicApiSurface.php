@@ -13,6 +13,7 @@ use Phel\Lang\Collections\LazySeq\MemoizedThunk;
 use Phel\Lang\Collections\LinkedList\PersistentList;
 use Phel\Lang\Collections\LinkedList\ReleaseAnchorList;
 use Phel\Lang\Collections\ReleaseErrors;
+use Phel\Lang\Collections\SortedSet\PersistentSortedSet;
 use Phel\Lang\RegexDelimiter;
 use Phel\Lint\LintFacade;
 use Phel\Lsp\LspFacade;
@@ -261,6 +262,7 @@ final readonly class PublicApiSurface
             LazySeq::class . '::__destruct',
             MemoizedThunk::class . '::__destruct',
             PersistentList::class . '::detachRest',
+            PersistentSortedSet::class . '::getUserComparator',
         ], true);
     }
 
