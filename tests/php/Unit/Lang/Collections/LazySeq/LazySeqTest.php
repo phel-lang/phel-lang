@@ -390,6 +390,18 @@ final class LazySeqTest extends TestCase
         $this->assertSame([1, 2, 3], $tagged->toArray());
     }
 
+    public function test_realized_cell_looks_through_a_cons_wrapper(): void
+    {
+        $cell = LazySeq::fromArray($this->hasher, $this->equalizer, [2])?->cons(1);
+        $this->assertInstanceOf(Cons::class, $cell);
+        $wrapper = LazySeq::fromCons($this->hasher, $this->equalizer, $cell);
+        $lazySeq = new LazySeq($this->hasher, $this->equalizer, static fn(): LazySeq => $wrapper);
+
+        $lazySeq->first();
+
+        $this->assertSame($cell, $lazySeq->realizedCell());
+    }
+
     public function test_next_of_a_lazy_seq_realized_to_a_cons_is_that_cons(): void
     {
         $cell = LazySeq::fromArray($this->hasher, $this->equalizer, [3])?->cons(2);

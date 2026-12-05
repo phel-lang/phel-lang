@@ -425,8 +425,9 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
     }
 
     /**
-     * The `Cons` cell this seq is realized to, or `null` when it is not
-     * realized yet or realized to another seq. Realizes nothing.
+     * The `Cons` cell this seq is realized to, directly or through one
+     * {@see self::fromCons()} wrapper, or `null` when it is not realized yet
+     * or realized to another seq. Realizes nothing.
      *
      * @internal only `Cons::fromCdr()` reads it, so `next` hands back that cell
      *
@@ -434,12 +435,20 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
      */
     public function realizedCell(): ?Cons
     {
-        if ($this->fn !== null || !$this->realized instanceof Cons) {
+        if ($this->fn !== null) {
+            return null;
+        }
+
+        $cell = $this->realized;
+        if ($cell instanceof self && $cell->wrapsCell) {
+            $cell = $cell->realized;
+        }
+
+        if (!$cell instanceof Cons) {
             return null;
         }
 
         /** @var Cons<T> $cell */
-        $cell = $this->realized;
 
         return $cell;
     }

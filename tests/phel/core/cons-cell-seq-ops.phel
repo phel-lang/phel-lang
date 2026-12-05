@@ -76,7 +76,12 @@
 (deftest test-the-next-of-cons-onto-a-lazy-seq-of-a-cell-is-the-cell
   ;; As Clojure's `(seq lazy)`: the cell's own metadata, not the lazy seq's.
   (let [c (with-meta (cell) {:c 3})]
-    (is (= {:c 3} (meta (next (cons 0 (with-meta (lazy-seq c) {:a 1}))))))))
+    (is (= {:c 3} (meta (next (cons 0 (with-meta (lazy-seq c) {:a 1})))))))
+  (let [r (rest (cons 0 (with-meta (cell) {:a 1})))]
+    (is (= {:a 1} (meta (next (cons 0 (lazy-seq r))))) "a body that is the rest of a cons")
+    (is (= {:b 2} (meta (next (cons 0 (lazy-seq (with-meta r {:b 2})))))))
+    (is (= {:a 1} (meta (next (cons 0 (with-meta (lazy-seq r) {:c 3}))))))
+    (is (= '(3 4) (next (cons 0 (lazy-seq r)))))))
 
 (deftest test-the-tail-of-cons-onto-a-list-keeps-its-metadata
   (is (= {:a 1} (meta (next (cons 0 (with-meta '(1 2) {:a 1}))))))
