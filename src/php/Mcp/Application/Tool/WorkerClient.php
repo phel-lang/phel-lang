@@ -52,6 +52,7 @@ final readonly class WorkerClient
                 'task' => $task,
                 'arguments' => (object) $arguments,
                 'timeLimitSeconds' => $timeoutSeconds + McpConfig::CHILD_TIME_LIMIT_GRACE_SECONDS,
+                'memoryLimit' => McpConfig::WORKER_MEMORY_LIMIT,
             ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
             $outcome = $this->runner->run([$this->workerCommand, $requestFile, $resultFile], $timeoutSeconds, $cancellation);
 

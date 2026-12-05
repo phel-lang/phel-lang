@@ -19,6 +19,7 @@ use Throwable;
 
 use function file_get_contents;
 use function file_put_contents;
+use function ini_set;
 use function is_array;
 use function is_int;
 use function is_string;
@@ -38,10 +39,14 @@ use const JSON_UNESCAPED_UNICODE;
  * and writes the JSON result to the other. Files, not stdout, carry both, so
  * what project code prints cannot corrupt the result.
  *
+ * - It sets its own memory limit from the request (`McpConfig::WORKER_MEMORY_LIMIT`),
+ *   since `bin/phel` lifts it for compiles: runaway project code then ends
+ *   with PHP's "Allowed memory size exhausted" instead of taking the machine.
  * - It sets its own time limit from the request, a few seconds past the
  *   server's deadline, so the limit does not depend on how `bin/phel`
- *   carries `-d` flags across its OPcache re-exec. PHP counts CPU time
- *   there, so it stops a busy loop, not a sleep.
+ *   carries `-d` flags across its OPcache re-exec. Linux counts CPU time
+ *   there, so it stops a busy loop, not a sleep; macOS (measured on arm64)
+ *   and Windows count wall time, so it stops both.
  * - On SIGTERM (ext-pcntl) it exits, and PHP's shutdown flushes the output
  *   the evaluation had captured into stdout, so a timed-out `eval` still
  *   reports what it printed.
@@ -85,9 +90,14 @@ final class McpWorkerCommand extends Command
             return self::FAILURE;
         }
 
-        [$task, $arguments, $timeLimit] = $request;
+        [$task, $arguments, $timeLimit, $memoryLimit] = $request;
         if ($timeLimit !== null) {
             set_time_limit($timeLimit);
+        }
+
+        if ($memoryLimit !== null) {
+            // bin/phel lifts the limit for compiles; project code gets a ceiling.
+            ini_set('memory_limit', $memoryLimit);
         }
 
         try {
@@ -102,7 +112,7 @@ final class McpWorkerCommand extends Command
     }
 
     /**
-     * @return array{string, array<string, mixed>, ?int}|null
+     * @return array{string, array<string, mixed>, ?int, ?string}|null
      */
     private function readRequest(string $requestFile): ?array
     {
@@ -124,7 +134,13 @@ final class McpWorkerCommand extends Command
         }
 
         $timeLimit = $request['timeLimitSeconds'] ?? null;
+        $memoryLimit = $request['memoryLimit'] ?? null;
 
-        return [$request['task'], $arguments, is_int($timeLimit) && $timeLimit > 0 ? $timeLimit : null];
+        return [
+            $request['task'],
+            $arguments,
+            is_int($timeLimit) && $timeLimit > 0 ? $timeLimit : null,
+            is_string($memoryLimit) && $memoryLimit !== '' ? $memoryLimit : null,
+        ];
     }
 }
