@@ -8,6 +8,7 @@ use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Map\MapEntry;
 use Phel\Lang\Collections\Queue\PersistentQueue;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
+use Phel\Lang\Eduction;
 use Phel\Lang\EqualizerInterface;
 use Phel\Lang\IteratorUnwrapper;
 use Phel\Lang\SeqInterface;
@@ -18,9 +19,11 @@ use Traversable;
  * gives the same answer whichever side it dispatches on.
  *
  * Sequential: vectors (sub-vectors included), lists, lazy seqs, chunked
- * seqs, `Cons` cells, queues and map entries. Two sequentials are equal when
- * their elements are equal in order; type and metadata are ignored. Nothing
- * else (sets, maps, structs, strings, nil, PHP arrays) equals a sequential.
+ * seqs, `Cons` cells, queues, map entries and eductions. Two sequentials
+ * are equal when their elements are equal in order; type and metadata are
+ * ignored. Nothing else (sets, maps, structs, strings, nil, PHP arrays)
+ * equals a sequential. An eduction has no `equals()` of its own, so two
+ * eductions compare by identity, as in Clojure.
  */
 final readonly class SequentialEquality
 {
@@ -33,7 +36,8 @@ final readonly class SequentialEquality
     {
         return ($value instanceof SeqInterface && $value instanceof Traversable)
             || $value instanceof MapEntry
-            || $value instanceof PersistentQueue;
+            || $value instanceof PersistentQueue
+            || $value instanceof Eduction;
     }
 
     /**
@@ -50,7 +54,10 @@ final readonly class SequentialEquality
         }
 
         if (!self::isSequential($other)
-            || !($self instanceof SeqInterface || $self instanceof MapEntry || $self instanceof PersistentQueue)
+            || !($self instanceof SeqInterface
+                || $self instanceof MapEntry
+                || $self instanceof PersistentQueue
+                || $self instanceof Eduction)
         ) {
             return false;
         }

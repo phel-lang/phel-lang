@@ -123,3 +123,25 @@
                     [[] () (queue) (map identity []) #{1} (sorted-set 1) {1 2} (sorted-map 1 2)
                      (pair 1 2) "12" (php-indexed-array 1 2) nil 1 :k (eduction (map inc) [1])])]
     (is (= (sequential? x) (SequentialEquality/isSequential x)) (str "parity for " (type x)))))
+
+(deftest test-an-eduction-is-sequential
+  ;; Clojure's Eduction is Sequential, so it equals other sequentials both
+  ;; ways. Like Clojure it keeps an identity hash and has no `equals` of its
+  ;; own, so two eductions are equal only when they are the same object.
+  (let [ed (eduction (map inc) [0 1])]
+    (is (true? (sequential? ed)))
+    (is (= ed [1 2]))
+    (is (= [1 2] ed))
+    (is (= ed (list 1 2)))
+    (is (= (map identity [1 2]) ed))
+    (is (= ed (map identity [1 2])))
+    (is (= ed (queue 1 2)))
+    (is (= ed (first {1 2})))
+    (is (= ed ed))
+    (is (not= ed [1 3]))
+    (is (not= ed [1 2 3]))
+    (is (not= ed #{1 2}))
+    (is (not= ed (php-indexed-array 1 2)))
+    (is (not= ed (eduction (map inc) [0 1])) "two eductions compare by identity")
+    (is (not= [1 2] (eduction (map identity) (iterate inc 1))) "an infinite eduction terminates")
+    (is (= [1 2 3] (flatten [(eduction (map inc) [0 1]) 3])) "flatten descends into an eduction")))

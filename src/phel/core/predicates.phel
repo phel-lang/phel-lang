@@ -18,6 +18,7 @@
 (use Phel.Lang.Collections.Vector.PersistentVectorInterface)
 (use Phel.Lang.BigDecimal)
 (use Phel.Lang.BigInt)
+(use Phel.Lang.Eduction)
 (use Phel.Lang.FnInterface)
 (use Phel.Lang.NumericOperations)
 (use Phel.Lang.PhpClass)
@@ -634,7 +635,7 @@ Indexed sequences include lists, vectors, map entries, and indexed PHP arrays."
       (php/instanceof x MapEntry)))
 
 (defn sequential?
-  "Returns true if `x` is a sequential collection (vector, list, lazy sequence, a `Cons` cell such as `(next (concat [1 2] []))`, a map entry, or a queue), false otherwise. Sequential collections maintain insertion order and support indexed or linear access. Maps, sets, and structs are not sequential, matching Clojure's `Sequential` marker."
+  "Returns true if `x` is a sequential collection (vector, list, lazy sequence, a `Cons` cell such as `(next (concat [1 2] []))`, a map entry, a queue, or an `eduction`), false otherwise. Sequential collections maintain insertion order and support indexed or linear access. Maps, sets, and structs are not sequential, matching Clojure's `Sequential` marker."
   {:example "(sequential? [1 2 3]) ; => true\n(sequential? {:a 1}) ; => false"
    :see-also ["coll?" "vector?" "list?" "seq?"]}
   [x]
@@ -643,7 +644,8 @@ Indexed sequences include lists, vectors, map entries, and indexed PHP arrays."
       (php/instanceof x LazySeqInterface)
       (php/instanceof x Cons)
       (php/instanceof x MapEntry)
-      (php/instanceof x PersistentQueue)))
+      (php/instanceof x PersistentQueue)
+      (php/instanceof x Eduction)))
 
 (defn coll?
   "Returns true if `x` is a persistent collection (vector, list, hash-map
@@ -661,7 +663,8 @@ Indexed sequences include lists, vectors, map entries, and indexed PHP arrays."
       (php/instanceof x LazySeqInterface)
       (php/instanceof x Cons)
       (php/instanceof x MapEntry)
-      (php/instanceof x PersistentQueue)))
+      (php/instanceof x PersistentQueue)
+      (php/instanceof x Eduction)))
 
 (defn seqable?
   "Returns true if `(seq x)` is supported: collections (vectors, lists, maps, sets, structs), lazy sequences, strings, PHP arrays, PHP `Traversable` objects, and nil. Returns false for numbers, booleans, keywords, symbols, and other types."

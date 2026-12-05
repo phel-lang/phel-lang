@@ -13,6 +13,7 @@ use Phel\Lang\Collections\Map\MapEntry;
 use Phel\Lang\Collections\Queue\PersistentQueue;
 use Phel\Lang\Collections\SequentialEquality;
 use Phel\Lang\Collections\Vector\PersistentVector;
+use Phel\Lang\Eduction;
 use Phel\Lang\EqualsInterface;
 use Phel\Lang\TypeFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -159,6 +160,7 @@ final class SequentialEqualityTest extends TestCase
         yield 'empty list' => [$factory->persistentListFromArray([]), true];
         yield 'empty vector' => [$factory->persistentVectorFromArray([]), true];
         yield 'empty queue' => [$factory->persistentQueueFromArray([]), true];
+        yield 'eduction' => [new Eduction(static fn(callable $step): callable => $step, [1, 2]), true];
         yield 'set' => [$factory->persistentHashSetFromArray([1]), false];
         yield 'map' => [$factory->persistentMapFromKVs(1, 2), false];
         yield 'sorted map' => [$factory->persistentSortedMapFromArray([1, 2]), false];
