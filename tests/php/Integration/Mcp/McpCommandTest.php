@@ -479,6 +479,20 @@ final class McpCommandTest extends TestCase
         self::assertSame('5', $fromSubdirectory['lines'][0]['result']['structuredContent']['value'] ?? null, json_encode($fromSubdirectory, JSON_THROW_ON_ERROR));
     }
 
+    public function test_project_dir_works_when_the_script_path_is_relative(): void
+    {
+        $project = $this->project();
+        $stdin = json_encode($this->call(1, 'explain', ['code' => 'PHEL001']), JSON_THROW_ON_ERROR) . "\n";
+        $env = [...getenv(), 'PHEL_OPCACHE_REEXEC' => '1'];
+        unset($env['PHEL_OPCACHE_REEXEC_DONE']);
+
+        $result = Subprocess::run([PHP_BINARY, 'bin/phel', 'mcp', '--project-dir', $project], $this->repoRoot(), $stdin, $env, 1);
+
+        self::assertSame(0, $result->exitCode, $result->stderr);
+        $reply = json_decode(trim($result->stdout), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('PHEL001', $reply['result']['structuredContent']['code'] ?? null, $result->stdout . $result->stderr);
+    }
+
     public function test_a_project_dir_that_is_not_a_directory_exits_2(): void
     {
         $result = Subprocess::run([PHP_BINARY, $this->repoRoot() . '/bin/phel', 'mcp', '--project-dir', '/no/such/dir'], $this->repoRoot(), '');

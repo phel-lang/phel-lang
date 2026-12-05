@@ -95,7 +95,8 @@ function maybeReexecWithOpcacheFileCache(string $appRootDir): void
     );
 
     // argv[0] is the bin/phel script path; preserve the rest as user args. cwd
-    // is unchanged across the exec, so a relative script path still resolves.
+    // is unchanged across the exec, so a relative script path still resolves
+    // (`phel mcp` changes directory, but made the path absolute first).
     $args = array_merge($decision->flags, $scriptArgv);
 
     // Breadcrumb the child inherits so it can never re-exec again, even if it
@@ -162,6 +163,19 @@ function prepareMcpServer(): bool
 
     if ($command === null || $arguments[$command] !== 'mcp') {
         return false;
+    }
+
+    // The server changes directory below, while child processes and the
+    // OPcache re-exec start this script again by the path it was run with.
+    foreach (['SCRIPT_FILENAME', 'PHP_SELF', 'SCRIPT_NAME'] as $key) {
+        if (is_string($_SERVER[$key] ?? null) && ($real = realpath($_SERVER[$key])) !== false) {
+            $_SERVER[$key] = $real;
+        }
+    }
+
+    if (is_array($_SERVER['argv'] ?? null) && is_string($_SERVER['argv'][0] ?? null) && ($real = realpath($_SERVER['argv'][0])) !== false) {
+        $_SERVER['argv'][0] = $real;
+        $GLOBALS['argv'][0] = $real;
     }
 
     $projectDir = null;
