@@ -6,8 +6,14 @@ namespace Phel\Run\Infrastructure\Command;
 
 use Phel\Run\Application\Agent\AgentInstaller;
 use Phel\Run\Application\Agent\AgentPlatformDetector;
+use Phel\Run\Application\Agent\McpConfigInstaller;
 use Phel\Run\Domain\Agent\AgentPlatform;
 use Phel\Run\Domain\Agent\AgentPlatformRegistry;
+use Phel\Run\Domain\Agent\McpConfigChange;
+use Phel\Run\Domain\Agent\McpConfigStatus;
+use Phel\Run\Domain\Agent\McpConfigTarget;
+use Phel\Run\Domain\Agent\UnsupportedMcpConfigException;
+use Phel\Shared\StandardError;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -43,14 +49,19 @@ final class AgentInstallCommand extends Command
 
     private const string OPT_CHECK = 'check';
 
+    private const string OPT_MCP = 'mcp';
+
     private readonly AgentPlatformRegistry $registry;
 
     private readonly AgentInstaller $installer;
+
+    private readonly McpConfigInstaller $mcpInstaller;
 
     public function __construct()
     {
         $this->registry = new AgentPlatformRegistry();
         $this->installer = new AgentInstaller();
+        $this->mcpInstaller = new McpConfigInstaller();
         parent::__construct();
     }
 
@@ -72,11 +83,17 @@ as it is. <comment>--force</comment> overwrites those too, backing each one up f
 <info>Common uses:</info>
   <comment>phel agent-install --auto</comment>             Install for agents detected in this project
   <comment>phel agent-install claude</comment>             Install only the Claude skill + docs
+  <comment>phel agent-install claude --mcp</comment>       Also register the phel mcp server in .mcp.json
   <comment>phel agent-install --all --force</comment>      Reinstall every platform, overwriting
   <comment>phel agent-install claude --uninstall</comment> Remove the Claude skill (restore backup)
   <comment>phel agent-install --check</comment>            Report docs version drift; exit 1 when stale
 
 Existing skill files are backed up to <comment>.pre-phel.bak</comment> unless <comment>--force</comment> is used.
+
+<comment>--mcp</comment> adds a <comment>phel</comment> server that runs the experimental <comment>phel mcp</comment> to the
+project config of claude (<comment>.mcp.json</comment>), codex (<comment>.codex/config.toml</comment>) and
+cursor (<comment>.cursor/mcp.json</comment>), and keeps everything else in the file as written.
+Its <comment>eval</comment> and <comment>test</comment> tools run project code. <comment>--uninstall</comment> removes the entry again.
 HELP)
             ->addArgument(self::ARG_PLATFORM, InputArgument::OPTIONAL, sprintf('Platform: %s', $platformList))
             ->addOption(self::OPT_ALL, null, InputOption::VALUE_NONE, 'Install for every supported platform')
@@ -86,7 +103,8 @@ HELP)
             ->addOption(self::OPT_FORCE, null, InputOption::VALUE_NONE, 'Overwrite the skill file without a ' . AgentInstaller::BACKUP_SUFFIX . ' backup, and overwrite locally modified docs (backing those up)')
             ->addOption(self::OPT_DRY_RUN, null, InputOption::VALUE_NONE, 'Print what would be written without changing files')
             ->addOption(self::OPT_UNINSTALL, null, InputOption::VALUE_NONE, 'Remove installed skill file(s); restores ' . AgentInstaller::BACKUP_SUFFIX . ' if present')
-            ->addOption(self::OPT_CHECK, null, InputOption::VALUE_NONE, 'Report the installed docs version against the bundled one; exit 1 when they differ');
+            ->addOption(self::OPT_CHECK, null, InputOption::VALUE_NONE, 'Report the installed docs version against the bundled one; exit 1 when they differ')
+            ->addOption(self::OPT_MCP, null, InputOption::VALUE_NONE, 'Also register the phel mcp server in the project config of claude (.mcp.json), codex (.codex/config.toml) and cursor (.cursor/mcp.json)');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -107,15 +125,26 @@ HELP)
         $force = (bool) $input->getOption(self::OPT_FORCE);
         $copyDocs = !(bool) $input->getOption(self::OPT_NO_DOCS);
         $withExamples = (bool) $input->getOption(self::OPT_WITH_EXAMPLES);
+        $mcp = (bool) $input->getOption(self::OPT_MCP);
 
         if (!$copyDocs && $withExamples) {
             $output->writeln('<comment>--with-examples ignored: --no-docs disables the docs tree entirely.</comment>');
             $withExamples = false;
         }
 
-        if ((bool) $input->getOption(self::OPT_UNINSTALL)) {
+        $uninstall = (bool) $input->getOption(self::OPT_UNINSTALL);
+        $mcpTargets = $this->mcpTargets($platforms, $projectRoot, $uninstall, $mcp);
+        if (!$this->mcpTargetsAreEditable($output, $projectRoot, $mcpTargets, $uninstall)) {
+            return Command::INVALID;
+        }
+
+        if ($uninstall) {
             foreach ($platforms as $platformKey) {
-                $this->renderUninstall($output, $projectRoot, $this->registry->get($platformKey), $dryRun);
+                $platform = $this->registry->get($platformKey);
+                $this->renderUninstall($output, $projectRoot, $platform, $dryRun);
+                if (isset($mcpTargets[$platformKey])) {
+                    $this->renderMcpUninstall($output, $projectRoot, $platform, $mcpTargets[$platformKey], $dryRun, $mcp);
+                }
             }
 
             if ($copyDocs) {
@@ -126,7 +155,11 @@ HELP)
         }
 
         foreach ($platforms as $platformKey) {
-            $this->renderInstall($output, $sourceRoot, $projectRoot, $this->registry->get($platformKey), $force, $dryRun);
+            $platform = $this->registry->get($platformKey);
+            $this->renderInstall($output, $sourceRoot, $projectRoot, $platform, $force, $dryRun);
+            if ($mcp) {
+                $this->renderMcpInstall($output, $projectRoot, $platform, $dryRun);
+            }
         }
 
         if ($copyDocs) {
@@ -143,6 +176,65 @@ HELP)
         return Command::SUCCESS;
     }
 
+    /**
+     * The tool configs this run edits, by platform key. An uninstall also
+     * takes a recorded entry without --mcp, so it leaves no server behind
+     * that an install added.
+     *
+     * @param list<string> $platforms
+     *
+     * @return array<string, McpConfigTarget>
+     */
+    private function mcpTargets(array $platforms, string $projectRoot, bool $uninstall, bool $mcp): array
+    {
+        $targets = [];
+        foreach ($platforms as $platformKey) {
+            $target = $this->registry->get($platformKey)->mcp;
+            if (!$target instanceof McpConfigTarget) {
+                continue;
+            }
+
+            if ($mcp || ($uninstall && $this->mcpInstaller->isRecorded($projectRoot, $target))) {
+                $targets[$platformKey] = $target;
+            }
+        }
+
+        return $targets;
+    }
+
+    /**
+     * Tries every edit before writing anything, so a file that cannot be
+     * edited safely stops the run (exit 2) with nothing changed.
+     *
+     * @param array<string, McpConfigTarget> $targets
+     */
+    private function mcpTargetsAreEditable(OutputInterface $output, string $projectRoot, array $targets, bool $uninstall): bool
+    {
+        $editable = true;
+        $stderr = StandardError::of($output);
+        foreach ($targets as $target) {
+            try {
+                if ($uninstall) {
+                    $this->mcpInstaller->uninstall($projectRoot, $target, true, true);
+                } else {
+                    $this->mcpInstaller->install($projectRoot, $target, true);
+                }
+            } catch (UnsupportedMcpConfigException $unsupportedMcpConfigException) {
+                $editable = false;
+                $stderr->writeln(sprintf('<error>%s</error>', $unsupportedMcpConfigException->getMessage()));
+                $stderr->writeln($uninstall
+                    ? 'Remove its phel server by hand.'
+                    : sprintf('Add a server named phel that runs `%s` to it by hand.', $this->mcpInstaller->entryFor($projectRoot, $target)->commandLine()));
+            }
+        }
+
+        if (!$editable) {
+            $stderr->writeln('Nothing was changed.');
+        }
+
+        return $editable;
+    }
+
     private function renderInstall(OutputInterface $output, string $sourceRoot, string $projectRoot, AgentPlatform $platform, bool $force, bool $dryRun): void
     {
         $dst = $projectRoot . '/' . $platform->target;
@@ -157,6 +249,45 @@ HELP)
         }
 
         $output->writeln(sprintf('<info>Installed</info> %s skill: %s', $platform->key, $dst));
+    }
+
+    private function renderMcpInstall(OutputInterface $output, string $projectRoot, AgentPlatform $platform, bool $dryRun): void
+    {
+        $target = $platform->mcp;
+        $entry = $this->mcpInstaller->entryFor($projectRoot, $target);
+        if (!$target instanceof McpConfigTarget) {
+            $output->writeln(sprintf(
+                '<comment>%s has no project MCP config agent-install writes; to use the tools, register `%s` in its settings.</comment>',
+                $platform->key,
+                $entry->commandLine(),
+            ));
+
+            return;
+        }
+
+        $change = $this->mcpInstaller->install($projectRoot, $target, $dryRun);
+
+        $message = match ($change) {
+            McpConfigChange::Created => 'Created %s with the phel MCP server',
+            McpConfigChange::Added => 'Added the phel MCP server to %s',
+            McpConfigChange::Updated => 'Updated the phel MCP server in %s',
+            default => 'The phel MCP server in %s is up to date',
+        };
+
+        $output->writeln(sprintf(
+            '%s<info>%s</info>: %s',
+            $dryRun ? '[dry-run] ' : '',
+            sprintf($message, $target->path),
+            $entry->commandLine(),
+        ));
+
+        if ($entry->isMachineSpecific()) {
+            $output->writeln('  <comment>That path works on this machine only; teammates need their own entry, so keep the file out of version control.</comment>');
+        }
+
+        if (!$dryRun && $target->note !== '') {
+            $output->writeln(sprintf('  <comment>%s</comment>', $target->note));
+        }
     }
 
     private function renderUninstall(OutputInterface $output, string $projectRoot, AgentPlatform $platform, bool $dryRun): void
@@ -184,6 +315,19 @@ HELP)
         };
     }
 
+    private function renderMcpUninstall(OutputInterface $output, string $projectRoot, AgentPlatform $platform, McpConfigTarget $target, bool $dryRun, bool $mcp): void
+    {
+        $change = $this->mcpInstaller->uninstall($projectRoot, $target, $dryRun, $mcp);
+
+        $prefix = $dryRun ? '[dry-run] ' : '';
+        match ($change) {
+            McpConfigChange::Deleted => $output->writeln(sprintf('%s<info>Removed</info> %s (it held only the phel MCP server)', $prefix, $target->path)),
+            McpConfigChange::Removed => $output->writeln(sprintf('%s<info>Removed</info> the phel MCP server from %s', $prefix, $target->path)),
+            McpConfigChange::Kept => $output->writeln(sprintf('%sKept the phel MCP server in %s: a phel entry was there before agent-install --mcp updated it. Add --mcp to remove it too.', $prefix, $target->path)),
+            default => $output->writeln(sprintf('  %-8s no phel MCP server in %s; skip', $platform->key, $target->path)),
+        };
+    }
+
     /**
      * Report install state and docs version drift without writing anything, so
      * CI can gate on "your `.agents/` is behind the phel-lang you installed".
@@ -203,6 +347,8 @@ HELP)
             ));
         }
 
+        $mcpStale = $this->renderMcpCheck($output, $projectRoot);
+
         if ($installed === null) {
             $output->writeln(sprintf('<comment>No .agents/ docs installed (bundled: %s).</comment>', $bundled));
             $output->writeln('Run <comment>phel agent-install --auto</comment> to install them.');
@@ -217,7 +363,40 @@ HELP)
 
         $output->writeln(sprintf('<info>Docs are up to date</info> (%s).', $installed));
 
-        return Command::SUCCESS;
+        return $mcpStale ? Command::FAILURE : Command::SUCCESS;
+    }
+
+    /**
+     * One line per MCP entry the manifest says was installed; nothing for one
+     * it does not know about. Returns true when an entry is missing or
+     * outdated.
+     */
+    private function renderMcpCheck(OutputInterface $output, string $projectRoot): bool
+    {
+        $stale = false;
+        foreach ($this->registry->all() as $key => $platform) {
+            if (!$platform->mcp instanceof McpConfigTarget) {
+                continue;
+            }
+
+            $status = $this->mcpInstaller->status($projectRoot, $platform->mcp);
+            if (!$status instanceof McpConfigStatus) {
+                continue;
+            }
+
+            $output->writeln(sprintf('  %-8s %s %s', $key, match ($status) {
+                McpConfigStatus::Current => '<info>mcp ok</info>   ',
+                McpConfigStatus::Missing => '<comment>mcp gone</comment> ',
+                McpConfigStatus::Outdated => '<comment>mcp stale</comment>',
+            }, $platform->mcp->path));
+
+            if ($status !== McpConfigStatus::Current) {
+                $stale = true;
+                $output->writeln(sprintf('  Run <comment>phel agent-install %s --mcp</comment> to write it again.', $key));
+            }
+        }
+
+        return $stale;
     }
 
     private function renderSyncDocs(OutputInterface $output, string $sourceRoot, string $projectRoot, bool $force, bool $dryRun, bool $withExamples): void

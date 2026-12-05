@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Run\Application;
 
 use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentInterface;
+use Phel\Compiler\Domain\Evaluator\Exceptions\EvaluatedCodeException;
 use Phel\Compiler\Domain\Parser\Exceptions\UnfinishedParserException;
 use Phel\Shared\CompileOptions;
 use Phel\Shared\Eval\EvalError;
@@ -94,19 +95,23 @@ final readonly class StructuredEvaluator
      */
     private function errorFromThrowable(Throwable $t, string $phase): EvalError
     {
+        // Compiled code that throws arrives wrapped: report what it threw,
+        // at the Phel line the source map resolves, not the wrapper.
+        $thrown = $t instanceof EvaluatedCodeException ? $t->getOriginalException() : $t;
+
         return new EvalError(
-            exceptionClass: array_reverse(explode('\\', $t::class))[0],
-            message: $t->getMessage(),
+            exceptionClass: array_reverse(explode('\\', $thrown::class))[0],
+            message: $thrown->getMessage(),
             errorCode: RuntimeErrorCodeResolver::codeFor($t)?->value,
-            file: $t->getFile(),
-            line: $t->getLine(),
+            file: $t instanceof EvaluatedCodeException ? $t->getPhelFile() : $t->getFile(),
+            line: $t instanceof EvaluatedCodeException ? $t->getPhelLine() : $t->getLine(),
             column: null,
             endLine: null,
             endColumn: null,
             codeSnippet: null,
-            stackTrace: $t->getTraceAsString(),
+            stackTrace: $thrown->getTraceAsString(),
             phase: $phase,
-            frames: $this->extractFrames($t),
+            frames: $this->extractFrames($thrown),
         );
     }
 

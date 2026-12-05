@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Run\Application;
 
 use DivisionByZeroError;
+use InvalidArgumentException;
 use ParseError;
 use Phel;
 use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
+use Phel\Compiler\Domain\Evaluator\Exceptions\EvaluatedCodeException;
 use Phel\Compiler\Domain\Parser\Exceptions\UnfinishedParserException;
 use Phel\Compiler\Infrastructure\GlobalEnvironmentSingleton;
 use Phel\Lang\SourceLocation;
@@ -165,6 +167,22 @@ final class StructuredEvaluatorTest extends TestCase
         self::assertSame('runtime', $result->error->phase);
         self::assertNull($result->error->errorCode, 'A plain RuntimeException names no PHEL code');
         self::assertSame('', $result->output);
+    }
+
+    public function test_a_throw_from_compiled_code_reports_the_thrown_class_at_its_phel_location(): void
+    {
+        $facade = $this->compilerFacadeMock();
+        $facade->method('eval')->willThrowException(
+            EvaluatedCodeException::fromThrowableAndCompiledCode(new InvalidArgumentException('bad'), "<?php\nthrow 1;"),
+        );
+
+        $result = $this->eval($facade, '(throw (InvalidArgumentException. "bad"))');
+
+        self::assertNotNull($result->error);
+        self::assertSame('InvalidArgumentException', $result->error->exceptionClass);
+        self::assertSame('bad', $result->error->message);
+        self::assertSame('string', $result->error->file, 'the Phel source name, not the wrapper class file');
+        self::assertSame('runtime', $result->error->phase);
     }
 
     public function test_a_recognised_runtime_error_carries_its_code(): void

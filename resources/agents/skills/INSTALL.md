@@ -6,6 +6,7 @@
 ./vendor/bin/phel agent-install --auto               # only platforms already used in the project
 ./vendor/bin/phel agent-install --all --no-docs      # skill files only, skip the .agents/ docs tree
 ./vendor/bin/phel agent-install --all --with-examples # also copy runnable example apps
+./vendor/bin/phel agent-install claude --mcp         # also register the phel MCP server (claude, codex, cursor)
 ./vendor/bin/phel agent-install --dry-run claude     # preview
 ./vendor/bin/phel agent-install --force claude       # overwrite without backup
 ./vendor/bin/phel agent-install --check              # report install + version drift; exit 1 if stale
@@ -35,6 +36,60 @@ The docs tree syncs file by file. A re-run writes only what is new or has change
 | Aider | `skills/aider/CONVENTIONS.md` | `CONVENTIONS.md` | `CONVENTIONS.md`, `.aider.conf.yml` |
 
 `--auto` uses the detection signals to install only for the agents you already use.
+
+## MCP server (`--mcp`)
+
+`--mcp` also registers `phel mcp`, an experimental server that gives agents typed tools for eval, tests, lint, docs and
+navigation (list and shell fallbacks: [`../mcp-tools.md`](../mcp-tools.md)). It is opt-in: the `eval` and `test` tools
+run project code, and a tool such as `claude -p` starts a project server without asking.
+
+| Platform | File | Entry |
+|----------|------|-------|
+| `claude` | `.mcp.json` | `"mcpServers": {"phel": {"command": "php", "args": ["vendor/bin/phel", "mcp"]}}` |
+| `codex` | `.codex/config.toml` | `[mcp_servers.phel]` with `command = "php"` and `args = ["vendor/bin/phel", "mcp"]` |
+| `cursor` | `.cursor/mcp.json` | `"type": "stdio"` (Cursor's docs list it as required), `"command": "php"`, `"args": ["${workspaceFolder}/vendor/bin/phel", "mcp"]` |
+
+- The entry runs `php` with the script, so it needs `php` on the `PATH` the tool sees. That form works on every OS:
+  Composer's `vendor/bin/phel` is a PHP proxy Windows cannot start by itself (Windows support is best effort).
+- With a `phel.phar` in the project root and no `vendor/bin/phel`, the script is `phel.phar`. With neither, it is the
+  `phel` you started, relative to the project when it lives inside it; an absolute path gets a warning, since it works
+  on your machine only.
+- Where the script path resolves from: Cursor's docs give `${workspaceFolder}` for the project root and want a
+  command on the `PATH` or absolute, so the Cursor entry uses it. Claude Code and Codex start the server in the
+  directory they run in, so start them from the project root.
+- The files are yours: the command adds or updates only the `phel` entry and leaves the rest as written. If any file
+  cannot be edited safely (invalid JSON, comments, a `phel` server written as an inline TOML table), it changes
+  nothing, names the manual step on stderr and exits 2. That also holds for a later `--uninstall`: fix or delete the
+  file first.
+- `--dry-run` prints the change and writes nothing. `--uninstall` removes the entry, and deletes the file only when
+  `--mcp` created it and nothing else is in it; removing an entry `--mcp` added gives the file back as it was, except
+  that the whitespace inside an emptied `"mcpServers": {}` and a missing final newline in TOML are not restored. A
+  `phel` entry you had before the install stays (with the command `--mcp` wrote into it) unless you also pass `--mcp`.
+  `--check` reports a missing or outdated entry that `--mcp` installed.
+  `.agents/.phel-agent-manifest.json` records each entry, so it is written under `--no-docs` too.
+- Claude Code asks once, in an interactive `claude` session, before it starts a server from `.mcp.json`; `claude mcp
+  list` shows it as `Pending approval` until then. Codex reads `.codex/config.toml` only in a trusted project.
+- Gemini CLI, Copilot and Aider get no entry: register `php vendor/bin/phel mcp` in their settings, or use the pack below.
+
+### Other tools: the agnostic-ai pack
+
+`vendor/phel-lang/phel-lang/resources/agents/agent-pack/` is an [agnostic-ai](https://agnostic-ai.org) pack with the same `phel` server
+(command candidates `php vendor/bin/phel mcp`, then `php phel.phar mcp`) and the Claude `phel-lang` skill. With agnostic-ai
+0.102.0 or later it reaches the tools `--mcp` does not write, such as Copilot (`.github/mcp.json`) and Gemini CLI
+(skill only). Name them with `--targets`:
+
+```bash
+agnostic-ai packs apply ./vendor/phel-lang/phel-lang/resources/agents/agent-pack --targets copilot,gemini --dry-run   # preview
+agnostic-ai packs apply ./vendor/phel-lang/phel-lang/resources/agents/agent-pack --targets copilot,gemini
+agnostic-ai packs apply ./vendor/phel-lang/phel-lang/resources/agents/agent-pack --remove                             # undo
+```
+
+For claude and codex the pack writes the same entry `--mcp` does, so either one recognizes the other's entry as
+current. For cursor the pack cannot add `${workspaceFolder}/`, so `--mcp` reads its entry as outdated and rewrites it. Do not apply it to claude after `agent-install claude`: agnostic-ai stops (exit 1) on the existing
+`.claude/skills/phel-lang` folder, because its copy carries a generated-file header.
+
+A project with an `agnostic-ai.yaml` adds it with `agnostic-ai packs add ./vendor/phel-lang/phel-lang/resources/agents/agent-pack`
+and runs `agnostic-ai sync`.
 
 ## Recommended setup
 

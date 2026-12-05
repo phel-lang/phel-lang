@@ -376,6 +376,193 @@ final class AgentInstallCommandTest extends TestCase
         self::assertStringContainsString('aider    not installed; skip', $output->fetch());
     }
 
+    public function test_docs_tree_ships_the_tools_doc_but_not_the_agnostic_ai_pack(): void
+    {
+        $this->install(['platform' => 'claude']);
+
+        self::assertFileExists($this->testDir . '/.agents/mcp-tools.md');
+        self::assertDirectoryDoesNotExist($this->testDir . '/.agents/agent-pack');
+        self::assertStringContainsString('.agents/mcp-tools.md', (string) file_get_contents($this->testDir . '/.claude/skills/phel-lang/SKILL.md'));
+    }
+
+    public function test_install_without_mcp_writes_no_tool_config(): void
+    {
+        $this->givenComposerInstall();
+
+        $this->install(['--all' => true]);
+
+        self::assertFileDoesNotExist($this->testDir . '/.mcp.json');
+        self::assertFileDoesNotExist($this->testDir . '/.cursor/mcp.json');
+        self::assertFileDoesNotExist($this->testDir . '/.codex/config.toml');
+        self::assertArrayNotHasKey('mcp', $this->manifest());
+    }
+
+    public function test_mcp_registers_the_server_in_mcp_json(): void
+    {
+        $this->givenComposerInstall();
+        $output = new BufferedOutput();
+
+        $result = $this->install(['platform' => 'claude', '--mcp' => true], $output);
+
+        self::assertSame(Command::SUCCESS, $result);
+        self::assertSame(
+            ['mcpServers' => ['phel' => ['command' => 'php', 'args' => ['vendor/bin/phel', 'mcp']]]],
+            json_decode((string) file_get_contents($this->testDir . '/.mcp.json'), true),
+        );
+        $rendered = $output->fetch();
+        self::assertStringContainsString('Created .mcp.json with the phel MCP server: php vendor/bin/phel mcp', $rendered);
+        self::assertStringContainsString('approve phel', $rendered);
+    }
+
+    public function test_mcp_keeps_another_server_and_uninstall_restores_the_file_byte_for_byte(): void
+    {
+        $this->givenComposerInstall();
+        $original = "{\n    \"mcpServers\": {\n        \"github\": {\n            \"command\": \"npx\",\n            \"args\": [\"-y\", \"@modelcontextprotocol/server-github\"]\n        }\n    }\n}\n";
+        file_put_contents($this->testDir . '/.mcp.json', $original);
+
+        $this->install(['platform' => 'claude', '--mcp' => true]);
+        $servers = json_decode((string) file_get_contents($this->testDir . '/.mcp.json'), true)['mcpServers'];
+        self::assertSame(['github', 'phel'], array_keys($servers));
+
+        $this->install(['platform' => 'claude', '--uninstall' => true]);
+
+        self::assertSame($original, file_get_contents($this->testDir . '/.mcp.json'));
+    }
+
+    public function test_uninstall_deletes_a_tool_config_only_the_install_created(): void
+    {
+        $this->givenComposerInstall();
+        $this->install(['platform' => 'cursor', '--mcp' => true]);
+        self::assertSame(
+            ['type' => 'stdio', 'command' => 'php', 'args' => ['${workspaceFolder}/vendor/bin/phel', 'mcp']],
+            json_decode((string) file_get_contents($this->testDir . '/.cursor/mcp.json'), true)['mcpServers']['phel'],
+        );
+
+        $this->install(['platform' => 'cursor', '--uninstall' => true]);
+
+        self::assertFileDoesNotExist($this->testDir . '/.cursor/mcp.json');
+        self::assertDirectoryDoesNotExist($this->testDir . '/.agents');
+    }
+
+    public function test_mcp_keeps_other_codex_tables_and_a_second_run_changes_nothing(): void
+    {
+        $this->givenComposerInstall();
+        mkdir($this->testDir . '/.codex');
+        $original = "model = \"gpt-5\"\n\n[mcp_servers.context7]\ncommand = \"npx\"\nargs = [\"-y\", \"@upstash/context7-mcp\"]\n";
+        file_put_contents($this->testDir . '/.codex/config.toml', $original);
+
+        $output = new BufferedOutput();
+        $this->install(['platform' => 'codex', '--mcp' => true], $output);
+        $first = (string) file_get_contents($this->testDir . '/.codex/config.toml');
+        $this->install(['platform' => 'codex', '--mcp' => true]);
+
+        self::assertStringStartsWith($original, $first);
+        self::assertStringEndsWith("[mcp_servers.phel]\ncommand = \"php\"\nargs = [\"vendor/bin/phel\", \"mcp\"]\n", $first);
+        self::assertSame($first, file_get_contents($this->testDir . '/.codex/config.toml'));
+        self::assertStringContainsString('trusted project', $output->fetch());
+    }
+
+    public function test_mcp_dry_run_writes_nothing(): void
+    {
+        $this->givenComposerInstall();
+        $output = new BufferedOutput();
+
+        $this->install(['platform' => 'claude', '--mcp' => true, '--dry-run' => true], $output);
+
+        self::assertFileDoesNotExist($this->testDir . '/.mcp.json');
+        self::assertDirectoryDoesNotExist($this->testDir . '/.agents');
+        self::assertStringContainsString('[dry-run] Created .mcp.json with the phel MCP server: php vendor/bin/phel mcp', $output->fetch());
+    }
+
+    public function test_mcp_names_the_manual_step_for_a_platform_without_project_config(): void
+    {
+        $this->givenComposerInstall();
+        $output = new BufferedOutput();
+
+        $result = $this->install(['platform' => 'gemini', '--mcp' => true, '--no-docs' => true], $output);
+
+        self::assertSame(Command::SUCCESS, $result);
+        self::assertStringContainsString('register `php vendor/bin/phel mcp` in its settings', $output->fetch());
+    }
+
+    public function test_mcp_refuses_a_file_it_cannot_edit_and_exits_2(): void
+    {
+        $this->givenComposerInstall();
+        file_put_contents($this->testDir . '/.mcp.json', "{\n  // a comment\n}\n");
+        $output = new BufferedOutput();
+
+        $result = $this->install(['--all' => true, '--mcp' => true], $output);
+
+        self::assertSame(Command::INVALID, $result);
+        self::assertSame("{\n  // a comment\n}\n", file_get_contents($this->testDir . '/.mcp.json'));
+        self::assertFileDoesNotExist($this->testDir . '/.claude/skills/phel-lang/SKILL.md', 'a refusal writes nothing at all');
+        self::assertFileDoesNotExist($this->testDir . '/.codex/config.toml');
+        self::assertDirectoryDoesNotExist($this->testDir . '/.agents');
+        $rendered = $output->fetch();
+        self::assertStringContainsString('Cannot edit .mcp.json: it is not valid JSON', $rendered);
+        self::assertStringContainsString('by hand', $rendered);
+        self::assertStringContainsString('Nothing was changed.', $rendered);
+    }
+
+    public function test_uninstall_keeps_a_phel_entry_the_user_had_before_unless_mcp_is_passed(): void
+    {
+        $this->givenComposerInstall();
+        $original = "{\"mcpServers\": {\"phel\": {\"command\": \"php\", \"args\": [\"bin/phel\", \"mcp\"], \"env\": {\"X\": \"1\"}}}}\n";
+        file_put_contents($this->testDir . '/.mcp.json', $original);
+
+        $this->install(['platform' => 'claude', '--mcp' => true, '--no-docs' => true]);
+        $installed = (string) file_get_contents($this->testDir . '/.mcp.json');
+        $output = new BufferedOutput();
+        $this->install(['platform' => 'claude', '--uninstall' => true, '--no-docs' => true], $output);
+
+        self::assertSame($installed, file_get_contents($this->testDir . '/.mcp.json'));
+        self::assertStringContainsString('Kept the phel MCP server in .mcp.json', $output->fetch());
+
+        $this->install(['platform' => 'claude', '--uninstall' => true, '--no-docs' => true, '--mcp' => true]);
+        self::assertSame("{\"mcpServers\": {}}\n", file_get_contents($this->testDir . '/.mcp.json'));
+    }
+
+    public function test_check_reports_a_recorded_entry_that_went_missing(): void
+    {
+        $this->givenComposerInstall();
+        $this->install(['platform' => 'claude', '--mcp' => true]);
+
+        $output = new BufferedOutput();
+        self::assertSame(Command::SUCCESS, $this->install(['--check' => true], $output));
+        self::assertMatchesRegularExpression('/claude\s+mcp ok\s+\.mcp\.json/', $output->fetch());
+
+        file_put_contents($this->testDir . '/.mcp.json', '{"mcpServers": {}}');
+        $output = new BufferedOutput();
+
+        self::assertSame(Command::FAILURE, $this->install(['--check' => true], $output));
+        self::assertStringContainsString('phel agent-install claude --mcp', $output->fetch());
+    }
+
+    public function test_check_ignores_a_phel_entry_it_did_not_install(): void
+    {
+        $this->givenComposerInstall();
+        $this->install(['platform' => 'claude']);
+        file_put_contents($this->testDir . '/.mcp.json', '{"mcpServers": {"phel": {"command": "elsewhere"}}}');
+
+        $output = new BufferedOutput();
+
+        self::assertSame(Command::SUCCESS, $this->install(['--check' => true], $output));
+        self::assertStringNotContainsString('mcp', $output->fetch());
+    }
+
+    public function test_uninstall_of_one_platform_keeps_the_record_of_another(): void
+    {
+        $this->givenComposerInstall();
+        $this->install(['--all' => true, '--mcp' => true]);
+
+        $this->install(['platform' => 'claude', '--uninstall' => true]);
+        self::assertFileDoesNotExist($this->testDir . '/.mcp.json');
+        self::assertFileExists($this->testDir . '/.codex/config.toml');
+
+        $this->install(['platform' => 'codex', '--uninstall' => true]);
+        self::assertFileDoesNotExist($this->testDir . '/.codex/config.toml');
+    }
+
     /**
      * @param array<string, mixed> $args
      */
@@ -384,4 +571,17 @@ final class AgentInstallCommandTest extends TestCase
         return new AgentInstallCommand()->run(new ArrayInput($args), $output ?? new BufferedOutput());
     }
 
+    private function givenComposerInstall(): void
+    {
+        mkdir($this->testDir . '/vendor/bin', 0o755, true);
+        touch($this->testDir . '/vendor/bin/phel');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function manifest(): array
+    {
+        return json_decode((string) file_get_contents($this->testDir . '/.agents/.phel-agent-manifest.json'), true);
+    }
 }
