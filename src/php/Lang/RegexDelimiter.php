@@ -108,7 +108,7 @@ final class RegexDelimiter
             if ($comment) {
                 $comment = $char !== ')';
             } elseif ($char === '(' && !$oddBackslashes
-                && (substr($pattern, $i + 1, 2) === '?#' || ($pattern[$i + 1] ?? '') === '*')
+                && (substr($pattern, $i + 1, 2) === '?#' || preg_match('/\G\*[A-Z:]/', $pattern, $verb, 0, $i + 1) === 1)
             ) {
                 $comment = true;
             } elseif ($char === '\\' && !$oddBackslashes && !$controlOperand && ($pattern[$i + 1] ?? '') === 'Q') {

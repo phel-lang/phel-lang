@@ -72,6 +72,10 @@ final class RegexDelimiterTest extends TestCase
         yield 'Q in a verb name after text' => ['a(*MARK:\Q)/b+', 'a/bbb'];
         yield 'Q in a callout string' => ['(?C"\Q")a/b+', 'a/bbb'];
         yield 'quote after a start verb' => ['(*UTF8)\Q/\E', 'a/b'];
+        yield 'quote inside a lowercase assertion' => ['(*pla:\Q/\E)/+', 'a/b'];
+        yield 'quote inside an atomic group' => ['(*atomic:\Q/\E+)', 'a//b'];
+        yield 'quote inside a script run' => ['(*sr:\Q/\E+)', 'a//b'];
+        yield 'quote closing paren inside a lowercase assertion' => ['(*pla:a\Q)/\E)a\Q)/+', 'a)/+'];
     }
 
     #[DataProvider('providerPcreParity')]
