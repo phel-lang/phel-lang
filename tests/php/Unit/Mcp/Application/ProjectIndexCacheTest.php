@@ -10,7 +10,9 @@ use Phel\Shared\Facade\ApiFacadeInterface;
 use Phel\Shared\Facade\CommandFacadeInterface;
 use PHPUnit\Framework\TestCase;
 
+use function clearstatcache;
 use function file_put_contents;
+use function filemtime;
 use function glob;
 use function is_dir;
 use function mkdir;
@@ -60,11 +62,26 @@ final class ProjectIndexCacheTest extends TestCase
         $cache = new ProjectIndexCache($api, $this->command());
 
         $cache->get();
-        touch($this->directory . '/a.phel', time() + 10);
+        // Same size, same mtime: only the content tells.
+        $mtime = (int) filemtime($this->directory . '/a.phel');
+        file_put_contents($this->directory . '/a.phel', '(ns z)');
+        touch($this->directory . '/a.phel', $mtime);
+        clearstatcache();
         $cache->get();
         file_put_contents($this->directory . '/b.phel', '(ns b)');
         $cache->get();
         unlink($this->directory . '/b.phel');
+        $cache->get();
+    }
+
+    public function test_touching_a_file_without_changing_it_keeps_the_index(): void
+    {
+        $api = $this->createMock(ApiFacadeInterface::class);
+        $api->expects(self::once())->method('indexProject')->willReturn(new ProjectIndex([], []));
+        $cache = new ProjectIndexCache($api, $this->command());
+
+        $cache->get();
+        touch($this->directory . '/a.phel', time() + 10);
         $cache->get();
     }
 

@@ -16,6 +16,7 @@ use UnexpectedValueException;
 use function array_filter;
 use function array_unique;
 use function array_values;
+use function hash_file;
 use function hash_final;
 use function hash_init;
 use function hash_update;
@@ -79,7 +80,8 @@ final class ProjectIndexCache
                 /** @var SplFileInfo $file */
                 foreach ($files as $file) {
                     if (str_ends_with($file->getFilename(), '.phel')) {
-                        hash_update($hash, $file->getPathname() . ':' . $file->getMTime() . ':' . $file->getSize() . "\0");
+                        // Content, not mtime: a same-size edit within one second must rebuild.
+                        hash_update($hash, $file->getPathname() . ':' . (string) @hash_file('xxh128', $file->getPathname()) . "\0");
                     }
                 }
             } catch (UnexpectedValueException) {
