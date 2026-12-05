@@ -435,7 +435,7 @@ final class AgentInstallCommandTest extends TestCase
         $this->givenComposerInstall();
         $this->install(['platform' => 'cursor', '--mcp' => true]);
         self::assertSame(
-            ['type' => 'stdio', 'command' => 'php', 'args' => ['${workspaceFolder}/vendor/bin/phel', 'mcp']],
+            ['type' => 'stdio', 'command' => 'php', 'args' => ['${workspaceFolder}/vendor/bin/phel', 'mcp', '--project-dir', '${workspaceFolder}']],
             json_decode((string) file_get_contents($this->testDir . '/.cursor/mcp.json'), true)['mcpServers']['phel'],
         );
 

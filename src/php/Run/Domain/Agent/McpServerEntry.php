@@ -40,7 +40,9 @@ final readonly class McpServerEntry
 
     /**
      * The entry with its relative paths (every argument but the last, `mcp`)
-     * put under $root, a variable the tool expands, such as `${workspaceFolder}`.
+     * put under $root, a variable the tool expands, such as `${workspaceFolder}`,
+     * then `--project-dir $root`, so the server and its children work in the
+     * project whatever folder the tool starts them in.
      */
     public function rootedAt(string $root): self
     {
@@ -51,7 +53,7 @@ final readonly class McpServerEntry
             }
         }
 
-        return new self($this->command, $args);
+        return new self($this->command, [...$args, '--project-dir', $root]);
     }
 
     /**

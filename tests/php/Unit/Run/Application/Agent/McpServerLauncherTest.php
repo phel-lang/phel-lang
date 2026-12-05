@@ -70,11 +70,11 @@ final class McpServerLauncherTest extends TestCase
     public function test_rooting_prefixes_only_a_relative_script_path(): void
     {
         self::assertEquals(
-            new McpServerEntry('php', ['${workspaceFolder}/vendor/bin/phel', 'mcp']),
+            new McpServerEntry('php', ['${workspaceFolder}/vendor/bin/phel', 'mcp', '--project-dir', '${workspaceFolder}']),
             new McpServerEntry('php', ['vendor/bin/phel', 'mcp'])->rootedAt('${workspaceFolder}'),
         );
         self::assertEquals(
-            new McpServerEntry('php', ['/opt/phel', 'mcp']),
+            new McpServerEntry('php', ['/opt/phel', 'mcp', '--project-dir', '${workspaceFolder}']),
             new McpServerEntry('php', ['/opt/phel', 'mcp'])->rootedAt('${workspaceFolder}'),
         );
     }
