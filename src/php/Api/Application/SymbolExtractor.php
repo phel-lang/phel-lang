@@ -86,6 +86,7 @@ final readonly class SymbolExtractor
      *     namespaceLocation: Location|null,
      *     definitions: list<Definition>,
      *     references: array<string, list<Location>>,
+     *     requires: array{aliases: array<string, string>, refers: array<string, string>},
      * } possibly incomplete; see the class docblock
      */
     public function extract(string $source, string $uri): array
@@ -134,6 +135,7 @@ final readonly class SymbolExtractor
             'namespaceLocation' => $namespaceLocation,
             'definitions' => $definitions,
             'references' => $references,
+            'requires' => $requires,
         ];
     }
 

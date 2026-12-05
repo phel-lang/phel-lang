@@ -374,6 +374,7 @@ final class McpCommandTest extends TestCase
         $project = $this->project();
         file_put_contents($project . '/src/app/user_repository.phel', "(ns app.user-repository)\n\n(defn find-user\n  \"Finds a user.\"\n  [id]\n  id)\n");
         file_put_contents($project . '/src/app/uses_refer.phel', "(ns app.uses-refer\n  (:require app.calc :refer [add]))\n\n(defn twice [x]\n  (add x x))\n");
+        file_put_contents($project . '/src/app/uses_repo.phel', "(ns app.uses-repo\n  (:require app.user-repository :as repo))\n\n(defn load [id]\n  (repo/find-user id))\n");
         file_put_contents($project . '/tests/app/plain_failing_test.phel', "(ns app.plain-failing-test\n  (:require phel.test :refer [deftest is]))\n\n(deftest sums\n  (is (= 4 (+ 1 2))))\n");
 
         $run = $this->mcp([
@@ -385,10 +386,12 @@ final class McpCommandTest extends TestCase
             $this->call(6, 'eval', ['code' => '(map (fn [y] (throw (new \Exception "lazy"))) [1 2])', 'timeoutSeconds' => self::COLD_PROJECT_TIMEOUT]),
             $this->call(7, 'eval', ['code' => '(php/fwrite php/STDERR "to stderr") 1']),
             $this->call(8, 'eval', ['code' => '(php/str_repeat "x" 2000000000)']),
+            $this->call(9, 'resolve', ['namespace' => 'app.uses-repo', 'symbol' => 'repo/find-user']),
+            $this->call(10, 'references', ['namespace' => 'app.uses-repo', 'symbol' => 'repo/find-user']),
         ], $project);
 
         self::assertSame(0, $run['exitCode'], $run['stderr']);
-        [$tests, $docAdd, $docHyphen, $docShort, $references, $lazy, $stderr, $memory] = array_column($run['lines'], 'result');
+        [$tests, $docAdd, $docHyphen, $docShort, $references, $lazy, $stderr, $memory, $aliasResolve, $aliasReferences] = array_column($run['lines'], 'result');
 
         // A directory runs every test file under it.
         self::assertSame(3, $tests['structuredContent']['counts']['tests'], json_encode($tests, JSON_THROW_ON_ERROR));
@@ -418,6 +421,9 @@ final class McpCommandTest extends TestCase
 
         self::assertTrue($memory['isError']);
         self::assertStringContainsString('Allowed memory size', (string) $memory['structuredContent']['log']);
+
+        self::assertSame('app.user-repository/find-user', $aliasResolve['structuredContent']['definition']['namespace'] . '/' . $aliasResolve['structuredContent']['definition']['name']);
+        self::assertContains($project . '/src/app/uses_repo.phel', array_column($aliasReferences['structuredContent']['references'], 'uri'));
     }
 
     public function test_a_noisy_config_reaches_neither_the_protocol_stream_nor_the_tools(): void
