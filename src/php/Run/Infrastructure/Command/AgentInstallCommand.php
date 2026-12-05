@@ -22,15 +22,20 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 use function count;
 use function implode;
+use function in_array;
 use function is_file;
 use function is_string;
 use function sprintf;
+use function ucfirst;
 
 /**
  * @internal
  */
 final class AgentInstallCommand extends Command
 {
+    /** Tools with no MCP server support agent-install could point at. */
+    private const array NO_MCP_SUPPORT = ['aider'];
+
     private const string ARG_PLATFORM = 'platform';
 
     private const string OPT_ALL = 'all';
@@ -112,7 +117,7 @@ HELP)
         $projectRoot = (string) getcwd();
 
         if ((bool) $input->getOption(self::OPT_CHECK)) {
-            return $this->renderCheck($output, $this->installer->locateSourceRoot(), $projectRoot);
+            return $this->renderCheck($output, $this->installer->findSourceRoot(), $projectRoot);
         }
 
         $platforms = $this->selectPlatforms($input, $output);
@@ -173,7 +178,7 @@ HELP)
             }
 
             if ($mcp) {
-                $this->renderMcpInstall($output, $projectRoot, $platform, $dryRun);
+                $this->renderMcpInstall($output, $projectRoot, $platform, $dryRun, $force);
             }
         }
 
@@ -266,21 +271,36 @@ HELP)
         $output->writeln(sprintf('<info>Installed</info> %s skill: %s', $platform->key, $dst));
     }
 
-    private function renderMcpInstall(OutputInterface $output, string $projectRoot, AgentPlatform $platform, bool $dryRun): void
+    private function renderMcpInstall(OutputInterface $output, string $projectRoot, AgentPlatform $platform, bool $dryRun, bool $force): void
     {
         $target = $platform->mcp;
         $entry = $this->mcpInstaller->entryFor($projectRoot, $target);
         if (!$target instanceof McpConfigTarget) {
-            $output->writeln(sprintf(
-                '<comment>%s has no project MCP config agent-install writes; to use the tools, register `%s` in its settings.</comment>',
-                $platform->key,
-                $entry->commandLine(),
-            ));
+            $output->writeln(in_array($platform->key, self::NO_MCP_SUPPORT, true)
+                ? sprintf('<comment>%s gets no MCP server: agent-install knows no MCP config for it.</comment>', $platform->key)
+                : sprintf(
+                    '<comment>%s has no project MCP config agent-install writes; to use the tools, register `%s` in its settings.</comment>',
+                    $platform->key,
+                    $entry->commandLine(),
+                ));
 
             return;
         }
 
-        $change = $this->mcpInstaller->install($projectRoot, $target, $dryRun);
+        $replacesPackEntry = $force && $this->mcpInstaller->hasPackEntry($projectRoot, $target);
+        $change = $this->mcpInstaller->install($projectRoot, $target, $dryRun, $force);
+
+        if ($change === McpConfigChange::PackEntry) {
+            $output->writeln(sprintf(
+                '%sKept the phel MCP server agnostic-ai wrote in %s: %s. It works only when %s starts it in the project root; --force replaces it.',
+                $dryRun ? '[dry-run] ' : '',
+                $target->path,
+                $this->mcpInstaller->entryFor($projectRoot)->commandLine(),
+                ucfirst($platform->key),
+            ));
+
+            return;
+        }
 
         $message = match ($change) {
             McpConfigChange::Created => 'Created %s with the phel MCP server',
@@ -289,14 +309,16 @@ HELP)
             default => 'The phel MCP server in %s is up to date',
         };
 
-        // An up-to-date entry may be the plain form the agnostic-ai pack
-        // writes, so only a written entry names its command.
         $output->writeln(sprintf(
-            '%s<info>%s</info>%s',
+            '%s<info>%s</info>: %s',
             $dryRun ? '[dry-run] ' : '',
             sprintf($message, $target->path),
-            $change === McpConfigChange::Unchanged ? '' : ': ' . $entry->commandLine(),
+            $entry->commandLine(),
         ));
+
+        if ($replacesPackEntry) {
+            $output->writeln('  <comment>That replaced the entry agnostic-ai wrote: `agnostic-ai packs apply` now reports a conflict on it.</comment>');
+        }
 
         if ($entry->isMachineSpecific()) {
             $output->writeln('  <comment>That path works on this machine only; teammates need their own entry, so keep the file out of version control.</comment>');
@@ -349,8 +371,14 @@ HELP)
      * Report install state and docs version drift without writing anything, so
      * CI can gate on "your `.agents/` is behind the phel-lang you installed".
      */
-    private function renderCheck(OutputInterface $output, string $sourceRoot, string $projectRoot): int
+    private function renderCheck(OutputInterface $output, ?string $sourceRoot, string $projectRoot): int
     {
+        if ($sourceRoot === null) {
+            $output->writeln('<comment>This phel ships no skills or docs (phel.phar); only the MCP entries are checked.</comment>');
+
+            return $this->renderMcpCheck($output, $projectRoot) ? Command::FAILURE : Command::SUCCESS;
+        }
+
         $bundled = $this->installer->bundledDocsVersion($sourceRoot);
         $installed = $this->installer->installedDocsVersion($projectRoot);
 
@@ -403,11 +431,18 @@ HELP)
 
             $output->writeln(sprintf('  %-8s %s %s', $key, match ($status) {
                 McpConfigStatus::Current => '<info>mcp ok</info>   ',
+                McpConfigStatus::PackEntry => '<info>mcp ok</info>   ',
                 McpConfigStatus::Missing => '<comment>mcp gone</comment> ',
                 McpConfigStatus::Outdated => '<comment>mcp stale</comment>',
-            }, $platform->mcp->path));
+                McpConfigStatus::Unreadable => '<comment>mcp broken</comment>',
+            }, $platform->mcp->path . ($status === McpConfigStatus::PackEntry
+                ? sprintf(' (pack entry: needs %s opened at the project root)', ucfirst($key))
+                : '')));
 
-            if ($status !== McpConfigStatus::Current) {
+            if ($status === McpConfigStatus::Unreadable) {
+                $stale = true;
+                $output->writeln(sprintf('  Fix %s by hand: %s.', $platform->mcp->path, (string) $this->mcpInstaller->readError($projectRoot, $platform->mcp)));
+            } elseif ($status === McpConfigStatus::Missing || $status === McpConfigStatus::Outdated) {
                 $stale = true;
                 $output->writeln(sprintf('  Run <comment>phel agent-install %s --mcp</comment> to write it again.', $key));
             }

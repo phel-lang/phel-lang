@@ -3,7 +3,8 @@
 # entries must stay equal to the native ones (AgentPackTest). The native
 # Cursor entry differs: it roots the script at ${workspaceFolder} and adds
 # --project-dir, which a candidate cannot do for one tool only (agnostic-ai
-# 0.102.0 ignores x-cursor args). agent-install accepts this plain entry.
+# 0.102.0 ignores x-cursor args). agent-install keeps this plain entry when
+# .agnostic-ai/applied/ records it.
 name: phel
 type: stdio
 command-candidates:

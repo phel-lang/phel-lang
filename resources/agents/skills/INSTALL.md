@@ -59,9 +59,10 @@ and `doc` run project code, and a tool such as `claude -p` starts a project serv
 - Where the script resolves from:
   - Cursor expands `${workspaceFolder}`, the folder holding `.cursor/mcp.json`, in `command` and `args`
     ([docs](https://cursor.com/docs/context/mcp)), so its entry works wherever Cursor starts the server.
-  - Claude Code expands `${VAR:-default}` in `.mcp.json`, but `CLAUDE_PROJECT_DIR` is set only inside the server, so
-    `${CLAUDE_PROJECT_DIR:-.}` would expand to `.` ([docs](https://code.claude.com/docs/en/mcp)). The entry stays
-    relative: start Claude Code from the project root.
+  - Claude Code: its docs do not state the folder a stdio server starts in. The relative path resolves from that
+    folder, observed to be the one Claude Code was started in. A variable does not help: `CLAUDE_PROJECT_DIR` is set
+    only inside the server, so `${CLAUDE_PROJECT_DIR:-.}` in `.mcp.json` expands to `.`
+    ([docs](https://code.claude.com/docs/en/mcp)). The entry stays relative: start Claude Code from the project root.
   - Codex starts the server in the folder Codex runs in when `cwd` is not set, and its docs name no project-root
     variable. The entry stays relative: start Codex from the project root.
 - The files are yours: the command adds or updates only the `phel` entry and leaves the rest as written. If any file
@@ -72,11 +73,13 @@ and `doc` run project code, and a tool such as `claude -p` starts a project serv
   `--mcp` created it and nothing else is in it; removing an entry `--mcp` added gives the file back as it was, except
   that the whitespace inside an emptied `"mcpServers": {}` and a missing final newline in TOML are not restored. A
   `phel` entry you had before the install stays (with the command `--mcp` wrote into it) unless you also pass `--mcp`.
-  `--check` reports a missing or outdated entry that `--mcp` installed.
+  `--check` reports a missing or outdated entry that `--mcp` installed, and names a file that no longer parses so you
+  can fix it by hand. From `phel.phar`, `--check` reports only the entries.
   `.agents/.phel-agent-manifest.json` records each entry, so it is written under `--no-docs` too.
 - Claude Code asks once, in an interactive `claude` session, before it starts a server from `.mcp.json`; `claude mcp
   list` shows it as `Pending approval` until then. Codex reads `.codex/config.toml` only in a trusted project.
-- Gemini CLI, Copilot and Aider get no entry: register `php vendor/bin/phel mcp` in their settings, or use the pack below.
+- Gemini CLI and Copilot get no entry: register `php vendor/bin/phel mcp` in their settings, or use the pack below. Aider
+  gets none: agent-install knows no MCP config for it.
 
 ### Other tools: the agnostic-ai pack
 
@@ -96,7 +99,9 @@ current. For cursor it cannot: a pack candidate passes `${workspaceFolder}` thro
 tool, and agnostic-ai 0.102.0 ignores a per-tool `x-cursor` override of `args`. So the pack writes the plain
 `php vendor/bin/phel mcp` there, and the order matters:
 
-- Pack first: `--mcp` and `--check` accept the pack's plain entry as current and leave it to agnostic-ai.
+- Pack first: when `.agnostic-ai/applied/` records that agnostic-ai wrote the plain entry, `--mcp` keeps it and
+  `--check` reports `mcp ok (pack entry: needs Cursor opened at the project root)`. `--force` replaces it with the
+  rooted entry, and `packs apply` then reports a conflict. A plain entry with no such record reads as outdated.
 - `--mcp` first: `packs apply` stops with exit 1 (`server "phel" already exists with different settings`), and
   `packs apply --remove` leaves that entry alone. Use `agent-install cursor --uninstall` to remove it.
 

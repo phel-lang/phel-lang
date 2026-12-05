@@ -17,13 +17,13 @@ final class AgentPlatformRegistry
     public function __construct()
     {
         $this->platforms = [
-            // https://code.claude.com/docs/en/mcp expands `${VAR:-default}` in
-            // command and args, but CLAUDE_PROJECT_DIR "is set in the server's
-            // environment, not in Claude Code's own environment", so in a
-            // project .mcp.json `${CLAUDE_PROJECT_DIR:-.}` expands to `.`. The
-            // script path therefore resolves from the folder Claude Code was
-            // started in, before the server runs: the entry stays relative and
-            // the docs say to start Claude Code from the project root.
+            // https://code.claude.com/docs/en/mcp states no working directory
+            // for a stdio server; it is observed to be the folder Claude Code
+            // was started in. A variable does not help: CLAUDE_PROJECT_DIR "is
+            // set in the server's environment, not in Claude Code's own
+            // environment", so in a project .mcp.json `${CLAUDE_PROJECT_DIR:-.}`
+            // expands to `.`. The entry stays relative and the docs say to
+            // start Claude Code from the project root.
             'claude' => new AgentPlatform('claude', 'skills/claude/phel-lang/SKILL.md', '.claude/skills/phel-lang/SKILL.md', ['.claude'], new McpConfigTarget(
                 '.mcp.json',
                 new JsonMcpConfigEditor(),

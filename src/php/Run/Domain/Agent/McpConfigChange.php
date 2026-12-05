@@ -28,6 +28,11 @@ enum McpConfigChange
      * The `phel` entry was already current; nothing was written.
      */
     case Unchanged;
+
+    /**
+     * The plain entry an agnostic-ai pack recorded; left for agnostic-ai to manage.
+     */
+    case PackEntry;
     /**
      * The `phel` entry was removed and the rest of the file kept.
      */

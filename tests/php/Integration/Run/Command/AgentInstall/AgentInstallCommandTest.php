@@ -536,8 +536,36 @@ final class AgentInstallCommandTest extends TestCase
         self::assertFileDoesNotExist($this->testDir . '/.claude/skills/phel-lang/SKILL.md');
         self::assertStringContainsString('only the MCP entries are written', $output->fetch());
 
+        $check = new BufferedOutput();
+        self::assertSame(Command::SUCCESS, $pharLike->run(new ArrayInput(['--check' => true]), $check));
+        self::assertStringContainsString('claude   mcp ok', $check->fetch());
+
         $this->expectExceptionMessage('Cannot locate bundled resources/agents/');
         $pharLike->run(new ArrayInput(['platform' => 'claude']), new BufferedOutput());
+    }
+
+    public function test_check_says_to_fix_a_recorded_file_that_no_longer_parses(): void
+    {
+        $this->givenComposerInstall();
+        $this->install(['platform' => 'claude', '--mcp' => true, '--no-docs' => true]);
+        file_put_contents($this->testDir . '/.mcp.json', '{"mcpServers": {');
+        $output = new BufferedOutput();
+
+        self::assertSame(Command::FAILURE, $this->install(['--check' => true], $output));
+        $text = $output->fetch();
+        self::assertStringContainsString('claude   mcp broken .mcp.json', $text);
+        self::assertStringContainsString('Fix .mcp.json by hand: ', $text);
+        self::assertStringNotContainsString('agent-install claude --mcp', $text);
+    }
+
+    public function test_aider_is_not_told_to_register_a_server(): void
+    {
+        $this->givenComposerInstall();
+        $output = new BufferedOutput();
+
+        $this->install(['platform' => 'aider', '--mcp' => true, '--no-docs' => true], $output);
+
+        self::assertStringContainsString('aider gets no MCP server', $output->fetch());
     }
 
     public function test_mcp_refuses_a_directory_in_place_of_the_config(): void

@@ -13,12 +13,28 @@ use Phel\Run\Domain\Agent\McpServerEntry;
 use Phel\Run\Domain\Agent\UnsupportedMcpConfigException;
 use RuntimeException;
 
+use function basename;
 use function dirname;
+use function file_exists;
 use function file_get_contents;
+use function glob;
+use function hash;
+use function in_array;
+use function is_array;
 use function is_dir;
 use function is_file;
+use function is_link;
+use function is_readable;
+use function is_writable;
+use function json_decode;
+use function json_encode;
+use function realpath;
 use function scandir;
 use function sprintf;
+
+use const JSON_THROW_ON_ERROR;
+use const JSON_UNESCAPED_SLASHES;
+use const JSON_UNESCAPED_UNICODE;
 
 /**
  * Registers and removes the `phel` MCP server in a tool's project config
@@ -29,6 +45,13 @@ use function sprintf;
  */
 final readonly class McpConfigInstaller
 {
+    /**
+     * Where agnostic-ai 0.102.0 records what `packs apply` wrote, one JSON
+     * file per pack, each `mcps` item with the file `path`, the server `name`
+     * and the `hash` (sha256 of the entry as compact JSON with sorted keys).
+     */
+    private const string PACK_RECORDS = '.agnostic-ai/applied';
+
     public function __construct(
         private McpServerLauncher $launcher = new McpServerLauncher(),
         private AgentManifestStore $manifestStore = new AgentManifestStore(),
@@ -47,21 +70,31 @@ final readonly class McpConfigInstaller
     /**
      * @throws UnsupportedMcpConfigException when the file cannot be edited safely
      */
-    public function install(string $projectRoot, McpConfigTarget $target, bool $dryRun): McpConfigChange
+    public function install(string $projectRoot, McpConfigTarget $target, bool $dryRun, bool $force = false): McpConfigChange
     {
         $path = $projectRoot . '/' . $target->path;
         $this->edit($target, static fn() => self::assertReplaceable($path));
+        $manifestPath = AgentInstaller::AGENTS_DIR . '/' . AgentManifestStore::FILENAME;
+        try {
+            self::assertReplaceable($projectRoot . '/' . $manifestPath);
+        } catch (UnsupportedMcpConfigException $unsupportedMcpConfigException) {
+            throw new UnsupportedMcpConfigException(sprintf('Cannot record the install in %s: %s.', $manifestPath, $unsupportedMcpConfigException->getMessage()), 0, $unsupportedMcpConfigException);
+        }
+
         $existed = is_file($path);
         $contents = $existed ? $this->read($path) : '';
         $entry = $this->entryFor($projectRoot, $target);
 
         $current = $existed ? $this->edit($target, static fn(): ?McpServerEntry => $target->editor->read($contents)) : null;
-        $updated = $this->isAcceptable($current, $projectRoot, $target)
+        $isCurrent = $current instanceof McpServerEntry && $current->equals($entry);
+        $isPackEntry = !$isCurrent && !$force && $this->isPackEntry($current, $projectRoot, $target);
+        $updated = $isCurrent || $isPackEntry
             ? $contents
             : $this->edit($target, static fn(): string => $target->editor->withEntry($contents, $entry));
         $hadEntry = $current instanceof McpServerEntry;
         $change = match (true) {
             !$existed => McpConfigChange::Created,
+            $isPackEntry => McpConfigChange::PackEntry,
             $updated === $contents => McpConfigChange::Unchanged,
             !$hadEntry => McpConfigChange::Added,
             default => McpConfigChange::Updated,
@@ -73,7 +106,7 @@ final readonly class McpConfigInstaller
 
         $directory = dirname($path);
         $createdDirectory = !is_dir($directory);
-        if ($change !== McpConfigChange::Unchanged) {
+        if ($change !== McpConfigChange::Unchanged && $change !== McpConfigChange::PackEntry) {
             AgentFileOperations::ensureDirectory($directory);
             AgentFileOperations::replace($path, $updated);
         }
@@ -116,6 +149,10 @@ final readonly class McpConfigInstaller
         $manifest = $this->manifest($projectRoot);
         $recorded = $manifest->mcpRecord($target->path);
         $record = $recorded ?? new McpInstallRecord();
+
+        if (is_file($path) && !is_readable($path)) {
+            throw new UnsupportedMcpConfigException(sprintf('Cannot edit %s: it is not readable.', $target->path));
+        }
 
         $contents = is_file($path) ? $this->read($path) : '';
         $present = $contents !== '' && $this->edit($target, static fn(): ?McpServerEntry => $target->editor->read($contents)) instanceof McpServerEntry;
@@ -171,33 +208,96 @@ final readonly class McpConfigInstaller
             return McpConfigStatus::Missing;
         }
 
-        try {
-            $current = $target->editor->read($this->read($path));
-        } catch (UnsupportedMcpConfigException) {
-            return McpConfigStatus::Outdated;
+        if ($this->readError($projectRoot, $target) !== null) {
+            return McpConfigStatus::Unreadable;
         }
 
+        $current = $target->editor->read($this->read($path));
         if (!$current instanceof McpServerEntry) {
             return McpConfigStatus::Missing;
         }
 
-        return $this->isAcceptable($current, $projectRoot, $target) ? McpConfigStatus::Current : McpConfigStatus::Outdated;
+        return match (true) {
+            $current->equals($this->entryFor($projectRoot, $target)) => McpConfigStatus::Current,
+            $this->isPackEntry($current, $projectRoot, $target) => McpConfigStatus::PackEntry,
+            default => McpConfigStatus::Outdated,
+        };
     }
 
     /**
-     * Whether $current is an entry this project can keep: the one an install
-     * writes, or, for a tool with a root variable, the plain one the
-     * agnostic-ai pack writes (its candidates cannot name the variable).
-     * Accepting it keeps `--mcp` from rewriting an entry agnostic-ai manages.
+     * Why the file cannot be read as a tool config, or null when it can (or
+     * does not exist).
      */
-    private function isAcceptable(?McpServerEntry $current, string $projectRoot, McpConfigTarget $target): bool
+    public function readError(string $projectRoot, McpConfigTarget $target): ?string
     {
-        if (!$current instanceof McpServerEntry) {
+        $path = $projectRoot . '/' . $target->path;
+        if (!is_file($path) || !is_readable($path)) {
+            return is_file($path) ? 'it is not readable' : null;
+        }
+
+        try {
+            $target->editor->read($this->read($path));
+        } catch (UnsupportedMcpConfigException $unsupportedMcpConfigException) {
+            return $unsupportedMcpConfigException->getMessage();
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether the file holds the plain entry an agnostic-ai pack recorded.
+     */
+    public function hasPackEntry(string $projectRoot, McpConfigTarget $target): bool
+    {
+        if ($this->readError($projectRoot, $target) !== null || !is_file($projectRoot . '/' . $target->path)) {
             return false;
         }
 
-        return $current->equals($this->entryFor($projectRoot, $target))
-            || ($target->rootVariable !== null && $current->equals($this->launcher->resolve($projectRoot)));
+        return $this->isPackEntry($target->editor->read($this->read($projectRoot . '/' . $target->path)), $projectRoot, $target);
+    }
+
+    /**
+     * For a tool with a root variable, the plain `php vendor/bin/phel mcp`
+     * entry the agnostic-ai pack writes (a pack candidate cannot root its
+     * args for one tool). Kept only when agnostic-ai recorded writing exactly
+     * that entry; any other plain entry is outdated.
+     */
+    private function isPackEntry(?McpServerEntry $current, string $projectRoot, McpConfigTarget $target): bool
+    {
+        $plain = $this->launcher->resolve($projectRoot);
+        if ($target->rootVariable === null || !$current instanceof McpServerEntry || !$current->equals($plain)) {
+            return false;
+        }
+
+        $hashes = [
+            $this->packHash(['args' => $plain->args, 'command' => $plain->command]),
+            $this->packHash(['args' => $plain->args, 'command' => $plain->command, 'type' => 'stdio']),
+        ];
+        foreach (glob($projectRoot . '/' . self::PACK_RECORDS . '/*.json') ?: [] as $file) {
+            $record = is_readable($file) ? json_decode((string) file_get_contents($file), true) : null;
+            if (!is_array($record) || !is_array($record['mcps'] ?? null)) {
+                continue;
+            }
+
+            foreach ($record['mcps'] as $mcp) {
+                if (is_array($mcp)
+                    && ($mcp['path'] ?? null) === $target->path
+                    && ($mcp['name'] ?? null) === McpServerEntry::NAME
+                    && in_array($mcp['hash'] ?? null, $hashes, true)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param array<string, mixed> $entry keys in sorted order
+     */
+    private function packHash(array $entry): string
+    {
+        return hash('sha256', json_encode($entry, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
     }
 
     /**
@@ -234,8 +334,21 @@ final readonly class McpConfigInstaller
             throw new UnsupportedMcpConfigException('it is not a regular file');
         }
 
+        $ancestor = dirname($path);
+        while (!file_exists($ancestor) && dirname($ancestor) !== $ancestor) {
+            $ancestor = dirname($ancestor);
+        }
+
+        if (!is_dir($ancestor)) {
+            throw new UnsupportedMcpConfigException(sprintf('%s is a file, not a folder', basename($ancestor)));
+        }
+
         $resolved = realpath($path);
         if ($resolved !== false) {
+            if (!is_readable($resolved)) {
+                throw new UnsupportedMcpConfigException('it is not readable');
+            }
+
             if (!is_writable($resolved) || !is_writable(dirname($resolved))) {
                 throw new UnsupportedMcpConfigException('it is not writable');
             }

@@ -11,10 +11,12 @@ use Phel\Run\Domain\Agent\McpConfigStatus;
 use Phel\Run\Domain\Agent\McpConfigTarget;
 use Phel\Run\Domain\Agent\UnsupportedMcpConfigException;
 use PhelTest\Support\RemoveDirTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use function dirname;
 use function function_exists;
+use function json_encode;
 
 final class McpConfigInstallerTest extends TestCase
 {
@@ -91,16 +93,68 @@ final class McpConfigInstallerTest extends TestCase
         self::assertSame([], glob($this->projectRoot . '/.shared.json.*') ?: []);
     }
 
-    public function test_the_plain_cursor_entry_the_pack_writes_is_kept(): void
+    public function test_the_plain_cursor_entry_is_kept_only_when_the_pack_recorded_it(): void
     {
         mkdir($this->projectRoot . '/.cursor');
         $pack = '{"mcpServers": {"phel":{"args":["vendor/bin/phel","mcp"],"command":"php","type":"stdio"}}}';
         file_put_contents($this->projectRoot . '/.cursor/mcp.json', $pack);
         $cursor = $this->target('cursor');
 
-        self::assertSame(McpConfigChange::Unchanged, $this->installer->install($this->projectRoot, $cursor, false));
+        self::assertSame(McpConfigChange::Updated, $this->installer->install($this->projectRoot, $cursor, true), 'no record: outdated');
+        self::assertFalse($this->installer->hasPackEntry($this->projectRoot, $cursor));
+
+        // As agnostic-ai 0.102.0 `packs apply` records it.
+        mkdir($this->projectRoot . '/.agnostic-ai/applied', 0o755, true);
+        file_put_contents($this->projectRoot . '/.agnostic-ai/applied/agent-pack.json', json_encode(['version' => 1, 'mcps' => [[
+            'target' => 'cursor',
+            'path' => '.cursor/mcp.json',
+            'container' => 'mcpServers',
+            'name' => 'phel',
+            'hash' => 'c3bc8ebe2062e36850fe8eb8cf09f027a4560b3d9784fe8708f97ca1413439bc',
+        ]]]));
+
+        self::assertTrue($this->installer->hasPackEntry($this->projectRoot, $cursor));
+        self::assertSame(McpConfigChange::PackEntry, $this->installer->install($this->projectRoot, $cursor, false));
         self::assertSame($pack, file_get_contents($this->projectRoot . '/.cursor/mcp.json'));
+        self::assertSame(McpConfigStatus::PackEntry, $this->installer->status($this->projectRoot, $cursor));
+
+        self::assertSame(McpConfigChange::Updated, $this->installer->install($this->projectRoot, $cursor, false, force: true));
         self::assertSame(McpConfigStatus::Current, $this->installer->status($this->projectRoot, $cursor));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideAFileInPlaceOfAFolderCases(): iterable
+    {
+        yield 'the config folder' => ['.codex', 'Cannot edit .codex/config.toml: .codex is a file, not a folder.'];
+        yield 'the manifest folder' => ['.agents', 'Cannot record the install in .agents/.phel-agent-manifest.json: .agents is a file, not a folder.'];
+    }
+
+    #[DataProvider('provideAFileInPlaceOfAFolderCases')]
+    public function test_a_file_in_place_of_a_folder_is_refused(string $file, string $message): void
+    {
+        touch($this->projectRoot . '/' . $file);
+
+        $this->expectExceptionMessage($message);
+        $this->installer->install($this->projectRoot, $this->target('codex'), true);
+    }
+
+    public function test_a_config_the_user_cannot_read_is_refused(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            self::markTestSkipped('root can read a write-only file');
+        }
+
+        file_put_contents($this->projectRoot . '/.mcp.json', '{"mcpServers": {}}');
+        chmod($this->projectRoot . '/.mcp.json', 0o200);
+
+        try {
+            $this->expectExceptionMessage('Cannot edit .mcp.json: it is not readable.');
+            $this->installer->install($this->projectRoot, $this->target('claude'), true);
+        } finally {
+            chmod($this->projectRoot . '/.mcp.json', 0o644);
+        }
     }
 
     public function test_a_new_file_gets_the_usual_mode(): void
