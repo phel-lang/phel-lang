@@ -29,6 +29,12 @@ final class RegexParser
 
         $pattern = $this->escapeDelimiters($pattern);
 
+        // `//` reads as the literal string in `phel.string/replace`, so the
+        // empty regex is spelled with an empty group (#4026).
+        if ($pattern === '') {
+            $pattern = '(?:)';
+        }
+
         $delimited = '/' . $pattern . '/';
 
         $this->assertCompiles($delimited, $token->getCode());

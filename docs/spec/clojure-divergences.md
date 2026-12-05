@@ -339,6 +339,17 @@ where Java reads group 1 followed by `2`. Write `"${1}2"`. A missing group
 throws as in Clojure, and a plain string match replaces literally
 ([#4011](https://github.com/phel-lang/phel-lang/issues/4011)).
 
+A regex is a string here (see `Pattern objects` below), so these functions
+decide from the shape of a string `match` whether it is a regex. Only a string
+a regex literal could produce counts: it starts with `/`, ends with an
+unescaped `/`, has no unescaped `/` in between, and is longer than `//`. Any
+other string replaces literally, so `"//"` and `"/usr/local/"` do, and the
+empty regex is spelled `#"(?:)"` (`#""` reads as that too). A string such as
+`"/local/"` stays ambiguous: it is the same value as `#"local"`, so it is a
+regex, where Clojure would replace the text `/local/`. Replace such a string
+literally with `(php/str_replace "/local/" "/opt/" s)`
+([#4026](https://github.com/phel-lang/phel-lang/issues/4026)).
+
 ## 8. Calls
 
 Clojure checks every call's argument count when the call runs. Phel checks a
@@ -406,7 +417,7 @@ pinned in this repository instead: `tests/phel/core/control-structures.phel`
 | `special-symbol?` | Phel does not recognise the JVM special-symbol set |
 | Class objects (`string?` on a class) | classes are represented as strings |
 | refs and agents | not implemented: `ref` and `agent` do not resolve, so `add-watch` takes an atom or a var |
-| Pattern objects | a regex literal is its PHP pattern string, so `(= #"a" #"a")` is `true` (matches Basilisp) |
+| Pattern objects | a regex literal is a PHP pattern string, so `(= #"a" #"a")` is `true` (matches Basilisp) and `string?` is true for it. Which string a literal compiles to is not promised. `phel.string/replace` reads a string as a regex only when it has a literal's shape (see "Regex replacement strings follow PHP"). A distinct regex type is proposed for 2.0 ([#4027](https://github.com/phel-lang/phel-lang/issues/4027)) |
 | `deftype` and `defrecord` names as class objects | the name is the positional constructor fn, so `(Point 1 2)` builds one, as every `defstruct` user relies on. In a class position it reads as the class: `(new Point 1 2)`, `(instance? Point p)` and `(php/instanceof p Point)` work. As a value it stays the fn ([#3959](https://github.com/phel-lang/phel-lang/issues/3959)) |
 | record extension map | a record holds only its fields. `(assoc r :z 1)` throws `InvalidArgumentException` and `(map->R {:a 1 :z 2})` ignores `:z`; Clojure keeps the extra key in the record's extension map. `map->R` keeps ignoring it because code passes wider maps, such as database rows ([#3959](https://github.com/phel-lang/phel-lang/issues/3959)) |
 | `:extend-via-metadata` order | a metadata implementation wins over every other one. Clojure tries an inline `deftype`/`reify` method first; Phel registers inline methods the same way as `extend-type`, so it cannot tell them apart ([#3959](https://github.com/phel-lang/phel-lang/issues/3959)) |

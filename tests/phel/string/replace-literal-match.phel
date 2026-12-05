@@ -1,0 +1,46 @@
+(ns phel-test.string.replace-literal-match
+  (:require phel.test :refer [deftest is thrown?])
+  (:require phel.string :as s))
+
+;; A string match reads as a regex only when it has the shape of a regex
+;; literal: `/`, a body with no unescaped `/`, then an unescaped `/`. Any other
+;; string, `"//"` included, replaces literally (#4026).
+
+(deftest test-double-slash-is-literal
+  (is (= "http:/x.com/a/b" (s/replace "http://x.com//a//b" "//" "/")))
+  (is (= "a/b//c" (s/replace-first "a//b//c" "//" "/")))
+  (is (= "abc" (s/replace "abc" "//" "/"))))
+
+(deftest test-a-string-with-an-inner-slash-is-literal
+  (is (= "/opt/bin" (s/replace "/usr/local/bin" "/usr/local/" "/opt/")))
+  (is (= "/opt/bin/usr/local/" (s/replace-first "/usr/local/bin/usr/local/" "/usr/local/" "/opt/")))
+  (is (= "x$1y" (s/replace "x/a/b/y" "/a/b/" "$1"))))
+
+(deftest test-a-string-ending-in-an-escaped-slash-is-literal
+  (is (= "-" (s/replace "/a\\/" "/a\\/" "-"))))
+
+;; Ambiguous: a regex literal and this string are the same value, so these stay
+;; regexes. `php/str_replace` replaces such a string literally.
+
+(deftest test-a-regex-shaped-string-stays-a-regex
+  (is (thrown? \OutOfBoundsException (s/replace "a/b/c" "/b/" "$1")))
+  (is (= "/usr//$HOME//bin" (s/replace "/usr/local/bin" "/local/" "/$HOME/")))
+  (is (= "/usr/$HOME/bin" (php/str_replace "/local/" "/$HOME/" "/usr/local/bin")))
+  (is (= "a$1c" (php/str_replace "/b/" "$1" "a/b/c"))))
+
+(deftest test-regex-literals-with-a-slash-stay-regexes
+  (is (= "xZy" (s/replace "xa/by" #"a/b" "Z")))
+  (is (= "xZy" (s/replace "xa/y" #"a/" "Z")))
+  (is (= "xZy" (s/replace "x/ay" #"/a" "Z")))
+  (is (= "aZbZc" (s/replace "a/b/c" #"/" "Z")))
+  (is (= "aZb/c" (s/replace-first "a/b/c" #"/" "Z")))
+  (is (= "a-c" (s/replace "a//c" #"//" "-")))
+  (is (= "[b]" (s/replace "/b/" #"/(\w)/" "[$1]")))
+  (is (= "xZy" (s/replace "x\\y" #"\\" "Z")))
+  (is (= "xZy" (s/replace "xAy" #"(?i)a" "Z"))))
+
+(deftest test-the-empty-regex
+  (is (= "-a-b-" (s/replace "ab" #"(?:)" "-")))
+  (is (= "-a-b-" (s/replace "ab" #"" "-")))
+  (is (= "-ab" (s/replace-first "ab" #"" "-")))
+  (is (= "-a-b-" (s/replace "ab" (re-pattern "") "-"))))
