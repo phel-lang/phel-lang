@@ -6,6 +6,7 @@ namespace Phel\Run\Application\Agent;
 
 use RuntimeException;
 
+use function dirname;
 use function is_dir;
 use function sprintf;
 
@@ -29,6 +30,44 @@ final class AgentFileOperations
     public static function write(string $path, string $contents): void
     {
         if (file_put_contents($path, $contents) === false) {
+            throw new RuntimeException(sprintf('Cannot write file: %s', $path));
+        }
+    }
+
+    /**
+     * Writes a file the user owns so that a crash leaves the old bytes or the
+     * new ones, never half of each: a temp file in the same directory, then
+     * rename(). A symlink is followed, so the link stays a link, and an
+     * existing file keeps its permissions.
+     */
+    public static function replace(string $path, string $contents): void
+    {
+        if (is_link($path)) {
+            $target = realpath($path);
+            if ($target === false) {
+                throw new RuntimeException(sprintf('Cannot write through a dangling symlink: %s', $path));
+            }
+
+            $path = $target;
+        }
+
+        // tempnam() creates the file 0600, so a private config is never
+        // readable by others while it is written.
+        $temp = @tempnam(dirname($path), '.' . basename($path) . '.');
+        if ($temp === false || realpath(dirname($temp)) !== realpath(dirname($path))) {
+            if ($temp !== false) {
+                @unlink($temp);
+            }
+
+            throw new RuntimeException(sprintf('Cannot write file: %s', $path));
+        }
+
+        $permissions = is_file($path) ? fileperms($path) : false;
+        if (file_put_contents($temp, $contents) === false
+            || !chmod($temp, $permissions === false ? 0o666 & ~umask() : $permissions & 0o7777)
+            || !rename($temp, $path)) {
+            @unlink($temp);
+
             throw new RuntimeException(sprintf('Cannot write file: %s', $path));
         }
     }

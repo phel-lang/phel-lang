@@ -288,6 +288,7 @@ class RunFactory extends AbstractFactory
     {
         return new StructuredEvaluator(
             $this->getCompilerFacade(),
+            $this->getCommandFacade(),
         );
     }
 

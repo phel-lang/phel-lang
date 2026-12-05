@@ -262,15 +262,45 @@ final class MachineModeStdoutTest extends TestCase
         self::assertStringContainsString('loading app.calc', $result->stderr);
     }
 
+    public function test_mcp_answers_with_json_lines_only(): void
+    {
+        $request = json_encode([
+            'jsonrpc' => '2.0',
+            'id' => 1,
+            'method' => 'tools/call',
+            'params' => [
+                '_meta' => [
+                    'io.modelcontextprotocol/protocolVersion' => '2026-07-28',
+                    'io.modelcontextprotocol/clientCapabilities' => (object) [],
+                ],
+                'name' => 'analyze',
+                'arguments' => ['path' => 'src/app/main.phel'],
+            ],
+        ], JSON_THROW_ON_ERROR);
+
+        // stdin stays open until the reply: closed stdin starts the shutdown grace.
+        $result = $this->phel(['mcp'], $request . "\n", 1);
+
+        self::assertSame(0, $result->exitCode, $result->stderr . $result->stdout);
+        $lines = explode("\n", trim($result->stdout));
+        self::assertCount(1, $lines, $result->stdout);
+        $reply = json_decode($lines[0], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(1, $reply['id']);
+        // What app.calc prints while it loads stays in the worker child's own output.
+        self::assertFalse($reply['result']['isError'], $lines[0]);
+    }
+
     /**
      * @param list<string> $args
      */
-    private function phel(array $args, ?string $stdin = null): Subprocess
+    private function phel(array $args, ?string $stdin = null, ?int $closeStdinAfterLines = null): Subprocess
     {
         return Subprocess::run(
             [PHP_BINARY, self::repoRoot() . '/bin/phel', ...$args],
             self::$projectDir,
             $stdin,
+            null,
+            $closeStdinAfterLines,
         );
     }
 

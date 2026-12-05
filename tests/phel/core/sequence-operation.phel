@@ -217,6 +217,39 @@
   (is (thrown? InvalidArgumentException (pop! (transient {:a 1}))) "pop! on transient map throws")
   (is (thrown? InvalidArgumentException (pop! nil)) "pop! on nil throws"))
 
+(def pop-global-vector [1 2 3 4])
+
+(deftest test-pop-on-global-raises-no-notice
+  (let [notices (atom [])
+        _       (php/set_error_handler
+                 (fn [_ msg _ _]
+                   (swap! notices conj msg)
+                   true))
+        popped  (try
+                  (pop pop-global-vector)
+                  (finally (php/restore_error_handler)))]
+    (is (= [1 2 3] popped) "pop on a global vector returns it without the last element")
+    (is (= [] @notices) "pop on a global vector raises no notice")))
+
+(defprotocol PopField
+  (pop-field [this]))
+
+(deftype MutablePopField [^:unsynchronized-mutable xs]
+         PopField
+         (pop-field [this] (pop xs)))
+
+(deftest test-pop-on-mutable-field-raises-no-notice
+  (let [notices (atom [])
+        _       (php/set_error_handler
+                 (fn [_ msg _ _]
+                   (swap! notices conj msg)
+                   true))
+        popped  (try
+                  (pop-field (MutablePopField. [1 2 3]))
+                  (finally (php/restore_error_handler)))]
+    (is (= [1 2] popped) "pop on a mutable deftype field returns it without the last element")
+    (is (= [] @notices) "pop on a mutable deftype field raises no notice")))
+
 (deftest test-pop
   (let [x (php-indexed-array 1 2)
         y (pop x)]

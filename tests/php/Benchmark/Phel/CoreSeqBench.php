@@ -207,6 +207,8 @@ final class CoreSeqBench extends CoreBenchCase
 
     private mixed $pairs = null;
 
+    private mixed $longInts = null;
+
     /**
      * The all-int input, which is the shape `sort` can answer without calling
      * back into Phel per comparison. Paired against the PHP sort it is allowed
@@ -308,7 +310,12 @@ final class CoreSeqBench extends CoreBenchCase
      * measure the call and the lazy-seq construction, not the realization, so a
      * regression in the dispatch is not hidden behind the elements.
      *
+     * Dropping the seq now runs the destructor that frees long chains without
+     * a segfault (#4030), so the budget is wider than the default 25%.
+     *
      * @Revs(1000)
+     *
+     * @Assert("mode(variant.time.avg) <= mode(baseline.time.avg) +/- 45%")
      */
     public function bench_map_unrealized(): void
     {
@@ -316,7 +323,12 @@ final class CoreSeqBench extends CoreBenchCase
     }
 
     /**
+     * Dropping the seq now runs the destructor that frees long chains without
+     * a segfault (#4030), so the budget is wider than the default 25%.
+     *
      * @Revs(1000)
+     *
+     * @Assert("mode(variant.time.avg) <= mode(baseline.time.avg) +/- 45%")
      */
     public function bench_filter_unrealized(): void
     {
@@ -539,7 +551,12 @@ final class CoreSeqBench extends CoreBenchCase
      * Floor-subtracted, same process: `concat` 2.22μs to 0.73μs, `dissoc`
      * 2.27μs to 0.98μs, `swap!` 1.75μs to 0.58μs at one extra argument.
      *
+     * Dropping the seq now runs the destructor that frees long chains without
+     * a segfault (#4030), so the budget is wider than the default 25%.
+     *
      * @Revs(1000)
+     *
+     * @Assert("mode(variant.time.avg) <= mode(baseline.time.avg) +/- 45%")
      */
     public function bench_concat_two(): void
     {
@@ -747,6 +764,18 @@ final class CoreSeqBench extends CoreBenchCase
     public function bench_count_lazy_seq(): void
     {
         ($this->count)(($this->mapFn)($this->inc, $this->ints));
+    }
+
+    /**
+     * Walks a lazy seq long enough to have one link per element and drops it.
+     * Freeing that chain recursed per link until the seq types released it
+     * through a queue (#4030); this subject prices the release beside the walk.
+     *
+     * @Revs(20)
+     */
+    public function bench_walk_and_release_lazy_seq(): void
+    {
+        ($this->reduce)($this->add, 0, ($this->mapFn)($this->inc, $this->longInts));
     }
 
     /**
@@ -1075,6 +1104,7 @@ final class CoreSeqBench extends CoreBenchCase
         }
 
         $this->ints = Phel::vector($this->intArray);
+        $this->longInts = Phel::vector(range(1, 10_000));
         $this->strings = Phel::vector($this->stringArray);
         $this->keywords = Phel::vector([
             Phel::keyword('a'), Phel::keyword('b'), Phel::keyword('c'),

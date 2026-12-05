@@ -6,6 +6,7 @@ namespace Phel\Lang;
 
 use Generator;
 use IteratorAggregate;
+use Phel\Lang\Collections\SequentialEquality;
 
 use function array_shift;
 use function count;
@@ -17,9 +18,15 @@ use function count;
  *
  * Constructed by phel.core/eduction.
  *
+ * Sequential: equal to, and hashed like, an ordered collection of the
+ * elements it yields. Each `equals()` or `hash()` re-runs the transducer, so
+ * its side effects repeat, and hashing an infinite eduction never returns.
+ * An eduction used as a key or compared more than once needs a repeatable
+ * source and transducer: a generator source cannot be traversed twice.
+ *
  * @implements IteratorAggregate<int, mixed>
  */
-final class Eduction implements IteratorAggregate
+final class Eduction implements IteratorAggregate, EqualsInterface, HashableInterface
 {
     /** @var callable(callable(mixed...): mixed): (callable(mixed...): mixed) */
     private $xform;
@@ -73,6 +80,16 @@ final class Eduction implements IteratorAggregate
 
         $step($acc);
         yield from $this->drain($buffer);
+    }
+
+    public function equals(mixed $other): bool
+    {
+        return SequentialEquality::equals($this, $other, TypeFactory::getInstance()->getEqualizer());
+    }
+
+    public function hash(): int
+    {
+        return TypeFactory::getInstance()->getHasher()->orderedHash($this);
     }
 
     /**

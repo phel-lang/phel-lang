@@ -9,16 +9,17 @@ use InvalidArgumentException;
 use NoDiscard;
 use Phel\Lang\AbstractType;
 use Phel\Lang\Collections\Exceptions\IndexOutOfBoundsException;
+use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
+use Phel\Lang\Collections\SequentialEquality;
 use Phel\Lang\EqualizerInterface;
 use Phel\Lang\HasherInterface;
-
-use Phel\Lang\SeqInterface;
 
 use Traversable;
 
 use function count;
 use function is_int;
+use function is_object;
 
 /**
  * @template T
@@ -26,9 +27,15 @@ use function is_int;
  * @implements PersistentListInterface<T>
  *
  * @extends AbstractType<PersistentListInterface<T>>
+ *
+ * @psalm-consistent-templates
+ *
+ * @final open only for the internal ReleaseAnchorList
  */
-final class PersistentList extends AbstractType implements PersistentListInterface
+class PersistentList extends AbstractType implements PersistentListInterface
 {
+    private const int RELEASE_ANCHOR_SPACING = 1024;
+
     private ?int $hashCache = null;
 
     /**
@@ -36,7 +43,7 @@ final class PersistentList extends AbstractType implements PersistentListInterfa
      * @param T                                         $first
      * @param PersistentListInterface<T>                $rest
      */
-    public function __construct(
+    final public function __construct(
         private readonly HasherInterface $hasher,
         private readonly EqualizerInterface $equalizer,
         private readonly ?PersistentMapInterface $meta,
@@ -102,7 +109,7 @@ final class PersistentList extends AbstractType implements PersistentListInterfa
     #[NoDiscard('the result is a new instance, the receiver is unchanged')]
     public function withMeta(?PersistentMapInterface $meta): static
     {
-        return new self($this->hasher, $this->equalizer, $meta, $this->first, $this->rest, $this->count, $this->isList);
+        return new static($this->hasher, $this->equalizer, $meta, $this->first, $this->rest, $this->count, $this->isList);
     }
 
     public function isList(): bool
@@ -118,7 +125,13 @@ final class PersistentList extends AbstractType implements PersistentListInterfa
     #[NoDiscard('the result is a new instance, the receiver is unchanged')]
     public function prepend($value): PersistentListInterface
     {
-        return new self($this->hasher, $this->equalizer, $this->meta, $value, $this, $this->count + 1, $this->isList);
+        $count = $this->count + 1;
+        // Bounds the engine's recursive release at RELEASE_ANCHOR_SPACING plain cells.
+        if ($count % self::RELEASE_ANCHOR_SPACING === 0) {
+            return ReleaseAnchorList::anchor($this->hasher, $this->equalizer, $this->meta, $value, $this, $count, $this->isList);
+        }
+
+        return new self($this->hasher, $this->equalizer, $this->meta, $value, $this, $count, $this->isList);
     }
 
     /**
@@ -127,6 +140,10 @@ final class PersistentList extends AbstractType implements PersistentListInterfa
     #[NoDiscard('the result is a new instance, the receiver is unchanged')]
     public function pop(): PersistentListInterface
     {
+        if ($this->count === 1) {
+            return $this->rest->withMeta($this->meta);
+        }
+
         return $this->rest;
     }
 
@@ -162,10 +179,11 @@ final class PersistentList extends AbstractType implements PersistentListInterfa
             return true;
         }
 
-        // Sequential collections compare equal when they yield the same elements
-        // in order, regardless of concrete type (list vs vector vs lazy seq).
-        // Maps and sets do not implement SeqInterface, so they are excluded.
-        if (!$other instanceof SeqInterface || !$other instanceof Traversable) {
+        if (!is_object($other)
+            || $other instanceof PersistentHashSetInterface
+            || $other instanceof PersistentMapInterface
+            || !SequentialEquality::isSequential($other)
+        ) {
             return false;
         }
 
@@ -305,5 +323,18 @@ final class PersistentList extends AbstractType implements PersistentListInterfa
     public function contains($key): bool
     {
         return $this->offsetExists($key);
+    }
+
+    /**
+     * @internal
+     *
+     * @return PersistentListInterface<T>
+     */
+    protected function detachRest(): PersistentListInterface
+    {
+        $rest = $this->rest;
+        unset($this->rest);
+
+        return $rest;
     }
 }
