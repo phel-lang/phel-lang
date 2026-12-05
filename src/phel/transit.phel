@@ -273,8 +273,7 @@
     (php/is_string x)                    (escape-string x)
     (set? x)                             (encode-set x)
     (vector? x)                          (encode-vector x)
-    ;; Every seq, lazy ones and the cell `next` returns included, is a list,
-    ;; as transit-clj writes any `ISeq` (#4045).
+    ;; Every seq, lazy ones and the cell `next` returns included, is a list.
     (seq? x)                             (encode-list x)
     (map? x)                             (encode-map x)
     :else

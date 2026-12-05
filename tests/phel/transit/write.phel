@@ -36,7 +36,9 @@
   (is (= "[\"~#list\",[2,3]]" (transit/write-string (map inc [1 2]))) "a lazy seq")
   (is (= "[\"~#list\",[3,4]]" (transit/write-string (next (map inc [1 2 3])))) "the seq next returns")
   (is (= '(2 3) (transit/read-string (transit/write-string (map inc [1 2])))))
-  (is (= {:a '(2 3)} (transit/read-string (transit/write-string {:a (map inc [1 2])}))) "nested"))
+  (is (= {:a '(2 3)} (transit/read-string (transit/write-string {:a (map inc [1 2])}))) "nested")
+  (is (= "[\"~#list\",[]]" (transit/write-string (map inc []))) "an empty lazy seq")
+  (is (= "[[1],[\"~#list\",[2]]]" (transit/write-string [[1] (map inc [1])])) "a vector stays an array beside a seq"))
 
 (deftest test-write-unsupported-names-the-phel-type
   (is (thrown-with-msg? \InvalidArgumentException
