@@ -21,6 +21,11 @@ final class RegexParserTest extends TestCase
         self::assertSame('/a\/b"c/', $this->parse('#"a/b\"c"')->getValue());
     }
 
+    public function test_parse_spells_the_empty_pattern_with_an_empty_group(): void
+    {
+        self::assertSame('/(?:)/', $this->parse('#""')->getValue());
+    }
+
     #[DataProvider('slashBackslashRuns')]
     public function test_parse_slash_after_backslashes(int $count): void
     {

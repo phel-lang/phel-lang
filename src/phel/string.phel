@@ -143,13 +143,22 @@ This is a convenience function for converting strings to character sequences. Pr
   (php/str_repeat s n))
 
 (defn- as-pattern
-  "Returns slash-delimited patterns as-is and wraps other strings as literals."
+  "Returns `match` as-is when it has the shape of a regex literal and wraps any
+  other string as a literal pattern. A regex literal `#\"...\"` is the plain
+  string `\"/.../\"` with every inner `/` escaped and no trailing flags, so only
+  a string that starts with `/`, ends with an unescaped `/`, has no unescaped
+  `/` between them and is longer than `//` reads as a regex. `\"//\"` and
+  `\"/usr/local/\"` are literal; `\"/local/\"` is still a regex (#4026)."
   [match]
-  (if (and
-       (> (php/mb_strlen match) 1)
-       (= "/" (php/substr match 0 1))
-       (= "/" (php/substr match -1 1)))
-    match
+  (if (php/str_starts_with match "/")
+    ;; Possessive, so a long pattern cannot exhaust the PCRE JIT stack.
+    (let [shape (php/preg_match #"(?s)\A/(?:[^\\/]++|\\.)++/\z" match)]
+      (cond
+        (php/=== 1 shape)     match
+        (php/=== false shape) (throw (new RuntimeException
+                                          (str "replace: cannot tell whether the match is a regex: "
+                                               (php/preg_last_error_msg))))
+        :else                 (format "/%s/" (php/preg_quote match "/"))))
     (format "/%s/" (php/preg_quote match "/"))))
 
 (defn- replace-by-lookup
@@ -236,7 +245,8 @@ This is a convenience function for converting strings to character sequences. Pr
 
 (defn replace
   "Replaces all instances of match with replacement in s. Plain string matches
-  are literal; use a regex literal for regular-expression matching. A function
+  are literal; use a regex literal for regular-expression matching. A string
+  shaped like a regex literal, such as `\"/a/\"`, is read as one. A function
   replacement receives each match and its groups as arguments. A map, set,
   keyword or other callable value is called with each match, or with the vector
   of the match and its groups, as in Clojure."
@@ -256,7 +266,8 @@ This is a convenience function for converting strings to character sequences. Pr
 
 (defn replace-first
   "Replaces the first instance of match with replacement in s. Plain string
-  matches are literal; use a regex literal for regular-expression matching. A function
+  matches are literal; use a regex literal for regular-expression matching. A string
+  shaped like a regex literal, such as `\"/a/\"`, is read as one. A function
   replacement receives the match and its groups as arguments. A map, set,
   keyword or other callable value is called with the match, or with the vector
   of the match and its groups, as in Clojure."

@@ -7,6 +7,7 @@
 (use Phel.Lang.NumericCoercion)
 (use Phel.Lang.PhelType)
 (use Phel.Lang.Ratio)
+(use Phel.Lang.RegexDelimiter)
 (use Phel.Lang.Seq)
 (use Phel.Lang.SourceLocationInterface)
 (use Phel.Shared.Printer.Printer)
@@ -27,17 +28,32 @@
 ;; ---------------
 
 (defn re-pattern
-  "Returns a PCRE pattern string from `s`. If `s` is already delimited, returns it as-is. Otherwise wraps in `/` delimiters."
+  "Returns a PCRE pattern string from `s`. A string already wrapped in matching
+  non-alphanumeric delimiters, such as `\"/a/\"` or `\"#a#\"`, is returned
+  unchanged; `phel.string/replace` reads it as a regex only when the delimiter
+  is `/` and no unescaped `/` is inside, so `\"#a#\"` and `\"/a/b/\"` replace as
+  literal text there. Any other string is wrapped in `/` delimiters with each
+  unescaped `/` escaped, as a regex literal is, so `(re-pattern \"a/b\")`
+  matches `a/b`. A body ending in a lone backslash would escape the closing
+  `/`, so it throws `InvalidArgumentException`; any other invalid body is
+  wrapped as given and PCRE reports it when the pattern is used. `\"\"` and
+  `\"//\"` give the empty regex `\"/(?:)/\"`."
   {:example "(re-pattern \"\\\\d+\") ; => \"/\\\\d+/\""
    :see-also ["re-find" "re-matches" "re-seq"]}
   [s]
   ;; Byte-oriented length and slicing: the delimiter checks consume byte indexes.
   (let [len (php/strlen s)]
-    (if (and (php/>= len 2)
-             (= (php/substr s 0 1) (php/substr s -1))
-             (not (php/ctype_alnum (php/substr s 0 1))))
+    (cond
+      ;; `//` reads as a literal string in `phel.string/replace` (#4026).
+      (php/=== "//" s) "/(?:)/"
+      (and (php/>= len 2)
+           (= (php/substr s 0 1) (php/substr s -1))
+           (not (php/ctype_alnum (php/substr s 0 1))))
       s
-      (str "/" s "/"))))
+      :else (let [problem (RegexDelimiter/delimiterProblem s)]
+              (if (php/=== nil problem)
+                (RegexDelimiter/wrap s)
+                (throw (new InvalidArgumentException (str "re-pattern: " problem))))))))
 
 (defn- check-regex-args
   "Throws unless `re` is a pattern string and `s` a string or Stringable
