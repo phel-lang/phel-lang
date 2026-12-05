@@ -7,11 +7,8 @@ namespace Phel\Lang\TagHandlers;
 use Phel\Lang\RegexDelimiter;
 use Phel\Lang\TagHandlerException;
 
-use function json_encode;
+use function addcslashes;
 use function sprintf;
-
-use const JSON_UNESCAPED_SLASHES;
-use const JSON_UNESCAPED_UNICODE;
 
 /**
  * Built-in handler for the `#regex "..."` tagged literal.
@@ -38,7 +35,7 @@ final readonly class RegexTagHandler extends AbstractStringTagHandler
         $delimited = RegexDelimiter::wrap($form);
         $problem = RegexDelimiter::compileError($delimited);
         if ($problem !== null) {
-            throw new TagHandlerException(sprintf('#regex: invalid pattern %s: %s', json_encode($form, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $problem));
+            throw new TagHandlerException(sprintf('#regex: invalid pattern %s: %s', '"' . addcslashes($form, '"\\') . '"', $problem));
         }
 
         return $delimited;
