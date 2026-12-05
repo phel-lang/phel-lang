@@ -307,6 +307,119 @@ final class PersistentListReleaseTest extends TestCase
         self::assertSame("kept 5000\n", $process->stdout);
     }
 
+    public function test_a_long_list_collected_in_a_garbage_cycle_is_freed_without_crashing(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-d', 'memory_limit=-1', '-r', <<<'PHP'
+            require $argv[1];
+            final class Owner
+            {
+                public $list;
+            }
+            $owner = new Owner();
+            $owner->list = \Phel::list(range(1, 300000))->cons($owner);
+            $owner = null;
+            gc_collect_cycles();
+            $next = \Phel::list(range(1, 2000));
+            $next = null;
+            echo 'freed';
+            PHP, $this->autoloadPath()]);
+
+        self::assertSame(0, $process->exitCode, $process->stderr);
+        self::assertSame('freed', $process->stdout);
+    }
+
+    public function test_errors_sharing_a_cause_or_wrapping_the_first_keep_a_finite_chain(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-r', <<<'PHP'
+            require $argv[1];
+            final class Element
+            {
+                public static ?Throwable $first = null;
+                public static ?Throwable $shared = null;
+                public function __construct(private string $mode) {}
+                public function __destruct()
+                {
+                    $error = match ($this->mode) {
+                        'shared' => new RuntimeException('shared-' . (self::$first === null ? 'one' : 'two'), 0, self::$shared),
+                        'wrap' => new RuntimeException(self::$first === null ? 'plain' : 'wrapper', 0, self::$first),
+                        default => null,
+                    };
+                    if ($error === null) {
+                        return;
+                    }
+                    self::$first ??= $error;
+                    throw $error;
+                }
+            }
+            $run = static function (string $mode): string {
+                Element::$first = null;
+                Element::$shared = new LogicException('cause');
+                $list = \Phel::list(array_map(
+                    static fn(int $i): Element => new Element(in_array($i, [1500, 4000], true) ? $mode : ''),
+                    range(1, 5000),
+                ));
+                try {
+                    $list = null;
+                } catch (Throwable $e) {
+                    $messages = [];
+                    for ($link = $e, $steps = 0; $link !== null && $steps < 20; $link = $link->getPrevious(), ++$steps) {
+                        $messages[] = $link->getMessage();
+                    }
+                    sort($messages);
+                    return implode(' ', $messages);
+                }
+                return 'nothing thrown';
+            };
+            echo $run('shared'), "\n", $run('wrap'), "\n";
+            PHP, $this->autoloadPath()]);
+
+        self::assertSame(0, $process->exitCode, $process->stderr);
+        self::assertSame("cause shared-one shared-two\nplain wrapper\n", $process->stdout);
+    }
+
+    public function test_an_element_error_from_a_drain_during_a_build_waits_for_the_next_release(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-r', <<<'PHP'
+            require $argv[1];
+            final class Pause
+            {
+                public function __destruct()
+                {
+                    Fiber::suspend();
+                }
+            }
+            final class Thrower
+            {
+                public function __destruct()
+                {
+                    throw new RuntimeException('late');
+                }
+            }
+            $fiber = new Fiber(static function (): void {
+                $list = \Phel::list([...range(1, 2000), new Pause(), ...range(1, 2500), new Thrower(), ...range(1, 499)]);
+                $list = null;
+            });
+            $fiber->start();
+            $fiber = null;
+            try {
+                $built = \Phel::list(range(1, 2048));
+                echo 'built ', count($built), "\n";
+            } catch (Throwable $e) {
+                echo 'build threw ', $e->getMessage(), "\n";
+            }
+            try {
+                $released = \Phel::list(range(1, 1100));
+                $released = null;
+                echo "release threw nothing\n";
+            } catch (RuntimeException $e) {
+                echo 'release threw ', $e->getMessage(), "\n";
+            }
+            PHP, $this->autoloadPath()]);
+
+        self::assertSame(0, $process->exitCode, $process->stderr);
+        self::assertSame("built 2048\nrelease threw late\n", $process->stdout);
+    }
+
     private function autoloadPath(): string
     {
         return dirname(__DIR__, 6) . '/vendor/autoload.php';
