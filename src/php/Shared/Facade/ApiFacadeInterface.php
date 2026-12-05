@@ -41,11 +41,13 @@ interface ApiFacadeInterface
      * The `phel doc --format=json` matches: functions whose `namespace/name`
      * is similar to `$search`, best match first. An empty search matches all.
      *
-     * @param list<string> $namespaces as `phel doc --ns` takes them; empty means all
+     * @param list<string> $namespaces     as `phel doc --ns` takes them; empty means the standard library
+     * @param list<string> $alsoNamespaces with an empty `$namespaces`, full names searched beside the standard
+     *                                     library, such as a project's: the search loads them itself
      *
      * @return list<FunctionDoc>
      */
-    public function searchFunctionDocs(string $search, array $namespaces = []): array;
+    public function searchFunctionDocs(string $search, array $namespaces = [], array $alsoNamespaces = []): array;
 
     /**
      * @return list<string>

@@ -40,8 +40,8 @@ The docs tree syncs file by file. A re-run writes only what is new or has change
 ## MCP server (`--mcp`)
 
 `--mcp` also registers `phel mcp`, an experimental server that gives agents typed tools for eval, tests, lint, docs and
-navigation (list and shell fallbacks: [`../mcp-tools.md`](../mcp-tools.md)). It is opt-in: the `eval` and `test` tools
-run project code, and a tool such as `claude -p` starts a project server without asking.
+navigation (list and shell fallbacks: [`../mcp-tools.md`](../mcp-tools.md)). It is opt-in: `eval`, `test`, `lint`, `analyze`
+and `doc` run project code, and a tool such as `claude -p` starts a project server without asking.
 
 | Platform | File | Entry |
 |----------|------|-------|

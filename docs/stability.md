@@ -304,7 +304,7 @@ Not covered, free to change in any release:
 - Symfony's `help`, `list` and `completion` and its global options, and the
   Gacela commands `cache:warm`, `debug:*`, `list:modules`, `profile:report` and
   `validate:config`. They follow those projects.
-- The hidden worker commands `_test-worker`, `_mutate-worker` and `_mcp-eval-worker`.
+- The hidden worker commands `_test-worker`, `_mutate-worker` and `_mcp-worker`.
 - `phel mcp`, experimental: its tools, their arguments and results, and the
   MCP revisions it serves ([details](cli-reference.md#phel-mcp)).
 - `profile --format=json`.

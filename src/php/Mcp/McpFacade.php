@@ -6,6 +6,7 @@ namespace Phel\Mcp;
 
 use Gacela\Framework\AbstractFacade;
 use Gacela\Framework\ServiceResolver\ServiceMap;
+use Phel\Mcp\Infrastructure\Transport\ServerShutdown;
 
 /**
  * @internal
@@ -21,22 +22,25 @@ final class McpFacade extends AbstractFacade
      * @param resource $input
      * @param resource $output
      */
-    public function serve($input, $output): void
+    public function serve($input, $output, ?ServerShutdown $shutdown = null): void
     {
         $this->getFactory()
             ->createStdioServer()
-            ->serve($input, $output);
+            ->serve($input, $output, $shutdown);
     }
 
     /**
-     * The child side of the `eval` tool: evaluate once and describe the result.
+     * The child side of a tool that loads or runs project code: one task
+     * (`eval`, `analyze`, `doc`) in a fresh `_mcp-worker` process.
+     *
+     * @param array<string, mixed> $arguments
      *
      * @return array<string, mixed>
      */
-    public function evaluate(string $code): array
+    public function runWorkerTask(string $task, array $arguments): array
     {
         return $this->getFactory()
-            ->createEvalWorker()
-            ->evaluate($code);
+            ->createWorkerTasks()
+            ->run($task, $arguments);
     }
 }

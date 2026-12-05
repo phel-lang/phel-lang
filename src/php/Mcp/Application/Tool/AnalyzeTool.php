@@ -4,24 +4,25 @@ declare(strict_types=1);
 
 namespace Phel\Mcp\Application\Tool;
 
+use Phel\Mcp\Application\WorkerTasks;
 use Phel\Mcp\Domain\Tool\CancellationToken;
 use Phel\Mcp\Domain\Tool\InvalidToolArgumentException;
 use Phel\Mcp\Domain\Tool\ToolArguments;
 use Phel\Mcp\Domain\Tool\ToolInterface;
 use Phel\Mcp\Domain\Tool\ToolResult;
-use Phel\Shared\Api\Diagnostic;
-use Phel\Shared\Facade\ApiFacadeInterface;
+use Phel\Mcp\McpConfig;
 
-use function array_map;
 use function file_get_contents;
 use function is_file;
 use function realpath;
 use function sprintf;
 
 /**
- * Semantic analysis in process, through the same `analyzeDaemonSource` call
- * `api-daemon` answers `analyzeSource` with. Diagnostics are the answer: an
- * error diagnostic is not a failed call.
+ * Semantic analysis through the same `analyzeDaemonSource` call `api-daemon`
+ * answers `analyzeSource` with. It loads the file's dependencies, which runs
+ * their top-level code, so it runs in a `_mcp-worker` child with a deadline
+ * (ADR 0024). Diagnostics are the answer: an error diagnostic is not a
+ * failed call.
  *
  * @internal
  */
@@ -30,7 +31,7 @@ final readonly class AnalyzeTool implements ToolInterface
     public const string NAME = 'analyze';
 
     public function __construct(
-        private ApiFacadeInterface $apiFacade,
+        private WorkerClient $worker,
     ) {}
 
     public function name(): string
@@ -46,13 +47,13 @@ final readonly class AnalyzeTool implements ToolInterface
             'description' => 'Run semantic analysis without evaluating definitions and return the diagnostics (unresolved symbols, '
                 . 'arity errors, ...): code, severity, message, uri, 1-based startLine/startCol/endLine/endCol, errorCode, '
                 . "suggestions and fix. Pass source and uri for unsaved text, or path for a file on disk. The file's "
-                . 'dependencies are loaded, so project code runs while they load.',
+                . 'dependencies are loaded, so their top-level code runs, in a child process with a deadline.',
             'inputSchema' => ToolSchema::object([
                 'source' => ToolSchema::string('Phel source text to analyze. Requires uri.'),
                 'uri' => ToolSchema::string('Path or URI the source belongs to; diagnostics report it, and it locates the namespace.'),
                 'path' => ToolSchema::string('A .phel file to analyze instead of source, relative to the project directory.'),
             ]),
-            'annotations' => ToolSchema::annotations('Analyze Phel source', true),
+            'annotations' => ToolSchema::annotations('Analyze Phel source', false),
         ];
     }
 
@@ -60,11 +61,12 @@ final readonly class AnalyzeTool implements ToolInterface
     {
         [$source, $uri] = $this->input($arguments);
 
-        $diagnostics = $this->apiFacade->analyzeDaemonSource($source, $uri);
+        $timeout = McpConfig::ANALYZE_TIMEOUT_SECONDS;
+        [$outcome, $payload] = $this->worker->run(WorkerTasks::ANALYZE, ['source' => $source, 'uri' => $uri], $timeout, $cancellation);
 
-        return ToolResult::success([
-            'diagnostics' => array_map(static fn(Diagnostic $d): array => $d->toArray(), $diagnostics),
-        ]);
+        return ProcessFailure::unfinished($outcome, 'Analysis', $timeout)
+            ?? WorkerResult::of($payload)
+            ?? ProcessFailure::noResult($outcome, 'The analysis process');
     }
 
     /**

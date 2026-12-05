@@ -19,9 +19,11 @@ use Phel\Mcp\Application\Tool\LintTool;
 use Phel\Mcp\Application\Tool\ReferencesTool;
 use Phel\Mcp\Application\Tool\ResolveTool;
 use Phel\Mcp\Application\Tool\TestTool;
+use Phel\Mcp\Application\Tool\WorkerClient;
 use Phel\Mcp\Application\ToolRegistry;
+use Phel\Mcp\Application\WorkerTasks;
 use Phel\Mcp\Domain\Process\PhelProcessRunnerInterface;
-use Phel\Mcp\Infrastructure\Command\McpEvalWorkerCommand;
+use Phel\Mcp\Infrastructure\Command\McpWorkerCommand;
 use Phel\Mcp\Infrastructure\Process\PhelChildProcessRunner;
 use Phel\Mcp\Infrastructure\Transport\StdioServer;
 use Phel\Shared\Facade\ApiFacadeInterface;
@@ -56,16 +58,17 @@ final class McpFactory extends AbstractFactory
     public function createToolRegistry(): ToolRegistry
     {
         $runner = $this->createProcessRunner();
+        $worker = new WorkerClient($runner, McpWorkerCommand::COMMAND_NAME);
         $index = $this->createProjectIndexCache();
         $api = $this->getApiFacade();
 
         return new ToolRegistry([
-            new EvalTool($runner, McpEvalWorkerCommand::COMMAND_NAME),
+            new EvalTool($worker),
             new TestTool($runner, new JunitSummary()),
             new LintTool($runner),
             new ExplainTool($runner),
-            new DocTool($api),
-            new AnalyzeTool($api),
+            new DocTool($worker),
+            new AnalyzeTool($worker),
             new ResolveTool($api, $index),
             new ReferencesTool($api, $index),
             new CompleteTool($api, $index),
@@ -82,9 +85,9 @@ final class McpFactory extends AbstractFactory
         return new ProjectIndexCache($this->getApiFacade(), $this->getCommandFacade());
     }
 
-    public function createEvalWorker(): EvalWorker
+    public function createWorkerTasks(): WorkerTasks
     {
-        return new EvalWorker($this->getRunFacade());
+        return new WorkerTasks(new EvalWorker($this->getRunFacade()), $this->getApiFacade(), $this->getRunFacade());
     }
 
     public function getApiFacade(): ApiFacadeInterface

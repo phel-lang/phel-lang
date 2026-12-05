@@ -52,6 +52,26 @@ final class FunctionDocSearch
     }
 
     /**
+     * The namespaces a search loads: the `--ns` names when given; else, when
+     * `$alsoNamespaces` names some, the standard library and those; else none,
+     * which means the standard library.
+     *
+     * @param list<string> $namespaces
+     * @param list<string> $alsoNamespaces
+     * @param list<string> $standardLibrary
+     *
+     * @return list<string>
+     */
+    public static function searchedNamespaces(array $namespaces, array $alsoNamespaces, array $standardLibrary): array
+    {
+        if ($namespaces !== [] || $alsoNamespaces === []) {
+            return self::normalizeNamespaces($namespaces);
+        }
+
+        return [...$standardLibrary, ...$alsoNamespaces];
+    }
+
+    /**
      * @param list<PhelFunction> $phelFunctions
      *
      * @return list<FunctionDoc>
