@@ -8,6 +8,8 @@
   (:use Phel.Lang.Collections.Map.MapEntry)
   (:use Phel.Lang.Collections.Map.PersistentMapInterface)
   (:use Phel.Lang.Collections.Queue.PersistentQueue)
+  (:use Phel.Lang.Collections.SortedMap.PersistentSortedMap)
+  (:use Phel.Lang.Collections.SortedSet.PersistentSortedSet)
   (:use Phel.Lang.ConcatInterface)
   (:use Phel.Lang.FirstInterface)
   (:use Phel.Lang.Seq)

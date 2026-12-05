@@ -54,6 +54,9 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
      */
     private mixed $realized = null;
 
+    /** Built by {@see self::fromCons()}: its metadata is the cell's. */
+    private bool $wrapsCell = false;
+
     private static ?Closure $noThunk = null;
 
     /**
@@ -400,7 +403,7 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
      * A `LazySeq` already realized to `$cell`, holding no thunk: a closure
      * that captures the cell costs more memory than the cell itself. It takes
      * the cell's metadata, so `rest` of a `cons` onto the cell reads as the
-     * cell, as in Clojure.
+     * cell, as in Clojure, and `next` returns the cell itself.
      *
      * @internal only `Cons::cons()` builds one
      *
@@ -416,8 +419,38 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
         $lazy = new self($hasher, $equalizer, self::$noThunk ??= static fn(): null => null, $cell->getMeta());
         $lazy->fn = null;
         $lazy->realized = $cell;
+        $lazy->wrapsCell = true;
 
         return $lazy;
+    }
+
+    /**
+     * The `Cons` cell this seq is realized to, directly or through one
+     * {@see self::fromCons()} wrapper, or `null` when it is not realized yet
+     * or realized to another seq. Realizes nothing.
+     *
+     * @internal only `Cons::fromCdr()` reads it, so `next` hands back that cell
+     *
+     * @return Cons<T>|null
+     */
+    public function realizedCell(): ?Cons
+    {
+        if ($this->fn !== null) {
+            return null;
+        }
+
+        $cell = $this->realized;
+        if ($cell instanceof self && $cell->wrapsCell) {
+            $cell = $cell->realized;
+        }
+
+        if (!$cell instanceof Cons) {
+            return null;
+        }
+
+        /** @var Cons<T> $cell */
+
+        return $cell;
     }
 
     /**
@@ -636,6 +669,14 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
     public function withMeta(?PersistentMapInterface $meta): static
     {
         if ($this->fn === null) {
+            // `next` hands back the wrapped cell, so the new metadata goes on a copy of it.
+            if ($this->wrapsCell && $this->realized instanceof Cons) {
+                /** @var static $rewrapped */
+                $rewrapped = self::fromCons($this->hasher, $this->equalizer, $this->realized->withMeta($meta));
+
+                return $rewrapped;
+            }
+
             $clone = clone $this;
             $clone->meta = $meta;
 

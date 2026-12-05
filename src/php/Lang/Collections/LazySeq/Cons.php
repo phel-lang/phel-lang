@@ -116,6 +116,12 @@ final class Cons extends AbstractType implements SeqInterface, ConsInterface, Co
         // A nil head does not end the sequence (#3451): only a cdr that yields
         // nothing does, and that probe pulls one element.
         $head = $cdr->first();
+        // As Clojure's `(seq lazy)`: a tail realized to a cell is that cell,
+        // metadata included.
+        if ($cdr instanceof LazySeq && ($cell = $cdr->realizedCell()) instanceof self) {
+            return $cell;
+        }
+
         if ($head === null && Seq::isEmpty($cdr)) {
             return null;
         }

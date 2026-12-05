@@ -103,6 +103,7 @@ These return `nil` or a benign value where Clojure throws.
 | `associative?` | `true` for a PHP array, and for `(seq "ab")`, which is the vector `["a" "b"]` |
 | `descendants` | `nil` for a PHP class, `(descendants stdClass)` among them, rather than a throw |
 | `peek` | lenient on maps (`nil`), lists, seq views, cons and lazy seqs (head), strings (last char). A seq view such as `(seq [2 3])` gives its head, `2`, where Clojure throws. Throws only for sets and non-seqable scalars |
+| `walk`, `postwalk`, `prewalk` | a walker cannot tell a map entry from a two-element vector value: the entry is a plain `[k v]` vector and `map-entry?` is true for both, so `(postwalk #(if (and (vector? %) (not (map-entry? %))) (apply list %) %) {:a [1 2]})` leaves `[1 2]` alone, where Clojure returns `{:a (1 2)}` ([#4040](https://github.com/phel-lang/phel-lang/issues/4040)) |
 | `empty` | a seq view, lazy seq or `Cons` gives `()` carrying the input's metadata, as a list does; Clojure gives `()` without it. A map entry gives `[]`, as a two-element vector does: `(empty (first {:a 1}))` is `[]` where Clojure returns `nil`. `seq`, `map`, `find` and `sort` over a map yield plain vectors, so `nil` only for the typed entry would depend on how the entry was obtained |
 | `rest` | a map entry gives a vector, as `rest` on a vector does: `(rest (first {:a 1}))` is `[1]` where Clojure returns the seq `(1)`. So `(conj (rest e) 9)` is `[1 9]`, not `(9 1)` |
 | `empty?` | `(empty? 0)` is `true` while `(seq 0)` throws, so it is not `(not (seq x))` for scalars. `(empty? 0.0)` and `(empty? 5)` are `false`; `true` and a keyword throw |
@@ -196,6 +197,7 @@ says otherwise, this holds for a vector, list, set, map or lazy seq input.
 | `rest`, `next`, `nthrest`, `take-last` | on a vector, a result that drops elements carries its metadata, where Clojure returns `nil`. On a list, set, map or lazy seq it carries none, as in Clojure |
 | `map`, `interleave`, `mapcat` with several collections | only the first collection's metadata is carried: `(meta (map + [1 2] v))` and `(meta (interleave [4 5 6] v))` are `nil` when only `v` has metadata. `mapcat` with two or more collections carries none, even when the first has metadata |
 | `cons` | onto a list, it keeps the list's metadata and returns a list: `(meta (cons 0 (with-meta '(1) {:a 1})))` is `{:a 1}` and `(list? (cons 0 '(1)))` is `true`, where Clojure returns a `Cons` seq with no metadata |
+| `next` of `cons` onto a chunked seq | a `range` or other chunked seq counts as a lazy seq, so `next` returns a new seq without its metadata: `(meta (next (cons 0 (with-meta (range 5) {:a 1}))))` is `nil`, where Clojure returns the `range` itself with `{:a 1}`. Onto a list or the seq `next` returns from a lazy seq, `next` returns that seq, metadata included, as in Clojure |
 | `pop` on a subvec | popping the last element keeps the subvec's metadata: `(meta (pop (with-meta (subvec [1 2] 0 1) {:a 1})))` is `{:a 1}`, where Clojure returns `PersistentVector.EMPTY` with no metadata |
 | `doall` | on a seq or list, it returns a realized vector, where Clojure returns its argument, realized. The vector keeps the input's metadata, so `(meta (doall (with-meta '(1 2) {:a 1})))` is `{:a 1}` in both languages |
 
@@ -212,7 +214,8 @@ These rows are pinned in this repository, in `tests/phel/core/meta.phel`:
 `associative-functions-preserve-meta`, `vector-only-functions-preserve-meta`,
 `multi-collection-meta-comes-from-the-first`, `functions-that-carry-no-meta`,
 `cons-onto-a-list-keeps-meta`, `pop-to-empty-preserves-meta` and
-`doall-preserves-meta`.
+`doall-preserves-meta`. The `next` of `cons` row is pinned in
+`tests/phel/core/cons-cell-seq-ops.phel`.
 
 ## 8. Host interop
 
@@ -494,7 +497,7 @@ pinned in this repository instead: `tests/phel/core/control-structures.phel`
 | refs and agents | not implemented: `ref` and `agent` do not resolve, so `add-watch` takes an atom or a var |
 | Pattern objects | a regex literal is a PHP pattern string, so `(= #"a" #"a")` is `true` (matches Basilisp) and `string?` is true for it. Which string a literal compiles to is not promised. `phel.string/replace` reads a string as a regex only when it has a literal's shape (see "Regex replacement strings follow PHP"). A distinct regex type is proposed for 2.0 ([#4027](https://github.com/phel-lang/phel-lang/issues/4027)) |
 | `deftype` and `defrecord` names as class objects | the name is the positional constructor fn, so `(Point 1 2)` builds one, as every `defstruct` user relies on. In a class position it reads as the class: `(new Point 1 2)`, `(instance? Point p)` and `(php/instanceof p Point)` work. As a value it stays the fn ([#3959](https://github.com/phel-lang/phel-lang/issues/3959)) |
-| record extension map | a record holds only its fields. `(assoc r :z 1)` throws `InvalidArgumentException` and `(map->R {:a 1 :z 2})` ignores `:z`; Clojure keeps the extra key in the record's extension map. `map->R` keeps ignoring it because code passes wider maps, such as database rows ([#3959](https://github.com/phel-lang/phel-lang/issues/3959)) |
+| record extension map | a record holds only its fields. `(assoc r :z 1)` throws `InvalidArgumentException` and `(map->R {:a 1 :z 2})` ignores `:z`; Clojure keeps the extra key in the record's extension map. `map->R` keeps ignoring it because code passes wider maps, such as database rows. For the same reason `phel.walk` turns a struct into a hash map when a walker returns a key that is not a field: `(postwalk-replace {:x :z} (point 1 2))` is the hash map `{:x 1 :y 2 :z 1}`, where Clojure returns a record with `:z` in its extension map ([#3959](https://github.com/phel-lang/phel-lang/issues/3959) [#4040](https://github.com/phel-lang/phel-lang/issues/4040)) |
 | `:extend-via-metadata` order | a metadata implementation wins over every other one. Clojure tries an inline `deftype`/`reify` method first; Phel registers inline methods the same way as `extend-type`, so it cannot tell them apart ([#3959](https://github.com/phel-lang/phel-lang/issues/3959)) |
 | Unbound vars | `declare` and `(def x)` bind `nil`, so `(bound? #'x)` is `true` and a later `(defonce x v)` keeps `nil`. Write `(def x v)` after a `declare`. A declared name keeps its value when the namespace loads again, which is what `defonce` relies on, and telling "declared" from "defined as nil" would need a var state the registry does not have ([#3961](https://github.com/phel-lang/phel-lang/issues/3961)) |
 
