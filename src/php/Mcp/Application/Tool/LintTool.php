@@ -50,11 +50,12 @@ final readonly class LintTool implements ToolInterface
             'title' => 'Lint Phel code',
             'description' => 'Run `phel lint` on the given files or directories (default: the configured source directories) and '
                 . 'return its diagnostics unchanged: code, severity, message, uri, 1-based startLine/startCol/endLine/endCol, '
-                . 'errorCode, suggestions and fix. An empty list means clean.',
+                . 'errorCode, suggestions and fix. An empty list means clean. Lint loads required namespaces, so their '
+                . 'top-level code runs, in a child process with a deadline.',
             'inputSchema' => ToolSchema::object([
                 'paths' => ToolSchema::stringList('Files or directories to lint, relative to the project directory.'),
             ]),
-            'annotations' => ToolSchema::annotations('Lint Phel code', true),
+            'annotations' => ToolSchema::annotations('Lint Phel code', false),
         ];
     }
 

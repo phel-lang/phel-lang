@@ -8,6 +8,7 @@ use JsonException;
 use Phel\Mcp\Application\McpRequestHandler;
 use Phel\Mcp\Domain\Protocol\JsonRpcError;
 use Phel\Mcp\Domain\Tool\CancellationToken;
+use Phel\Mcp\McpConfig;
 use Phel\Shared\StandardError;
 
 use function fflush;
@@ -44,16 +45,19 @@ final readonly class StdioServer
     ) {}
 
     /**
+     * Serves until stdin closes or `$shutdown` records a termination signal.
+     *
      * @param resource $input
      * @param resource $output
      */
-    public function serve($input, $output): void
+    public function serve($input, $output, ?ServerShutdown $shutdown = null): void
     {
         $reader = new LineReader($input);
+        $shutdown ??= new ServerShutdown(McpConfig::INPUT_CLOSED_GRACE_SECONDS);
 
-        StandardError::redirectEcho(function () use ($reader, $output): void {
-            while (($line = $reader->nextLine()) !== null) {
-                $this->serveLine($line, $reader, $output);
+        StandardError::redirectEcho(function () use ($reader, $output, $shutdown): void {
+            while ($shutdown->signalled() === null && ($line = $reader->nextLine()) !== null) {
+                $this->serveLine($line, $reader, $output, $shutdown);
             }
         });
     }
@@ -61,7 +65,7 @@ final readonly class StdioServer
     /**
      * @param resource $output
      */
-    private function serveLine(string $line, LineReader $reader, $output): void
+    private function serveLine(string $line, LineReader $reader, $output, ServerShutdown $shutdown): void
     {
         if (trim($line) === '') {
             return;
@@ -76,15 +80,24 @@ final readonly class StdioServer
         }
 
         $id = is_array($message) ? ($message['id'] ?? null) : null;
+        // Running work stops when the client cancels this request (no reply,
+        // per the spec), on a termination signal, or once closed stdin's
+        // grace is over (the reply then says the work was stopped).
         $cancelled = false;
         $cancellation = is_string($id) || is_int($id)
-            ? CancellationToken::from(static function () use ($reader, $id, &$cancelled): bool {
-                return $cancelled = $cancelled || $reader->hasCancellation($id);
+            ? CancellationToken::from(static function () use ($reader, $id, $shutdown, &$cancelled): bool {
+                $cancelled = $cancelled || $reader->hasCancellation($id);
+                if ($reader->isClosed()) {
+                    $shutdown->noteInputClosed();
+                }
+
+                return $cancelled || $shutdown->stopsWork();
             })
             : CancellationToken::none();
 
+        $shutdown->beginRequest();
         $response = $this->handler->handle($message, $cancellation);
-        if ($response !== null && !$cancelled) {
+        if ($response !== null && !$cancelled && $shutdown->signalled() === null) {
             $this->write($output, $response);
         }
     }

@@ -39,9 +39,12 @@ use const SEEK_SET;
  * - The deadline is a poll loop and `proc_terminate()`, never pcntl, so it
  *   works on Windows. A child that ignores SIGTERM gets SIGKILL.
  * - The child also carries `max_execution_time`, a few seconds past the
- *   deadline, so a busy loop still ends when the server itself is killed
- *   and nobody is left to poll. `bin/phel` keeps user `-d` flags across its
- *   OPcache re-exec.
+ *   deadline, as a backstop when the server dies without stopping it
+ *   (SIGKILL, or any signal without ext-pcntl, as on Windows). It counts
+ *   CPU time on Linux and macOS, so a child that sleeps or waits on I/O
+ *   outlives a killed server. `bin/phel` keeps user `-d` flags across its
+ *   OPcache re-exec when it can read its own command line; the MCP worker
+ *   also sets the limit itself from its request file.
  * - The child runs without the OPcache re-exec breadcrumb, so it re-execs
  *   with the file cache of its own, as a standalone `phel` call would.
  *

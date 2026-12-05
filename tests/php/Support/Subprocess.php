@@ -17,6 +17,7 @@ use function proc_close;
 use function proc_open;
 use function stream_select;
 use function stream_set_blocking;
+use function substr_count;
 
 /**
  * Runs a child process and reads stdout and stderr together.
@@ -34,15 +35,18 @@ final readonly class Subprocess
     ) {}
 
     /**
-     * @param list<string>|string        $command a list runs without a shell
-     * @param string|null                $stdin   null inherits the parent's stdin
-     * @param array<string, string>|null $env     null inherits the parent's environment
+     * @param list<string>|string        $command              a list runs without a shell
+     * @param string|null                $stdin                null inherits the parent's stdin
+     * @param array<string, string>|null $env                  null inherits the parent's environment
+     * @param int|null                   $closeStdinAfterLines keep stdin open until stdout holds this many lines,
+     *                                                         for a server that treats closed stdin as shutdown
      */
     public static function run(
         array|string $command,
         ?string $cwd = null,
         ?string $stdin = null,
         ?array $env = null,
+        ?int $closeStdinAfterLines = null,
     ): self {
         $descriptors = [1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
         if ($stdin !== null) {
@@ -54,23 +58,29 @@ final readonly class Subprocess
             throw new RuntimeException('proc_open failed for: ' . (is_array($command) ? implode(' ', $command) : $command));
         }
 
+        $openStdin = null;
         if ($stdin !== null) {
             fwrite($pipes[0], $stdin);
-            fclose($pipes[0]);
+            if ($closeStdinAfterLines === null) {
+                fclose($pipes[0]);
+            } else {
+                $openStdin = $pipes[0];
+            }
         }
 
-        [$stdout, $stderr] = self::drain($pipes[1], $pipes[2]);
+        [$stdout, $stderr] = self::drain($pipes[1], $pipes[2], $openStdin, $closeStdinAfterLines ?? 0);
 
         return new self(proc_close($process), $stdout, $stderr);
     }
 
     /**
-     * @param resource $stdoutPipe
-     * @param resource $stderrPipe
+     * @param resource      $stdoutPipe
+     * @param resource      $stderrPipe
+     * @param resource|null $openStdin  closed once stdout holds `$closeAfterLines` lines, or at its end
      *
      * @return array{string, string}
      */
-    private static function drain($stdoutPipe, $stderrPipe): array
+    private static function drain($stdoutPipe, $stderrPipe, $openStdin, int $closeAfterLines): array
     {
         $open = [1 => $stdoutPipe, 2 => $stderrPipe];
         $output = [1 => '', 2 => ''];
@@ -97,6 +107,15 @@ final readonly class Subprocess
                     unset($open[$fd]);
                 }
             }
+
+            if (is_resource($openStdin) && (substr_count($output[1], "\n") >= $closeAfterLines || !isset($open[1]))) {
+                fclose($openStdin);
+                $openStdin = null;
+            }
+        }
+
+        if (is_resource($openStdin)) {
+            fclose($openStdin);
         }
 
         return [$output[1], $output[2]];

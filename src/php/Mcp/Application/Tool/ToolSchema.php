@@ -81,8 +81,11 @@ final class ToolSchema
     }
 
     /**
-     * Tool annotations. A read-only tool does not modify its environment and
-     * works on the project alone (`openWorldHint` false).
+     * Tool annotations. Read-only is for a tool that provably runs no project
+     * code (it reads source text or a catalog): it does not modify its
+     * environment and works on the project alone (`openWorldHint` false). A
+     * tool that loads or evaluates project code can do whatever that code
+     * does, so it carries the defaults of an open, destructive tool.
      *
      * @return array<string, bool|string>
      */

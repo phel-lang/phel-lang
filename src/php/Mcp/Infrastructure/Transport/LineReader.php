@@ -7,12 +7,14 @@ namespace Phel\Mcp\Infrastructure\Transport;
 use JsonException;
 use ValueError;
 
+use function feof;
 use function fread;
 use function is_array;
 use function json_decode;
 use function rtrim;
 use function str_contains;
 use function stream_select;
+use function stream_set_blocking;
 use function strpos;
 use function substr;
 
@@ -34,7 +36,11 @@ final class LineReader
 
     private bool $eof = false;
 
-    /** stream_select() does not support every stream (pipes on Windows); then nothing is read ahead. */
+    /**
+     * stream_select() does not support every stream (php://memory); then
+     * nothing is read ahead. How it behaves on Windows pipes is unverified,
+     * so a read ahead never blocks: it reads only what is there.
+     */
     private bool $canPoll = true;
 
     /**
@@ -91,6 +97,15 @@ final class LineReader
         return false;
     }
 
+    /**
+     * Whether the client closed the stream, as far as reading ahead has seen.
+     * Lines read before the end may still be waiting in the buffer.
+     */
+    public function isClosed(): bool
+    {
+        return $this->eof;
+    }
+
     private function cancels(string $line, int|string $requestId): bool
     {
         try {
@@ -127,7 +142,28 @@ final class LineReader
         }
 
         if ($ready > 0) {
-            $this->read();
+            $this->readAvailable();
+        }
+    }
+
+    /**
+     * A read that returns at once: select may report a stream ready that has
+     * nothing to read, and a blocking read would then stall the deadline loop
+     * it runs in.
+     */
+    private function readAvailable(): void
+    {
+        stream_set_blocking($this->stream, false);
+        try {
+            $chunk = @fread($this->stream, self::CHUNK_BYTES);
+        } finally {
+            stream_set_blocking($this->stream, true);
+        }
+
+        if ($chunk !== false && $chunk !== '') {
+            $this->buffer .= $chunk;
+        } elseif (feof($this->stream)) {
+            $this->eof = true;
         }
     }
 
@@ -135,7 +171,8 @@ final class LineReader
     {
         $chunk = @fread($this->stream, self::CHUNK_BYTES);
         if ($chunk === false || $chunk === '') {
-            // A blocking read returns nothing only at the end of the stream.
+            // A blocking read returns nothing at the end of the stream, or
+            // when a termination signal interrupts it: the server stops then.
             $this->eof = true;
 
             return;

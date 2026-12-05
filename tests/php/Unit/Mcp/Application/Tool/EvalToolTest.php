@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Mcp\Application\Tool;
 
 use Phel\Mcp\Application\Tool\EvalTool;
+use Phel\Mcp\Application\Tool\WorkerClient;
 use Phel\Mcp\Domain\Process\ProcessOutcome;
 use Phel\Mcp\Domain\Tool\CancellationToken;
 use Phel\Mcp\Domain\Tool\InvalidToolArgumentException;
@@ -14,23 +15,26 @@ use PHPUnit\Framework\TestCase;
 use function file_get_contents;
 use function file_put_contents;
 use function is_file;
+use function json_decode;
 use function str_repeat;
+
+use const JSON_THROW_ON_ERROR;
 
 final class EvalToolTest extends TestCase
 {
     public function test_it_passes_the_code_through_a_file_and_returns_the_worker_result(): void
     {
-        $seenCode = '';
-        $runner = new FakePhelProcessRunner(static function (array $arguments) use (&$seenCode): ProcessOutcome {
-            $seenCode = (string) file_get_contents($arguments[1]);
+        $request = [];
+        $runner = new FakePhelProcessRunner(static function (array $arguments) use (&$request): ProcessOutcome {
+            $request = json_decode((string) file_get_contents($arguments[1]), true, 512, JSON_THROW_ON_ERROR);
             file_put_contents($arguments[2], '{"success":true,"value":"3","output":"hi\n"}');
 
             return new ProcessOutcome(0, '', '');
         });
 
-        $result = new EvalTool($runner, '_worker')->call(new ToolArguments(['code' => '(+ 1 2)']), CancellationToken::none());
+        $result = new EvalTool(new WorkerClient($runner, '_worker'))->call(new ToolArguments(['code' => '(+ 1 2)']), CancellationToken::none());
 
-        self::assertSame('(+ 1 2)', $seenCode);
+        self::assertSame(['task' => 'eval', 'arguments' => ['code' => '(+ 1 2)'], 'timeLimitSeconds' => 35], $request);
         self::assertSame('_worker', $runner->calls[0]['arguments'][0]);
         self::assertSame(30, $runner->calls[0]['timeout']);
         self::assertFalse($result->isError);
@@ -47,7 +51,7 @@ final class EvalToolTest extends TestCase
             return new ProcessOutcome(0, '', '');
         });
 
-        $result = new EvalTool($runner, '_worker')->call(new ToolArguments(['code' => '(g 1)']), CancellationToken::none());
+        $result = new EvalTool(new WorkerClient($runner, '_worker'))->call(new ToolArguments(['code' => '(g 1)']), CancellationToken::none());
 
         self::assertTrue($result->isError);
         self::assertSame('PHEL001', $result->payload['errorCode']);
@@ -61,7 +65,7 @@ final class EvalToolTest extends TestCase
             return new ProcessOutcome(0, 'a', '');
         });
 
-        $result = new EvalTool($runner, '_worker')->call(new ToolArguments(['code' => 'x']), CancellationToken::none());
+        $result = new EvalTool(new WorkerClient($runner, '_worker'))->call(new ToolArguments(['code' => 'x']), CancellationToken::none());
 
         self::assertSame('ab', $result->payload['output']);
     }
@@ -74,7 +78,7 @@ final class EvalToolTest extends TestCase
             return new ProcessOutcome(0, '', '');
         });
 
-        $result = new EvalTool($runner, '_worker')->call(new ToolArguments(['code' => 'x']), CancellationToken::none());
+        $result = new EvalTool(new WorkerClient($runner, '_worker'))->call(new ToolArguments(['code' => 'x']), CancellationToken::none());
 
         self::assertStringEndsWith("\n[4464 bytes cut]", (string) $result->payload['output']);
     }
@@ -83,7 +87,7 @@ final class EvalToolTest extends TestCase
     {
         $runner = new FakePhelProcessRunner(static fn(): ProcessOutcome => new ProcessOutcome(-1, '', '', timedOut: true));
 
-        $result = new EvalTool($runner, '_worker')->call(new ToolArguments(['code' => '(loop [] (recur))', 'timeoutSeconds' => 2]), CancellationToken::none());
+        $result = new EvalTool(new WorkerClient($runner, '_worker'))->call(new ToolArguments(['code' => '(loop [] (recur))', 'timeoutSeconds' => 2]), CancellationToken::none());
 
         self::assertSame(2, $runner->calls[0]['timeout']);
         self::assertTrue($result->isError);
@@ -95,7 +99,7 @@ final class EvalToolTest extends TestCase
     {
         $runner = new FakePhelProcessRunner(static fn(): ProcessOutcome => new ProcessOutcome(3, 'partial', 'Fatal error'));
 
-        $result = new EvalTool($runner, '_worker')->call(new ToolArguments(['code' => '(php/exit 3)']), CancellationToken::none());
+        $result = new EvalTool(new WorkerClient($runner, '_worker'))->call(new ToolArguments(['code' => '(php/exit 3)']), CancellationToken::none());
 
         self::assertTrue($result->isError);
         self::assertSame(3, $result->payload['exitCode']);
@@ -106,7 +110,7 @@ final class EvalToolTest extends TestCase
     {
         $runner = new FakePhelProcessRunner(static fn(): ProcessOutcome => new ProcessOutcome(0, '', ''));
 
-        $result = new EvalTool($runner, '_worker')->call(new ToolArguments(['code' => '  ']), CancellationToken::none());
+        $result = new EvalTool(new WorkerClient($runner, '_worker'))->call(new ToolArguments(['code' => '  ']), CancellationToken::none());
 
         self::assertTrue($result->isError);
         self::assertSame([], $runner->calls);
@@ -117,13 +121,13 @@ final class EvalToolTest extends TestCase
         $this->expectException(InvalidToolArgumentException::class);
         $this->expectExceptionMessage('Argument "timeoutSeconds" must be between 1 and 300, got 301.');
 
-        new EvalTool(new FakePhelProcessRunner(static fn(): ProcessOutcome => new ProcessOutcome(0, '', '')), '_worker')
+        new EvalTool(new WorkerClient(new FakePhelProcessRunner(static fn(): ProcessOutcome => new ProcessOutcome(0, '', '')), '_worker'))
             ->call(new ToolArguments(['code' => '1', 'timeoutSeconds' => 301]), CancellationToken::none());
     }
 
     public function test_the_definition_is_not_read_only(): void
     {
-        $definition = new EvalTool(new FakePhelProcessRunner(static fn(): ProcessOutcome => new ProcessOutcome(0, '', '')), '_worker')->definition();
+        $definition = new EvalTool(new WorkerClient(new FakePhelProcessRunner(static fn(): ProcessOutcome => new ProcessOutcome(0, '', '')), '_worker'))->definition();
 
         self::assertFalse($definition['annotations']['readOnlyHint']);
         self::assertSame(['code'], $definition['inputSchema']['required']);

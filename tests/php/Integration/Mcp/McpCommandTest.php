@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 use function array_column;
 use function array_filter;
 use function array_map;
+use function array_values;
 use function bin2hex;
 use function dirname;
 use function escapeshellarg;
@@ -18,6 +19,7 @@ use function explode;
 use function file_get_contents;
 use function file_put_contents;
 use function hrtime;
+use function in_array;
 use function is_string;
 use function json_decode;
 use function json_encode;
@@ -49,12 +51,13 @@ final class McpCommandTest extends TestCase
 
     private const array TOOLS = ['eval', 'test', 'lint', 'explain', 'doc', 'analyze', 'resolve', 'references', 'complete'];
 
-    private ?string $project = null;
+    /** @var list<string> files and directories a test made */
+    private array $cleanup = [];
 
     protected function tearDown(): void
     {
-        if ($this->project !== null) {
-            exec('rm -rf ' . escapeshellarg($this->project));
+        foreach ($this->cleanup as $path) {
+            exec('rm -rf ' . escapeshellarg($path));
         }
     }
 
@@ -75,8 +78,9 @@ final class McpCommandTest extends TestCase
         foreach ($list['result']['tools'] as $tool) {
             self::assertSame('object', $tool['inputSchema']['type'], $tool['name']);
             self::assertIsString($tool['description']);
+            // Read-only only where no project code runs.
             self::assertSame(
-                $tool['name'] !== 'eval' && $tool['name'] !== 'test',
+                in_array($tool['name'], ['explain', 'resolve', 'references', 'complete'], true),
                 $tool['annotations']['readOnlyHint'],
                 $tool['name'],
             );
@@ -142,8 +146,12 @@ final class McpCommandTest extends TestCase
     public function test_eval_stops_at_the_deadline_and_the_server_keeps_answering(): void
     {
         $pidFile = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'phel-mcp-pid-' . bin2hex(random_bytes(6));
-        $code = sprintf('(php/file_put_contents %s (php/getmypid)) (loop [] (recur))', json_encode($pidFile, JSON_UNESCAPED_SLASHES));
+        $this->cleanup[] = $pidFile;
+        $code = sprintf('(php/file_put_contents %s (php/getmypid)) (println "hi") (loop [] (recur))', json_encode($pidFile, JSON_UNESCAPED_SLASHES));
 
+        // A first call that finishes warms the compiled-code cache, so the
+        // timed call reaches its loop well inside 2 seconds.
+        $this->mcp([$this->call(1, 'eval', ['code' => '(+ 1 2)'])]);
         $start = hrtime(true);
         $run = $this->mcp([
             $this->call(1, 'eval', ['code' => $code, 'timeoutSeconds' => 2]),
@@ -156,10 +164,13 @@ final class McpCommandTest extends TestCase
         self::assertTrue($timedOut['isError']);
         self::assertTrue($timedOut['structuredContent']['timedOut']);
         self::assertStringContainsString('timed out after 2 seconds', (string) $timedOut['structuredContent']['error']);
+        if (PHP_OS_FAMILY !== 'Windows') {
+            self::assertSame('hi', $timedOut['structuredContent']['output'], 'what it printed before the deadline (ext-pcntl)');
+        }
+
         self::assertSame(self::TOOLS, array_column($run['lines'][1]['result']['tools'], 'name'));
         self::assertLessThan(6.0, $seconds, 'the deadline should stop the loop after about 2 seconds');
         $this->assertProcessGone(trim((string) @file_get_contents($pidFile)));
-        @unlink($pidFile);
     }
 
     public function test_a_cancelled_eval_is_stopped_and_gets_no_reply(): void
@@ -247,7 +258,7 @@ final class McpCommandTest extends TestCase
             $this->call(6, 'references', ['namespace' => 'app.calc', 'symbol' => 'add']),
             $this->call(7, 'complete', ['source' => "(ns app.main)\n(reduce-", 'line' => 2, 'col' => 9]),
             $this->call(8, 'analyze', ['path' => 'src/app/main.phel']),
-        ], $project);
+        ], $project, 8);
 
         self::assertSame(0, $run['exitCode'], $run['stderr']);
         [$passing, $failing, $lint, $doc, $resolve, $references, $complete, $analyze] = array_column($run['lines'], 'result');
@@ -264,7 +275,46 @@ final class McpCommandTest extends TestCase
         self::assertNotEmpty(array_filter($referenceUris, static fn(string $uri): bool => str_ends_with($uri, 'main.phel')), 'the calc/add use through its alias');
         self::assertContains('reduce-kv', array_column($complete['structuredContent']['completions'], 'label'));
         self::assertSame([], $analyze['structuredContent']['diagnostics']);
-        self::assertStringContainsString('loading app.calc', $run['stderr']);
+    }
+
+    public function test_project_code_that_writes_stdout_and_exits_cannot_take_the_server_down(): void
+    {
+        $project = $this->project();
+        file_put_contents(
+            $project . '/src/app/hostile.phel',
+            "(ns app.hostile)\n(php/fwrite php/STDOUT \"raw stdout\\n\")\n(defn helper [x] x)\n(php/exit 7)\n",
+        );
+        file_put_contents($project . '/src/app/uses_hostile.phel', "(ns app.uses-hostile\n  (:require app.hostile :as h))\n(defn f [x] (h/helper x))\n");
+
+        $run = $this->mcp([
+            $this->call(1, 'analyze', ['path' => 'src/app/uses_hostile.phel']),
+            $this->call(2, 'references', ['namespace' => 'app.hostile', 'symbol' => 'helper']),
+            $this->request(3, 'tools/list'),
+        ], $project, 3);
+
+        // mcp() already checked that every stdout line is a JSON-RPC message.
+        self::assertSame(0, $run['exitCode'], $run['stderr']);
+        self::assertSame([1, 2, 3], array_column($run['lines'], 'id'));
+        $analyze = $run['lines'][0]['result'];
+        self::assertTrue($analyze['isError']);
+        self::assertSame(7, $analyze['structuredContent']['exitCode']);
+        self::assertStringContainsString('raw stdout', (string) $analyze['structuredContent']['output']);
+        self::assertSame([[3, 16, 3, 22]], array_map(
+            static fn(array $r): array => [$r['line'], $r['col'], $r['endLine'], $r['endCol']],
+            array_values(array_filter($run['lines'][1]['result']['structuredContent']['references'], static fn(array $r): bool => str_ends_with($r['uri'], 'uses_hostile.phel'))),
+        ), 'the use through the h alias, spanning helper');
+    }
+
+    public function test_closing_stdin_stops_a_running_child_after_the_grace_and_the_server_exits(): void
+    {
+        $start = hrtime(true);
+        $run = $this->mcp([$this->call(1, 'eval', ['code' => '(php/sleep 60)', 'timeoutSeconds' => 120])]);
+        $seconds = (hrtime(true) - $start) / 1e9;
+
+        self::assertSame(0, $run['exitCode'], $run['stderr']);
+        self::assertTrue($run['lines'][0]['result']['isError']);
+        self::assertStringContainsString('stopped before it finished', (string) $run['lines'][0]['result']['structuredContent']['error']);
+        self::assertLessThan(30.0, $seconds, 'closed stdin leaves the request a 10 second grace, not its 120 second deadline');
     }
 
     private function assertProcessGone(string $pid): void
@@ -283,14 +333,18 @@ final class McpCommandTest extends TestCase
      *
      * @return array{exitCode: int, lines: list<array<string, mixed>>, stderr: string}
      */
-    private function mcp(array $messages, ?string $cwd = null): array
+    /**
+     * @param int|null $replies keep stdin open until this many replies arrived;
+     *                          null closes it at once, as a `printf` pipe does
+     */
+    private function mcp(array $messages, ?string $cwd = null, ?int $replies = null): array
     {
         $stdin = '';
         foreach ($messages as $message) {
             $stdin .= (is_string($message) ? $message : json_encode($message, JSON_THROW_ON_ERROR)) . "\n";
         }
 
-        $result = Subprocess::run([PHP_BINARY, $this->repoRoot() . '/bin/phel', 'mcp'], $cwd ?? $this->repoRoot(), $stdin);
+        $result = Subprocess::run([PHP_BINARY, $this->repoRoot() . '/bin/phel', 'mcp'], $cwd ?? $this->repoRoot(), $stdin, null, $replies);
         $stdout = trim($result->stdout);
 
         // Every stdout line must be one JSON-RPC message: nothing else may reach it.
@@ -348,7 +402,9 @@ final class McpCommandTest extends TestCase
             "(ns app.failing-test\n  (:require phel.test :refer [deftest is]))\n\n(deftest sums\n  (is (= 4 (+ 1 2)) \"wrong sum\"))\n",
         );
 
-        return $this->project = $dir;
+        $this->cleanup[] = $dir;
+
+        return $dir;
     }
 
     private function repoRoot(): string

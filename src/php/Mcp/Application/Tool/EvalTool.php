@@ -4,32 +4,21 @@ declare(strict_types=1);
 
 namespace Phel\Mcp\Application\Tool;
 
-use JsonException;
-use Phel\Mcp\Domain\Process\PhelProcessRunnerInterface;
+use Phel\Mcp\Application\WorkerTasks;
 use Phel\Mcp\Domain\Tool\CancellationToken;
 use Phel\Mcp\Domain\Tool\ToolArguments;
 use Phel\Mcp\Domain\Tool\ToolInterface;
 use Phel\Mcp\Domain\Tool\ToolResult;
 use Phel\Mcp\McpConfig;
 
-use function file_get_contents;
-use function file_put_contents;
-use function is_array;
 use function is_string;
-use function json_decode;
-use function sys_get_temp_dir;
-use function tempnam;
 use function trim;
 
-use function unlink;
-
-use const JSON_THROW_ON_ERROR;
-
 /**
- * Evaluates code in a fresh `phel _mcp-eval-worker` child (ADR 0024), so
- * printed output cannot reach the protocol stream, `(php/exit)` cannot end
- * the server and a runaway loop is stopped at the deadline. The code and the
- * result travel through files: nothing depends on the child's stdout.
+ * Evaluates code in a fresh `phel _mcp-worker` child (ADR 0024), so printed
+ * output cannot reach the protocol stream, `(php/exit)` cannot end the
+ * server and a runaway loop is stopped at the deadline. On a timeout the
+ * result keeps what the code printed before it was stopped (ext-pcntl).
  *
  * @internal
  */
@@ -38,8 +27,7 @@ final readonly class EvalTool implements ToolInterface
     public const string NAME = 'eval';
 
     public function __construct(
-        private PhelProcessRunnerInterface $runner,
-        private string $workerCommand,
+        private WorkerClient $worker,
     ) {}
 
     public function name(): string
@@ -83,51 +71,11 @@ final readonly class EvalTool implements ToolInterface
             return ToolResult::failureMessage('Argument "code" is empty.');
         }
 
-        $codeFile = (string) tempnam(sys_get_temp_dir(), 'phel-mcp-code-');
-        $resultFile = (string) tempnam(sys_get_temp_dir(), 'phel-mcp-result-');
+        [$outcome, $payload] = $this->worker->run(WorkerTasks::EVAL, ['code' => $code], $timeout, $cancellation);
 
-        try {
-            file_put_contents($codeFile, $code);
-            $outcome = $this->runner->run([$this->workerCommand, $codeFile, $resultFile], $timeout, $cancellation);
-
-            return ProcessFailure::unfinished($outcome, 'Evaluation', $timeout)
-                ?? $this->toResult($this->readResult($resultFile), $outcome->stdout)
-                ?? ProcessFailure::noResult($outcome, 'The evaluation process');
-        } finally {
-            @unlink($codeFile);
-            @unlink($resultFile);
-        }
-    }
-
-    /**
-     * @return array<string, mixed>|null
-     */
-    private function readResult(string $resultFile): ?array
-    {
-        $json = (string) @file_get_contents($resultFile);
-        if ($json === '') {
-            return null;
-        }
-
-        try {
-            $decoded = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
-            return null;
-        }
-
-        if (!is_array($decoded)) {
-            return null;
-        }
-
-        // The worker writes a JSON object; keep its named fields only.
-        $result = [];
-        foreach ($decoded as $key => $value) {
-            if (is_string($key)) {
-                $result[$key] = $value;
-            }
-        }
-
-        return $result;
+        return ProcessFailure::unfinished($outcome, 'Evaluation', $timeout)
+            ?? $this->toResult($payload, $outcome->stdout)
+            ?? ProcessFailure::noResult($outcome, 'The evaluation process');
     }
 
     /**

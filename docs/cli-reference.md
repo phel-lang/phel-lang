@@ -297,8 +297,12 @@ another version in `_meta` gets `-32022` with `data.supported` (the versions
 `_meta` accepts) and `data.requested`. Errors: `-32700` for a line that is not JSON, `-32600` for
 a malformed message, `-32601` for an unknown method, `-32602` for missing
 `_meta`, malformed params or an unknown tool. A `notifications/cancelled` for
-a running `eval`, `test`, `lint` or `explain` stops its child process, and the
-request gets no reply.
+a tool that runs a child process stops it, and the request gets no reply.
+Closed stdin shuts the server down: requests already sent are answered, each
+within 10 seconds of stdin closing or of its start, whichever is later; a
+child still running then is stopped. With ext-pcntl, SIGTERM, SIGINT or
+SIGHUP stops the running child and the server exits with 128 plus the signal
+number.
 
 | Tool | Runs | Arguments | `structuredContent` |
 |---|---|---|---|
@@ -306,8 +310,8 @@ request gets no reply.
 | `test` | `phel test --reporter=junit-xml` | `paths`, `filter`, `timeoutSeconds` (default 300, max 1800) | `passed`, `counts` (`tests`, `failures`, `errors`, `skipped`), `failed` (`namespace`, `test`, `file`, `line`, `kind`, `type`, `message`, `details`; the first 50), `failedOmitted`; when not passed, `exitCode` and `log` |
 | `lint` | `phel lint --format=json` | `paths` (default: the configured source directories) | `diagnostics`, the [diagnostics](#diagnostics) unchanged |
 | `explain` | `phel explain --format=json` | `code` | `code`, `title`, `summary`, `example`, `fix` |
-| `doc` | in process | `search`, `namespaces` | `matches`, the `doc --format=json` list; no match is `[]` |
-| `analyze` | in process | `source` and `uri`, or `path` | `diagnostics`, as `api-daemon` `analyzeSource` returns them |
+| `doc` | child process | `search`, `namespaces` (default: the standard library and the project) | `matches`, the `doc --format=json` list; no match is `[]`; `projectLoadError` when a project namespace failed to load |
+| `analyze` | child process | `source` and `uri`, or `path` | `diagnostics`, as `api-daemon` `analyzeSource` returns them |
 | `resolve` | in process | `namespace`, `symbol` | `definition`, a [project index](#project-index) definition or `null` |
 | `references` | in process | `namespace`, `symbol` | `references`, a list of locations, aliases and `:refer` included |
 | `complete` | in process | `source`, `line`, `col` | `completions`: `label`, `kind`, `detail`, `documentation` |
@@ -315,13 +319,15 @@ request gets no reply.
 Every result carries its `structuredContent` object also as JSON in one text
 block. A failure the agent can act on (a compile error, a timeout, a failing
 test run, an unknown code, a bad argument) is a result with `"isError": true`.
-`lint`, `explain`, `doc`, `analyze`, `resolve`, `references` and `complete`
-carry the `readOnlyHint` annotation. Positions are 1-based.
+Only `explain`, `resolve`, `references` and `complete`, which run no project
+code, carry the `readOnlyHint` annotation. Positions are 1-based.
 
-`eval` runs in a fresh `phel` child process
+`eval`, `analyze` and `doc` run in a fresh `phel _mcp-worker` child process
 ([ADR 0024](adr/0024-mcp-evaluates-in-a-child-process-and-keeps-no-session.md)),
-so definitions do not carry over between calls. `eval` and `test` run project
-code with the rights of the user, as `phel run` does; neither is a sandbox.
+so definitions do not carry over between calls and project code cannot write
+to the protocol stream or end the server. `eval`, `test`, `lint`, `analyze`
+and `doc` run project code with the rights of the user, as `phel run` does;
+none is a sandbox. A timed-out `eval` returns what it printed (ext-pcntl).
 `resolve`, `references` and `complete` read a project index of the configured
 source and test directories, rebuilt when a `.phel` file under them changes.
 

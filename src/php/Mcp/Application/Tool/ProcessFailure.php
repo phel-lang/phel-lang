@@ -23,7 +23,10 @@ final class ProcessFailure
     public static function unfinished(ProcessOutcome $outcome, string $what, int $timeoutSeconds): ?ToolResult
     {
         if ($outcome->cancelled) {
-            return ToolResult::failureMessage(sprintf('%s was cancelled.', $what));
+            return ToolResult::failureMessage(sprintf(
+                '%s was stopped before it finished: the request was cancelled, or the server is shutting down (stdin closed or a termination signal).',
+                $what,
+            ));
         }
 
         if ($outcome->timedOut) {

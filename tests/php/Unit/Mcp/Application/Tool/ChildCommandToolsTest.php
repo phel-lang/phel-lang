@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Mcp\Application\Tool;
 
+use Phel\Mcp\Application\Tool\AnalyzeTool;
+use Phel\Mcp\Application\Tool\DocTool;
+use Phel\Mcp\Application\Tool\EvalTool;
 use Phel\Mcp\Application\Tool\ExplainTool;
 use Phel\Mcp\Application\Tool\JunitSummary;
 use Phel\Mcp\Application\Tool\LintTool;
 use Phel\Mcp\Application\Tool\TestTool;
+use Phel\Mcp\Application\Tool\WorkerClient;
 use Phel\Mcp\Domain\Process\ProcessOutcome;
 use Phel\Mcp\Domain\Tool\CancellationToken;
 use Phel\Mcp\Domain\Tool\InvalidToolArgumentException;
@@ -130,8 +134,14 @@ final class ChildCommandToolsTest extends TestCase
     {
         $runner = new FakePhelProcessRunner(static fn(): ProcessOutcome => new ProcessOutcome(0, '', ''));
 
-        self::assertTrue(new LintTool($runner)->definition()['annotations']['readOnlyHint']);
+        $worker = new WorkerClient($runner, '_worker');
+
         self::assertTrue(new ExplainTool($runner)->definition()['annotations']['readOnlyHint']);
+        // These load or run project code.
+        self::assertFalse(new LintTool($runner)->definition()['annotations']['readOnlyHint']);
         self::assertFalse(new TestTool($runner, new JunitSummary())->definition()['annotations']['readOnlyHint']);
+        self::assertFalse(new AnalyzeTool($worker)->definition()['annotations']['readOnlyHint']);
+        self::assertFalse(new DocTool($worker)->definition()['annotations']['readOnlyHint']);
+        self::assertFalse(new EvalTool($worker)->definition()['annotations']['readOnlyHint']);
     }
 }

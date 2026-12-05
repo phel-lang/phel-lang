@@ -283,8 +283,10 @@ final class MachineModeStdoutTest extends TestCase
         self::assertSame(0, $result->exitCode, $result->stderr . $result->stdout);
         $lines = explode("\n", trim($result->stdout));
         self::assertCount(1, $lines, $result->stdout);
-        self::assertSame(1, json_decode($lines[0], true, 512, JSON_THROW_ON_ERROR)['id']);
-        self::assertStringContainsString('loading app.calc', $result->stderr);
+        $reply = json_decode($lines[0], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(1, $reply['id']);
+        // What app.calc prints while it loads stays in the worker child's own output.
+        self::assertFalse($reply['result']['isError'], $lines[0]);
     }
 
     /**

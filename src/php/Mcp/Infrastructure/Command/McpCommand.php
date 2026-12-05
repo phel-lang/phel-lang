@@ -6,6 +6,9 @@ namespace Phel\Mcp\Infrastructure\Command;
 
 use Gacela\Framework\ServiceResolver\ServiceMap;
 use Gacela\Framework\ServiceResolverAwareTrait;
+use Phel\Mcp\Infrastructure\Process\TerminationSignals;
+use Phel\Mcp\Infrastructure\Transport\ServerShutdown;
+use Phel\Mcp\McpConfig;
 use Phel\Mcp\McpFacade;
 use Phel\Shared\StandardError;
 use Symfony\Component\Console\Command\Command;
@@ -29,6 +32,8 @@ final class McpCommand extends Command
 
     public const string DESCRIPTION = 'Experimental: serve Phel to coding agents as Model Context Protocol (MCP) tools over stdio.';
 
+    private const int SIGNAL_EXIT_BASE = 128;
+
     protected function configure(): void
     {
         $this->setName(self::COMMAND_NAME)
@@ -44,16 +49,29 @@ analyze, resolve, references, complete.
 HELP);
     }
 
+    /**
+     * A termination signal (ext-pcntl) stops the running child, removes its
+     * temporary files and ends the server with 128 + the signal number.
+     */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        try {
-            $this->getFacade()->serve(STDIN, STDOUT);
+        $shutdown = new ServerShutdown(McpConfig::INPUT_CLOSED_GRACE_SECONDS);
+        TerminationSignals::onTermination(static function (int $signal) use ($shutdown): void {
+            $shutdown->signal($signal);
+        });
 
-            return self::SUCCESS;
+        try {
+            $this->getFacade()->serve(STDIN, STDOUT, $shutdown);
         } catch (Throwable $throwable) {
             StandardError::of($output)->writeln(sprintf('<error>%s</error>', $throwable->getMessage()));
 
             return self::FAILURE;
+        } finally {
+            TerminationSignals::restore();
         }
+
+        $signal = $shutdown->signalled();
+
+        return $signal === null ? self::SUCCESS : self::SIGNAL_EXIT_BASE + $signal;
     }
 }
