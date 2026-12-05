@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Lang\Collections\LazySeq;
 
+use Closure;
 use Countable;
 use Generator;
 use IteratorAggregate;
@@ -44,6 +45,8 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
      * {@see self::realizeSeq()} is the single place that narrows it to a seq.
      */
     private mixed $realized = null;
+
+    private static ?Closure $noThunk = null;
 
     /**
      * @param callable(): mixed                         $fn   A thunk (nullary function) that returns a sequence or null
@@ -210,6 +213,26 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
     }
 
     /**
+     * A `LazySeq` already realized to `$cell`, holding no thunk: a closure
+     * that captures the cell costs more memory than the cell itself.
+     *
+     * @template TValue
+     *
+     * @param Cons<TValue> $cell
+     *
+     * @return self<TValue>
+     */
+    public static function fromCons(HasherInterface $hasher, EqualizerInterface $equalizer, Cons $cell): self
+    {
+        /** @var self<TValue> $lazy */
+        $lazy = new self($hasher, $equalizer, self::$noThunk ??= static fn(): null => null);
+        $lazy->fn = null;
+        $lazy->realized = $cell;
+
+        return $lazy;
+    }
+
+    /**
      * Returns a realized empty `LazySeq` whose thunk yields `null`. Used
      * as a sentinel tail when no further elements remain.
      *
@@ -296,25 +319,17 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
     }
 
     /**
+     * Like Clojure's `(cons x seq)`: one cell whose tail is this seq, metadata
+     * included, with nothing realized.
+     *
      * @param T $x
      *
-     * @return self<T>
+     * @return Cons<T>
      */
     #[NoDiscard('the result is a new instance, the receiver is unchanged')]
-    public function cons($x): self
+    public function cons($x): Cons
     {
-        $hasher = $this->hasher;
-        $equalizer = $this->equalizer;
-        $self = $this;
-
-        /** @var self<T> $result */
-        $result = new self(
-            $hasher,
-            $equalizer,
-            static fn(): Cons => new Cons($hasher, $equalizer, $x, $self),
-        );
-
-        return $result;
+        return new Cons($this->hasher, $this->equalizer, $x, $this);
     }
 
     public function count(): int

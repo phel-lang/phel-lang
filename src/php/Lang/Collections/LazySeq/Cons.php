@@ -77,8 +77,8 @@ final class Cons extends AbstractType implements SeqInterface, ConsInterface, Co
 
     /**
      * Prepends `$x` without realizing anything: the new cell's tail is a lazy
-     * seq whose thunk answers this cell, so an infinite tail stays lazy. Like
-     * Clojure's `(cons x seq)`, the result carries no metadata.
+     * seq already realized to this cell. Like Clojure's `(cons x seq)`, the
+     * result carries no metadata.
      *
      * @param T $x
      *
@@ -87,9 +87,8 @@ final class Cons extends AbstractType implements SeqInterface, ConsInterface, Co
     #[NoDiscard('the result is a new instance, the receiver is unchanged')]
     public function cons(mixed $x): self
     {
-        $self = $this;
         /** @var LazySeq<T> $tail */
-        $tail = new LazySeq($this->hasher, $this->equalizer, static fn(): self => $self);
+        $tail = LazySeq::fromCons($this->hasher, $this->equalizer, $this);
 
         return new self($this->hasher, $this->equalizer, $x, $tail);
     }

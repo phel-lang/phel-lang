@@ -488,15 +488,25 @@ final class ChunkedSeqTest extends TestCase
     public function test_many_conses_onto_one_seq_are_released(): void
     {
         $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, range(0, 99), 32);
+        // The first round also grows the allocator's own pools, which stay after the free.
+        $this->consMany($chunkedSeq);
         $before = memory_get_usage();
 
+        $this->consMany($chunkedSeq);
+
+        $this->assertLessThan(1_048_576, memory_get_usage() - $before);
+    }
+
+    /**
+     * @param ChunkedSeq<int> $chunkedSeq
+     */
+    private function consMany(ChunkedSeq $chunkedSeq): void
+    {
         $conses = [];
         for ($i = 0; $i < 100_000; ++$i) {
             $conses[] = $chunkedSeq->cons($i);
         }
 
         $this->assertSame(99_999, $conses[99_999]->first());
-        unset($conses);
-        $this->assertLessThan(1_048_576, memory_get_usage() - $before);
     }
 }

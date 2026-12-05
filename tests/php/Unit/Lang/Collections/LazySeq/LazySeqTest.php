@@ -339,6 +339,31 @@ final class LazySeqTest extends TestCase
         $this->assertNull($lazySeq->rest()->getMeta());
     }
 
+    public function test_from_cons_is_already_realized(): void
+    {
+        $cell = new Cons($this->hasher, $this->equalizer, 1, LazySeq::empty($this->hasher, $this->equalizer));
+
+        $lazySeq = LazySeq::fromCons($this->hasher, $this->equalizer, $cell);
+
+        $this->assertTrue($lazySeq->isRealized());
+        $this->assertSame(1, $lazySeq->first());
+        $this->assertSame([1], $lazySeq->toArray());
+        $this->assertNull($lazySeq->getMeta());
+    }
+
+    public function test_cons_onto_a_cons_has_no_metadata_and_a_realized_tail(): void
+    {
+        $meta = TypeFactory::getInstance()->persistentMapFromKVs('a', 1);
+        $cell = LazySeq::fromArray($this->hasher, $this->equalizer, [2, 3])?->cons(1)->withMeta($meta);
+        $this->assertInstanceOf(Cons::class, $cell);
+
+        $consed = $cell->cons(0);
+
+        $this->assertNull($consed->getMeta());
+        $this->assertTrue($consed->rest()->isRealized());
+        $this->assertSame([0, 1, 2, 3], $consed->toArray());
+    }
+
     public function test_to_array_realizes_entire_sequence(): void
     {
         $lazySeq = LazySeq::fromArray($this->hasher, $this->equalizer, [1, 2, 3, 4, 5]);

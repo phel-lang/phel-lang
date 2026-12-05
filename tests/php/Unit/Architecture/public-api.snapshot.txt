@@ -530,7 +530,7 @@ final class Phel\Lang\Collections\LazySeq\Cons extends Phel\Lang\AbstractType im
 final class Phel\Lang\Collections\LazySeq\LazySeq extends Phel\Lang\AbstractType implements Countable, Phel\Lang\Collections\LazySeq\LazySeqInterface
   public function __construct(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, callable $fn, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta = null)
   public function cdr(): Phel\Lang\Collections\LazySeq\LazySeq|Phel\Lang\Collections\LazySeq\LazySeqInterface|null
-  public function cons($x): Phel\Lang\Collections\LazySeq\LazySeq
+  public function cons($x): Phel\Lang\Collections\LazySeq\Cons
   public function count(): int
   public function equals(mixed $other): bool
   public function first()
@@ -544,6 +544,7 @@ final class Phel\Lang\Collections\LazySeq\LazySeq extends Phel\Lang\AbstractType
   public function withMeta(?Phel\Lang\Collections\Map\PersistentMapInterface $meta): static
   public static function empty(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer): Phel\Lang\Collections\LazySeq\LazySeq
   public static function fromArray(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, array $array, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta = null): ?Phel\Lang\Collections\LazySeq\LazySeq
+  public static function fromCons(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, Phel\Lang\Collections\LazySeq\Cons $cell): Phel\Lang\Collections\LazySeq\LazySeq
   public static function fromGenerator(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, Generator $generator, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta = null): Phel\Lang\Collections\LazySeq\LazySeq
   public static function fromIterable(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, iterable $iterable, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta = null): ?Phel\Lang\Collections\LazySeq\LazySeq
   public static function fromTraversable(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, Traversable $traversable, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta = null): Phel\Lang\Collections\LazySeq\LazySeq

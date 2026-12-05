@@ -9,6 +9,8 @@ use NoDiscard;
 use Phel\Lang\AbstractType;
 use Phel\Lang\Collections\Exceptions\IndexOutOfBoundsException;
 use Phel\Lang\Collections\Exceptions\MethodNotSupportedException;
+use Phel\Lang\Collections\LazySeq\Cons;
+use Phel\Lang\Collections\LazySeq\LazySeqEquality;
 use Phel\Lang\Collections\LazySeq\LazySeqInterface;
 use Phel\Lang\Collections\Map\MapEntry;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
@@ -133,6 +135,11 @@ abstract class AbstractPersistentVector extends AbstractType implements Persiste
         // method which walks both sides pairwise, avoiding eager realization.
         if ($other instanceof LazySeqInterface) {
             return $other->equals($this);
+        }
+
+        // A cons cell over a lazy tail may be infinite too.
+        if ($other instanceof Cons) {
+            return LazySeqEquality::walkPairwise($this, $other, $this->equalizer);
         }
 
         // Duck-typed array-like objects; a lazy sequence already returned above.
