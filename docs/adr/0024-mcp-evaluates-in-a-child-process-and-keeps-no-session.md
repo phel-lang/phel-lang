@@ -67,7 +67,8 @@ directory the client starts the server in.
 
 The worker sets a 1G `memory_limit` from its request, since `bin/phel` lifts
 the limit for compiles: runaway code ends with PHP's memory error. A cold
-stdlib compile in the worker peaked at 173 MB.
+stdlib compile in the worker peaked at 173 MB, and a cold `doc` loading 400
+project namespaces at 216 MB.
 
 The server keeps no state an agent depends on. The project index behind
 `resolve`, `references` and `complete` is a cache: rebuilt when a `.phel` file
