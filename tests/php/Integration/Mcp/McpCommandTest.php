@@ -186,12 +186,12 @@ final class McpCommandTest extends TestCase
         $this->cleanup[] = $pidFile;
         $code = sprintf('(php/file_put_contents %s (php/getmypid)) (println "hi") (loop [] (recur))', json_encode($pidFile, JSON_UNESCAPED_SLASHES));
 
-        // A first call that finishes warms the compiled-code cache, so the
-        // timed call reaches its loop well inside 2 seconds.
+        // The deadline also covers booting the child: on a slow runner 2
+        // seconds ended before the `println`, even with a warm cache.
         $this->mcp([$this->call(1, 'eval', ['code' => '(+ 1 2)'])]);
         $start = hrtime(true);
         $run = $this->mcp([
-            $this->call(1, 'eval', ['code' => $code, 'timeoutSeconds' => 2]),
+            $this->call(1, 'eval', ['code' => $code, 'timeoutSeconds' => 10]),
             $this->request(2, 'tools/list'),
         ]);
         $seconds = (hrtime(true) - $start) / 1e9;
@@ -200,13 +200,13 @@ final class McpCommandTest extends TestCase
         $timedOut = $run['lines'][0]['result'];
         self::assertTrue($timedOut['isError']);
         self::assertTrue($timedOut['structuredContent']['timedOut']);
-        self::assertStringContainsString('timed out after 2 seconds', (string) $timedOut['structuredContent']['error']);
+        self::assertStringContainsString('timed out after 10 seconds', (string) $timedOut['structuredContent']['error']);
         if (PHP_OS_FAMILY !== 'Windows') {
             self::assertSame('hi', $timedOut['structuredContent']['output'], 'what it printed before the deadline (ext-pcntl)');
         }
 
         self::assertSame(self::TOOLS, array_column($run['lines'][1]['result']['tools'], 'name'));
-        self::assertLessThan(6.0, $seconds, 'the deadline should stop the loop after about 2 seconds');
+        self::assertLessThan(40.0, $seconds, 'the deadline should stop the loop after about 10 seconds');
         $this->assertProcessGone(trim((string) @file_get_contents($pidFile)));
     }
 
