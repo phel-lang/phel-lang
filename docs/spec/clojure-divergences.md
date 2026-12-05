@@ -311,6 +311,20 @@ because its first argument is a location (`(.-field o)`), not a value.
 Neither can be passed to a higher-order function. Where Clojure would use
 `(partial aset arr)`, wrap it: `(fn [i v] (aset arr i v))`.
 
+### `pop` on a PHP array depends on how it is called
+
+Clojure has no PHP arrays. Phel's `pop` is a function, so `(map pop [[1 2] [3 4]])`
+is `([1] [3])`, as in Clojure. On a PHP array it behaves like PHP's `array_pop`,
+and what it changes depends on the call:
+
+- In call position, `(pop arr)` on a local removes the last element from `arr` in
+  place and returns that element.
+- As a value, such as `(apply pop [arr])`, it returns the last element and leaves
+  `arr` unchanged, because the function receives a copy.
+
+The suite pins both in `tests/phel/core/sequence-operation.phel`
+([#4053](https://github.com/phel-lang/phel-lang/issues/4053)).
+
 ### Mutation naming: which forms got Clojure names
 
 `set!` is the one mutating `php/*` form with a Clojure spelling
