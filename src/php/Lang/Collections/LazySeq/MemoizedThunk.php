@@ -9,7 +9,9 @@ use Throwable;
 
 use function array_pop;
 use function assert;
+use function gc_status;
 use function is_object;
+use function register_shutdown_function;
 use function spl_object_id;
 
 /**
@@ -48,12 +50,27 @@ final class MemoizedThunk
     /** Who drains {@see self::$graveyard}, as in {@see LazySeq::$burying}. */
     private static int|bool $burying = false;
 
+    /** Destructor calls so far; every 32nd one cuts the engine's recursion. */
+    private static int $released = 0;
+
+    /** Whether {@see self::hookShutdown()} has run. */
+    private static bool $hooked = false;
+
+    /**
+     * Set by a shutdown function, so before PHP's destructor pass over live
+     * objects, which must not empty them.
+     */
+    private static bool $shuttingDown = false;
+
     /**
      * @param callable(): mixed $fn The thunk to memoize
      */
     public function __construct(callable $fn)
     {
         $this->fn = $fn;
+        if (!self::$hooked) {
+            self::hookShutdown();
+        }
     }
 
     /**
@@ -61,9 +78,18 @@ final class MemoizedThunk
      * {@see LazySeq::__destruct()} does: a `ChunkedSeq` holds the thunk for its
      * next chunk, whose result is the next `ChunkedSeq`, so freeing a long
      * chunked seq recursed once per chunk.
+     *
+     * @internal called by the engine; not part of the public API
      */
     public function __destruct()
     {
+        // Most calls return here and let the engine free the link itself.
+        // Every 32nd call cuts the recursion, so it never runs deeper than 32
+        // links.
+        if ((++self::$released & 31) !== 0) {
+            return;
+        }
+
         $child = $this->result ?? $this->fn;
         if (!is_object($child)) {
             return;
@@ -73,6 +99,14 @@ final class MemoizedThunk
         if ($owner === true || ($owner !== false && ($fiber = Fiber::getCurrent()) instanceof Fiber && $owner === spl_object_id($fiber))) {
             self::$graveyard[] = $child;
 
+            return;
+        }
+
+        // Detaching empties this object, which is only safe when it is really
+        // being freed. PHP also calls destructors on objects that survive: on
+        // every live object once shutdown functions have run, and on cycle
+        // members during collection, which a destructor can resurrect.
+        if (self::$shuttingDown || gc_status()['running']) {
             return;
         }
 
@@ -143,5 +177,13 @@ final class MemoizedThunk
         }
 
         return $this->result;
+    }
+
+    private static function hookShutdown(): void
+    {
+        self::$hooked = true;
+        register_shutdown_function(static function (): void {
+            self::$shuttingDown = true;
+        });
     }
 }

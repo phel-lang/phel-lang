@@ -10,6 +10,7 @@ use Generator;
 use Phel\Lang\Collections\LazySeq\ChunkedSeq;
 use Phel\Lang\Collections\LazySeq\Cons;
 use Phel\Lang\Collections\LazySeq\LazySeq;
+use PhelTest\Support\Subprocess;
 use PhelTest\Unit\Lang\Collections\ModuloHasher;
 use PhelTest\Unit\Lang\Collections\SimpleEqualizer;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
@@ -18,8 +19,8 @@ use RuntimeException;
 
 /**
  * Releasing a long lazy seq must not recurse once per link: PHP frees nested
- * objects recursively with no stack guard, so a chain past about 60,000 links
- * (20,000 in a fiber) segfaulted. Every test runs in its own process, so a
+ * objects recursively with no stack guard, so a chain of tens of thousands of
+ * links (fewer in a fiber) segfaulted. Most tests run in their own process, so a
  * regression fails the test instead of killing the suite.
  */
 final class LazySeqReleaseTest extends TestCase
@@ -114,7 +115,8 @@ final class LazySeqReleaseTest extends TestCase
     /**
      * Known limit (#4033): an unread generator seq keeps its generator, which
      * holds the seq it reads from, and that chain is still freed recursively.
-     * It crashes past about 20,000 levels, 5,000 to 10,000 inside a fiber.
+     * Measured on macOS with an 8 MB stack: it crashes between 20,000 and
+     * 40,000 levels, and between 5,000 and 10,000 inside a fiber.
      */
     #[RunInSeparateProcess]
     public function test_nested_unread_take_wrappers_are_released(): void
@@ -269,6 +271,115 @@ final class LazySeqReleaseTest extends TestCase
     }
 
     /**
+     * After shutdown functions, PHP calls the destructor of every object still
+     * alive. Code that runs later, such as an output buffer callback, must
+     * still read every seq in full.
+     */
+    public function test_seqs_still_alive_read_in_full_after_the_shutdown_destructor_pass(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-r', <<<'PHP'
+        require $argv[1];
+        use Phel\Lang\Collections\LazySeq\ChunkedSeq;
+        use Phel\Lang\Collections\LazySeq\LazySeq;
+        use Phel\Lang\Equalizer;
+        use Phel\Lang\Hasher;
+        final class Held { public static array $seqs = []; }
+        $count = static function (iterable $seq): int { $n = 0; foreach ($seq as $_) { ++$n; } return $n; };
+        $range = static function (int $n): Generator { for ($i = 0; $i < $n; ++$i) { yield $i; } };
+        $walked = LazySeq::fromGenerator(new Hasher(), new Equalizer(), $range(100));
+        $count($walked);
+        $chunked = ChunkedSeq::fromGenerator(new Hasher(), new Equalizer(), $range(100));
+        $count($chunked);
+        Held::$seqs = [
+            $walked,
+            $chunked,
+            ChunkedSeq::fromArray(new Hasher(), new Equalizer(), range(0, 99)),
+        ];
+        // Enough destructor calls before shutdown that the pass reaches cuts.
+        for ($i = 0; $i < 100; ++$i) {
+            LazySeq::fromGenerator(new Hasher(), new Equalizer(), $range(1));
+        }
+        ob_start(static fn (string $buffer): string => $buffer . implode(' ', array_map($count, Held::$seqs)));
+        PHP, dirname(__DIR__, 6) . '/vendor/autoload.php']);
+
+        $this->assertSame(0, $process->exitCode, $process->stderr);
+        $this->assertSame('100 100 100', $process->stdout);
+    }
+
+    /**
+     * A cycle collection calls destructors on every cycle member before it
+     * frees any, and a destructor can resurrect them. Neither may see a seq
+     * that an earlier destructor in the same collection emptied.
+     */
+    #[RunInSeparateProcess]
+    public function test_a_cycle_collection_leaves_seqs_whole_for_other_destructors(): void
+    {
+        $log = new ArrayObject();
+        for ($i = 0; $i < 40; ++$i) {
+            $reader = new class($log) {
+                public mixed $seq = null;
+
+                /**
+                 * @param ArrayObject<int, string|int> $log
+                 */
+                public function __construct(private readonly ArrayObject $log) {}
+
+                public function __destruct()
+                {
+                    $count = 0;
+                    foreach ($this->seq as $_) {
+                        ++$count;
+                    }
+
+                    $this->log[] = $count;
+                }
+            };
+            $reader->seq = LazySeq::fromGenerator($this->hasher, $this->equalizer, $this->ints(64, new ArrayObject(), $reader));
+            $this->walk($reader->seq);
+            unset($reader);
+        }
+
+        gc_collect_cycles();
+
+        $this->assertSame(array_fill(0, 40, 64), $log->getArrayCopy());
+    }
+
+    #[RunInSeparateProcess]
+    public function test_a_seq_resurrected_during_a_cycle_collection_stays_whole(): void
+    {
+        $saved = new ArrayObject();
+        for ($i = 0; $i < 40; ++$i) {
+            $saver = new class($saved) {
+                public mixed $seq = null;
+
+                public mixed $self = null;
+
+                /**
+                 * @param ArrayObject<int, mixed> $saved
+                 */
+                public function __construct(private readonly ArrayObject $saved) {}
+
+                public function __destruct()
+                {
+                    $this->saved[] = $this->seq;
+                }
+            };
+            $saver->self = $saver;
+            $saver->seq = LazySeq::fromGenerator($this->hasher, $this->equalizer, $this->ints(64, new ArrayObject(), $saver));
+            $this->walk($saver->seq);
+            unset($saver);
+        }
+
+        gc_collect_cycles();
+
+        $this->assertCount(40, $saved);
+        foreach ($saved as $seq) {
+            $this->assertIsIterable($seq);
+            $this->assertSame(64, $this->walk($seq));
+        }
+    }
+
+    /**
      * Walks 10,000 elements of a seq whose generator suspends the current
      * fiber in its `finally`, then releases it, which suspends mid-drain.
      *
@@ -290,15 +401,16 @@ final class LazySeqReleaseTest extends TestCase
      *
      * @return Generator<int, int|object>
      */
-    private function ints(int $n, ArrayObject $log): Generator
+    private function ints(int $n, ArrayObject $log, ?object $last = null): Generator
     {
         for ($i = 0; $i < $n - 1; ++$i) {
             yield $i;
         }
 
         // The last element is the marker, so it is freed with the end of the
-        // chain, not when the generator finishes.
-        yield $this->marker($log);
+        // chain, not when the generator finishes. A given `$last` takes its
+        // place, to close a cycle through the seq.
+        yield $last ?? $this->marker($log);
     }
 
     /**

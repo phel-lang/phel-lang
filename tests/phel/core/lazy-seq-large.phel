@@ -3,8 +3,8 @@
 
 ;; Releasing a long lazy seq used to segfault PHP (#4030). A walked seq is a
 ;; chain of one link per element (or per chunk), and PHP freed that chain
-;; recursively in C with no stack guard, so dropping the head of about 60,000
-;; links killed the process with no Phel error. Each form below builds, walks
+;; recursively in C with no stack guard, so dropping the head of tens of
+;; thousands of links killed the process with no Phel error. Each form below builds, walks
 ;; and drops a chain well past that.
 
 (def ^:private n 200000)

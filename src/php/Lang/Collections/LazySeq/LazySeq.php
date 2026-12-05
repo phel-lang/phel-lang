@@ -23,8 +23,10 @@ use Traversable;
 
 use function array_pop;
 use function count;
+use function gc_status;
 use function is_array;
 use function is_object;
+use function register_shutdown_function;
 use function spl_object_id;
 
 /**
@@ -66,6 +68,18 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
      */
     private static int|bool $burying = false;
 
+    /** Destructor calls so far; every 32nd one cuts the engine's recursion. */
+    private static int $released = 0;
+
+    /** Whether {@see self::hookShutdown()} has run. */
+    private static bool $hooked = false;
+
+    /**
+     * Set by a shutdown function, so before PHP's destructor pass over live
+     * objects, which must not empty them.
+     */
+    private static bool $shuttingDown = false;
+
     /**
      * @param callable(): mixed                         $fn   A thunk (nullary function) that returns a sequence or null
      * @param PersistentMapInterface<mixed, mixed>|null $meta Metadata for this sequence
@@ -77,32 +91,52 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
         private ?PersistentMapInterface $meta = null,
     ) {
         $this->fn = $fn;
+        if (!self::$hooked) {
+            self::hookShutdown();
+        }
     }
 
     /**
-     * Releases the rest of the chain without recursing into it.
+     * Releases the rest of the chain without deep recursion.
      *
      * PHP frees an object's properties as part of freeing the object, with no
      * stack guard, so dropping the head of a walked `LazySeq -> Cons -> LazySeq`
-     * chain recursed once per cell and segfaulted (about 60,000 cells on an
-     * 8 MB stack, 20,000 inside a fiber). Here the link moves into a queue
-     * instead: the outermost destructor drops the queued links one at a time
-     * in a loop, and each one that dies queues its own link, so the stack stays
-     * flat. A link someone else still holds, such as a shared tail, is not
-     * freed by the drop.
+     * chain recursed once per cell and segfaulted past tens of thousands of
+     * cells (fewer inside a fiber, whose stack is smaller). The engine still
+     * frees most links, but every 32nd call moves the link into a queue: the
+     * outermost such destructor drops the queued links one at a time in a
+     * loop, and each cut further down queues its own link, so the stack never
+     * holds more than 32 links. A link someone else still holds, such as a
+     * shared tail, is not freed by the drop.
      *
-     * Keep this inline, without helper calls: it runs once per element of
-     * every released seq. A drain is per fiber, as each fiber has its own
-     * stack: a generator `finally` that suspends the fiber mid-drain leaves
-     * releases elsewhere to drain on their own stack. The first exception from
-     * a nested destructor is rethrown once the queue is empty, so it does not
-     * leave links behind; later ones are dropped.
+     * Keep this inline, without helper calls: it runs once per freed link. A
+     * drain is per fiber, as each fiber has its own stack: a generator
+     * `finally` that suspends the fiber mid-drain leaves releases elsewhere to
+     * drain on their own stack.
      *
-     * The seq is emptied, so a destructor called on a seq that is still held
-     * (an explicit call, or PHP's destructor pass at shutdown) leaves it empty.
+     * Limits:
+     * - Only the first exception from a nested destructor is rethrown, once
+     *   the queue is empty; later ones are dropped.
+     * - Links released while a drain runs wait for it, so user code that
+     *   streams a long seq inside a value's destructor or a generator
+     *   `finally` holds what it streamed until the drain moves on.
+     * - Links queued by a fiber that is dropped while suspended mid-drain wait
+     *   for the next drain.
+     * - When the object may survive (PHP's destructor pass after shutdown
+     *   functions, or a cycle collection), nothing is detached, so a long
+     *   chain freed there recurses as it did before.
+     *
+     * @internal called by the engine; not part of the public API
      */
     public function __destruct()
     {
+        // Most calls return here and let the engine free the link itself.
+        // Every 32nd call cuts the recursion, so it never runs deeper than 32
+        // links.
+        if ((++self::$released & 31) !== 0) {
+            return;
+        }
+
         $child = $this->realized ?? $this->fn;
         if (!is_object($child)) {
             return;
@@ -112,6 +146,14 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
         if ($owner === true || ($owner !== false && ($fiber = Fiber::getCurrent()) instanceof Fiber && $owner === spl_object_id($fiber))) {
             self::$graveyard[] = $child;
 
+            return;
+        }
+
+        // Detaching empties this object, which is only safe when it is really
+        // being freed. PHP also calls destructors on objects that survive: on
+        // every live object once shutdown functions have run, and on cycle
+        // members during collection, which a destructor can resurrect.
+        if (self::$shuttingDown || gc_status()['running']) {
             return;
         }
 
@@ -561,6 +603,14 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
         }
 
         return LazySeqEquality::walkPairwise($this->getIterator(), $otherIter, $this->equalizer);
+    }
+
+    private static function hookShutdown(): void
+    {
+        self::$hooked = true;
+        register_shutdown_function(static function (): void {
+            self::$shuttingDown = true;
+        });
     }
 
     /**
