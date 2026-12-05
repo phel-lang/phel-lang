@@ -65,3 +65,15 @@
   (is (= "/a\\/b/" (re-pattern "a/b")))
   (is (= "Z" (s/replace "a/b" (re-pattern "a/b") "Z")))
   (is (= "/a\\/b/" (re-pattern "a\\/b"))))
+
+(deftest test-more-regex-literal-shapes-stay-regexes
+  (is (= "aZb" (s/replace "a\\/b" #"\\/" "Z")))
+  (is (= "Zb" (s/replace "a\\b" #"a\\" "Z")))
+  (is (= "aZb" (s/replace "a/b" #"[/]" "Z")))
+  (is (= "aZc" (s/replace "a\nb\nc" #"
+b
+" "Z"))))
+
+(deftest test-the-empty-regex-literal-is-an-empty-group
+  (is (= "/(?:)/" (str #"")))
+  (is (not= "//" #"")))
