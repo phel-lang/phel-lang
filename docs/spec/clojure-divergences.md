@@ -344,11 +344,19 @@ decide from the shape of a string `match` whether it is a regex. Only a string
 a regex literal could produce counts: it starts with `/`, ends with an
 unescaped `/`, has no unescaped `/` in between, and is longer than `//`. Any
 other string replaces literally, so `"//"` and `"/usr/local/"` do, and the
-empty regex is spelled `#"(?:)"` (`#""` reads as that too). A string such as
+empty regex is the string `"/(?:)/"`, which `#""`, `#"(?:)"`, `#regex ""`,
+`(re-pattern "")` and `(re-pattern "//")` all give. `#"..."`, `#regex` and
+`re-pattern` escape every unescaped `/` inside the pattern, so what they build
+always has this shape. A string such as
 `"/local/"` stays ambiguous: it is the same value as `#"local"`, so it is a
 regex, where Clojure would replace the text `/local/`. Replace such a string
 literally with `(php/str_replace "/local/" "/opt/" s)`
 ([#4026](https://github.com/phel-lang/phel-lang/issues/4026)).
+
+What remains: joining delimited patterns as strings, such as `(str #"a" #"/b")`
+giving `"/a//\/b/"`, builds a string with an inner `/`, which `replace` reads
+literally and the `re-*` functions fail on (PHP warning, then nil). Join the
+pattern bodies and pass them to `re-pattern` instead.
 
 ## 8. Calls
 
