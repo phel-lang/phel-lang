@@ -75,6 +75,21 @@ final class McpConfigInstallerTest extends TestCase
         self::assertSame($original, file_get_contents($this->projectRoot . '/.mcp.json'));
     }
 
+    public function test_an_edit_keeps_the_file_mode_a_symlink_and_leaves_no_temp_file(): void
+    {
+        $real = $this->projectRoot . '/shared.json';
+        file_put_contents($real, '{"mcpServers": {}}');
+        chmod($real, 0o600);
+        symlink($real, $this->projectRoot . '/.mcp.json');
+
+        $this->installer->install($this->projectRoot, $this->target('claude'), false);
+
+        self::assertTrue(is_link($this->projectRoot . '/.mcp.json'));
+        self::assertStringContainsString('"phel"', (string) file_get_contents($real));
+        self::assertSame(0o600, fileperms($real) & 0o777);
+        self::assertSame([], glob($this->projectRoot . '/.*.tmp') ?: []);
+    }
+
     public function test_an_empty_file_comes_back_byte_for_byte(): void
     {
         foreach (['.mcp.json' => "{ }\n", '.codex/config.toml' => "\n\n"] as $file => $original) {

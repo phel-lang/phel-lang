@@ -69,7 +69,7 @@ final readonly class McpConfigInstaller
         $createdDirectory = !is_dir($directory);
         if ($change !== McpConfigChange::Unchanged) {
             AgentFileOperations::ensureDirectory($directory);
-            AgentFileOperations::write($path, $updated);
+            AgentFileOperations::replace($path, $updated);
         }
 
         // Adding the entry describes the file as it is now. Over an existing
@@ -139,7 +139,7 @@ final readonly class McpConfigInstaller
                 AgentFileOperations::deleteDirectory(dirname($path));
             }
         } elseif ($change === McpConfigChange::Removed) {
-            AgentFileOperations::write($path, $remaining);
+            AgentFileOperations::replace($path, $remaining);
         }
 
         if ($recorded instanceof McpInstallRecord) {
