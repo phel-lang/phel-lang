@@ -22,6 +22,7 @@ use Throwable;
 
 use function count;
 use function dirname;
+use function gc_collect_cycles;
 use function in_array;
 use function set_time_limit;
 
@@ -71,6 +72,57 @@ final class LazySeqReleaseTest extends TestCase
         $fiber->start();
 
         $this->assertSame(100_000, $fiber->getReturn());
+        $this->assertSame(['released'], $log->getArrayCopy());
+    }
+
+    #[RunInSeparateProcess]
+    public function test_a_long_chain_whose_last_link_failed_is_released(): void
+    {
+        $hasher = $this->hasher;
+        $equalizer = $this->equalizer;
+        $log = new ArrayObject();
+        $marker = $this->marker($log);
+        $seq = new LazySeq($hasher, $equalizer, static function () use ($marker): never {
+            throw new RuntimeException('boom ' . $marker::class);
+        });
+        for ($i = 299_999; $i > 0; --$i) {
+            $next = $seq;
+            $seq = new LazySeq($hasher, $equalizer, static fn(): Cons => new Cons($hasher, $equalizer, $i, $next));
+        }
+
+        unset($next, $marker);
+
+        for ($round = 0; $round < 2; ++$round) {
+            try {
+                $this->walk($seq);
+                $this->fail('the last link throws');
+            } catch (RuntimeException $runtimeException) {
+                $this->assertStringStartsWith('boom', $runtimeException->getMessage());
+            }
+        }
+
+        unset($seq, $runtimeException);
+
+        $this->assertSame(['released'], $log->getArrayCopy());
+    }
+
+    #[RunInSeparateProcess]
+    public function test_a_long_generator_seq_whose_last_element_failed_is_released(): void
+    {
+        $log = new ArrayObject();
+        $seq = LazySeq::fromGenerator($this->hasher, $this->equalizer, $this->intsThenThrow(300_000, $this->marker($log)));
+
+        for ($round = 0; $round < 2; ++$round) {
+            try {
+                $this->walk($seq);
+                $this->fail('the last element throws');
+            } catch (RuntimeException) {
+            }
+        }
+
+        unset($seq);
+        gc_collect_cycles();
+
         $this->assertSame(['released'], $log->getArrayCopy());
     }
 
@@ -791,6 +843,22 @@ final class LazySeqReleaseTest extends TestCase
         // chain, not when the generator finishes. A given `$last` takes its
         // place, to close a cycle through the seq.
         yield $last ?? $this->marker($log);
+    }
+
+    /**
+     * The marker first, so it is freed with the head of the chain, then ints,
+     * then an error in place of the last element.
+     *
+     * @return Generator<int, int|object>
+     */
+    private function intsThenThrow(int $n, object $marker): Generator
+    {
+        yield $marker;
+        for ($i = 1; $i < $n - 1; ++$i) {
+            yield $i;
+        }
+
+        throw new RuntimeException('boom');
     }
 
     /**

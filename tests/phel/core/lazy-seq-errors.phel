@@ -1,0 +1,90 @@
+(ns phel-test.core.lazy-seq-errors
+  (:require phel.test :refer [deftest is thrown?]))
+
+(defn- boom []
+  (throw (new \RuntimeException "boom")))
+
+(defn- error-of [f]
+  (try
+    (f)
+    nil
+    (catch \Throwable e e)))
+
+(defn- message-of [f]
+  (when-let [e (error-of f)]
+    (.getMessage e)))
+
+(defn- reads [s]
+  (repeatedly 3 #(message-of (fn [] (doall s)))))
+
+(deftest test-map-throws-on-every-read
+  (is (= ["boom" "boom" "boom"]
+         (reads (map #(if (= % 2) (boom) %) [1 2 3])))))
+
+(deftest test-filter-throws-on-every-read
+  (is (= ["boom" "boom" "boom"]
+         (reads (filter #(if (= % 2) (boom) true) (range 5))))))
+
+(deftest test-lazy-seq-body-runs-again-on-every-read
+  (let [calls (atom 0)
+        s     (lazy-seq (swap! calls inc) (boom))]
+    (is (= ["boom" "boom" "boom"] (reads s)))
+    (is (= 3 @calls))))
+
+(deftest test-nested-lazy-seq-throws-on-every-read
+  (is (= ["boom" "boom" "boom"]
+         (reads (lazy-seq (cons 1 (lazy-seq (boom))))))))
+
+(deftest test-a-seq-read-from-its-own-body-throws
+  (let [a (atom nil)]
+    (reset! a (lazy-seq (cons 1 (seq (deref a)))))
+    (is (thrown? \LogicException (doall (deref a))))
+    (is (thrown? \LogicException (doall (deref a))))))
+
+(deftest test-lazy-seq-body-that-threw-once-keeps-its-value
+  (let [runs (atom 0)
+        s    (lazy-seq (if (= 1 (swap! runs inc)) (boom) [1 2]))]
+    (is (= "boom" (message-of #(doall s))))
+    (is (= [1 2] (vec s)))
+    (is (= [1 2] (vec s)))
+    (is (= 2 @runs))))
+
+(deftest test-generator-seq-does-not-call-the-function-again
+  (let [calls       (atom 0)
+        s           (map #(do (swap! calls inc) (if (= % 2) (boom) %)) [1 2 3])
+        first-error (error-of #(doall s))]
+    (is (= "boom" (.getMessage first-error)))
+    (is (identical? first-error (error-of #(doall s))))
+    (is (identical? first-error (error-of #(count s))))
+    (is (= 2 @calls))))
+
+(deftest test-reading-operations-throw-again
+  (let [mk (fn [] (map #(if (= % 2) (boom) %) [1 2 3]))]
+    (doseq [read [doall count #(nth % 2) #(reduce + 0 %) vec]]
+      (let [s (mk)]
+        (is (= ["boom" "boom"] [(message-of #(read s)) (message-of #(read s))]))))))
+
+(deftest test-composed-seqs-throw-again
+  (let [failing (fn [] (map #(if (= % 2) (boom) %) [1 2 3]))]
+    (doseq [mk [#(cons 0 (failing))
+                #(concat [0] (failing))
+                #(mapcat (fn [x] (if (= x 2) (boom) [x])) [1 2 3])
+                #(lazy-cat [0] (failing))
+                #(take-while (constantly true) (failing))
+                #(map (fn [x y] (if (= x 2) (boom) (+ x y))) [1 2 3] [1 2 3])
+                #(map inc (lazy-seq (cons 1 (lazy-seq (boom)))))]]
+      (is (= ["boom" "boom" "boom"] (reads (mk)))))))
+
+(deftest test-meta-copies-share-the-outcome
+  (let [runs (atom 0)
+        s    (lazy-seq (if (= 1 (swap! runs inc)) (boom) [1]))
+        copy (with-meta s {:a 1})]
+    (is (= "boom" (message-of #(doall copy))))
+    (is (= [1] (vec copy)))
+    (is (= [1] (vec s)))
+    (is (= 2 @runs)))
+  (let [s           (map #(if (= % 2) (boom) %) [1 2 3])
+        copy        (with-meta s {:a 1})
+        first-error (error-of #(doall copy))]
+    (is (identical? first-error (error-of #(doall copy))))
+    (is (identical? first-error (error-of #(doall s))))))
