@@ -36,6 +36,7 @@ use function time;
 final class ProjectIndexCache
 {
     private const int RECENT_SECONDS = 2;
+
     private ?ProjectIndex $index = null;
 
     private string $fingerprint = '';
