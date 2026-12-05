@@ -93,6 +93,7 @@ Each of these used to compile. The error names the file, line and code.
 |---|---|---|---|
 | `with-meta` returns a copy for every value | `(with-meta a {:x 1})` as a statement changed an atom, symbol, keyword or fn in place | it returns a new value; keep it, or use `reset-meta!` / `alter-meta!` on an atom or var ([ADR 0019](../adr/0019-with-meta-returns-a-copy.md)) | 0.53 |
 | Namespaced keys in map destructuring | `{:my/keys [a]}` read `:a` | it reads `:my/a`, as `{:keys [my/a]}` does; write `{:keys [a]}` for `:a` | 0.54 |
+| `:or` defaults in map destructuring run when the key is present | `{:keys [x] :or {x (f)}}` called `f` only when `:x` was missing | it calls `f` once whenever `x` is destructured, as in Clojure; the bound value is unchanged. Move a side effect meant only for a missing key out of `:or` ([#4008](https://github.com/phel-lang/phel-lang/issues/4008)) | after 0.54 |
 | `transduce` calls the reducer's completion | a 2-arity reducer worked | `(transduce (map inc) (fn [acc x] (+ acc x)) 0 xs)` throws `PHEL401`; wrap the reducer in `completing` | 0.54 |
 | `seq` and `next` keep a nil element | `(next (map identity [1 nil 3]))` was nil, so `(reduce + (map :price items))` stopped silently at a missing key | it is `(nil 3)`, so that `reduce` now throws on `(+ acc nil)`: filter or default the nils | 0.54 |
 | `contains?` on a vector with a non-index key | `(contains? [1 2] :a)` was `true` | `false` | 0.54 |
@@ -111,6 +112,7 @@ Each of these used to compile. The error names the file, line and code.
 | `phel.http-client` URLs and redirects | `file://`, `php://` and `data://` URLs read local data; custom headers followed a redirect to another origin | only `http` and `https`; a cross-origin redirect keeps only standard headers | after 0.54 |
 | `phel.json/encode` and `decode` when PHP reports an error | `NAN`, invalid UTF-8 or too deep data encoded to `false`; malformed JSON decoded to nil, like `"null"` | both throw `JsonException` with PHP's message; wrap the call in `try` where bad input is expected | after 0.54 |
 | `with-meta` and `vary-meta` on a keyword | `(with-meta :k {:a 1})` returned a keyword with metadata that was no longer `=` to `:k` | it throws `InvalidArgumentException`, as in Clojure, and `^:a :k` in source is a reader error. Keep the metadata on the map or symbol that holds the keyword | after 0.54 |
+| `phel.string/replace` and `replace-first` with a string replacement that refers to a missing group | `(replace "ab" #"(a)" "$2")` returned `"b"`: the reference became an empty string | it throws `OutOfBoundsException` `No group 2`, as in Clojure. Fix the group number, or escape a literal `$` as `\$` or with `re-quote-replacement` | after 0.54 |
 
 ## Step 5: definitions and metadata
 

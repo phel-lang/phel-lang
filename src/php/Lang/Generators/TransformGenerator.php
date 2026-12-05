@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Phel\Lang\Generators;
 
 use Generator;
+use Phel\Lang\Collections\LazySeq\Cons;
+use Phel\Lang\Collections\LazySeq\LazySeqInterface;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 use Phel\Lang\Reduced;
@@ -212,7 +214,7 @@ final class TransformGenerator
     }
 
     /**
-     * The leaves of a nested indexed structure, depth first.
+     * The leaves of a nested sequential structure, depth first.
      *
      * Replaces `(filter (complement indexed?) (rest (tree-seq indexed? identity coll)))`.
      * `tree-seq` is eager and materialises *every* node, branches included,
@@ -220,18 +222,18 @@ final class TransformGenerator
      * walked the whole tree at construction and paid a `complement` closure
      * per node on top. This yields only leaves, and yields them on demand.
      *
-     * "Indexed" is the same set `phel.core/indexed?` answers for: a persistent
-     * vector, a persistent list, or a list-shaped PHP array. A map is a leaf,
-     * as it was before.
+     * A branch is every value `phel.core/sequential?` accepts (a persistent
+     * vector, a persistent list, a lazy seq or a `Cons` seq cell), as in
+     * Clojure, plus a list-shaped PHP array as before. A map is a leaf.
      *
      * @return Generator<int, mixed>
      */
     public static function flatten(mixed $iterable): Generator
     {
-        // A non-indexed root yields nothing, not itself. The old spelling
+        // A non-branch root yields nothing, not itself. The old spelling
         // dropped the root with `rest`, so `(flatten 5)`, `(flatten nil)` and
         // `(flatten {:a 1})` are all empty.
-        if (!self::isIndexed($iterable)) {
+        if (!self::isBranch($iterable)) {
             return;
         }
 
@@ -239,9 +241,9 @@ final class TransformGenerator
     }
 
     /**
-     * `$branch` is always something {@see self::isIndexed()} accepted, so it
-     * is a persistent vector, a persistent list or a list-shaped PHP array,
-     * every one of which is iterable.
+     * `$branch` is always something {@see self::isBranch()} accepted, every
+     * one of which is iterable. Lazy seqs are walked as they realize, so an
+     * infinite root or branch stays lazy.
      *
      * @param iterable<mixed> $branch
      *
@@ -250,7 +252,7 @@ final class TransformGenerator
     private static function leavesOf(iterable $branch): Generator
     {
         foreach ($branch as $value) {
-            if (self::isIndexed($value)) {
+            if (self::isBranch($value)) {
                 yield from self::leavesOf($value);
 
                 continue;
@@ -263,9 +265,13 @@ final class TransformGenerator
     /**
      * @phpstan-assert-if-true iterable<mixed> $value
      */
-    private static function isIndexed(mixed $value): bool
+    private static function isBranch(mixed $value): bool
     {
-        if ($value instanceof PersistentVectorInterface || $value instanceof PersistentListInterface) {
+        if ($value instanceof PersistentVectorInterface
+            || $value instanceof PersistentListInterface
+            || $value instanceof LazySeqInterface
+            || $value instanceof Cons
+        ) {
             return true;
         }
 

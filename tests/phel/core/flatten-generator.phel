@@ -5,10 +5,10 @@
 ;; `(filter (complement indexed?) (rest (tree-seq indexed? identity coll)))`.
 ;;
 ;; Two things that spelling did have to survive. `rest` dropped the root, so a
-;; non-indexed root flattens to nothing rather than to itself. And "indexed"
-;; is exactly what `indexed?` answers for: a vector, a list, or a list-shaped
-;; PHP array. Everything else, a map, a set, a string, an associative PHP
-;; array, is a leaf and must not be descended into.
+;; non-branch root flattens to nothing rather than to itself. And a branch is
+;; every `sequential?` value (a vector, a list, a lazy seq, a seq cell), as in
+;; Clojure, plus a list-shaped PHP array. Everything else, a map, a set, a
+;; string, an associative PHP array, is a leaf and must not be descended into.
 
 (deftest test-flattening-nested-indexed-structures
   (is (= [1 2 3 4 5 6] (vec (flatten [[1 2] [3 [4 5]] 6]))) "the docstring example")
@@ -18,6 +18,17 @@
   (is (= [1 2 3] (vec (flatten [1 2 3]))) "already flat")
   (is (= [1 2 3] (vec (flatten '(1 (2 3))))) "lists are branches")
   (is (= [1 2 3 4] (vec (flatten [[1 2] (php-indexed-array 3 4)]))) "a list-shaped PHP array is a branch"))
+
+(deftest test-every-sequential-value-is-a-branch
+  ;; #4009: a seq was a leaf, and a seq root flattened to nothing.
+  (is (= [1 2] (vec (flatten (map vector [1 2])))) "a lazy seq root")
+  (is (= [0 1 2] (vec (flatten (range 3)))) "a range root")
+  (is (= [2 3 3] (vec (flatten [(map inc [1 2]) 3]))) "a lazy seq branch")
+  (is (= [1 0 1] (vec (flatten (list [1] (range 2))))) "a range branch")
+  (is (= [2] (vec (flatten [(next (concat [1 2] []))]))) "a seq cell branch")
+  (is (= [1 2] (vec (flatten (next (concat [0 [1]] [[2]]))))) "a seq cell root")
+  (is (= [0 1 2] (vec (take 3 (flatten (map vector (range))))))
+      "an infinite seq root stays lazy"))
 
 (deftest test-a-non-indexed-root-flattens-to-nothing
   ;; `rest` dropped the root, and that is preserved.

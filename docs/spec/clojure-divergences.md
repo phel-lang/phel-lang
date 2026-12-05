@@ -330,6 +330,15 @@ listing leaves out the starting directory itself, which Clojure includes.
 Pinned by `tests/php/Unit/Lang/Generators/FileGeneratorTest.php`
 ([#3537](https://github.com/phel-lang/phel-lang/issues/3537)).
 
+### Regex replacement strings follow PHP
+
+With a regex match, `phel.string/replace` and `replace-first` read a string
+replacement as `preg_replace` does: `$n`, `${n}` and `\n` with up to two
+digits. So with one group, `"$12"` names group 12 and throws `No group 12`,
+where Java reads group 1 followed by `2`. Write `"${1}2"`. A missing group
+throws as in Clojure, and a plain string match replaces literally
+([#4011](https://github.com/phel-lang/phel-lang/issues/4011)).
+
 ## 8. Calls
 
 Clojure checks every call's argument count when the call runs. Phel checks a
