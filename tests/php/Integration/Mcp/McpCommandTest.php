@@ -573,9 +573,11 @@ final class McpCommandTest extends TestCase
 
         $pidFile = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'phel-mcp-pid-' . bin2hex(random_bytes(6));
         $this->cleanup[] = $pidFile;
-        $code = sprintf('(php/shell_exec %s)', json_encode('echo $$ > ' . $pidFile . '; exec sleep 31', JSON_UNESCAPED_SLASHES));
+        $code = sprintf('(php/shell_exec %s)', json_encode('echo $$ > ' . $pidFile . '; exec sleep 60', JSON_UNESCAPED_SLASHES));
 
-        $run = $this->mcp([$this->call(1, 'eval', ['code' => $code, 'timeoutSeconds' => 2])]);
+        // The deadline also covers booting the child, so it leaves room under
+        // load for the shell to write its pid; the sleep still outlasts it.
+        $run = $this->mcp([$this->call(1, 'eval', ['code' => $code, 'timeoutSeconds' => 20])]);
 
         self::assertTrue($run['lines'][0]['result']['structuredContent']['timedOut'] ?? false);
         $this->assertProcessGone(trim((string) @file_get_contents($pidFile)));
