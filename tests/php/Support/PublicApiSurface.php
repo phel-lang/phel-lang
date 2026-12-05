@@ -8,6 +8,7 @@ use BackedEnum;
 use Phel\Api\ApiFacade;
 use Phel\Balance\BalanceFacade;
 use Phel\Fiber\FiberFacade;
+use Phel\Lang\RegexDelimiter;
 use Phel\Lint\LintFacade;
 use Phel\Lsp\LspFacade;
 use Phel\Mcp\McpFacade;
@@ -231,6 +232,7 @@ final readonly class PublicApiSurface
             FloatFormatter::class,
             NumericOption::class,
             SourceMappedErrorHandler::class,
+            RegexDelimiter::class,
         ], true);
     }
 

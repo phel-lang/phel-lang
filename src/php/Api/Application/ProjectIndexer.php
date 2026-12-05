@@ -80,7 +80,9 @@ final readonly class ProjectIndexer implements ProjectIndexerInterface
                     $namespaceRequires[Munge::canonicalNs($result['namespace'])] = $result['requires'];
                 }
 
-                foreach ($result['references'] as $key => $locations) {
+                foreach ($result['references'] as $sourceKey => $locations) {
+                    // `app\calc/add` and `app.calc/add` name one function.
+                    $key = Munge::canonicalNs($sourceKey);
                     $references[$key] ??= [];
 
                     foreach ($locations as $location) {

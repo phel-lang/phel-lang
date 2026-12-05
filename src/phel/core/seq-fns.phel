@@ -6,12 +6,14 @@
 (use Phel.Lang.Eduction)
 (use Phel.Lang.Collections.HashSet.PersistentHashSetInterface)
 (use Phel.Lang.Collections.HashSet.TransientHashSetInterface)
+(use Phel.Lang.Collections.LazySeq.Cons)
 (use Phel.Lang.Collections.LazySeq.LazySeq)
 (use Phel.Lang.Collections.LazySeq.LazySeqInterface)
 (use Phel.Lang.Collections.LinkedList.PersistentListInterface)
 (use Phel.Lang.Collections.Map.MapEntry)
 (use Phel.Lang.Collections.Map.PersistentMapInterface)
 (use Phel.Lang.Collections.Map.TransientMapInterface)
+(use Phel.Lang.Collections.Queue.PersistentQueue)
 (use Phel.Lang.Collections.Vector.PersistentVectorInterface)
 (use Phel.Lang.Collections.Vector.TransientVectorInterface)
 (use Phel.Lang.ConcatInterface)
@@ -222,11 +224,13 @@ When `from` is associative, it is treated as a sequence of key-value pairs. Supp
              (.add to value))
            to)
 
-         ;; `conj` adds at the front of a list and makes a list of nil, so the
-         ;; elements end up reversed, as in Clojure.
+         ;; `conj` adds at the front of a list or any other seq and makes a
+         ;; list of nil, so the elements end up reversed, as in Clojure.
          (or (php/instanceof to PushInterface)
              (php/instanceof to PersistentListInterface)
-             (php/=== nil to))
+             (php/=== nil to)
+             (php/instanceof to LazySeqInterface)
+             (php/instanceof to Cons))
          (for [value :in entries
                :reduce [acc to]]
            (conj acc value))
@@ -264,6 +268,9 @@ When `from` is associative, it is treated as a sequence of key-value pairs. Supp
     (php/=== coll nil)                              (list value)
     (php/instanceof coll PersistentListInterface)   (cons value coll)
     (php/instanceof coll LazySeqInterface)          (cons value coll)
+    ;; A realized cell from `next` is a seq too, so conj adds at the front, as
+    ;; Clojure's `conj` on any seq does (#4028).
+    (php/instanceof coll Cons)                      (.cons coll value)
     ;; A PHP array is a push target only when it is a list. An associative one
     ;; is the map-like shape the rest of core already reads associatively
     ;; (`php->phel`, `into`, `get`, `keys`, `count`), so it takes the map path
@@ -587,6 +594,8 @@ Creates intermediate maps if they don't exist."
                                                        (first s)
                                                        (recur n))))
     (php/instanceof coll PersistentMapInterface) (last (seq coll))
+    ;; `peek` on a queue is its front, not its last element.
+    (php/instanceof coll PersistentQueue)        (last (seq coll))
     :else                                        (peek coll)))
 
 (defn butlast
@@ -834,7 +843,7 @@ Creates intermediate maps if they don't exist."
   ([smap coll]
    (let [lookup (fn [x] (if (contains? smap x) (get smap x) x))]
      (if (vector? coll)
-       (mapv lookup coll)
+       (copy-meta coll (mapv lookup coll))
        (map lookup coll)))))
 
 (defn find-index
@@ -1584,11 +1593,11 @@ Applies `f` to each element in `xs`. `f` is a two-argument function where the fi
          (copy-meta (first colls) result))))))
 
 (defn doall
-  "Forces realization of a lazy sequence and returns it as a vector."
+  "Forces realization of a lazy sequence and returns it as a vector, keeping its metadata."
   {:example "(doall (map println [1 2 3])) ; => [nil nil nil]"}
   [coll]
   (if (seq? coll)
-    (Phel/vector (.toArray coll))
+    (copy-meta coll (Phel/vector (.toArray coll)))
     coll))
 
 (defn dorun

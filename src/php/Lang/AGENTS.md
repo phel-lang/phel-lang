@@ -37,7 +37,7 @@ Generated PHP and cached artifacts call these FQNs: `Registry::readRoot` (`Globa
 ## Lazy values
 
 - `LazySeq` caches the raw thunk result (`$realized` is `mixed`). Private `realizeSeq()` is the one narrowing point; it throws `NotASeqException` for a non-seq body like `(lazy-seq 5)`. A `nil` body is the empty seq.
-- `Eduction` re-runs its chain on every consumption, so it has no size. `empty?`/`first` pull one element (`Seq::isEmpty`, `Seq::first`); `count` refuses with an actionable message.
+- `Eduction` re-runs its chain on every consumption, so it has no size. It is sequential: `equals()` and `hash()` treat it as an ordered collection of its elements and re-run the chain each time (Clojure hashes it by identity). `empty?`/`first` pull one element (`Seq::isEmpty`, `Seq::first`); `count` refuses with an actionable message.
 
 ## Compiled-path helpers
 
@@ -51,7 +51,7 @@ These answer exactly as the core fns they replace.
 ## Collections
 
 - `ValueIdentity::isSame()` is the unchanged-value test behind keyed writes that return the receiver (map `put`, vector `update`, struct `put`). It is identity with signed zero counted as a change, never `=`: an equal but distinguishable value (`-0.0`, a `BigInt`, a vector with other metadata) must still be written. A PHP array is never "same": `===` walks arrays, throws on recursive ones and misses references. An inline `===` before the call must check `is_array` first.
-- `MapEntry` equals a 2-element vector both ways.
+- Sequential equality has one rule, in `Collections\SequentialEquality`: a vector, list, lazy or chunked seq, `Cons`, queue, map entry or `Eduction` equals any other of them with `=` elements in order; nothing else (sets, maps, structs, PHP arrays, nil) equals one. Every sequential `equals()` gates on `isSequential()` and compares in order (lists and the vector-vector and entry-vector paths keep their own fast walks), so `=` is symmetric whichever side dispatches. Its size reject trusts only O(1)-counted types, never `instanceof Countable`: `LazySeq`, `ChunkedSeq` and `Cons` are Countable and realize every element, which hangs on an infinite seq.
 - `TransientStateTrait` (`persistent()` invalidates; mutators and reads call `ensureTransientActive()`) sits on the object Phel code holds: `TransientVector`, `TransientMapWrapper` (returned by every `PersistentMap*::asTransient()`) and, redundantly, `TransientSortedMap`. Sets inherit it from their wrapper. Never add it to `TransientHashMap`/`TransientArrayMap`: user code never reaches them, and `TransientArrayMap::put()` must hand its contents to a fresh `TransientHashMap` on overflow. `tests/phel/core/transient-safety.phel` pins reuse-after-`persistent!`, reads included, for all six flavors.
 - A transient keeps its source's metadata and returns it on `persistent()` (`TransientMetaRoundTripTest`); `TransientArrayMap` copies it into the `TransientHashMap` it promotes to. Transients built from scratch have none. Map `merge`, vector/set `concat` and the compiler's `assoc`/`conj` specialization rely on this.
 - Every transient is callable like its persistent counterpart (`__invoke` on the concrete class, not the interface).

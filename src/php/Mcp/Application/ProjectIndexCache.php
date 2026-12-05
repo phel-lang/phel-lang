@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Mcp\Application;
 
+use Closure;
 use FilesystemIterator;
 use Phel\Shared\Api\ProjectIndex;
 use Phel\Shared\Facade\ApiFacadeInterface;
@@ -22,6 +23,7 @@ use function hash_final;
 use function hash_init;
 use function hash_update;
 use function is_dir;
+use function max;
 use function str_ends_with;
 use function time;
 
@@ -41,13 +43,28 @@ final class ProjectIndexCache
 
     private string $fingerprint = '';
 
-    /** @var array<string, array{int, int, string}> path => mtime, size, content hash */
+    /** @var array<string, array{int, int, int, string, int}> path => mtime, size, ctime, content hash, when it was hashed */
     private array $fileHashes = [];
 
+    /** @var Closure(): int */
+    private readonly Closure $clock;
+
+    /** @var Closure(SplFileInfo): array{int, int, int} */
+    private readonly Closure $stat;
+
+    /**
+     * @param (Closure(): int)|null                             $clock the current Unix time; `time()` unless a test fixes it
+     * @param (Closure(SplFileInfo): array{int, int, int})|null $stat  a file's mtime, size and ctime; from the directory walk unless a test fixes it
+     */
     public function __construct(
         private readonly ApiFacadeInterface $apiFacade,
         private readonly CommandFacadeInterface $commandFacade,
-    ) {}
+        ?Closure $clock = null,
+        ?Closure $stat = null,
+    ) {
+        $this->clock = $clock ?? time(...);
+        $this->stat = $stat ?? static fn(SplFileInfo $file): array => [$file->getMTime(), $file->getSize(), $file->getCTime()];
+    }
 
     public function get(): ProjectIndex
     {
@@ -91,7 +108,7 @@ final class ProjectIndexCache
                     if (str_ends_with($file->getFilename(), '.phel')) {
                         $path = $file->getPathname();
                         $seen[$path] = true;
-                        hash_update($hash, $path . ':' . $this->contentHash($path, $file->getMTime(), $file->getSize()) . "\0");
+                        hash_update($hash, $path . ':' . $this->contentHash($path, ...($this->stat)($file)) . "\0");
                     }
                 }
             } catch (UnexpectedValueException) {
@@ -105,19 +122,27 @@ final class ProjectIndexCache
     }
 
     /**
-     * The content decides, since a same-size edit within one second keeps the
-     * stat. Only a file whose stat changed, or whose mtime is too recent to
-     * rule out such an edit, is read again.
+     * The content decides, since a same-size edit can keep size and mtime
+     * (within one second, or put back with `touch -r` or `cp -p`). No call can
+     * set ctime and every write bumps it, so it joins the key from the same
+     * stat; on Windows it is the creation time and adds nothing. A hash is
+     * reused only when that stat is unchanged and the hash was taken well
+     * after it: one taken in the second of a write may predate a second
+     * same-size write in that second.
      */
-    private function contentHash(string $path, int $mtime, int $size): string
+    private function contentHash(string $path, int $mtime, int $size, int $ctime): string
     {
         $known = $this->fileHashes[$path] ?? null;
-        if ($known !== null && $known[0] === $mtime && $known[1] === $size && $mtime < time() - self::RECENT_SECONDS) {
-            return $known[2];
+        if (
+            $known !== null
+            && [$known[0], $known[1], $known[2]] === [$mtime, $size, $ctime]
+            && $known[4] >= max($mtime, $ctime) + self::RECENT_SECONDS
+        ) {
+            return $known[3];
         }
 
         $contentHash = @hash_file('xxh128', $path) ?: '';
-        $this->fileHashes[$path] = [$mtime, $size, $contentHash];
+        $this->fileHashes[$path] = [$mtime, $size, $ctime, $contentHash, ($this->clock)()];
 
         return $contentHash;
     }

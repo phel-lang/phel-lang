@@ -8,7 +8,10 @@ use Generator;
 use Phel\Lang\Collections\LazySeq\Cons;
 use Phel\Lang\Collections\LazySeq\LazySeqInterface;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
+use Phel\Lang\Collections\Map\MapEntry;
+use Phel\Lang\Collections\Queue\PersistentQueue;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
+use Phel\Lang\Eduction;
 use Phel\Lang\Reduced;
 use Phel\Lang\Truthy;
 
@@ -223,8 +226,9 @@ final class TransformGenerator
      * per node on top. This yields only leaves, and yields them on demand.
      *
      * A branch is every value `phel.core/sequential?` accepts (a persistent
-     * vector, a persistent list, a lazy seq or a `Cons` seq cell), as in
-     * Clojure, plus a list-shaped PHP array as before. A map is a leaf.
+     * vector, a persistent list, a lazy seq, a `Cons` seq cell, a map entry, a
+     * queue or an eduction), as in Clojure, plus a list-shaped PHP array as
+     * before. A map is a leaf.
      *
      * @return Generator<int, mixed>
      */
@@ -271,6 +275,9 @@ final class TransformGenerator
             || $value instanceof PersistentListInterface
             || $value instanceof LazySeqInterface
             || $value instanceof Cons
+            || $value instanceof MapEntry
+            || $value instanceof PersistentQueue
+            || $value instanceof Eduction
         ) {
             return true;
         }

@@ -4,6 +4,7 @@
 (use OutOfBoundsException)
 (use Phel.Lang.Collections.HashSet.PersistentHashSetInterface)
 (use Phel.Lang.Collections.HashSet.TransientHashSetInterface)
+(use Phel.Lang.Collections.LazySeq.Cons)
 (use Phel.Lang.Collections.LazySeq.LazySeqInterface)
 (use Phel.Lang.Collections.Map.MapEntry)
 (use Phel.Lang.Collections.Map.PersistentMapInterface)
@@ -36,7 +37,7 @@
     (list? coll)
     (first coll)
 
-    (php/instanceof coll LazySeqInterface)
+    (or (php/instanceof coll LazySeqInterface) (php/instanceof coll Cons))
     (first coll)
 
     (php/instanceof coll PersistentQueue)
@@ -62,7 +63,11 @@
   {:example "(pop [1 2 3]) ; => [1 2]"
    :see-also ["conj" "rest"]}
   [coll]
-  (if (symbol? coll)
+  ;; `pop*` takes its argument by reference. A global or a mutable deftype
+  ;; field compiles to an expression, which PHP rejects with a notice.
+  (if (and (symbol? coll)
+           (contains? &env coll)
+           (not (php/aget (meta (php/aget &env coll)) :phel/field-local-mutable)))
     `(pop* ~coll)
     (let [coll-sym (gensym)]
       `(let [~coll-sym ~coll]
@@ -187,6 +192,10 @@
     ;; `aget`, which would otherwise trigger a raw PHP int-coercion
     ;; warning on `PersistentVector::offsetExists`.
      (and (indexed-vector? ds) (not (integer? k)))
+     opt
+
+     ;; Clojure's `get` does not index a queue, and `aget` would throw on it.
+     (php/instanceof ds PersistentQueue)
      opt
 
      :else

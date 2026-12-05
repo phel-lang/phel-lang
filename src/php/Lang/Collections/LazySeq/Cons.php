@@ -9,6 +9,8 @@ use IteratorAggregate;
 use NoDiscard;
 use Phel\Lang\AbstractType;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
+use Phel\Lang\Collections\SequentialEquality;
+use Phel\Lang\ConsInterface;
 use Phel\Lang\EqualizerInterface;
 use Phel\Lang\HasherInterface;
 use Phel\Lang\Seq;
@@ -26,11 +28,12 @@ use function count;
  * @template T
  *
  * @implements SeqInterface<T, LazySeqInterface>
+ * @implements ConsInterface<Cons<T>>
  * @implements IteratorAggregate<int, T>
  *
  * @extends AbstractType<SeqInterface<T, LazySeqInterface>>
  */
-final class Cons extends AbstractType implements SeqInterface, Countable, IteratorAggregate
+final class Cons extends AbstractType implements SeqInterface, ConsInterface, Countable, IteratorAggregate
 {
     private ?int $hashCache = null;
 
@@ -71,6 +74,25 @@ final class Cons extends AbstractType implements SeqInterface, Countable, Iterat
     public function rest(): LazySeqInterface
     {
         return $this->rest;
+    }
+
+    /**
+     * Prepends `$x` without realizing anything: the new cell's tail is a lazy
+     * seq whose thunk answers this cell, so an infinite tail stays lazy. Like
+     * Clojure's `(cons x seq)`, the result carries no metadata.
+     *
+     * @param T $x
+     *
+     * @return Cons<T>
+     */
+    #[NoDiscard('the result is a new instance, the receiver is unchanged')]
+    public function cons(mixed $x): self
+    {
+        $self = $this;
+        /** @var LazySeq<T> $tail */
+        $tail = new LazySeq($this->hasher, $this->equalizer, static fn(): self => $self);
+
+        return new self($this->hasher, $this->equalizer, $x, $tail);
     }
 
     /**
@@ -176,15 +198,7 @@ final class Cons extends AbstractType implements SeqInterface, Countable, Iterat
 
     public function equals(mixed $other): bool
     {
-        if ($this === $other) {
-            return true;
-        }
-
-        if (!$other instanceof SeqInterface || !$other instanceof Traversable) {
-            return false;
-        }
-
-        return LazySeqEquality::walkPairwise($this->getIterator(), $other, $this->equalizer);
+        return SequentialEquality::equals($this, $other, $this->equalizer);
     }
 
     public function hash(): int

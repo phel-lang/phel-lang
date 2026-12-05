@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Phel\Compiler\Domain\Parser\ExpressionParser;
 
 use Phel\Compiler\Domain\Parser\Exceptions\RegexParserException;
+use Phel\Lang\RegexDelimiter;
 use Phel\Shared\Parser\Node\StringNode;
 use Phel\Shared\Parser\Node\Token;
 
 use function sprintf;
-use function strlen;
 
 /**
  * Parses regex literal tokens (#"pattern") into StringNode values
@@ -27,9 +27,7 @@ final class RegexParser
         $raw = substr($token->getCode(), 2, -1);
         $pattern = str_replace('\\"', '"', $raw);
 
-        $pattern = $this->escapeDelimiters($pattern);
-
-        $delimited = '/' . $pattern . '/';
+        $delimited = RegexDelimiter::wrap($pattern);
 
         $this->assertCompiles($delimited, $token->getCode());
 
@@ -39,24 +37,6 @@ final class RegexParser
             $token->getEndLocation(),
             $delimited,
         );
-    }
-
-    private function escapeDelimiters(string $pattern): string
-    {
-        $escaped = '';
-        $oddBackslashes = false;
-
-        for ($i = 0, $length = strlen($pattern); $i < $length; ++$i) {
-            $char = $pattern[$i];
-            if ($char === '/' && !$oddBackslashes) {
-                $escaped .= '\\';
-            }
-
-            $escaped .= $char;
-            $oddBackslashes = $char === '\\' && !$oddBackslashes;
-        }
-
-        return $escaped;
     }
 
     private function assertCompiles(string $delimited, string $literal): void

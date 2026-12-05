@@ -2,16 +2,16 @@
 
 Phel follows Clojure semantics where it can. Where it does not, the difference is
 a decision, and this page is the record. **If a behaviour is listed here, it is
-not a bug**, except for the known gaps in section 11. Anything unlisted that differs is worth
+not a bug**, except for the known gaps in section 12. Anything unlisted that differs is worth
 [an issue](https://github.com/phel-lang/phel-lang/issues).
 
 Behaviour shared with Clojure is pinned by a `:phel` reader conditional in
 [phel-lang/clojure-test-suite](https://github.com/phel-lang/clojure-test-suite),
 run against `main` nightly. That suite characterises Clojure JVM behaviour across
 dialects; a `:phel` branch is Phel saying "here, deliberately, something else".
-Host interop (section 7) has no Clojure counterpart to test against; it follows
+Host interop (section 8) has no Clojure counterpart to test against; it follows
 the ADRs it links. The rows the suite has no file for are pinned by tests in this
-repository, named in section 9.
+repository, named in sections 7 and 10.
 
 ## Why they exist
 
@@ -82,6 +82,7 @@ compares them structurally.
 | `min`, `max` | strings compare lexicographically; `nil` is still rejected |
 | `min-key`, `max-key` | strings, vectors, maps and sets are comparable, so a value comes back instead of a throw |
 | `sort-by` | a `nil`, `[]` or `{}` comparator yields an empty result instead of throwing. Other non-callable comparators, such as `5` or `:b`, throw |
+| `=`, `hash` on an `eduction` | an eduction is `=` to, and hashed like, an ordered collection of its elements: `(hash (eduction (map inc) [0 1]))` is `(hash [1 2])`, so a hash map or set finds a `[1 2]` key with it, and two eductions over equal elements are `=`. Clojure hashes an eduction by identity, so its hash collections treat it as a key distinct from the vector. Each `=` or `hash` re-runs the transducer, and hashing an infinite eduction never returns. An eduction used as a key or compared more than once needs a repeatable source and transducer: a PHP generator source throws on the second pass, and a transducer such as `(map (fn [_] (rand)))` hashes differently each time |
 
 ## 4. Lenient accessors and predicates
 
@@ -92,6 +93,7 @@ These return `nil` or a benign value where Clojure throws.
 | `first`, `ffirst` | `nil` for a non-seqable scalar: `(first 5)` and `(first true)` are `nil`. A keyword still throws |
 | `last` | `(last 0)` is `nil`. Other scalars, such as `5`, `1.5`, `true` or a keyword, throw |
 | `nth` | `(nth nil _)` is `nil` for any index. A map or set is walked in its seq order, so `(nth {:a 1} 0)` is `[:a 1]` where Clojure throws. Out of bounds, an empty list included, still throws |
+| `get`, `get-in` | a list or any seq is read by index: `(get '(1 2 3) 1)` is `2` and `(get-in [(map inc [1 2])] [0 1])` is `3`, where Clojure returns `nil` or the not-found value |
 | `reduce-kv` | a set, list, string or lazy seq is reduced with ordinal keys: `(reduce-kv f [] #{:x})` calls `(f [] 0 :x)` where Clojure throws |
 | `key` | `nil` for empty or non-pair collections; the first element for sequential pairs |
 | `val` | calls `next` and returns the second element; only a non-seqable scalar like `0` throws |
@@ -101,6 +103,8 @@ These return `nil` or a benign value where Clojure throws.
 | `associative?` | `true` for a PHP array, and for `(seq "ab")`, which is the vector `["a" "b"]` |
 | `descendants` | `nil` for a PHP class, `(descendants stdClass)` among them, rather than a throw |
 | `peek` | lenient on maps (`nil`), lists, cons and lazy seqs (head), strings (last char). Throws only for sets and non-seqable scalars |
+| `empty` | a map entry gives `[]`, as a two-element vector does: `(empty (first {:a 1}))` is `[]` where Clojure returns `nil`. `seq`, `map`, `find` and `sort` over a map yield plain vectors, so `nil` only for the typed entry would depend on how the entry was obtained |
+| `rest` | a map entry gives a vector, as `rest` on a vector does: `(rest (first {:a 1}))` is `[1]` where Clojure returns the seq `(1)`. So `(conj (rest e) 9)` is `[1 9]`, not `(9 1)` |
 | `empty?` | `(empty? 0)` is `true` while `(seq 0)` throws, so it is not `(not (seq x))` for scalars. `(empty? 0.0)` and `(empty? 5)` are `false`; `true` and a keyword throw |
 | `dissoc` | accepts a set and removes the element |
 | `select-keys` | an empty string behaves as an empty associative source, yielding `{}` |
@@ -179,7 +183,38 @@ Clojure does not promise a count, and neither does Phel: a later release may
 realize more or fewer elements. Code that needs a side effect to run a set
 number of times should use `doseq`, `run!` or `dotimes` instead of a lazy seq.
 
-## 7. Host interop
+## 7. Metadata on results
+
+Most sequence functions return a result that carries the metadata of their
+first collection. Clojure returns no metadata from them. Unless a row below
+says otherwise, this holds for a vector, list, set, map or lazy seq input.
+
+| Function | Behaviour |
+|---|---|
+| most sequence functions, such as `map`, `filter`, `remove`, `take`, `drop`, `butlast`, `partition`, `distinct`, `reverse`, `shuffle`, `interpose`, `flatten` and `frequencies` | `(meta (map inc (with-meta [1 2] {:a 1})))` is `{:a 1}`, where Clojure returns `nil` |
+| `keys`, `vals`, `subvec` | the result carries the map's or vector's metadata, where Clojure returns `nil` |
+| `rest`, `next`, `nthrest`, `take-last` | on a vector, a result that drops elements carries its metadata, where Clojure returns `nil`. On a list, set, map or lazy seq it carries none, as in Clojure |
+| `map`, `interleave`, `mapcat` with several collections | only the first collection's metadata is carried: `(meta (map + [1 2] v))` and `(meta (interleave [4 5 6] v))` are `nil` when only `v` has metadata. `mapcat` with two or more collections carries none, even when the first has metadata |
+| `cons` | onto a list, it keeps the list's metadata and returns a list: `(meta (cons 0 (with-meta '(1) {:a 1})))` is `{:a 1}` and `(list? (cons 0 '(1)))` is `true`, where Clojure returns a `Cons` seq with no metadata |
+| `pop` on a subvec | popping the last element keeps the subvec's metadata: `(meta (pop (with-meta (subvec [1 2] 0 1) {:a 1})))` is `{:a 1}`, where Clojure returns `PersistentVector.EMPTY` with no metadata |
+| `doall` | on a seq or list, it returns a realized vector, where Clojure returns its argument, realized. The vector keeps the input's metadata, so `(meta (doall (with-meta '(1 2) {:a 1})))` is `{:a 1}` in both languages |
+
+Some functions carry no metadata, as in Clojure: `concat`,
+`dedupe`, `partition-by`, `reductions`, `nthnext`, `cycle`, `group-by`,
+`zipmap`, `vec`, `set`, `mapv` and `filterv`. For a non-empty input, `sort`
+and `sort-by` keep the input's metadata in both languages. An empty result is
+not covered by these rules: `(meta (take 0 v))` is `nil` while
+`(meta (drop 5 v))` keeps `v`'s metadata.
+
+These rows are pinned in this repository, in `tests/phel/core/meta.phel`:
+`sequence-functions-preserve-meta`,
+`sequence-functions-preserve-meta-for-every-input-kind`,
+`associative-functions-preserve-meta`, `vector-only-functions-preserve-meta`,
+`multi-collection-meta-comes-from-the-first`, `functions-that-carry-no-meta`,
+`cons-onto-a-list-keeps-meta`, `pop-to-empty-preserves-meta` and
+`doall-preserves-meta`.
+
+## 8. Host interop
 
 ### A string receiver is a class name
 
@@ -335,11 +370,48 @@ Pinned by `tests/php/Unit/Lang/Generators/FileGeneratorTest.php`
 With a regex match, `phel.string/replace` and `replace-first` read a string
 replacement as `preg_replace` does: `$n`, `${n}` and `\n` with up to two
 digits. So with one group, `"$12"` names group 12 and throws `No group 12`,
-where Java reads group 1 followed by `2`. Write `"${1}2"`. A missing group
-throws as in Clojure, and a plain string match replaces literally
-([#4011](https://github.com/phel-lang/phel-lang/issues/4011)).
+where Java reads group 1 followed by `2`. Write `"${1}2"`. Past two digits a
+reference stops: `"$100"` is group 10 followed by `0`, and `"${100}"` is
+literal text. `${name}` names a group as in Java, a name may contain `_`
+(Java rejects it), and a named group past group 99 throws. A name that two
+groups share under `(?J)` throws; under a branch reset `(?|...)` the groups
+share one number, so the name works. One mix is not caught: under `(?J)`, a
+branch reset beside another group of the same name, as in
+`(replace "c" "/(?J)(?|(?<n>a)|(?<n>b))|(?<n>c)/" "[${n}]")`, gives `"[]"`
+instead of throwing. A missing group or name throws as in Clojure, and a plain
+string match replaces literally
+([#4011](https://github.com/phel-lang/phel-lang/issues/4011),
+[#4044](https://github.com/phel-lang/phel-lang/issues/4044)).
 
-## 8. Calls
+A `$` that starts no valid reference stays literal, as PHP reads it, where
+Java throws `IllegalArgumentException`: a lone `"$"`, `"$n"`, `"${n"`, `"${}"`,
+`"${1a}"` and `"${123}"`. So does a trailing backslash. `(replace "ab" #"a"
+"$")` is `"$b"`.
+
+A regex is a string here (see `Pattern objects` below), so these functions
+decide from the shape of a string `match` whether it is a regex. Only a string
+a regex literal could produce counts: it starts with `/`, ends with an
+unescaped `/`, has no unescaped `/` in between, and is longer than `//`. Any
+other string replaces literally, so `"//"` and `"/usr/local/"` do, and the
+empty regex is the string `"/(?:)/"`, which `#""`, `#"(?:)"`, `#regex ""`,
+`(re-pattern "")` and `(re-pattern "//")` all give. `#"..."`, `#regex` and a
+pattern `re-pattern` wraps itself escape every unescaped `/` inside it, so what
+they build always has this shape. `re-pattern` returns an already-delimited
+string unchanged, and `replace` reads it as a regex only when its delimiter is
+`/` and it has the shape above: `(re-pattern "#a#")` and `(re-pattern "/a/b/")`
+come back as is, and `replace` matches them as the literal text `#a#` and
+`/a/b/`. A string such as
+`"/local/"` stays ambiguous: it is the same value as `#"local"`, so it is a
+regex, where Clojure would replace the text `/local/`. Replace such a string
+literally with `(php/str_replace "/local/" "/opt/" s)`
+([#4026](https://github.com/phel-lang/phel-lang/issues/4026)).
+
+What remains: joining delimited patterns as strings, such as `(str #"a" #"/b")`
+giving `"/a//\/b/"`, builds a string with an inner `/`, which `replace` reads
+literally and the `re-*` functions fail on (PHP warning, then nil). Join the
+pattern bodies and pass them to `re-pattern` instead.
+
+## 9. Calls
 
 Clojure checks every call's argument count when the call runs. Phel checks a
 call by name at compile time, and a call through a value only partly:
@@ -379,7 +451,7 @@ with `(empty? xs)` or `(seq xs)`. Kept on purpose for 1.0 ([#3957](https://githu
 code that `conj`s onto a rest vector appends at the end, and a seq would
 prepend.
 
-## 9. Reader and core macros
+## 10. Reader and core macros
 
 | Form | Behaviour |
 |---|---|
@@ -398,7 +470,7 @@ pinned in this repository instead: `tests/phel/core/control-structures.phel`
 (`cond`), `tests/phel/reader.phel` (string escapes) and
 `tests/phel/core/for-loop.phel` (`for`).
 
-## 10. Absent concepts
+## 11. Absent concepts
 
 | Clojure | Phel |
 |---|---|
@@ -406,13 +478,13 @@ pinned in this repository instead: `tests/phel/core/control-structures.phel`
 | `special-symbol?` | Phel does not recognise the JVM special-symbol set |
 | Class objects (`string?` on a class) | classes are represented as strings |
 | refs and agents | not implemented: `ref` and `agent` do not resolve, so `add-watch` takes an atom or a var |
-| Pattern objects | a regex literal is its PHP pattern string, so `(= #"a" #"a")` is `true` (matches Basilisp) |
+| Pattern objects | a regex literal is a PHP pattern string, so `(= #"a" #"a")` is `true` (matches Basilisp) and `string?` is true for it. Which string a literal compiles to is not promised. `phel.string/replace` reads a string as a regex only when it has a literal's shape (see "Regex replacement strings follow PHP"). A distinct regex type is proposed for 2.0 ([#4027](https://github.com/phel-lang/phel-lang/issues/4027)) |
 | `deftype` and `defrecord` names as class objects | the name is the positional constructor fn, so `(Point 1 2)` builds one, as every `defstruct` user relies on. In a class position it reads as the class: `(new Point 1 2)`, `(instance? Point p)` and `(php/instanceof p Point)` work. As a value it stays the fn ([#3959](https://github.com/phel-lang/phel-lang/issues/3959)) |
 | record extension map | a record holds only its fields. `(assoc r :z 1)` throws `InvalidArgumentException` and `(map->R {:a 1 :z 2})` ignores `:z`; Clojure keeps the extra key in the record's extension map. `map->R` keeps ignoring it because code passes wider maps, such as database rows ([#3959](https://github.com/phel-lang/phel-lang/issues/3959)) |
 | `:extend-via-metadata` order | a metadata implementation wins over every other one. Clojure tries an inline `deftype`/`reify` method first; Phel registers inline methods the same way as `extend-type`, so it cannot tell them apart ([#3959](https://github.com/phel-lang/phel-lang/issues/3959)) |
 | Unbound vars | `declare` and `(def x)` bind `nil`, so `(bound? #'x)` is `true` and a later `(defonce x v)` keeps `nil`. Write `(def x v)` after a `declare`. A declared name keeps its value when the namespace loads again, which is what `defonce` relies on, and telling "declared" from "defined as nil" would need a var state the registry does not have ([#3961](https://github.com/phel-lang/phel-lang/issues/3961)) |
 
-## 11. Known gaps, not decisions
+## 12. Known gaps, not decisions
 
 `case` returns `nil` when nothing matches and there is no default clause; Clojure
 throws. The suite marks it `:phel` with a note that it is arguably a real semantic

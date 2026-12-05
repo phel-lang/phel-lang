@@ -36,6 +36,9 @@
    (fn [n] (inc n))
    (php/array 1 2)
    (queue 1 2)
+   (map inc [1 2])
+   ;; A realized cell, `Cons`, which is not a `LazySeqInterface` (#4028).
+   (next (map inc [1 2 3]))
    (var a-var)
    (bigint "10")
    (bigdec "1.5")

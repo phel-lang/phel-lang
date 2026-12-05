@@ -6,9 +6,10 @@
 ;;
 ;; Two things that spelling did have to survive. `rest` dropped the root, so a
 ;; non-branch root flattens to nothing rather than to itself. And a branch is
-;; every `sequential?` value (a vector, a list, a lazy seq, a seq cell), as in
-;; Clojure, plus a list-shaped PHP array. Everything else, a map, a set, a
-;; string, an associative PHP array, is a leaf and must not be descended into.
+;; every `sequential?` value (a vector, a list, a lazy seq, a seq cell, a map
+;; entry, a queue), as in Clojure, plus a list-shaped PHP array. Everything
+;; else, a map, a set, a string, an associative PHP array, is a leaf and must
+;; not be descended into.
 
 (deftest test-flattening-nested-indexed-structures
   (is (= [1 2 3 4 5 6] (vec (flatten [[1 2] [3 [4 5]] 6]))) "the docstring example")
@@ -27,6 +28,9 @@
   (is (= [1 0 1] (vec (flatten (list [1] (range 2))))) "a range branch")
   (is (= [2] (vec (flatten [(next (concat [1 2] []))]))) "a seq cell branch")
   (is (= [1 2] (vec (flatten (next (concat [0 [1]] [[2]]))))) "a seq cell root")
+  (is (= [:a 1 2] (vec (flatten [(first {:a [1 2]})]))) "a map entry branch")
+  (is (= [1 2 3] (vec (flatten [(queue 1 [2 3])]))) "a queue branch")
+  (is (= [1 2] (vec (flatten (queue 1 [2])))) "a queue root")
   (is (= [0 1 2] (vec (take 3 (flatten (map vector (range))))))
       "an infinite seq root stays lazy"))
 
