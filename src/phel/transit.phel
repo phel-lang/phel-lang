@@ -1,4 +1,5 @@
 (ns phel.transit
+  (:use Phel.Lang.PhelType)
   (:use Phel.Lang.UUID)
   (:use JSON_UNESCAPED_SLASHES)
   (:use JSON_UNESCAPED_UNICODE)
@@ -27,7 +28,7 @@
 ;;   UUID         <-> "~uXXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX"
 ;;   DateTime     <-> "~tISO-8601"
 ;;   vector       <-> JSON array  [a, b, c]
-;;   list         <-> ["~#list", [a, b, c]]
+;;   list, seq    <-> ["~#list", [a, b, c]] (a seq reads back as a list)
 ;;   set          <-> ["~#set", [a, b, c]]
 ;;   map          <-> JSON object when every key is a string; otherwise
 ;;                    ["~#cmap", [k1, v1, k2, v2, …]]
@@ -272,11 +273,13 @@
     (php/is_string x)                    (escape-string x)
     (set? x)                             (encode-set x)
     (vector? x)                          (encode-vector x)
-    (list? x)                            (encode-list x)
+    ;; Every seq, lazy ones and the cell `next` returns included, is a list,
+    ;; as transit-clj writes any `ISeq` (#4045).
+    (seq? x)                             (encode-list x)
     (map? x)                             (encode-map x)
     :else
     (throw (new InvalidArgumentException
-                (str "Cannot encode value of type " (php/gettype x) " to Transit")))))
+                (str "Cannot encode value of type " (PhelType/nameOf x) " to Transit")))))
 
 (defn write-string
   "Serialises `value` to a Transit+JSON-Verbose string."
