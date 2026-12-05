@@ -81,3 +81,9 @@ b
 (deftest test-re-pattern-rejects-a-body-that-does-not-compile
   (is (thrown-with-msg? \InvalidArgumentException #"re-pattern: invalid pattern" (re-pattern "a\\")))
   (is (thrown? \InvalidArgumentException (re-pattern "[a-"))))
+
+(deftest test-re-pattern-returns-a-delimited-string-unchanged
+  (is (= "#a#" (re-pattern "#a#")))
+  (is (= "xayZ" (s/replace "xay#a#" (re-pattern "#a#") "Z")))
+  (is (= "/a/b/" (re-pattern "/a/b/")))
+  (is (= "Z" (s/replace "/a/b/" (re-pattern "/a/b/") "Z"))))

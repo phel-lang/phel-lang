@@ -345,9 +345,13 @@ a regex literal could produce counts: it starts with `/`, ends with an
 unescaped `/`, has no unescaped `/` in between, and is longer than `//`. Any
 other string replaces literally, so `"//"` and `"/usr/local/"` do, and the
 empty regex is the string `"/(?:)/"`, which `#""`, `#"(?:)"`, `#regex ""`,
-`(re-pattern "")` and `(re-pattern "//")` all give. `#"..."`, `#regex` and
-`re-pattern` escape every unescaped `/` inside the pattern, so what they build
-always has this shape. A string such as
+`(re-pattern "")` and `(re-pattern "//")` all give. `#"..."`, `#regex` and a
+pattern `re-pattern` wraps itself escape every unescaped `/` inside it, so what
+they build always has this shape. `re-pattern` returns an already-delimited
+string unchanged, and `replace` reads it as a regex only when its delimiter is
+`/` and it has the shape above: `(re-pattern "#a#")` and `(re-pattern "/a/b/")`
+come back as is, and `replace` matches them as the literal text `#a#` and
+`/a/b/`. A string such as
 `"/local/"` stays ambiguous: it is the same value as `#"local"`, so it is a
 regex, where Clojure would replace the text `/local/`. Replace such a string
 literally with `(php/str_replace "/local/" "/opt/" s)`

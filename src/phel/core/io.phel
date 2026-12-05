@@ -28,11 +28,14 @@
 ;; ---------------
 
 (defn re-pattern
-  "Returns a PCRE pattern string from `s`, as a regex literal would compile it.
-  A string already wrapped in matching non-alphanumeric delimiters, such as
-  `\"/a/\"` or `\"#a#\"`, is returned as-is. Any other string is wrapped in `/`
-  delimiters with each unescaped `/` escaped, so `(re-pattern \"a/b\")` matches
-  `a/b`. `\"\"` and `\"//\"` give the empty regex `\"/(?:)/\"`."
+  "Returns a PCRE pattern string from `s`. A string already wrapped in matching
+  non-alphanumeric delimiters, such as `\"/a/\"` or `\"#a#\"`, is returned
+  unchanged; `phel.string/replace` reads it as a regex only when the delimiter
+  is `/` and no unescaped `/` is inside, so `\"#a#\"` and `\"/a/b/\"` replace as
+  literal text there. Any other string is wrapped in `/` delimiters with each
+  unescaped `/` escaped, as a regex literal is, so `(re-pattern \"a/b\")`
+  matches `a/b`, and throws `InvalidArgumentException` when the result does not
+  compile. `\"\"` and `\"//\"` give the empty regex `\"/(?:)/\"`."
   {:example "(re-pattern \"\\\\d+\") ; => \"/\\\\d+/\""
    :see-also ["re-find" "re-matches" "re-seq"]}
   [s]
