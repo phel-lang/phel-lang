@@ -1049,9 +1049,23 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
       (php/get_class ex)
       (or (:exception-symbol event) "AssertionFailed"))))
 
+(defn- junit-message
+  "The user's message, then why it failed: for a failure the detail lines the
+  default reporter prints (`expected: 4` and `actual: 3` for `(is (= 4 x))`),
+  for an error the exception message (its class is the `type`)."
+  [event]
+  (let [ex      (:exception event)
+        details (if (= :failed (:state event))
+                  (->> (s/split-lines (with-output-buffer (print-failure-details event)))
+                       (map s/trim)
+                       (remove s/blank?))
+                  (if (php/instanceof ex \Throwable) [(ex-message ex)] []))
+        lines   (if (:message event) (cons (:message event) details) details)]
+    (s/join "; " lines)))
+
 (defn- junit-nested-element [tag event]
   (str "<" tag
-       " message=\"" (junit-xml-escape (or (:message event) "")) "\""
+       " message=\"" (junit-xml-escape (junit-message event)) "\""
        " type=\"" (junit-xml-escape (junit-exception-class event)) "\">"
        (junit-xml-escape (str (:form event)))
        "</" tag ">"))
