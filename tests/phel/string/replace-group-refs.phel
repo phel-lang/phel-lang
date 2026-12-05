@@ -116,3 +116,40 @@
 (deftest test-a-named-group-past-99-throws
   (let [pattern (str "/" (s/repeat "()" 100) "(?<n>a)/")]
     (is (thrown-with-msg? \OutOfBoundsException #"group \{n\} is group 101" (s/replace "ab" pattern "${n}")))))
+
+(deftest test-a-name-on-more-than-one-group-throws
+  (is (thrown-with-msg? \OutOfBoundsException #"belongs to more than one group"
+                        (s/replace "b" #"(?J)(?<n>a)|(?<n>b)" "[${n}]")))
+  (is (thrown? \OutOfBoundsException (s/replace "a" #"(?J)(?<n>a)|(?<n>b)" "[${n}]")))
+  (is (thrown? \OutOfBoundsException (s/replace "ab" #"(?J)(?P<n>a)|(?'n'b)" "[${n}]")))
+  (is (= "[b]" (s/replace "b" #"(?J)(?<n>a)|(?<n>b)" "[$2]")))
+  (is (= "xy" (s/replace "xy" #"(?J)(?<n>a)|(?<n>b)" "[${n}]"))))
+
+(deftest test-a-branch-reset-name-shares-one-group
+  (is (= "[b]" (s/replace "b" #"(?|(?<n>a)|(?<n>b))" "[${n}]")))
+  (is (= "[a]" (s/replace "a" #"(?|(?<n>a)|(?<n>b))" "[${n}]")))
+  (is (= "[a][b]" (s/replace "ab" #"(?|(?<n>a)|(?<n>b))" "[${n}]"))))
+
+(deftest test-a-pending-pair-still-throws-after-the-cache-clears
+  (is (= "xy" (s/replace "xy" #"(q)" "$2")))
+  (dotimes [i 600]
+    (s/replace "ab" #"(a)" (str "$1-" i)))
+  (is (thrown? \OutOfBoundsException (s/replace "qy" #"(q)" "$2"))))
+
+(deftest test-a-dollar-that-starts-no-reference-is-literal
+  (is (= "$nb" (s/replace "ab" #"(a)" "$n")))
+  (is (= "${nb" (s/replace "ab" #"(a)" "${n")))
+  (is (= "${}b" (s/replace "ab" #"(a)" "${}")))
+  (is (= "${1a}b" (s/replace "ab" #"(a)" "${1a}")))
+  (is (= "${123}b" (s/replace "ab" #"(a)" "${123}"))))
+
+(deftest test-two-digits-bound-a-numbered-reference
+  (is (= "[a0]b" (s/replace "ab" (str "/" (s/repeat "()" 9) "(a)/") "[$100]"))))
+
+(deftest test-a-name-with-an-underscore-substitutes
+  (is (= "aab" (s/replace "ab" #"(?<my_name>a)" "${my_name}${my_name}"))))
+
+(deftest test-a-replacement-without-references-replaces
+  (is (= "xb" (s/replace "ab" #"(a)" "x")))
+  (is (= "xbab" (s/replace-first "abab" #"(a)" "x")))
+  (is (= "xb" (s/replace "ab" "a" "x"))))

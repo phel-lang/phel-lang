@@ -213,11 +213,27 @@ This is a convenience function for converting strings to character sequences. Pr
 (defn- group-ref-numbers [found]
   (php/array_map (fn [a b] (php/intval (php/. a b))) (php/aget found 1) (php/aget found 2)))
 
+(defn- names-several-groups?
+  "Whether `pattern` gives `name` to groups with different numbers, as `(?J)`
+  allows. A branch reset `(?|...)` gives one number to all of them. The match
+  array keeps one key per name, so this renames each definition apart: PCRE
+  refuses different names on one number, and compiles them on several."
+  [pattern name]
+  (let [definition (str "/\\(\\?(?:P?<|')" name "[>']/")]
+    (when (php/> (php/preg_match_all definition pattern) 1)
+      (let [pieces (php-indexed-array)]
+        (foreach [i part (php/preg_split definition pattern)]
+          (php/array_push pieces (if (php/=== 0 i) part (str "(?<" name "__" i ">" part))))
+        (php/set_error_handler (fn [& _] true))
+        (try
+          (php/!== false (php/preg_match (php/implode "" pieces) ""))
+          (finally (php/restore_error_handler)))))))
+
 (defn- checked-replacement
   "Throws `OutOfBoundsException` when `replacement` refers to a group that the
-  match `m` of the pattern lacks, as Java's `Matcher` does. Otherwise returns
-  it with each `${name}` rewritten to `${n}`, which `preg_replace` reads."
-  [m refs replacement k]
+  match `m` of `pattern` lacks, as Java's `Matcher` does. Otherwise returns it
+  with each `${name}` rewritten to `${n}`, which `preg_replace` reads."
+  [pattern m refs replacement k]
   (let [group-count (php/- (php/count (php/array_filter m "is_int" php/ARRAY_FILTER_USE_KEY)) 1)
         keys        (php/array_keys m)
         numbers     (php-associative-array)]
@@ -236,6 +252,9 @@ This is a convenience function for converting strings to character sequences. Pr
           (when (php/> n 99)
             (throw (new OutOfBoundsException
                         (str "replace: group {" name "} is group " n "; a replacement reaches only groups 1 to 99"))))
+          (when (names-several-groups? pattern name)
+            (throw (new OutOfBoundsException
+                        (str "replace: the name {" name "} belongs to more than one group; refer to the group by number"))))
           (php/aset numbers name n))))
     (remember-group-refs
      k
@@ -269,45 +288,45 @@ This is a convenience function for converting strings to character sequences. Pr
   (let [m       (php-indexed-array)
         matched (php/preg_match pattern s m php/PREG_UNMATCHED_AS_NULL)]
     (cond
-      (php/=== 1 matched) (php/preg_replace pattern (checked-replacement m refs replacement k) s limit)
+      (php/=== 1 matched) (php/preg_replace pattern (checked-replacement pattern m refs replacement k) s limit)
       (php/=== 0 matched) s
       :else               nil)))
 
 (defn- regex-replace
   "Replaces up to `limit` matches of the regex `pattern` in `s` with the string
-  `replacement`, which refers to groups as `preg_replace` reads them: `$n`,
-  `${n}` and `\\n` with up to two digits, and `${name}`; `\\$` and `\\\\` are
-  literal. A reference to a group the pattern lacks throws once the pattern
-  matches (#4011). A repeated pair without names costs one lookup and one
-  `preg_replace`, whether it matches or not."
+  `replacement`, which holds a `$` or a backslash and refers to groups as
+  `preg_replace` reads them: `$n`, `${n}` and `\\n` with up to two digits, and
+  `${name}`; `\\$` and `\\\\` are literal. A reference to a group the pattern
+  lacks throws once the pattern matches (#4011). A checked pair costs one lookup
+  and one `preg_replace`, and so does a pair without names that has not matched
+  yet. A pair with names that has not matched runs `preg_match` instead, and a
+  pair whose key is over 512 bytes is scanned on every call."
   [pattern replacement s limit]
-  (if (php/=== false (php/strpbrk replacement "\$\\"))
-    (php/preg_replace pattern replacement s limit)
-    (let [k    (php/. (php/strlen pattern) ":" pattern replacement)
-          refs (php/aget group-ref-checks k)
-          refs (if (php/=== nil refs) (scan-group-refs replacement k) refs)]
-      (cond
-        (php/is_string refs)
-        (php/preg_replace pattern refs s limit)
+  (let [k    (php/. (php/strlen pattern) ":" pattern replacement)
+        refs (php/aget group-ref-checks k)
+        refs (if (php/=== nil refs) (scan-group-refs replacement k) refs)]
+    (cond
+      (php/is_string refs)
+      (php/preg_replace pattern refs s limit)
 
-        ;; Without names the replacement is already what `preg_replace` takes,
-        ;; so replace first and count the groups only on a match.
-        (php/=== 0 (php/count (php/aget refs 1)))
-        (let [replaced 0
-              result   (php/preg_replace pattern replacement s limit replaced)
-              m        (php-indexed-array)]
-          (when (php/> replaced 0)
-            (php/preg_match pattern s m php/PREG_UNMATCHED_AS_NULL)
-            (checked-replacement m refs replacement k))
-          result)
+      ;; Without names the replacement is already what `preg_replace` takes,
+      ;; so replace first and count the groups only on a match.
+      (php/=== 0 (php/count (php/aget refs 1)))
+      (let [replaced 0
+            result   (php/preg_replace pattern replacement s limit replaced)
+            m        (php-indexed-array)]
+        (when (php/> replaced 0)
+          (php/preg_match pattern s m php/PREG_UNMATCHED_AS_NULL)
+          (checked-replacement pattern m refs replacement k))
+        result)
 
-        :else
-        (replace-named pattern replacement s limit k refs)))))
+      :else
+      (replace-named pattern replacement s limit k refs))))
 
 (defn- string-replace
   "Replaces up to `limit` matches of `pattern` in `s` with the string
-  `replacement`. A plain string match replaces literally, as Clojure's does, so
-  its `$` and `\\` are escaped."
+  `replacement`, which holds a `$` or a backslash. A plain string match
+  replaces literally, as Clojure's does, so its `$` and `\\` are escaped."
   [literal? pattern replacement s limit]
   (if literal?
     (php/preg_replace pattern (php/addcslashes replacement "\\\$") s limit)
@@ -327,7 +346,9 @@ This is a convenience function for converting strings to character sequences. Pr
         literal? (php/!== pattern match)
         match    pattern]
     (cond
-      (php/is_string replacement) (string-replace literal? match replacement s -1)
+      (php/is_string replacement) (if (php/=== false (php/strpbrk replacement "\$\\"))
+                                    (php/preg_replace match replacement s -1)
+                                    (string-replace literal? match replacement s -1))
       (fn? replacement)           (php/preg_replace_callback match (fn [x]
                                                                      (let [x (vals (php-array-to-map x))]
                                                                        (apply replacement x))) s)
@@ -348,7 +369,9 @@ This is a convenience function for converting strings to character sequences. Pr
         literal? (php/!== pattern match)
         match    pattern]
     (cond
-      (php/is_string replacement) (string-replace literal? match replacement s 1)
+      (php/is_string replacement) (if (php/=== false (php/strpbrk replacement "\$\\"))
+                                    (php/preg_replace match replacement s 1)
+                                    (string-replace literal? match replacement s 1))
       (fn? replacement)           (php/preg_replace_callback match (fn [x]
                                                                      (let [x (vals (php-array-to-map x))]
                                                                        (apply replacement x))) s 1)
