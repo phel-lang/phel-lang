@@ -158,6 +158,7 @@
   (let [m {:foo "bar"}]
     (is (= m (meta (pop (with-meta [1] m)))) "pop of a one-element vector preserves metadata")
     (is (= m (meta (pop (with-meta '(1) m)))) "pop of a one-element list preserves metadata")
+    (is (nil? (meta (pop (with-meta '(1 2) m)))) "pop of a longer list returns its rest, which has no metadata")
     (is (= m (meta (pop (with-meta (conj (queue) 1) m)))) "pop of a one-element queue preserves metadata")
     (is (= m (meta (pop (with-meta (subvec [1 2] 0 1) m)))) "pop of a one-element subvec preserves metadata")))
 
