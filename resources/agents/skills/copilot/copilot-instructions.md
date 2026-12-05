@@ -14,6 +14,7 @@ Phel is a Lisp that compiles to PHP. For `.phel` files and `phel-config.php`:
 
 - Verify fn names with `./vendor/bin/phel doc <fn> --format=json` or in `vendor/phel-lang/phel-lang/src/phel/core/`. Never invent.
 - Check loop after every edit: `./vendor/bin/phel lint <file> --format=json`, then `./vendor/bin/phel explain <PHELnnn>` for an unknown code, then `./vendor/bin/phel doc <fn> --format=json` for an unverified fn. Details in `.agents/RULES.md`.
+- `phel` MCP server connected? Call its tools (`lint`, `explain`, `doc`, `eval`, `test`, ...) instead of these shell commands. Tools and fallbacks: `.agents/mcp-tools.md`.
 - Typed `defn` (`:tag` on params + return, `^:async`, `^:memoize`, `^{:memoize-lru N}`): `.agents/tasks/typed-defn.md`.
 - Namespace separator: prefer `.` (`app.main`); `\` still parses but is deprecated.
 

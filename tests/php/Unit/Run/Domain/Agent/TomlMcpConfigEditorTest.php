@@ -1,0 +1,177 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PhelTest\Unit\Run\Domain\Agent;
+
+use Phel\Run\Domain\Agent\McpServerEntry;
+use Phel\Run\Domain\Agent\TomlMcpConfigEditor;
+use Phel\Run\Domain\Agent\UnsupportedMcpConfigException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+final class TomlMcpConfigEditorTest extends TestCase
+{
+    private TomlMcpConfigEditor $editor;
+
+    private McpServerEntry $entry;
+
+    protected function setUp(): void
+    {
+        $this->editor = new TomlMcpConfigEditor();
+        $this->entry = new McpServerEntry('./vendor/bin/phel', ['mcp']);
+    }
+
+    public function test_new_file_holds_only_the_phel_table(): void
+    {
+        self::assertSame(
+            "[mcp_servers.phel]\ncommand = \"./vendor/bin/phel\"\nargs = [\"mcp\"]\n",
+            $this->editor->withEntry('', $this->entry),
+        );
+    }
+
+    public function test_appends_the_table_after_other_tables_and_removal_restores_the_bytes(): void
+    {
+        $original = <<<'TOML'
+model = "gpt-5"
+
+[mcp_servers.context7]
+command = "npx"
+args = ["-y", "@upstash/context7-mcp"]
+
+[mcp_servers.context7.env]
+MY_ENV_VAR = "x"
+
+TOML;
+
+        $installed = $this->editor->withEntry($original, $this->entry);
+
+        self::assertSame(
+            $original . "\n[mcp_servers.phel]\ncommand = \"./vendor/bin/phel\"\nargs = [\"mcp\"]\n",
+            $installed,
+        );
+        self::assertSame($installed, $this->editor->withEntry($installed, $this->entry));
+        self::assertSame($original, $this->editor->withoutEntry($installed, true));
+    }
+
+    public function test_a_file_without_a_final_newline_gets_one_before_the_table(): void
+    {
+        self::assertSame(
+            "a = 1\n\n[mcp_servers.phel]\ncommand = \"./vendor/bin/phel\"\nargs = [\"mcp\"]\n",
+            $this->editor->withEntry('a = 1', $this->entry),
+        );
+    }
+
+    public function test_replaces_only_command_and_args_inside_an_existing_table(): void
+    {
+        $original = <<<'TOML'
+[mcp_servers.phel]
+# started by agent-install
+command = 'phel'
+args = [
+  "mcp",
+]
+startup_timeout_sec = 20
+
+[mcp_servers.phel.env]
+PHEL_DIR = "/tmp/phel"
+
+[other]
+x = 1
+
+TOML;
+
+        self::assertSame(
+            <<<'TOML'
+[mcp_servers.phel]
+# started by agent-install
+command = "./vendor/bin/phel"
+args = ["mcp"]
+startup_timeout_sec = 20
+
+[mcp_servers.phel.env]
+PHEL_DIR = "/tmp/phel"
+
+[other]
+x = 1
+
+TOML,
+            $this->editor->withEntry($original, $this->entry),
+        );
+    }
+
+    public function test_an_equal_entry_written_another_way_is_left_alone(): void
+    {
+        $original = "[ mcp_servers . \"phel\" ] # ours\nargs = [ 'mcp' ]\ncommand = \"./vendor/bin/phel\"\r\n";
+
+        self::assertSame($original, $this->editor->withEntry($original, $this->entry));
+        self::assertEquals($this->entry, $this->editor->read($original));
+    }
+
+    public function test_adds_missing_keys_under_the_header(): void
+    {
+        self::assertSame(
+            "[mcp_servers.phel]\ncommand = \"./vendor/bin/phel\"\nargs = [\"mcp\"]\nenabled = true\n",
+            $this->editor->withEntry("[mcp_servers.phel]\nenabled = true\n", $this->entry),
+        );
+    }
+
+    public function test_removal_in_the_middle_keeps_neighbours_and_their_comments(): void
+    {
+        $installed = <<<'TOML'
+[a]
+x = 1
+
+[mcp_servers.phel]
+command = "./vendor/bin/phel"
+args = ["mcp"]
+
+[mcp_servers.phel.env]
+K = "v"
+
+# the b table
+[b]
+y = 2
+
+TOML;
+
+        self::assertSame(
+            "[a]\nx = 1\n\n# the b table\n[b]\ny = 2\n",
+            $this->editor->withoutEntry($installed, true),
+        );
+    }
+
+    public function test_header_like_text_inside_a_multiline_string_is_not_a_table(): void
+    {
+        $original = "note = \"\"\"\n[mcp_servers.phel]\n\"\"\"\n";
+
+        self::assertNull($this->editor->read($original));
+        self::assertSame(
+            $original . "\n[mcp_servers.phel]\ncommand = \"./vendor/bin/phel\"\nargs = [\"mcp\"]\n",
+            $this->editor->withEntry($original, $this->entry),
+        );
+    }
+
+    public function test_is_empty_only_for_blank_text(): void
+    {
+        self::assertTrue($this->editor->isEmpty("\n\n"));
+        self::assertFalse($this->editor->isEmpty("# kept\n"));
+    }
+
+    #[DataProvider('unrecognizedEntries')]
+    public function test_refuses_a_phel_entry_in_a_form_it_does_not_recognize(string $contents): void
+    {
+        $this->expectException(UnsupportedMcpConfigException::class);
+
+        $this->editor->withEntry($contents, $this->entry);
+    }
+
+    public static function unrecognizedEntries(): iterable
+    {
+        yield 'inline table in [mcp_servers]' => ["[mcp_servers]\nphel = { command = \"phel\" }\n"];
+        yield 'dotted keys at the root' => ["mcp_servers.phel.command = \"phel\"\n"];
+        yield 'inline map at the root' => ["mcp_servers = { phel = { command = \"phel\" } }\n"];
+        yield 'array of tables' => ["[[mcp_servers.phel]]\ncommand = \"phel\"\n"];
+        yield 'table twice' => ["[mcp_servers.phel]\n[mcp_servers.phel]\n"];
+    }
+}

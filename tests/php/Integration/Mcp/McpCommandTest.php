@@ -81,6 +81,18 @@ final class McpCommandTest extends TestCase
         }
     }
 
+    /**
+     * The doc `agent-install` ships tells agents which tool replaces which
+     * shell command. TOOLS is the live `tools/list`, pinned by the test above.
+     */
+    public function test_the_agent_docs_list_every_tool_in_order(): void
+    {
+        $doc = (string) file_get_contents(dirname(__DIR__, 4) . '/resources/agents/mcp-tools.md');
+        preg_match_all('/^\| `([a-z]+)` \|/m', $doc, $matches);
+
+        self::assertSame(self::TOOLS, $matches[1]);
+    }
+
     public function test_legacy_handshake(): void
     {
         $run = $this->mcp([

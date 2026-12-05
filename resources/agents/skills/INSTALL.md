@@ -6,6 +6,7 @@
 ./vendor/bin/phel agent-install --auto               # only platforms already used in the project
 ./vendor/bin/phel agent-install --all --no-docs      # skill files only, skip the .agents/ docs tree
 ./vendor/bin/phel agent-install --all --with-examples # also copy runnable example apps
+./vendor/bin/phel agent-install claude --mcp         # also register the phel MCP server (claude, codex, cursor)
 ./vendor/bin/phel agent-install --dry-run claude     # preview
 ./vendor/bin/phel agent-install --force claude       # overwrite without backup
 ./vendor/bin/phel agent-install --check              # report install + version drift; exit 1 if stale
@@ -35,6 +36,50 @@ The docs tree syncs file by file. A re-run writes only what is new or has change
 | Aider | `skills/aider/CONVENTIONS.md` | `CONVENTIONS.md` | `CONVENTIONS.md`, `.aider.conf.yml` |
 
 `--auto` uses the detection signals to install only for the agents you already use.
+
+## MCP server (`--mcp`)
+
+`--mcp` also registers `phel mcp`, an experimental server that gives agents typed tools for eval, tests, lint, docs and
+navigation (list and shell fallbacks: [`../mcp-tools.md`](../mcp-tools.md)). It is opt-in: the `eval` and `test` tools
+run project code, and a tool such as `claude -p` starts a project server without asking.
+
+| Platform | File | Entry |
+|----------|------|-------|
+| `claude` | `.mcp.json` | `"mcpServers": {"phel": {"command": "./vendor/bin/phel", "args": ["mcp"]}}` |
+| `codex` | `.codex/config.toml` | `[mcp_servers.phel]` with `command = "./vendor/bin/phel"` and `args = ["mcp"]` |
+| `cursor` | `.cursor/mcp.json` | as in `.mcp.json`, plus `"type": "stdio"`, which Cursor's docs list as required |
+
+- With a `phel.phar` in the project root and no `vendor/bin/phel`, the entry runs `php` with `["phel.phar", "mcp"]`.
+- The files are yours: the command adds or updates only the `phel` entry and keeps every other byte. It refuses a file
+  it cannot edit safely (invalid JSON, comments, a `phel` server written as an inline TOML table) and names the
+  manual step.
+- `--dry-run` prints the change and writes nothing. `--uninstall` removes the entry, and deletes the file only when
+  `--mcp` created it and nothing else is in it. `--check` reports a missing or outdated entry that `--mcp` installed.
+  `.agents/.phel-agent-manifest.json` records each entry, so it is written under `--no-docs` too.
+- Claude Code asks once, in an interactive `claude` session, before it starts a server from `.mcp.json`; `claude mcp
+  list` shows it as pending until then. Codex reads `.codex/config.toml` only in a trusted project. The command is
+  relative, so start the tool from the project root.
+- Gemini CLI, Copilot and Aider get no entry: register `./vendor/bin/phel mcp` in their settings, or use the pack below.
+
+### Other tools: the agnostic-ai pack
+
+`vendor/phel-lang/phel-lang/resources/agents/agent-pack/` is an [agnostic-ai](https://agnostic-ai.org) pack with the same `phel` server
+(command candidates `./vendor/bin/phel`, then `php phel.phar`) and the Claude `phel-lang` skill. With agnostic-ai
+0.102.0 or later it reaches the tools `--mcp` does not write, such as Copilot (`.github/mcp.json`) and Gemini CLI
+(skill only). Name them with `--targets`:
+
+```bash
+agnostic-ai packs apply ./vendor/phel-lang/phel-lang/resources/agents/agent-pack --targets copilot,gemini --dry-run   # preview
+agnostic-ai packs apply ./vendor/phel-lang/phel-lang/resources/agents/agent-pack --targets copilot,gemini
+agnostic-ai packs apply ./vendor/phel-lang/phel-lang/resources/agents/agent-pack --remove                             # undo
+```
+
+For claude, codex and cursor the pack writes the same entry `--mcp` does, so either one recognizes the other's entry as
+current. Do not apply it to claude after `agent-install claude`: agnostic-ai stops (exit 1) on the existing
+`.claude/skills/phel-lang` folder, because its copy carries a generated-file header.
+
+A project with an `agnostic-ai.yaml` adds it with `agnostic-ai packs add ./vendor/phel-lang/phel-lang/resources/agents/agent-pack`
+and runs `agnostic-ai sync`.
 
 ## Recommended setup
 
