@@ -42,12 +42,13 @@ final readonly class TestTool implements ToolInterface
         return [
             'name' => self::NAME,
             'title' => 'Run Phel tests',
-            'description' => 'Run `phel test` on the given test files or directories in a child process. Returns passed, the counts '
+            'description' => 'Run `phel test` in a child process: on the given test files or directories, or without paths on the '
+                . 'configured test directories. Returns passed, the counts '
                 . '(tests, failures, errors, skipped) and each failing test with its namespace, file, line and message. A failing '
                 . 'run or a file that does not compile comes back with isError; the log then holds what the runner printed. '
                 . 'Runs project code with the rights of the user.',
             'inputSchema' => ToolSchema::object([
-                'paths' => ToolSchema::stringList('Test files or directories, relative to the project directory.'),
+                'paths' => ToolSchema::stringList('Test files or directories inside the project, relative to it. Default: the configured test directories.'),
                 'filter' => ToolSchema::string('Run only tests whose name matches this substring or regex (`phel test --filter`).'),
                 'timeoutSeconds' => ToolSchema::integer(
                     'Seconds before the run is stopped.',
@@ -55,14 +56,14 @@ final readonly class TestTool implements ToolInterface
                     McpConfig::TEST_MAX_TIMEOUT_SECONDS,
                     McpConfig::TEST_DEFAULT_TIMEOUT_SECONDS,
                 ),
-            ], ['paths']),
+            ]),
             'annotations' => ToolSchema::annotations('Run Phel tests', false),
         ];
     }
 
     public function call(ToolArguments $arguments, CancellationToken $cancellation): ToolResult
     {
-        $paths = CommandPaths::fromArguments($arguments, 'paths', required: true);
+        $paths = CommandPaths::fromArguments($arguments, 'paths', required: false, expandDirectories: true);
         $filter = $arguments->optionalString('filter');
         $timeout = $arguments->optionalInt(
             'timeoutSeconds',

@@ -16,11 +16,16 @@ use Phel\Mcp\Domain\Process\ProcessOutcome;
 use Phel\Mcp\Domain\Tool\CancellationToken;
 use Phel\Mcp\Domain\Tool\InvalidToolArgumentException;
 use Phel\Mcp\Domain\Tool\ToolArguments;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+use function array_slice;
 use function file_put_contents;
 use function str_starts_with;
 use function substr;
+use function sys_get_temp_dir;
+
+use const PHP_BINARY;
 
 final class ChildCommandToolsTest extends TestCase
 {
@@ -40,13 +45,13 @@ final class ChildCommandToolsTest extends TestCase
         });
 
         $result = new TestTool($runner, new JunitSummary())->call(
-            new ToolArguments(['paths' => ['tests/t.phel'], 'filter' => 'ok']),
+            new ToolArguments(['paths' => ['src/phel/core.phel'], 'filter' => 'ok']),
             CancellationToken::none(),
         );
 
         $arguments = $runner->calls[0]['arguments'];
         self::assertSame(['test', '--reporter=junit-xml'], [$arguments[0], $arguments[1]]);
-        self::assertSame(['--filter=ok', 'tests/t.phel'], [$arguments[3], $arguments[4]]);
+        self::assertSame(['--filter=ok', 'src/phel/core.phel'], [$arguments[3], $arguments[4]]);
         self::assertFalse($result->isError);
         self::assertSame(['passed' => true, 'counts' => ['tests' => 1, 'failures' => 0, 'errors' => 0, 'skipped' => 0], 'failed' => [], 'failedOmitted' => 0], $result->payload);
     }
@@ -55,7 +60,7 @@ final class ChildCommandToolsTest extends TestCase
     {
         $runner = new FakePhelProcessRunner(static fn(): ProcessOutcome => new ProcessOutcome(2, '', 'Path does not exist'));
 
-        $result = new TestTool($runner, new JunitSummary())->call(new ToolArguments(['paths' => ['missing']]), CancellationToken::none());
+        $result = new TestTool($runner, new JunitSummary())->call(new ToolArguments(['paths' => ['src/phel/core.phel']]), CancellationToken::none());
 
         self::assertTrue($result->isError);
         self::assertSame('Path does not exist', $result->payload['log']);
@@ -69,12 +74,57 @@ final class ChildCommandToolsTest extends TestCase
             ->call(new ToolArguments(['paths' => ['--coverage']]), CancellationToken::none());
     }
 
-    public function test_test_needs_at_least_one_path(): void
+    public function test_test_without_paths_runs_the_configured_test_directories(): void
     {
-        $this->expectException(InvalidToolArgumentException::class);
+        $runner = new FakePhelProcessRunner(static fn(): ProcessOutcome => new ProcessOutcome(2, '', 'no report'));
 
-        new TestTool(new FakePhelProcessRunner(static fn(): ProcessOutcome => new ProcessOutcome(0, '', '')), new JunitSummary())
-            ->call(new ToolArguments(['paths' => []]), CancellationToken::none());
+        new TestTool($runner, new JunitSummary())->call(new ToolArguments([]), CancellationToken::none());
+
+        self::assertCount(3, $runner->calls[0]['arguments'], 'test, --reporter and --output only');
+    }
+
+    public function test_test_expands_a_directory_to_its_phel_files(): void
+    {
+        $runner = new FakePhelProcessRunner(static fn(): ProcessOutcome => new ProcessOutcome(2, '', 'no report'));
+
+        new TestTool($runner, new JunitSummary())->call(new ToolArguments(['paths' => ['src/phel/core']]), CancellationToken::none());
+
+        $files = array_slice($runner->calls[0]['arguments'], 3);
+        self::assertNotEmpty($files);
+        foreach ($files as $file) {
+            self::assertStringEndsWith('.phel', $file);
+            self::assertStringContainsString('/src/phel/core/', $file);
+        }
+    }
+
+    #[DataProvider('pathsOutsideTheProject')]
+    public function test_a_path_outside_the_project_is_refused(string $tool, string $argument, mixed $value): void
+    {
+        $runner = new FakePhelProcessRunner(static fn(): ProcessOutcome => new ProcessOutcome(0, '', ''));
+        $instance = match ($tool) {
+            'test' => new TestTool($runner, new JunitSummary()),
+            'lint' => new LintTool($runner),
+            default => new AnalyzeTool(new WorkerClient($runner, '_worker')),
+        };
+
+        try {
+            $instance->call(new ToolArguments([$argument => $value]), CancellationToken::none());
+            self::fail('expected the path to be refused');
+        } catch (InvalidToolArgumentException $invalidToolArgumentException) {
+            self::assertStringContainsString('outside the project directory', $invalidToolArgumentException->getMessage());
+        }
+
+        self::assertSame([], $runner->calls);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, mixed}>
+     */
+    public static function pathsOutsideTheProject(): iterable
+    {
+        yield 'test, parent' => ['test', 'paths', ['..']];
+        yield 'lint, absolute' => ['lint', 'paths', [sys_get_temp_dir()]];
+        yield 'analyze, a file elsewhere' => ['analyze', 'path', PHP_BINARY];
     }
 
     public function test_lint_passes_the_diagnostics_on_unchanged_even_when_it_exits_1(): void
@@ -85,7 +135,7 @@ final class ChildCommandToolsTest extends TestCase
 
         self::assertSame(['lint', '--format=json', 'src'], $runner->calls[0]['arguments']);
         self::assertFalse($result->isError);
-        self::assertSame(['diagnostics' => [['code' => 'phel/x', 'startLine' => 1]]], $result->payload);
+        self::assertSame(['diagnostics' => [['code' => 'phel/x', 'startLine' => 1]], 'diagnosticsOmitted' => 0], $result->payload);
     }
 
     public function test_lint_reads_its_list_past_what_project_code_printed(): void
@@ -96,7 +146,7 @@ final class ChildCommandToolsTest extends TestCase
         $result = new LintTool($runner)->call(new ToolArguments([]), CancellationToken::none());
 
         self::assertFalse($result->isError);
-        self::assertSame(['diagnostics' => [['code' => 'phel/x', 'startLine' => 1]]], $result->payload);
+        self::assertSame(['diagnostics' => [['code' => 'phel/x', 'startLine' => 1]], 'diagnosticsOmitted' => 0], $result->payload);
     }
 
     public function test_lint_reads_its_list_after_output_without_a_trailing_newline(): void
@@ -106,7 +156,7 @@ final class ChildCommandToolsTest extends TestCase
 
         $result = new LintTool($runner)->call(new ToolArguments([]), CancellationToken::none());
 
-        self::assertSame(['diagnostics' => [['code' => 'phel/x', 'startLine' => 1]]], $result->payload);
+        self::assertSame(['diagnostics' => [['code' => 'phel/x', 'startLine' => 1]], 'diagnosticsOmitted' => 0], $result->payload);
     }
 
     public function test_lint_that_cannot_run_is_a_tool_error(): void
