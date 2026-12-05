@@ -11,6 +11,7 @@ composer require phel-lang/phel-lang
 ./vendor/bin/phel agent-install --auto                 # only agents detected in this project
 ./vendor/bin/phel agent-install claude --no-docs       # skip the .agents/ docs tree
 ./vendor/bin/phel agent-install --all --with-examples  # also copy runnable example apps
+./vendor/bin/phel agent-install claude --mcp           # also register the phel MCP server
 ```
 
 Platforms: `claude`, `cursor`, `codex`, `gemini`, `copilot`, `aider`. `--auto` installs only for agents already present (`.claude/`, `.cursor/`, `AGENTS.md`, ...).
@@ -24,6 +25,7 @@ Platforms: `claude`, `cursor`, `codex`, `gemini`, `copilot`, `aider`. `--auto` i
 | `--dry-run` | Preview without writing |
 | `--check` | Report install state and docs version drift; exit 1 when stale |
 | `--uninstall` | Remove skill file(s) (restoring any backup) and the docs we installed |
+| `--mcp` | Also register the experimental [`phel mcp`](cli-reference.md#phel-mcp) server: `.mcp.json` (claude), `.codex/config.toml` (codex), `.cursor/mcp.json` (cursor). Only the `phel` entry changes; `--uninstall` removes it. Other tools: the agnostic-ai pack in `resources/agents/agent-pack/` ([details](../resources/agents/skills/INSTALL.md#mcp-server---mcp)) |
 
 Re-run any time to pull the latest docs. The `.agents/` tree syncs incrementally: only new and upstream-changed files are written, and a file you edited since the last install is left alone and reported (`--force` overwrites it after a backup). `.agents/.phel-agent-manifest.json` records the docs version and the installed paths, which is also what lets `--uninstall` leave files you added to `.agents/` in place.
 

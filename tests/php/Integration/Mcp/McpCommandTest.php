@@ -103,6 +103,27 @@ final class McpCommandTest extends TestCase
         }
     }
 
+    public function test_the_agent_docs_list_every_tool_in_order(): void
+    {
+        $doc = (string) file_get_contents(dirname(__DIR__, 4) . '/resources/agents/mcp-tools.md');
+        preg_match_all('/^\| `([a-z]+)` \| ([^|]+) \|/m', $doc, $matches);
+
+        self::assertSame(self::TOOLS, $matches[1]);
+
+        $run = $this->mcp([$this->request(1, 'tools/list')]);
+        self::assertSame(0, $run['exitCode'], $run['stderr']);
+        $schemas = array_column($run['lines'][0]['result']['tools'], 'inputSchema', 'name');
+        foreach (array_combine($matches[1], $matches[2]) as $tool => $use) {
+            preg_match_all('/`([a-z_]+)`/', $use, $named);
+            $properties = array_keys($schemas[$tool]['properties'] ?? []);
+            $required = $schemas[$tool]['required'] ?? [];
+            self::assertSame([], array_diff($named[1], $properties), $tool . ': the row names an argument the tool lacks');
+            if (str_contains($use, 'all or')) {
+                self::assertSame([], $required, $tool . ': "all or" means no argument is required');
+            }
+        }
+    }
+
     public function test_legacy_handshake(): void
     {
         $run = $this->mcp([
@@ -552,9 +573,11 @@ final class McpCommandTest extends TestCase
 
         $pidFile = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'phel-mcp-pid-' . bin2hex(random_bytes(6));
         $this->cleanup[] = $pidFile;
-        $code = sprintf('(php/shell_exec %s)', json_encode('echo $$ > ' . $pidFile . '; exec sleep 31', JSON_UNESCAPED_SLASHES));
+        $code = sprintf('(php/shell_exec %s)', json_encode('echo $$ > ' . $pidFile . '; exec sleep 60', JSON_UNESCAPED_SLASHES));
 
-        $run = $this->mcp([$this->call(1, 'eval', ['code' => $code, 'timeoutSeconds' => 2])]);
+        // The deadline also covers booting the child, so it leaves room under
+        // load for the shell to write its pid; the sleep still outlasts it.
+        $run = $this->mcp([$this->call(1, 'eval', ['code' => $code, 'timeoutSeconds' => 20])]);
 
         self::assertTrue($run['lines'][0]['result']['structuredContent']['timedOut'] ?? false);
         $this->assertProcessGone(trim((string) @file_get_contents($pidFile)));

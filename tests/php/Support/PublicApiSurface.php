@@ -8,8 +8,11 @@ use BackedEnum;
 use Phel\Api\ApiFacade;
 use Phel\Balance\BalanceFacade;
 use Phel\Fiber\FiberFacade;
+use Phel\Lang\Collections\LazySeq\LazySeq;
+use Phel\Lang\Collections\LazySeq\MemoizedThunk;
 use Phel\Lang\Collections\LinkedList\PersistentList;
 use Phel\Lang\Collections\LinkedList\ReleaseAnchorList;
+use Phel\Lang\Collections\ReleaseErrors;
 use Phel\Lang\RegexDelimiter;
 use Phel\Lint\LintFacade;
 use Phel\Lsp\LspFacade;
@@ -237,6 +240,7 @@ final readonly class PublicApiSurface
             SourceMappedErrorHandler::class,
             RegexDelimiter::class,
             ReleaseAnchorList::class,
+            ReleaseErrors::class,
         ], true);
     }
 
@@ -253,6 +257,9 @@ final readonly class PublicApiSurface
             ClassNotFoundHint::class . '::javaClassHint',
             FrameworkNamespaces::class . '::clojureTarget',
             FrameworkNamespaces::class . '::isPhel',
+            LazySeq::class . '::fromCons',
+            LazySeq::class . '::__destruct',
+            MemoizedThunk::class . '::__destruct',
             PersistentList::class . '::detachRest',
         ], true);
     }

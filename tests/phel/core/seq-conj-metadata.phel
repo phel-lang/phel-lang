@@ -1,0 +1,79 @@
+(ns phel-test.core.seq-conj-metadata
+  (:require phel.test :refer [deftest is]))
+
+;; Which `conj`, `cons` and `into` results keep the target's metadata, as in
+;; Clojure (#4035).
+
+(def- m {:a 1})
+
+(deftest test-list-keeps-metadata-on-conj-and-into
+  (is (= m (meta (conj (with-meta '(1 2) m) 0))))
+  (is (= m (meta (into (with-meta '(1 2) m) [0])))))
+
+(deftest test-vector-keeps-metadata-on-conj-and-into
+  (is (= m (meta (conj (with-meta [1 2] m) 0))))
+  (is (= m (meta (into (with-meta [1 2] m) [0])))))
+
+(deftest test-cons-onto-a-vector-has-no-metadata
+  (is (nil? (meta (cons 0 (with-meta [1 2] m))))))
+
+(deftest test-lazy-seq-drops-metadata
+  (let [s (with-meta (map inc [1 2]) m)]
+    (is (nil? (meta (conj s 0))))
+    (is (nil? (meta (cons 0 s))))
+    (is (nil? (meta (into s [0]))))
+    (is (= '(0 2 3) (conj s 0)))
+    (is (= m (meta s)) "the receiver keeps its own metadata")))
+
+(deftest test-range-drops-metadata
+  (let [r (with-meta (range 5) m)]
+    (is (nil? (meta (conj r -1))))
+    (is (nil? (meta (cons -1 r))))
+    (is (nil? (meta (into r [-1]))))
+    (is (= '(-1 0 1 2 3 4) (cons -1 r)))
+    (is (= m (meta r)) "the receiver keeps its own metadata")))
+
+(deftest test-cons-cell-drops-metadata
+  (let [c (with-meta (next (map inc [1 2 3])) m)]
+    (is (nil? (meta (conj c 0))))
+    (is (nil? (meta (cons 0 c))))
+    (is (nil? (meta (into c [0]))))))
+
+(deftest test-rest-of-a-cons-is-the-original-seq
+  (let [s (with-meta (map inc [1 2]) m)
+        r (with-meta (range 5) m)]
+    (is (= m (meta (rest (cons 0 s)))))
+    (is (= m (meta (rest (conj s 0)))))
+    (is (= m (meta (rest (cons -1 r)))))
+    (is (= m (meta (rest (conj r -1)))))
+    (is (= m (meta (rest (cons 0 (with-meta (cons 1 (range 3)) m))))))
+    (is (= m (meta (rest (cons 0 (with-meta (cons 1 (map inc [1])) m))))))
+    (is (= m (meta (rest (into (with-meta (cons 1 (range 3)) m) [0])))))))
+
+(deftest test-rest-of-a-range-has-no-metadata
+  (is (nil? (meta (rest (with-meta (range 5) m)))) "within a chunk")
+  ;; The first chunk holds four elements, so 3 is the last one in it.
+  (let [last-in-chunk (with-meta (-> (range 100) rest rest rest) m)]
+    (is (= 4 (first (rest last-in-chunk))))
+    (is (nil? (meta (rest last-in-chunk))) "across a chunk")))
+
+(deftest test-cons-onto-a-lazy-seq-realizes-nothing
+  (let [calls (atom 0)
+        s (cons -1 (keep (fn [x] (swap! calls inc) x) (range 100)))]
+    (is (= -1 (first s)))
+    (is (= 0 @calls))
+    (is (= [-1 0 1] (take 3 s)))))
+
+(deftest test-cons-onto-any-seq-is-a-cons-cell
+  (doseq [s [(range 1 3) (map identity [1 2]) (next (map identity [0 1 2]))]]
+    (let [c (cons 0 s)]
+      (is (false? (lazy-seq? c)))
+      (is (seq? c))
+      (is (= :lazy-seq (type c)))
+      (is (true? (realized? c))))))
+
+(deftest test-vector-equals-a-cons-over-an-infinite-seq
+  (is (false? (= [0 1 2] (cons 0 (iterate inc 1)))))
+  (is (false? (= [0 1 2] (conj (iterate inc 1) 0))))
+  (is (true? (= [0 1 2] (cons 0 (range 1 3)))))
+  (is (true? (= [0 1 2] (cons 0 (map identity [1 2]))))))
