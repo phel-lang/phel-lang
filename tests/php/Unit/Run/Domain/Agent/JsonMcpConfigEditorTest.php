@@ -78,8 +78,30 @@ JSON,
         $updated = new JsonMcpConfigEditor('stdio')->withEntry('{"mcpServers": {"phel": {"type": "http", "url": "http://x", "headers": {}, "env": {}}}}', $this->entry);
 
         self::assertSame(
-            ['env' => [], 'type' => 'stdio', 'command' => './vendor/bin/phel', 'args' => ['mcp']],
-            json_decode($updated, true)['mcpServers']['phel'],
+            '{"mcpServers": {"phel": {"type": "stdio", "env": {}, "command": "./vendor/bin/phel", "args": ["mcp"]}}}',
+            $updated,
+        );
+    }
+
+    public function test_a_remote_entry_with_the_right_command_reads_as_outdated(): void
+    {
+        foreach (['"type": "http", ', '"url": "http://x", ', '"type": "sse", '] as $remote) {
+            $contents = '{"mcpServers": {"phel": {' . $remote . '"command": "./vendor/bin/phel", "args": ["mcp"]}}}';
+
+            self::assertNotEquals($this->entry, $this->editor->read($contents), $remote);
+            self::assertEquals($this->entry, $this->editor->read($this->editor->withEntry($contents, $this->entry)), $remote);
+        }
+
+        self::assertEquals($this->entry, $this->editor->read('{"mcpServers": {"phel": {"type": "stdio", "command": "./vendor/bin/phel", "args": ["mcp"]}}}'));
+    }
+
+    public function test_an_update_keeps_the_bytes_of_the_other_keys(): void
+    {
+        $original = "{\n  \"mcpServers\": {\n    \"phel\": {\n      \"command\": \"old\",\n      \"timeout\": 12345678901234567890,\n      \"ratio\": 1.0,\n      \"env\": {\"A\": \"\\u00e9\"}\n    }\n  }\n}\n";
+
+        self::assertSame(
+            "{\n  \"mcpServers\": {\n    \"phel\": {\n      \"command\": \"./vendor/bin/phel\",\n      \"timeout\": 12345678901234567890,\n      \"ratio\": 1.0,\n      \"env\": {\"A\": \"\\u00e9\"},\n      \"args\": [\"mcp\"]\n    }\n  }\n}\n",
+            $this->editor->withEntry($original, $this->entry),
         );
     }
 
@@ -181,9 +203,7 @@ JSON;
     "phel": {
       "command": "./vendor/bin/phel",
       "args": ["mcp"],
-      "env": {
-        "PHEL_DIR": "/tmp/x"
-      }
+      "env": {"PHEL_DIR": "/tmp/x"}
     },
     "other": {"command": "other"}
   }

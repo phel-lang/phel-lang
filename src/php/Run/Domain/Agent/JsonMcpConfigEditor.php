@@ -111,22 +111,15 @@ final readonly class JsonMcpConfigEditor implements McpConfigEditorInterface
             return $contents;
         }
 
-        // Keep the user's other keys (`env`, `cwd`, ...) but drop what makes
-        // it a remote server, or the entry would say two things at once.
-        $merged = $current instanceof stdClass ? clone $current : new stdClass();
-        unset($merged->type, $merged->url, $merged->headers);
-        if ($this->type !== null) {
-            $merged->type = $this->type;
+        if (!$current instanceof stdClass) {
+            $rendered = $this->isMultiline($contents, $container['valueStart'])
+                ? $this->render($this->entryValue($entry), $this->lineIndent($contents, $phel['keyStart']), $unit)
+                : $this->renderInline($this->entryValue($entry));
+
+            return substr_replace($contents, $this->withEol($rendered, $contents), $phel['valueStart'], $phel['valueEnd'] - $phel['valueStart']);
         }
 
-        $merged->command = $entry->command;
-        $merged->args = $entry->args;
-
-        $rendered = $this->isMultiline($contents, $container['valueStart'])
-            ? $this->render($merged, $this->lineIndent($contents, $phel['keyStart']), $unit)
-            : $this->renderInline($merged);
-
-        return substr_replace($contents, $this->withEol($rendered, $contents), $phel['valueStart'], $phel['valueEnd'] - $phel['valueStart']);
+        return $this->updateEntry($contents, $current, $entry, $unit);
     }
 
     public function withoutEntry(string $contents, bool $dropEmptyContainer): string
@@ -161,6 +154,57 @@ final readonly class JsonMcpConfigEditor implements McpConfigEditorInterface
         return trim($contents) === '' || get_object_vars($this->decode($contents)) === [];
     }
 
+    /**
+     * Rewrites only `command`, `args` and `type` in the existing `phel`
+     * object, and drops what makes it a remote server, by byte offset: the
+     * user's other keys (`env`, `cwd`, ...) keep their exact bytes.
+     */
+    private function updateEntry(string $contents, stdClass $current, McpServerEntry $entry, string $unit): string
+    {
+        $remove = ['url', 'headers'];
+        if ($this->type === null && ($current->type ?? 'stdio') !== 'stdio') {
+            $remove[] = 'type';
+        }
+
+        foreach ($remove as $key) {
+            [$open, $members] = $this->phelObject($contents);
+            $contents = $this->removeMember($contents, $open, $members, $key);
+        }
+
+        $wanted = $this->entryValue($entry);
+        foreach ($wanted as $key => $value) {
+            [$open, $members] = $this->phelObject($contents);
+            $member = $this->find($members, $key);
+            if ($member === null) {
+                $contents = $this->insertMember($contents, $open, $members, $key, $value, 3, $unit);
+                continue;
+            }
+
+            $existing = json_decode(substr($contents, $member['valueStart'], $member['valueEnd'] - $member['valueStart']), true);
+            if ($existing !== $value) {
+                $contents = substr_replace($contents, $this->renderInline($value), $member['valueStart'], $member['valueEnd'] - $member['valueStart']);
+            }
+        }
+
+        return $contents;
+    }
+
+    /**
+     * The offset of the `phel` object and its members.
+     *
+     * @return array{0: int, 1: list<array{key: string, keyStart: int, valueStart: int, valueEnd: int}>}
+     */
+    private function phelObject(string $contents): array
+    {
+        $container = $this->find($this->members($contents, $this->rootOffset($contents)), self::CONTAINER);
+        $phel = $container === null ? null : $this->find($this->members($contents, $container['valueStart']), McpServerEntry::NAME);
+        if ($phel === null) {
+            throw new UnsupportedMcpConfigException('its phel server moved while it was edited');
+        }
+
+        return [$phel['valueStart'], $this->members($contents, $phel['valueStart'])];
+    }
+
     private function decode(string $contents): stdClass
     {
         try {
@@ -183,9 +227,15 @@ final readonly class JsonMcpConfigEditor implements McpConfigEditorInterface
 
     private function entryOf(mixed $value): McpServerEntry
     {
-        // An entry of another type than the tool wants reads as no command, so
-        // it compares as outdated and an install rewrites it.
-        if (!$value instanceof stdClass || ($this->type !== null && ($value->type ?? null) !== $this->type)) {
+        // A remote entry, or one of another type than the tool wants, reads
+        // as no command, so it compares as outdated and an install rewrites it.
+        if (
+            !$value instanceof stdClass
+            || property_exists($value, 'url')
+            || property_exists($value, 'headers')
+            // Claude Code reads a missing type as stdio; Cursor wants it written.
+            || ($value->type ?? ($this->type === null ? 'stdio' : null)) !== ($this->type ?? 'stdio')
+        ) {
             return new McpServerEntry('', []);
         }
 
