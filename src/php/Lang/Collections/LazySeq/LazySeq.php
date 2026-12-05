@@ -197,9 +197,14 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
         $result = new self(
             $hasher,
             $equalizer,
-            static fn(): ?LazySeq => self::fromArray($hasher, $equalizer, $array),
+            static fn(): Cons => new Cons(
+                $hasher,
+                $equalizer,
+                $first,
+                new self($hasher, $equalizer, static fn(): ?LazySeq => self::fromArray($hasher, $equalizer, $array)),
+            ),
             $meta,
-        )->cons($first);
+        );
 
         return $result;
     }
@@ -307,7 +312,6 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
             $hasher,
             $equalizer,
             static fn(): Cons => new Cons($hasher, $equalizer, $x, $self),
-            $this->meta,
         );
 
         return $result;

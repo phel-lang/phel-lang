@@ -161,7 +161,6 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
                 $this->equalizer,
                 $this->chunk->drop(1),
                 $this->thunk,
-                $this->meta,
             );
         }
 
@@ -237,10 +236,10 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
             $this->start();
         }
 
-        $newValues = array_merge([$x], $this->chunk->toArray());
-        $newChunk = new Chunk($newValues);
+        $self = $this;
 
-        return new self($this->hasher, $this->equalizer, $newChunk, $this->thunk, $this->meta);
+        // The tail is the receiver itself, so `rest` of the result keeps its metadata, as in Clojure.
+        return new self($this->hasher, $this->equalizer, new Chunk([$x]), new MemoizedThunk(static fn(): self => $self));
     }
 
     public function count(): int

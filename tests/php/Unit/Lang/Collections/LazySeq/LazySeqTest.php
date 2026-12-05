@@ -316,6 +316,29 @@ final class LazySeqTest extends TestCase
         $this->assertSame([1, 2, 3], $consed->toArray());
     }
 
+    public function test_cons_result_has_no_metadata(): void
+    {
+        $meta = TypeFactory::getInstance()->persistentMapFromKVs('a', 1);
+        $lazySeq = LazySeq::fromArray($this->hasher, $this->equalizer, [2, 3])->withMeta($meta);
+
+        $consed = $lazySeq->cons(1);
+
+        $this->assertNull($consed->getMeta());
+        $this->assertSame($meta, $lazySeq->getMeta());
+    }
+
+    public function test_from_array_puts_metadata_on_the_result_only(): void
+    {
+        $meta = TypeFactory::getInstance()->persistentMapFromKVs('a', 1);
+        $lazySeq = LazySeq::fromArray($this->hasher, $this->equalizer, [1, 2, 3], $meta);
+
+        $this->assertInstanceOf(LazySeq::class, $lazySeq);
+        $this->assertSame($meta, $lazySeq->getMeta());
+        $this->assertSame([1, 2, 3], $lazySeq->toArray());
+        $this->assertNull($lazySeq->cdr()?->getMeta());
+        $this->assertNull($lazySeq->rest()->getMeta());
+    }
+
     public function test_to_array_realizes_entire_sequence(): void
     {
         $lazySeq = LazySeq::fromArray($this->hasher, $this->equalizer, [1, 2, 3, 4, 5]);

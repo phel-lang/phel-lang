@@ -28,9 +28,7 @@
   (is (= '(-1 0 2 3) (into (map inc [1 2]) [0 -1]))))
 
 (deftest test-into-metadata
-  ;; Pins today's answer. Clojure drops the metadata for both; whether a lazy
-  ;; seq should too is #4035.
-  (is (= {:a 1} (meta (into (with-meta (map inc [1 2]) {:a 1}) [0]))))
+  (is (nil? (meta (into (with-meta (map inc [1 2]) {:a 1}) [0]))))
   (is (nil? (meta (into (with-meta (cell) {:a 1}) [0])))))
 
 (deftest test-into-a-vector-is-unchanged

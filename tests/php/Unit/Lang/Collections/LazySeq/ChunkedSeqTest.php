@@ -8,6 +8,7 @@ use Generator;
 use Phel\Lang\Collections\LazySeq\ChunkedSeq;
 use Phel\Lang\Collections\LazySeq\LazySeqConfig;
 use Phel\Lang\Collections\LazySeq\LazySeqInterface;
+use Phel\Lang\TypeFactory;
 use PhelTest\Unit\Lang\Collections\ModuloHasher;
 use PhelTest\Unit\Lang\Collections\SimpleEqualizer;
 use PHPUnit\Framework\TestCase;
@@ -106,6 +107,35 @@ final class ChunkedSeqTest extends TestCase
 
         $this->assertSame(1, $consed->first());
         $this->assertSame([1, 2, 3, 4], $consed->toArray());
+    }
+
+    public function test_cons_result_has_no_metadata(): void
+    {
+        $meta = TypeFactory::getInstance()->persistentMapFromKVs('a', 1);
+        $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, [2, 3, 4], 32)->withMeta($meta);
+
+        $consed = $chunkedSeq->cons(1);
+
+        $this->assertNull($consed->getMeta());
+        $this->assertSame($meta, $chunkedSeq->getMeta());
+        $this->assertSame($chunkedSeq, $consed->cdr(), 'the tail is the receiver, metadata included');
+        $this->assertSame([1, 2, 3, 4], $consed->toArray());
+    }
+
+    public function test_cdr_has_no_metadata_within_and_across_a_chunk(): void
+    {
+        $meta = TypeFactory::getInstance()->persistentMapFromKVs('a', 1);
+        $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, [1, 2, 3, 4], 2)->withMeta($meta);
+
+        $withinChunk = $chunkedSeq->cdr();
+        $this->assertInstanceOf(LazySeqInterface::class, $withinChunk);
+        $this->assertSame(2, $withinChunk->first());
+        $this->assertNull($withinChunk->getMeta());
+
+        $acrossChunk = $withinChunk->withMeta($meta)->cdr();
+        $this->assertInstanceOf(LazySeqInterface::class, $acrossChunk);
+        $this->assertSame(3, $acrossChunk->first());
+        $this->assertNull($acrossChunk->getMeta());
     }
 
     public function test_to_array_realizes_all_chunks(): void
