@@ -47,3 +47,56 @@
                  (recur (pop q) (conj acc (peek q)))))]
     (is (= [:a :b :c] seen) "iteration via peek/pop preserves FIFO order"))
   (is (= 6 (reduce + 0 (queue 1 2 3))) "reduce iterates queue values"))
+
+(deftest test-queue-is-a-sequential-collection
+  ;; #4037: Clojure's PersistentQueue is Sequential and IPersistentCollection.
+  (is (true? (sequential? (queue 1 2))) "sequential?")
+  (is (true? (coll? (queue 1 2))) "coll?")
+  (is (true? (sequential? (queue))) "an empty queue is sequential?")
+  (is (true? (counted? (queue 1 2))) "counted?")
+  (is (false? (indexed? (queue 1 2))) "not indexed?, as in Clojure")
+  (is (false? (associative? (queue 1 2))) "not associative?, as in Clojure"))
+
+(deftest test-queue-empty
+  (let [q (with-meta (queue 1 2) {:tag :q})]
+    (is (queue? (empty q)) "empty returns a queue")
+    (is (= 0 (count (empty q))) "the queue is empty")
+    (is (= {:tag :q} (meta (empty q))) "empty keeps the metadata")))
+
+(deftest test-queue-get-is-not-found
+  ;; Clojure's `get` does not index a queue.
+  (is (nil? (get (queue 1 2) 0)) "get without a default")
+  (is (= :nf (get (queue 1 2) 0 :nf)) "get with a default")
+  (is (= :nf (get-in {:q (queue 1 2)} [:q 0] :nf)) "get-in with a literal path")
+  (is (= :nf (let [ks [:q 0]] (get-in {:q (queue 1 2)} ks :nf))) "get-in with a runtime path"))
+
+(deftest test-queue-rest-next-and-cons-are-seqs
+  ;; Clojure's `rest`, `next` and `cons` on a queue return seqs (#4037).
+  (let [q (queue 1 2 3)]
+    (is (= '(2 3) (rest q)) "rest")
+    (is (list? (rest q)) "rest is a list")
+    (is (= '(2 3) (next q)) "next")
+    (is (list? (next q)) "next is a list")
+    (is (= 3 (count q)) "the queue itself is unchanged")
+    (is (= '(3) (nthrest q 2)) "nthrest")
+    (is (= '(3) (nthnext q 2)) "nthnext")
+    (is (= '(2 3) (drop 1 q)) "drop")
+    (is (= 2 (second q)) "second")
+    (is (= 3 (last q)) "last is the back, not the front"))
+  (is (= 1 (last (queue 1))) "last of a one-element queue")
+  (is (nil? (last (queue))) "last of an empty queue")
+  (is (= '() (rest (queue 1))) "rest of a one-element queue")
+  (is (= '() (rest (queue))) "rest of an empty queue")
+  (is (nil? (next (queue 1))) "next of a one-element queue")
+  (is (= '(0 1 2) (cons 0 (queue 1 2))) "cons puts x at the front")
+  (is (list? (cons 0 (queue 1 2))) "cons returns a list")
+  (is (= '(0) (cons 0 (queue))) "cons onto an empty queue")
+  (is (queue? (conj (queue 1) 2)) "conj still appends to the queue"))
+
+(deftest test-a-sequential-walker-handles-a-queue
+  (let [sum-tree (fn sum-tree [x]
+                   (cond
+                     (and (sequential? x) (empty? x)) 0
+                     (sequential? x)                  (+ (sum-tree (first x)) (sum-tree (rest x)))
+                     :else                            x))]
+    (is (= 6 (sum-tree [(queue 1 2) 3])))))
