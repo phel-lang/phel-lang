@@ -528,6 +528,7 @@ final class Phel\Lang\Collections\LazySeq\Cons extends Phel\Lang\AbstractType im
 
 final class Phel\Lang\Collections\LazySeq\LazySeq extends Phel\Lang\AbstractType implements Countable, Phel\Lang\Collections\LazySeq\LazySeqInterface
   public function __construct(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, callable $fn, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta = null)
+  public function __destruct()
   public function cdr(): Phel\Lang\Collections\LazySeq\LazySeq|Phel\Lang\Collections\LazySeq\LazySeqInterface|null
   public function cons($x): Phel\Lang\Collections\LazySeq\LazySeq
   public function count(): int
@@ -563,6 +564,7 @@ interface Phel\Lang\Collections\LazySeq\LazySeqInterface implements IteratorAggr
 
 final class Phel\Lang\Collections\LazySeq\MemoizedThunk
   public function __construct(callable $fn)
+  public function __destruct()
   public function invoke(): mixed
 
 final class Phel\Lang\Collections\LinkedList\EmptyList extends Phel\Lang\AbstractType implements Phel\Lang\Collections\LinkedList\PersistentListInterface

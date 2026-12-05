@@ -36,6 +36,7 @@ Generated PHP and cached artifacts call these FQNs: `Registry::readRoot` (`Globa
 ## Lazy values
 
 - `LazySeq` caches the raw thunk result (`$realized` is `mixed`). Private `realizeSeq()` is the one narrowing point; it throws `NotASeqException` for a non-seq body like `(lazy-seq 5)`. A `nil` body is the empty seq.
+- Releasing a chain must not recurse per link: PHP frees nested objects with no stack guard. `LazySeq` and `MemoizedThunk` have a `__destruct` that queues its link in a private static queue, and the outermost one per stack (main or fiber) drains it in a loop after detaching its own properties. Keep the fast path inline and the link properties non-readonly; never unlink a chain from its head (tails are shared). No destructor on `Cons` or `ChunkedSeq` (walk cost); an unread `ChunkedSeq`'s generator chain still frees recursively (#4033). `tests/php/Unit/Lang/Collections/LazySeq/LazySeqReleaseTest.php` pins it.
 - `Eduction` re-runs its chain on every consumption, so it has no size. `empty?`/`first` pull one element (`Seq::isEmpty`, `Seq::first`); `count` refuses with an actionable message.
 
 ## Compiled-path helpers

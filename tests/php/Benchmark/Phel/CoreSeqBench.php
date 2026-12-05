@@ -207,6 +207,8 @@ final class CoreSeqBench extends CoreBenchCase
 
     private mixed $pairs = null;
 
+    private mixed $longInts = null;
+
     /**
      * The all-int input, which is the shape `sort` can answer without calling
      * back into Phel per comparison. Paired against the PHP sort it is allowed
@@ -750,6 +752,18 @@ final class CoreSeqBench extends CoreBenchCase
     }
 
     /**
+     * Walks a lazy seq long enough to have one link per element and drops it.
+     * Freeing that chain recursed per link until the seq types released it
+     * through a queue (#4030); this subject prices the release beside the walk.
+     *
+     * @Revs(20)
+     */
+    public function bench_walk_and_release_lazy_seq(): void
+    {
+        ($this->reduce)($this->add, 0, ($this->mapFn)($this->inc, $this->longInts));
+    }
+
+    /**
      * `vec` and `into []` build a vector from a collection. Both appended
      * through a transient once per element; the raw pair below is the single
      * bulk construction the same result can be built with.
@@ -1075,6 +1089,7 @@ final class CoreSeqBench extends CoreBenchCase
         }
 
         $this->ints = Phel::vector($this->intArray);
+        $this->longInts = Phel::vector(range(1, 10_000));
         $this->strings = Phel::vector($this->stringArray);
         $this->keywords = Phel::vector([
             Phel::keyword('a'), Phel::keyword('b'), Phel::keyword('c'),

@@ -1,0 +1,38 @@
+(ns phel-test.core.lazy-seq-large
+  (:require phel.test :refer [deftest is]))
+
+;; Releasing a long lazy seq used to segfault PHP (#4030). A walked seq is a
+;; chain of one link per element (or per chunk), and PHP freed that chain
+;; recursively in C with no stack guard, so dropping the head of about 60,000
+;; links killed the process with no Phel error. Each form below builds, walks
+;; and drops a chain well past that.
+
+(def ^:private n 200000)
+
+(defn- nat [k]
+  (lazy-seq (cons k (map inc (nat k)))))
+
+(deftest test-a-long-map-is-released
+  (is (= 20000100000 (reduce + (map inc (range n)))) "reduce")
+  (is (= n (count (map inc (range n)))) "count"))
+
+(deftest test-a-long-filter-is-released
+  (is (= 9999900000 (reduce + (filter even? (range n))))))
+
+(deftest test-a-long-concat-is-released
+  (is (= (inc n) (count (concat (range n) [1])))))
+
+(deftest test-infinite-sources-are-released-after-a-long-walk
+  (is (= (dec n) (nth (iterate inc 0) (dec n))) "iterate")
+  (is (= 3 (nth (cycle [1 2 3]) n)) "cycle")
+  (is (= n (count (take n (repeatedly (constantly 1))))) "repeatedly"))
+
+(deftest test-a-long-lazy-seq-recursion-is-released
+  (is (= (dec n) (last (take n ((fn step [k] (lazy-seq (cons k (step (inc k))))) 0))))))
+
+(deftest test-a-self-referential-lazy-seq-is-released
+  (is (= 300 (nth (nat 0) 300))))
+
+(deftest test-chained-meta-copies-of-an-unread-seq-are-released
+  (is (= {:a 99999}
+         (loop [s (range 10) i 0] (if (< i 100000) (recur (with-meta s {:a i}) (inc i)) (meta s))))))

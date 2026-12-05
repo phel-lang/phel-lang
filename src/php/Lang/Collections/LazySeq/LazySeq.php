@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Lang\Collections\LazySeq;
 
 use Countable;
+use Fiber;
 use Generator;
 use IteratorAggregate;
 use NoDiscard;
@@ -17,10 +18,14 @@ use Phel\Lang\Seq;
 
 use Phel\Lang\SeqInterface;
 
+use Throwable;
 use Traversable;
 
+use function array_pop;
 use function count;
 use function is_array;
+use function is_object;
+use function spl_object_id;
 
 /**
  * A lazy sequence that defers computation until values are actually needed.
@@ -46,6 +51,22 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
     private mixed $realized = null;
 
     /**
+     * Links handed over by destructors that ran while a release was already
+     * draining, waiting to be dropped by that drain. See {@see self::__destruct()}.
+     *
+     * @var list<object>
+     */
+    private static array $graveyard = [];
+
+    /**
+     * Who drains {@see self::$graveyard}: `false` when no release is running,
+     * `true` for the main stack, else the object id of the fiber it runs in.
+     * An id, not the fiber: holding the fiber would keep one that is dropped
+     * while suspended mid-drain from being destroyed and unwinding.
+     */
+    private static int|bool $burying = false;
+
+    /**
      * @param callable(): mixed                         $fn   A thunk (nullary function) that returns a sequence or null
      * @param PersistentMapInterface<mixed, mixed>|null $meta Metadata for this sequence
      */
@@ -56,6 +77,82 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
         private ?PersistentMapInterface $meta = null,
     ) {
         $this->fn = $fn;
+    }
+
+    /**
+     * Releases the rest of the chain without recursing into it.
+     *
+     * PHP frees an object's properties as part of freeing the object, with no
+     * stack guard, so dropping the head of a walked `LazySeq -> Cons -> LazySeq`
+     * chain recursed once per cell and segfaulted (about 60,000 cells on an
+     * 8 MB stack, 20,000 inside a fiber). Here the link moves into a queue
+     * instead: the outermost destructor drops the queued links one at a time
+     * in a loop, and each one that dies queues its own link, so the stack stays
+     * flat. A link someone else still holds, such as a shared tail, is not
+     * freed by the drop.
+     *
+     * Keep this inline, without helper calls: it runs once per element of
+     * every released seq. A drain is per fiber, as each fiber has its own
+     * stack: a generator `finally` that suspends the fiber mid-drain leaves
+     * releases elsewhere to drain on their own stack. The first exception from
+     * a nested destructor is rethrown once the queue is empty, so it does not
+     * leave links behind; later ones are dropped.
+     *
+     * The seq is emptied, so a destructor called on a seq that is still held
+     * (an explicit call, or PHP's destructor pass at shutdown) leaves it empty.
+     */
+    public function __destruct()
+    {
+        $child = $this->realized ?? $this->fn;
+        if (!is_object($child)) {
+            return;
+        }
+
+        $owner = self::$burying;
+        if ($owner === true || ($owner !== false && ($fiber = Fiber::getCurrent()) instanceof Fiber && $owner === spl_object_id($fiber))) {
+            self::$graveyard[] = $child;
+
+            return;
+        }
+
+        $fiber = Fiber::getCurrent();
+        self::$burying = $fiber instanceof Fiber ? spl_object_id($fiber) : true;
+        // This frame can be suspended mid-drain; holding the fiber here would
+        // keep a dropped fiber alive until the cycle collector runs.
+        unset($fiber);
+        // Detach first: once this returns, the engine would free these
+        // properties itself and recurse into them.
+        $this->realized = null;
+        $this->fn = null;
+        $error = null;
+        try {
+            // Dropping `$child` frees it, and its own link lands in the queue.
+            // A throwing destructor restarts the inner loop, which goes on
+            // with the queue as it stands.
+            while (true) {
+                try {
+                    while (true) {
+                        $child = null;
+                        if (self::$graveyard === []) {
+                            break 2;
+                        }
+
+                        $child = array_pop(self::$graveyard);
+                    }
+                } catch (Throwable $throwable) {
+                    $error ??= $throwable;
+                }
+            }
+        } finally {
+            // Never back to an earlier owner: drains in two fibers can end in
+            // either order, and a stale owner would queue links nobody drains.
+            // A drain resumed after this nests one level per link, still flat.
+            self::$burying = false;
+        }
+
+        if ($error instanceof Throwable) {
+            throw $error;
+        }
     }
 
     /**
