@@ -7,6 +7,7 @@
 (use Phel.Lang.NumericCoercion)
 (use Phel.Lang.PhelType)
 (use Phel.Lang.Ratio)
+(use Phel.Lang.RegexDelimiter)
 (use Phel.Lang.Seq)
 (use Phel.Lang.SourceLocationInterface)
 (use Phel.Shared.Printer.Printer)
@@ -27,7 +28,11 @@
 ;; ---------------
 
 (defn re-pattern
-  "Returns a PCRE pattern string from `s`. If `s` is already delimited, returns it as-is. Otherwise wraps in `/` delimiters."
+  "Returns a PCRE pattern string from `s`, as a regex literal would compile it.
+  A string already wrapped in matching non-alphanumeric delimiters, such as
+  `\"/a/\"` or `\"#a#\"`, is returned as-is. Any other string is wrapped in `/`
+  delimiters with each unescaped `/` escaped, so `(re-pattern \"a/b\")` matches
+  `a/b`. `\"\"` and `\"//\"` give the empty regex `\"/(?:)/\"`."
   {:example "(re-pattern \"\\\\d+\") ; => \"/\\\\d+/\""
    :see-also ["re-find" "re-matches" "re-seq"]}
   [s]
@@ -35,12 +40,12 @@
   (let [len (php/strlen s)]
     (cond
       ;; `//` reads as a literal string in `phel.string/replace` (#4026).
-      (php/=== 0 len) "/(?:)/"
+      (php/=== "//" s) "/(?:)/"
       (and (php/>= len 2)
            (= (php/substr s 0 1) (php/substr s -1))
            (not (php/ctype_alnum (php/substr s 0 1))))
       s
-      :else (str "/" s "/"))))
+      :else (RegexDelimiter/wrap s))))
 
 (defn- check-regex-args
   "Throws unless `re` is a pattern string and `s` a string or Stringable

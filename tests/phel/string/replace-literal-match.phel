@@ -56,3 +56,12 @@
   (is (= "-a-b-" (s/replace "ab" #regex "" "-")))
   (is (= "xZy" (s/replace "xa/by" #regex "a/b" "Z")))
   (is (= "xZy" (s/replace "xa\\/by" #regex "a\\\\/b" "Z"))))
+
+(deftest test-re-pattern-builds-literal-shaped-regexes
+  (is (= "/(?:)/" (re-pattern "")))
+  (is (= "/(?:)/" (re-pattern "//")))
+  (is (= "-a-b-" (s/replace "ab" (re-pattern "") "-")))
+  (is (= "-a-b-" (s/replace "ab" (re-pattern "//") "-")))
+  (is (= "/a\\/b/" (re-pattern "a/b")))
+  (is (= "Z" (s/replace "a/b" (re-pattern "a/b") "Z")))
+  (is (= "/a\\/b/" (re-pattern "a\\/b"))))
