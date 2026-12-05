@@ -97,6 +97,28 @@ final class ChildCommandToolsTest extends TestCase
         }
     }
 
+    public function test_test_skips_a_symlink_in_a_directory_that_points_outside_the_project(): void
+    {
+        $directory = 'build/mcp-symlink-' . bin2hex(random_bytes(4));
+        mkdir($directory, 0o755, true);
+        $outside = tempnam(sys_get_temp_dir(), 'phel-outside-') . '.phel';
+        file_put_contents($outside, '(ns outside)');
+        symlink($outside, $directory . '/link.phel');
+        file_put_contents($directory . '/inside.phel', '(ns inside)');
+        $runner = new FakePhelProcessRunner(static fn(): ProcessOutcome => new ProcessOutcome(2, '', 'no report'));
+
+        try {
+            new TestTool($runner, new JunitSummary())->call(new ToolArguments(['paths' => [$directory]]), CancellationToken::none());
+        } finally {
+            unlink($directory . '/link.phel');
+            unlink($directory . '/inside.phel');
+            rmdir($directory);
+            unlink($outside);
+        }
+
+        self::assertSame([realpath('build') . '/' . basename($directory) . '/inside.phel'], array_slice($runner->calls[0]['arguments'], 3));
+    }
+
     #[DataProvider('pathsOutsideTheProject')]
     public function test_a_path_outside_the_project_is_refused(string $tool, string $argument, mixed $value): void
     {

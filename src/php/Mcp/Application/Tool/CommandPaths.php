@@ -93,16 +93,24 @@ final class CommandPaths
     }
 
     /**
+     * A symlink under the directory may point outside the project: it is skipped.
+     *
      * @return list<string>
      */
     private static function phelFiles(string $directory): array
     {
+        $root = realpath(getcwd() ?: '.');
         $files = [];
         $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, RecursiveDirectoryIterator::SKIP_DOTS));
         /** @var SplFileInfo $file */
         foreach ($iterator as $file) {
-            if ($file->isFile() && str_ends_with($file->getFilename(), '.phel')) {
-                $files[] = $file->getPathname();
+            if (!$file->isFile() || !str_ends_with($file->getFilename(), '.phel')) {
+                continue;
+            }
+
+            $real = $file->getRealPath();
+            if ($root !== false && $real !== false && str_starts_with($real, $root . DIRECTORY_SEPARATOR)) {
+                $files[] = $real;
             }
         }
 
