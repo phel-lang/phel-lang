@@ -593,6 +593,66 @@ final class LazySeqReleaseTest extends TestCase
     }
 
     /**
+     * In PHP's destructor pass, a destructor that builds a seq must not free
+     * the links kept so far: their own destructors already ran, so freeing
+     * them would recurse through a long seq released afterwards.
+     */
+    #[DataProvider('walkedSeqClasses')]
+    public function test_a_seq_built_in_the_destructor_pass_keeps_kept_links(string $class, int $size): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-d', 'memory_limit=-1', '-r', <<<'PHP'
+        require $argv[1];
+        use Phel\Lang\Collections\LazySeq\LazySeq;
+        use Phel\Lang\Equalizer;
+        use Phel\Lang\Hasher;
+        $class = $argv[2];
+        $size = (int) $argv[3];
+        final class Holder { public ?object $seq = null; }
+        final class Builder {
+            public function __construct(private Holder $holder, private string $class) {}
+            public function __destruct() {
+                $built = $this->class::fromGenerator(new Hasher(), new Equalizer(), (static function (): Generator {
+                    yield 1;
+                    yield 2;
+                })());
+                $built->cdr();
+                $this->holder->seq = null;
+                fwrite(STDERR, "released\n");
+            }
+        }
+        final class Held { public static array $objects = []; }
+        $holder = new Holder();
+        $holder->seq = $class::fromGenerator(new Hasher(), new Equalizer(), (static function () use ($size): Generator {
+            for ($i = 0; $i < $size; ++$i) {
+                yield $i;
+            }
+        })());
+        foreach ($holder->seq as $_) {
+        }
+        // Fill the freed object slots, so the builder gets a higher handle than
+        // every link and the destructor pass reaches it last.
+        $pad = [];
+        for ($i = 0; $i < 10_000; ++$i) {
+            $pad[] = new stdClass();
+        }
+        Held::$objects = [$holder, $pad, new Builder($holder, $class)];
+        PHP, dirname(__DIR__, 6) . '/vendor/autoload.php', $class, (string) $size]);
+
+        $this->assertSame(0, $process->exitCode, $process->stderr);
+        $this->assertStringContainsString('released', $process->stderr);
+    }
+
+    /**
+     * @return iterable<string, array{class-string, int}>
+     */
+    public static function walkedSeqClasses(): iterable
+    {
+        yield 'lazy seq' => [LazySeq::class, 300_000];
+        // One thunk per 32-element chunk.
+        yield 'chunked seq' => [ChunkedSeq::class, 3_000_000];
+    }
+
+    /**
      * A long unread chain of `cons` cells held in a static is still alive at
      * shutdown, so only PHP's own cleanup frees it.
      */

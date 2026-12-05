@@ -76,6 +76,9 @@ final class MemoizedThunk
      */
     private static bool $shuttingDown = false;
 
+    /** Set once the last shutdown function ran: the destructor pass is next. */
+    private static bool $destructorPass = false;
+
     /** An error from a drain that a constructor ran, for the next release to throw. */
     private static ?Throwable $deferredError = null;
 
@@ -132,11 +135,17 @@ final class MemoizedThunk
         // members during collection, which a destructor can resurrect.
         if (self::$shuttingDown) {
             // Kept, not detached: holding the link stops the engine recursing
-            // into it, and nothing is emptied. The next seq built drops it, so
-            // a seq streamed during shutdown is still freed as it goes: a
-            // drain only drops queue references, never detaches.
+            // into it, and nothing is emptied. Until the destructor pass, the
+            // next seq built drops it, so a seq streamed in a shutdown function
+            // is still freed as it goes.
             self::$graveyard[] = $child;
             self::$settled = false;
+            $error = self::$deferredError;
+            if ($error instanceof Throwable) {
+                self::$deferredError = null;
+
+                throw $error;
+            }
 
             return;
         }
@@ -246,6 +255,13 @@ final class MemoizedThunk
             register_shutdown_function(static function (): void {
                 self::$shuttingDown = true;
                 self::$cutMask = 0;
+                // Runs after every shutdown function, just before the
+                // destructor pass. From then on a kept link may hang off an
+                // object whose destructor already ran, which no longer stops
+                // the engine's recursion, so nothing drains the queue.
+                register_shutdown_function(static function (): void {
+                    self::$destructorPass = true;
+                });
             });
         }
 
@@ -255,10 +271,11 @@ final class MemoizedThunk
             return;
         }
 
-        // Links a dropped fiber left queued, or kept during shutdown: building
-        // a seq is a cheap point to free them, so they do not wait for the
-        // next long release. Not while another drain or a collection runs.
-        if (self::$burying === false && !gc_status()['running']) {
+        // Links a dropped fiber left queued, or kept in a shutdown function:
+        // building a seq is a cheap point to free them, so they do not wait
+        // for the next long release. Not while another drain, a collection or
+        // the destructor pass runs.
+        if (self::$burying === false && !self::$destructorPass && !gc_status()['running']) {
             self::$settled = true;
             // Its errors wait for the next release, so they never cost this
             // build its seq.
