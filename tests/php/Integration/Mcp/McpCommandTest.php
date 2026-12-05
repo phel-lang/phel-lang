@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 
 use function array_column;
 use function array_filter;
+use function array_key_exists;
 use function array_map;
 use function array_values;
 use function bin2hex;
@@ -16,21 +17,30 @@ use function dirname;
 use function escapeshellarg;
 use function exec;
 use function explode;
+use function fclose;
+use function fgets;
 use function file_get_contents;
 use function file_put_contents;
+use function function_exists;
+use function fwrite;
 use function hrtime;
 use function in_array;
 use function is_string;
 use function json_decode;
 use function json_encode;
 use function mkdir;
+use function proc_close;
+use function proc_get_status;
+use function proc_open;
+use function proc_terminate;
 use function random_bytes;
 use function realpath;
 use function sprintf;
 use function str_ends_with;
+use function stream_set_timeout;
 use function sys_get_temp_dir;
-
 use function trim;
+use function usleep;
 
 use const DIRECTORY_SEPARATOR;
 use const JSON_THROW_ON_ERROR;
@@ -180,7 +190,7 @@ final class McpCommandTest extends TestCase
             $this->call(1, 'eval', ['code' => '(loop [] (recur))', 'timeoutSeconds' => 60]),
             ['jsonrpc' => '2.0', 'method' => 'notifications/cancelled', 'params' => ['requestId' => 1, 'reason' => 'test']],
             $this->request(2, 'tools/list'),
-        ]);
+        ], null, 1);
         $seconds = (hrtime(true) - $start) / 1e9;
 
         self::assertSame(0, $run['exitCode'], $run['stderr']);
@@ -310,13 +320,47 @@ final class McpCommandTest extends TestCase
     public function test_closing_stdin_stops_a_running_child_after_the_grace_and_the_server_exits(): void
     {
         $start = hrtime(true);
-        $run = $this->mcp([$this->call(1, 'eval', ['code' => '(php/sleep 60)', 'timeoutSeconds' => 120])]);
+        $run = $this->mcp([$this->call(1, 'eval', ['code' => '(php/sleep 60)', 'timeoutSeconds' => 120])], null, false);
         $seconds = (hrtime(true) - $start) / 1e9;
 
         self::assertSame(0, $run['exitCode'], $run['stderr']);
         self::assertTrue($run['lines'][0]['result']['isError']);
         self::assertStringContainsString('stopped before it finished', (string) $run['lines'][0]['result']['structuredContent']['error']);
-        self::assertLessThan(30.0, $seconds, 'closed stdin leaves the request a 10 second grace, not its 120 second deadline');
+        self::assertLessThan(60.0, $seconds, 'closed stdin leaves the request a 30 second grace, not its 120 second deadline');
+    }
+
+    public function test_a_termination_signal_stops_an_idle_server(): void
+    {
+        if (!function_exists('pcntl_signal') || PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('Signal handling needs ext-pcntl.');
+        }
+
+        $process = proc_open(
+            [PHP_BINARY, $this->repoRoot() . '/bin/phel', 'mcp'],
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']],
+            $pipes,
+            $this->repoRoot(),
+        );
+        self::assertIsResource($process);
+
+        // A ping answered means the handlers are installed. stdin stays
+        // open, so only the signal can end the server.
+        fwrite($pipes[0], json_encode($this->request(1, 'ping'), JSON_THROW_ON_ERROR) . "\n");
+        stream_set_timeout($pipes[1], 60);
+        self::assertStringContainsString('"id":1', (string) fgets($pipes[1]));
+        proc_terminate($process, 15);
+        $start = hrtime(true);
+        while (proc_get_status($process)['running'] && (hrtime(true) - $start) / 1e9 < 10) {
+            usleep(50_000);
+        }
+
+        $status = proc_get_status($process);
+        fclose($pipes[0]);
+        fclose($pipes[1]);
+        proc_close($process);
+
+        self::assertFalse($status['running'], 'the server still runs 10 seconds after SIGTERM');
+        self::assertSame(143, $status['exitcode'], '128 + SIGTERM');
     }
 
     private function assertProcessGone(string $pid): void
@@ -336,17 +380,29 @@ final class McpCommandTest extends TestCase
      * @return array{exitCode: int, lines: list<array<string, mixed>>, stderr: string}
      */
     /**
-     * @param int|null $replies keep stdin open until this many replies arrived;
-     *                          null closes it at once, as a `printf` pipe does
+     * Closed stdin shuts the server down after a grace, which a cold compile
+     * cache can outlast, so stdin stays open until the replies arrived.
+     *
+     * @param false|int|null $replies how many replies to wait for before closing stdin;
+     *                                null: one per request and per line that is not JSON;
+     *                                false: close it at once, as a `printf` pipe does
      */
-    private function mcp(array $messages, ?string $cwd = null, ?int $replies = null): array
+    private function mcp(array $messages, ?string $cwd = null, int|false|null $replies = null): array
     {
         $stdin = '';
+        $expected = 0;
         foreach ($messages as $message) {
             $stdin .= (is_string($message) ? $message : json_encode($message, JSON_THROW_ON_ERROR)) . "\n";
+            $expected += is_string($message) || array_key_exists('id', $message) ? 1 : 0;
         }
 
-        $result = Subprocess::run([PHP_BINARY, $this->repoRoot() . '/bin/phel', 'mcp'], $cwd ?? $this->repoRoot(), $stdin, null, $replies);
+        $result = Subprocess::run(
+            [PHP_BINARY, $this->repoRoot() . '/bin/phel', 'mcp'],
+            $cwd ?? $this->repoRoot(),
+            $stdin,
+            null,
+            $replies === false ? null : $replies ?? $expected,
+        );
         $stdout = trim($result->stdout);
 
         // Every stdout line must be one JSON-RPC message: nothing else may reach it.

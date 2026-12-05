@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Mcp\Infrastructure\Transport;
 
+use Closure;
 use JsonException;
 use ValueError;
 
@@ -32,6 +33,9 @@ final class LineReader
 {
     private const int CHUNK_BYTES = 65_536;
 
+    /** How often a wait for input checks whether the server must stop. */
+    private const int WAIT_MICROSECONDS = 200_000;
+
     private string $buffer = '';
 
     private bool $eof = false;
@@ -51,10 +55,17 @@ final class LineReader
     ) {}
 
     /**
-     * The next line without its line ending, blocking until one arrives;
-     * null once the client closed the stream.
+     * The next line without its line ending, waiting until one arrives;
+     * null once the client closed the stream, or once `$stop` says so.
+     *
+     * PHP retries a read a signal interrupts, so a blocking read would not
+     * notice a termination signal until input arrived. Where the stream
+     * supports select, the wait is a select with a timeout, checking `$stop`
+     * between rounds; elsewhere it is a plain blocking read.
+     *
+     * @param (Closure(): bool)|null $stop
      */
-    public function nextLine(): ?string
+    public function nextLine(?Closure $stop = null): ?string
     {
         while (true) {
             $newline = strpos($this->buffer, "\n");
@@ -72,7 +83,13 @@ final class LineReader
                 return $line === '' ? null : rtrim($line, "\r");
             }
 
-            $this->read();
+            if ($stop instanceof Closure && $stop()) {
+                return null;
+            }
+
+            if (!$this->waitForInput($stop)) {
+                $this->read();
+            }
         }
     }
 
@@ -147,6 +164,47 @@ final class LineReader
     }
 
     /**
+     * Waits a round for input and reads what arrived without blocking.
+     *
+     * @param (Closure(): bool)|null $stop
+     *
+     * @return bool false when select cannot serve the stream and a blocking read must
+     */
+    private function waitForInput(?Closure $stop): bool
+    {
+        if (!$this->canPoll) {
+            return false;
+        }
+
+        $read = [$this->stream];
+        $write = null;
+        $except = null;
+        try {
+            $ready = @stream_select($read, $write, $except, 0, self::WAIT_MICROSECONDS);
+        } catch (ValueError) {
+            $ready = false;
+        }
+
+        if ($ready === false) {
+            // A signal interrupting select also returns false: the caller
+            // then sees `$stop`. Anything else means no select support.
+            if (!$stop instanceof Closure || !$stop()) {
+                $this->canPoll = false;
+
+                return false;
+            }
+
+            return true;
+        }
+
+        if ($ready > 0) {
+            $this->readAvailable();
+        }
+
+        return true;
+    }
+
+    /**
      * A read that returns at once: select may report a stream ready that has
      * nothing to read, and a blocking read would then stall the deadline loop
      * it runs in.
@@ -171,8 +229,7 @@ final class LineReader
     {
         $chunk = @fread($this->stream, self::CHUNK_BYTES);
         if ($chunk === false || $chunk === '') {
-            // A blocking read returns nothing at the end of the stream, or
-            // when a termination signal interrupts it: the server stops then.
+            // A blocking read returns nothing only at the end of the stream.
             $this->eof = true;
 
             return;

@@ -299,7 +299,7 @@ a malformed message, `-32601` for an unknown method, `-32602` for missing
 `_meta`, malformed params or an unknown tool. A `notifications/cancelled` for
 a tool that runs a child process stops it, and the request gets no reply.
 Closed stdin shuts the server down: requests already sent are answered, each
-within 10 seconds of stdin closing or of its start, whichever is later; a
+within 30 seconds of stdin closing or of its start, whichever is later; a
 child still running then is stopped. With ext-pcntl, SIGTERM, SIGINT or
 SIGHUP stops the running child and the server exits with 128 plus the signal
 number.

@@ -40,7 +40,7 @@ The server stops its child when it stops itself:
 - On SIGTERM, SIGINT or SIGHUP (ext-pcntl) it stops the running child,
   removes the temporary files and exits with 128 plus the signal number.
 - Closed stdin is the client asking it to shut down. Requests already read
-  are still answered, so a `printf` pipe works, but each gets 10 seconds
+  are still answered, so a `printf` pipe works, but each gets 30 seconds
   from when stdin closed or the request started, whichever is later. Past
   that the child is stopped and the result says so. Then the server exits.
 - As a backstop the worker sets `set_time_limit()` a few seconds past its

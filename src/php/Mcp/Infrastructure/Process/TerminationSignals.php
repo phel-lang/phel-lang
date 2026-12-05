@@ -15,8 +15,9 @@ use const SIG_DFL;
 /**
  * SIGTERM, SIGINT and SIGHUP, the signals an agent stops a server with.
  * Handlers need ext-pcntl, so on Windows nothing is installed and stopping
- * is best effort. A handler interrupts a blocking read instead of letting
- * it restart, so a server waiting for input notices at once.
+ * is best effort. The handler only records the signal: PHP retries a read
+ * it interrupts, so a reader waits in short select rounds and checks
+ * between them (`LineReader::nextLine()`).
  *
  * @internal
  */

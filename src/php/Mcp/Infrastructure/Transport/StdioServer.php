@@ -56,7 +56,8 @@ final readonly class StdioServer
         $shutdown ??= new ServerShutdown(McpConfig::INPUT_CLOSED_GRACE_SECONDS);
 
         StandardError::redirectEcho(function () use ($reader, $output, $shutdown): void {
-            while ($shutdown->signalled() === null && ($line = $reader->nextLine()) !== null) {
+            $stop = static fn(): bool => $shutdown->signalled() !== null;
+            while (($line = $reader->nextLine($stop)) !== null && !$stop()) {
                 $this->serveLine($line, $reader, $output, $shutdown);
             }
         });

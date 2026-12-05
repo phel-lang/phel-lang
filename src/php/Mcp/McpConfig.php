@@ -30,7 +30,7 @@ final class McpConfig extends AbstractConfig
     public const int DOC_TIMEOUT_SECONDS = 120;
 
     /** How long requests received before stdin closed may still run (ADR 0024). */
-    public const int INPUT_CLOSED_GRACE_SECONDS = 10;
+    public const int INPUT_CLOSED_GRACE_SECONDS = 30;
 
     /** How far past its deadline a child's own time limit fires (ADR 0024). */
     public const int CHILD_TIME_LIMIT_GRACE_SECONDS = 5;

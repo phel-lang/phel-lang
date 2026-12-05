@@ -278,7 +278,8 @@ final class MachineModeStdoutTest extends TestCase
             ],
         ], JSON_THROW_ON_ERROR);
 
-        $result = $this->phel(['mcp'], $request . "\n");
+        // stdin stays open until the reply: closed stdin starts the shutdown grace.
+        $result = $this->phel(['mcp'], $request . "\n", 1);
 
         self::assertSame(0, $result->exitCode, $result->stderr . $result->stdout);
         $lines = explode("\n", trim($result->stdout));
@@ -292,12 +293,14 @@ final class MachineModeStdoutTest extends TestCase
     /**
      * @param list<string> $args
      */
-    private function phel(array $args, ?string $stdin = null): Subprocess
+    private function phel(array $args, ?string $stdin = null, ?int $closeStdinAfterLines = null): Subprocess
     {
         return Subprocess::run(
             [PHP_BINARY, self::repoRoot() . '/bin/phel', ...$args],
             self::$projectDir,
             $stdin,
+            null,
+            $closeStdinAfterLines,
         );
     }
 
