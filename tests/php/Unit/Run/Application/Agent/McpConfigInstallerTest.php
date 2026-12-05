@@ -14,6 +14,7 @@ use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
 
 use function dirname;
+use function function_exists;
 
 final class McpConfigInstallerTest extends TestCase
 {
@@ -87,7 +88,48 @@ final class McpConfigInstallerTest extends TestCase
         self::assertTrue(is_link($this->projectRoot . '/.mcp.json'));
         self::assertStringContainsString('"phel"', (string) file_get_contents($real));
         self::assertSame(0o600, fileperms($real) & 0o777);
-        self::assertSame([], glob($this->projectRoot . '/.*.tmp') ?: []);
+        self::assertSame([], glob($this->projectRoot . '/.shared.json.*') ?: []);
+    }
+
+    public function test_a_new_file_gets_the_usual_mode(): void
+    {
+        $this->installer->install($this->projectRoot, $this->target('claude'), false);
+
+        self::assertSame(0o666 & ~umask(), fileperms($this->projectRoot . '/.mcp.json') & 0o777);
+    }
+
+    public function test_a_dangling_symlink_is_refused_and_left_alone(): void
+    {
+        symlink($this->projectRoot . '/missing.json', $this->projectRoot . '/.mcp.json');
+
+        try {
+            $this->installer->install($this->projectRoot, $this->target('claude'), true);
+            self::fail('expected a refusal');
+        } catch (UnsupportedMcpConfigException $unsupportedMcpConfigException) {
+            self::assertStringContainsString('symlink to a missing file', $unsupportedMcpConfigException->getMessage());
+        }
+
+        self::assertTrue(is_link($this->projectRoot . '/.mcp.json'));
+        self::assertFileDoesNotExist($this->projectRoot . '/missing.json');
+    }
+
+    public function test_a_config_the_user_cannot_write_is_refused(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            self::markTestSkipped('root can write a read-only file');
+        }
+
+        file_put_contents($this->projectRoot . '/.mcp.json', '{"mcpServers": {}}');
+        chmod($this->projectRoot . '/.mcp.json', 0o444);
+
+        try {
+            $this->expectException(UnsupportedMcpConfigException::class);
+            $this->expectExceptionMessage('Cannot edit .mcp.json: it is not writable.');
+            $this->installer->install($this->projectRoot, $this->target('claude'), true);
+        } finally {
+            chmod($this->projectRoot . '/.mcp.json', 0o644);
+            self::assertSame('{"mcpServers": {}}', file_get_contents($this->projectRoot . '/.mcp.json'));
+        }
     }
 
     public function test_an_empty_file_comes_back_byte_for_byte(): void

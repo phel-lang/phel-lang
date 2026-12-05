@@ -44,22 +44,28 @@ final class AgentFileOperations
     {
         if (is_link($path)) {
             $target = realpath($path);
-            if ($target !== false) {
-                $path = $target;
+            if ($target === false) {
+                throw new RuntimeException(sprintf('Cannot write through a dangling symlink: %s', $path));
             }
+
+            $path = $target;
         }
 
-        $temp = sprintf('%s/.%s.%s.tmp', dirname($path), basename($path), bin2hex(random_bytes(4)));
-        if (file_put_contents($temp, $contents) === false) {
+        // tempnam() creates the file 0600, so a private config is never
+        // readable by others while it is written.
+        $temp = @tempnam(dirname($path), '.' . basename($path) . '.');
+        if ($temp === false || realpath(dirname($temp)) !== realpath(dirname($path))) {
+            if ($temp !== false) {
+                @unlink($temp);
+            }
+
             throw new RuntimeException(sprintf('Cannot write file: %s', $path));
         }
 
         $permissions = is_file($path) ? fileperms($path) : false;
-        if ($permissions !== false) {
-            chmod($temp, $permissions & 0o7777);
-        }
-
-        if (!rename($temp, $path)) {
+        if (file_put_contents($temp, $contents) === false
+            || !chmod($temp, $permissions === false ? 0o666 & ~umask() : $permissions & 0o7777)
+            || !rename($temp, $path)) {
             @unlink($temp);
 
             throw new RuntimeException(sprintf('Cannot write file: %s', $path));

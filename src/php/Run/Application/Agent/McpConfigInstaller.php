@@ -50,6 +50,7 @@ final readonly class McpConfigInstaller
     public function install(string $projectRoot, McpConfigTarget $target, bool $dryRun): McpConfigChange
     {
         $path = $projectRoot . '/' . $target->path;
+        $this->edit($target, static fn() => self::assertReplaceable($path));
         $existed = is_file($path);
         $contents = $existed ? $this->read($path) : '';
         $entry = $this->entryFor($projectRoot, $target);
@@ -121,6 +122,7 @@ final readonly class McpConfigInstaller
         if ($present && !$record->createdEntry && !$evenIfForeign) {
             $change = McpConfigChange::Kept;
         } elseif ($present) {
+            $this->edit($target, static fn() => self::assertReplaceable($path));
             $remaining = $this->edit($target, static fn(): string => $target->editor->withoutEntry($contents, $record->createdContainer));
             if ($record->emptyOriginal !== null && $target->editor->isEmpty($remaining)) {
                 $remaining = $record->emptyOriginal;
@@ -192,6 +194,34 @@ final readonly class McpConfigInstaller
             return $edit();
         } catch (UnsupportedMcpConfigException $unsupportedMcpConfigException) {
             throw new UnsupportedMcpConfigException(sprintf('Cannot edit %s: %s.', $target->path, $unsupportedMcpConfigException->getMessage()), 0, $unsupportedMcpConfigException);
+        }
+    }
+
+    /**
+     * Refuses, before anything is written, a config that replace() would not
+     * update in place: a symlink to a missing file (the rename would put a
+     * regular file where the link was) or a file or folder the user cannot
+     * write.
+     *
+     * @throws UnsupportedMcpConfigException
+     */
+    private static function assertReplaceable(string $path): void
+    {
+        if (is_link($path) && !file_exists($path)) {
+            throw new UnsupportedMcpConfigException('it is a symlink to a missing file');
+        }
+
+        $resolved = realpath($path);
+        if ($resolved !== false) {
+            if (!is_writable($resolved) || !is_writable(dirname($resolved))) {
+                throw new UnsupportedMcpConfigException('it is not writable');
+            }
+
+            return;
+        }
+
+        if (is_dir(dirname($path)) && !is_writable(dirname($path))) {
+            throw new UnsupportedMcpConfigException('its folder is not writable');
         }
     }
 
