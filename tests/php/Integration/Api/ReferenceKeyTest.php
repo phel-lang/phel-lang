@@ -42,6 +42,13 @@ final class ReferenceKeyTest extends TestCase
         self::assertSame([[2, 7, 2, 10], [3, 2, 3, 5]], $this->spans($references['app.calc/add'] ?? []));
     }
 
+    public function test_a_span_counts_characters_not_bytes(): void
+    {
+        $references = $this->references("(ns app.calc)\n(defn café [a] a)\n(café 1)");
+
+        self::assertSame([[2, 7, 2, 11], [3, 2, 3, 6]], $this->spans($references['app.calc/café'] ?? []));
+    }
+
     /**
      * @return array<string, list<Location>>
      */

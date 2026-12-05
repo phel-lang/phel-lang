@@ -22,7 +22,7 @@ use function array_values;
 use function count;
 use function in_array;
 use function is_string;
-use function strlen;
+use function mb_strlen;
 
 /**
  * Reads a single .phel source string and extracts:
@@ -472,11 +472,11 @@ final readonly class SymbolExtractor
             $end = $form->getEndLocation();
             $endCol = $end instanceof SourceLocation && $end->getLine() === $location->getLine()
                 ? $this->oneBasedColumn($end)
-                : $this->oneBasedColumn($location) + strlen($full);
+                : $this->oneBasedColumn($location) + mb_strlen($full, 'UTF-8');
             $references[$key][] = new Location(
                 uri: $uri,
                 line: $location->getLine(),
-                col: $endCol - strlen($form->getName()),
+                col: $endCol - mb_strlen($form->getName(), 'UTF-8'),
                 endLine: $location->getLine(),
                 endCol: $endCol,
             );
