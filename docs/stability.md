@@ -32,7 +32,7 @@ handle guarantee below.
 | 2 | `Phel\<Module>\<Module>Facade`, except the tooling facades below | `Phel\Compiler\CompilerFacade` |
 | 3 | `Phel\<Module>\<Module>FacadeInterface` | None since 0.53.0: every contract lives under `Phel\Shared\Facade\` |
 | 4 | Everything under `Phel\Shared\`, except the plumbing below | `Phel\Shared\Facade\CompilerFacadeInterface`, `Phel\Shared\CompileOptions` |
-| 5 | Everything under `Phel\Lang\` | `Phel\Lang\Symbol`, `Phel\Lang\Collections\Map\PersistentMapInterface` |
+| 5 | Everything under `Phel\Lang\`, except the plumbing below | `Phel\Lang\Symbol`, `Phel\Lang\Collections\Map\PersistentMapInterface` |
 | 6 | Everything under `Phel\Config\` | `Phel\Config\PhelConfig`, `Phel\Config\ProjectLayout` |
 
 Rule 1 covers PHP integrations calling `\Phel`, including the entry point's
@@ -41,7 +41,7 @@ must be rebuilt after changing the Phel version. Its `Phel\Phel` base stays
 internal, but the members it declares (`bootstrap()`, `run()`, `configFn()` among
 them) are reachable through the child and covered as part of `\Phel`.
 
-Rules 4 to 6 cover namespaces, with the explicit Shared exceptions below,
+Rules 4 to 6 cover namespaces, with the explicit Shared and Lang exceptions below,
 because they are what a consumer cannot avoid: values crossing the facade boundary (`Lang`), the
 contracts those facades speak in (`Shared`), and the object a project's
 `phel-config.php` constructs (`Config`).
@@ -94,7 +94,7 @@ They remain callable, but their PHP signatures have no semver guarantee. Use
 `\Phel::run()` to run a namespace from a PHP host, or the public Compiler,
 Build and Interop facades for compilation and export.
 
-These Shared classes are internal despite their namespace:
+These Shared and Lang classes are internal despite their namespace:
 
 - `Phel\Shared\Performance\*`
 - `Phel\Shared\SourceMap\SupersededSourceMaps`
@@ -105,6 +105,7 @@ These Shared classes are internal despite their namespace:
 - `Phel\Shared\EnvVar`
 - `Phel\Shared\FloatFormatter`
 - `Phel\Shared\Exceptions\SourceMappedErrorHandler`
+- `Phel\Lang\RegexDelimiter`
 
 The same applies to these individual methods on otherwise public classes:
 `OptimizationLevel::pin()`, `NoColor::followOutput()`,
