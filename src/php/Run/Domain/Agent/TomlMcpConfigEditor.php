@@ -8,6 +8,7 @@ use function array_slice;
 use function array_splice;
 use function count;
 use function implode;
+use function in_array;
 use function is_string;
 use function json_decode;
 use function json_encode;
@@ -19,6 +20,7 @@ use function str_ends_with;
 use function str_starts_with;
 use function strlen;
 use function substr;
+
 use function trim;
 
 use const JSON_THROW_ON_ERROR;
