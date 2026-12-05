@@ -5,7 +5,9 @@
 (use Traversable)
 (use Phel)
 (use Phel.Lang.Collections.HashSet.PersistentHashSetInterface)
+(use Phel.Lang.Collections.Map.MapEntry)
 (use Phel.Lang.Collections.Map.PersistentMapInterface)
+(use Phel.Lang.Collections.Queue.PersistentQueue)
 (use Phel.Lang.ConsInterface)
 (use Phel.Lang.RestInterface)
 
@@ -48,9 +50,19 @@
       (php/apush result v))
     (Phel/vector result)))
 
+(defn- cons-queue [x q]
+  (let [result (php-indexed-array x)]
+    (foreach [v q]
+      (php/apush result v))
+    (Phel/list result)))
+
 (defn- cons-non-array [x coll]
   (if (php/instanceof coll ConsInterface)
-    (.cons coll x)
+    ;; `PersistentQueue::cons` appends at the back for `conj`; Clojure's
+    ;; `cons` onto a queue is a seq with `x` at the front.
+    (if (php/instanceof coll PersistentQueue)
+      (cons-queue x coll)
+      (.cons coll x))
     (if (php/=== coll nil)
       [x]
       (if (php/is_string coll)
@@ -106,7 +118,11 @@
               (php/array_slice coll 1))
             (if (php/instanceof coll PersistentMapInterface)
               (Phel/vector (php/array_slice (to-array coll) 1))
-              (throw (new InvalidArgumentException "cannot do rest")))))))))
+              (if (php/instanceof coll MapEntry)
+                (.cdr coll)
+                (if (php/instanceof coll PersistentQueue)
+                  (let [r (next coll)] (if (php/=== r nil) '() r))
+                  (throw (new InvalidArgumentException "cannot do rest")))))))))))
 
 (defn nfirst
   "Same as `(next (first coll))`."

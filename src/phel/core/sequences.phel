@@ -194,6 +194,10 @@
      (and (indexed-vector? ds) (not (integer? k)))
      opt
 
+     ;; Clojure's `get` does not index a queue, and `aget` would throw on it.
+     (php/instanceof ds PersistentQueue)
+     opt
+
      :else
      (let [res (php/aget ds k)]
        (if (nil? res)

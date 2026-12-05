@@ -527,8 +527,8 @@ A non-countable iterable (an `eduction` pipeline, a PHP generator) is answered b
     coll))
 
 (defn empty
-  "Returns an empty collection of the same category as `coll`, preserving the original metadata, or nil if `coll` has no empty equivalent."
-  {:example "(empty [1 2 3]) ; => []\n(empty {:a 1}) ; => {}\n(empty (range 10)) ; => ()"
+  "Returns an empty collection of the same category as `coll`, preserving the original metadata, or nil if `coll` has no empty equivalent. A queue gives an empty queue."
+  {:example "(empty [1 2 3]) ; => []\n(empty {:a 1}) ; => {}\n(empty (range 10)) ; => ()\n(empty (queue 1 2)) ; => <-()-<"
    :see-also ["empty?" "not-empty"]}
   [coll]
   (let [empty-coll (cond
@@ -539,6 +539,7 @@ A non-countable iterable (an `eduction` pipeline, a PHP generator) is answered b
                      (list? coll)                                     '()
                      (php/instanceof coll LazySeqInterface)           '()
                      (php/instanceof coll Cons)                       '()
+                     (php/instanceof coll PersistentQueue)            (Phel/queue)
                      (php-array? coll)                                (php-indexed-array)
                      :else                                            nil)]
     (if (and empty-coll (php/instanceof coll MetaInterface))
@@ -610,39 +611,44 @@ This function is useful for explicitly converting strings to sequences of charac
 (defn indexed?
   "Returns true if `x` is an indexed sequence, false otherwise.
 
-Indexed sequences include lists, vectors, and indexed PHP arrays."
+Indexed sequences include lists, vectors, map entries, and indexed PHP arrays."
   {:example "(indexed? [1 2 3]) ; => true"}
   ^bool [x]
   (or (php/instanceof x PersistentVectorInterface)
       (php/instanceof x PersistentListInterface)
-      (indexed-php-array? x)))
+      (indexed-php-array? x)
+      (php/instanceof x MapEntry)))
 
 (defn associative?
   "Returns true if `x` is an associative data structure, false otherwise.
 
-  Associative data structures include vectors, hash maps, structs, and PHP arrays
-  (both indexed and associative), matching Clojure's `Associative` protocol."
+  Associative data structures include vectors, map entries, hash maps, structs,
+  and PHP arrays (both indexed and associative), matching Clojure's `Associative`
+  protocol."
   {:example "(associative? [1 2 3]) ; => true"
    :see-also ["vector?" "map?"]}
   [x]
   (or (php/instanceof x PersistentMapInterface)
       (php/instanceof x PersistentVectorInterface)
-      (php/is_array x)))
+      (php/is_array x)
+      (php/instanceof x MapEntry)))
 
 (defn sequential?
-  "Returns true if `x` is a sequential collection (vector, list, lazy sequence, or a `Cons` cell such as `(next (concat [1 2] []))`), false otherwise. Sequential collections maintain insertion order and support indexed or linear access. Maps, sets, and structs are not sequential, matching Clojure's `Sequential` marker."
+  "Returns true if `x` is a sequential collection (vector, list, lazy sequence, a `Cons` cell such as `(next (concat [1 2] []))`, a map entry, or a queue), false otherwise. Sequential collections maintain insertion order and support indexed or linear access. Maps, sets, and structs are not sequential, matching Clojure's `Sequential` marker."
   {:example "(sequential? [1 2 3]) ; => true\n(sequential? {:a 1}) ; => false"
    :see-also ["coll?" "vector?" "list?" "seq?"]}
   [x]
   (or (php/instanceof x PersistentVectorInterface)
       (php/instanceof x PersistentListInterface)
       (php/instanceof x LazySeqInterface)
-      (php/instanceof x Cons)))
+      (php/instanceof x Cons)
+      (php/instanceof x MapEntry)
+      (php/instanceof x PersistentQueue)))
 
 (defn coll?
   "Returns true if `x` is a persistent collection (vector, list, hash-map
-   including sorted-map, struct, set including sorted-set, lazy-seq, or a
-   `Cons` seq cell) and false otherwise. Strings, numbers, `nil`, booleans, keywords, symbols,
+   including sorted-map, struct, set including sorted-set, lazy-seq, a
+   `Cons` seq cell, a map entry, or a queue) and false otherwise. Strings, numbers, `nil`, booleans, keywords, symbols,
    and plain PHP arrays are not considered collections, matching Clojure's
    `IPersistentCollection` membership."
   {:example "(coll? [1 2 3]) ; => true\n(coll? \"abc\") ; => false"
@@ -653,7 +659,9 @@ Indexed sequences include lists, vectors, and indexed PHP arrays."
       (php/instanceof x PersistentMapInterface)
       (php/instanceof x PersistentHashSetInterface)
       (php/instanceof x LazySeqInterface)
-      (php/instanceof x Cons)))
+      (php/instanceof x Cons)
+      (php/instanceof x MapEntry)
+      (php/instanceof x PersistentQueue)))
 
 (defn seqable?
   "Returns true if `(seq x)` is supported: collections (vectors, lists, maps, sets, structs), lazy sequences, strings, PHP arrays, PHP `Traversable` objects, and nil. Returns false for numbers, booleans, keywords, symbols, and other types."
@@ -668,8 +676,8 @@ Indexed sequences include lists, vectors, and indexed PHP arrays."
 
 (defn counted?
   "Returns true if `coll` can report its length in constant time — persistent
-   vectors, lists, hash-maps (including sorted-map), structs, and sets
-   (including sorted-set). Returns false for lazy sequences (counting them
+   vectors, lists, hash-maps (including sorted-map), structs, sets
+   (including sorted-set), map entries, and queues. Returns false for lazy sequences (counting them
    requires realizing the whole sequence), strings, numbers, `nil`, and every
    other non-counted type. Matches Clojure's `counted?` semantics, which
    mirror the `clojure.lang.Counted` marker interface."
@@ -679,7 +687,9 @@ Indexed sequences include lists, vectors, and indexed PHP arrays."
   (or (php/instanceof coll PersistentVectorInterface)
       (php/instanceof coll PersistentListInterface)
       (php/instanceof coll PersistentMapInterface)
-      (php/instanceof coll PersistentHashSetInterface)))
+      (php/instanceof coll PersistentHashSetInterface)
+      (php/instanceof coll MapEntry)
+      (php/instanceof coll PersistentQueue)))
 
 (defn set?
   "Returns true if `x` is a set, false otherwise."
