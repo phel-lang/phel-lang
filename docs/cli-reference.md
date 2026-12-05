@@ -326,9 +326,9 @@ number.
 | `test` | `phel test --reporter=junit-xml` | `paths`: files or directories (default: the configured test directories), `filter`, `timeoutSeconds` (default 300, max 1800) | `passed`, `counts` (`tests`, `failures`, `errors`, `skipped`), `failed` (`namespace`, `test`, `file`, `line`, `kind`, `type`, `message`, `details`; the first 50), `failedOmitted`; when not passed, `exitCode` and `log` |
 | `lint` | `phel lint --format=json` | `paths` (default: the configured source directories) | `diagnostics`, the [diagnostics](#diagnostics) unchanged (the first 200), `diagnosticsOmitted` |
 | `explain` | `phel explain --format=json` | `code` | `code`, `title`, `summary`, `example`, `fix` |
-| `doc` | child process | `search` (matches `namespace/name` or the bare name), `namespaces` (`phel.string` or `string`; default: the standard library and the project) | `matches` (the first 30): the `doc --format=json` entries without `description`, project namespaces by source name and without `githubUrl`; `matchesOmitted`; `projectLoadError` when a project namespace failed to load |
+| `doc` | child process | `search` (matches `namespace/name`, and a project function's bare name), `namespaces` (`phel.string` or `string`; default: the standard library and the project) | `matches` (the first 30): the `doc --format=json` entries without `description`, project namespaces by source name and without `githubUrl`; `matchesOmitted`; `projectLoadError` when a project namespace failed to load |
 | `analyze` | child process | `source` and `uri`, or `path` | `diagnostics`, as `api-daemon` `analyzeSource` returns them (the first 200), `diagnosticsOmitted` |
-| `resolve` | in process | `namespace`, `symbol` | `definition`, a [project index](#project-index) definition or `null` |
+| `resolve` | in process | `namespace`, `symbol` (an `:as` alias such as `repo/find-user` and a `:refer`red name resolve through the namespace's requires) | `definition`, a [project index](#project-index) definition or `null` |
 | `references` | in process | `namespace`, `symbol`, resolved first as `resolve` does | `references` (the first 200): locations, aliases and `:refer` entries included; `referencesOmitted` |
 | `complete` | in process | `source`, `line`, `col` | `completions` (the first 100): `label`, `kind`, `detail`, `documentation`; `completionsOmitted` |
 
@@ -348,7 +348,7 @@ none is a sandbox. A timed-out `eval` returns what it printed (ext-pcntl).
 Its `output` lists direct `php://stdout` writes before what the code printed
 through the capture: two streams keep no common order. The worker runs with a
 1G `memory_limit`; a child leads a process group of its own (ext-posix), so
-stopping it also stops what it started.
+what it started ends with the call, even after a normal exit.
 `resolve`, `references` and `complete` read a project index of the configured
 source and test directories, rebuilt when a `.phel` file under them changes.
 

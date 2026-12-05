@@ -42,6 +42,12 @@ final readonly class ProjectIndexer implements ProjectIndexerInterface
         $references = [];
         /** @var array<string, Location> $namespaceLocations */
         $namespaceLocations = [];
+        /** @var array<string, array{aliases: array<string, string>, refers: array<string, string>}> $namespaceRequires */
+        $namespaceRequires = [];
+        /** @var array<string, true> $seen */
+        $seen = [];
+        /** @var list<string> $roots */
+        $roots = [];
 
         foreach ($srcDirs as $dir) {
             $real = realpath($dir);
@@ -53,11 +59,15 @@ final readonly class ProjectIndexer implements ProjectIndexerInterface
                 continue;
             }
 
+            $roots[] = $real;
+
             foreach (PhelFileIterator::iterate($real, $this->excludedPrefixesFor($real)) as $file) {
                 $contents = @file_get_contents($file);
                 if ($contents === false) {
                     continue;
                 }
+
+                $seen[$file] = true;
 
                 $result = SymbolExtractionCache::extract($this->extractor, $contents, $file);
 
@@ -67,6 +77,7 @@ final readonly class ProjectIndexer implements ProjectIndexerInterface
 
                 if ($result['namespace'] !== '' && $result['namespaceLocation'] instanceof Location) {
                     $namespaceLocations[Munge::canonicalNs($result['namespace'])] = $result['namespaceLocation'];
+                    $namespaceRequires[Munge::canonicalNs($result['namespace'])] = $result['requires'];
                 }
 
                 foreach ($result['references'] as $key => $locations) {
@@ -79,7 +90,9 @@ final readonly class ProjectIndexer implements ProjectIndexerInterface
             }
         }
 
-        return new ProjectIndex($definitions, $references, $namespaceLocations);
+        SymbolExtractionCache::retain($roots, $seen);
+
+        return new ProjectIndex($definitions, $references, $namespaceLocations, $namespaceRequires);
     }
 
     /**

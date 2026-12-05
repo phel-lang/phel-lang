@@ -57,6 +57,9 @@ use const PHP_OS_FAMILY;
  */
 final class McpCommandTest extends TestCase
 {
+    /** A fresh project compiles cold; under CI load that has passed 30 seconds. */
+    private const int COLD_PROJECT_TIMEOUT = 300;
+
     private const array META = [
         'io.modelcontextprotocol/protocolVersion' => '2026-07-28',
         'io.modelcontextprotocol/clientCapabilities' => [],
@@ -396,6 +399,7 @@ final class McpCommandTest extends TestCase
         $project = $this->project();
         file_put_contents($project . '/src/app/user_repository.phel', "(ns app.user-repository)\n\n(defn find-user\n  \"Finds a user.\"\n  [id]\n  id)\n");
         file_put_contents($project . '/src/app/uses_refer.phel', "(ns app.uses-refer\n  (:require app.calc :refer [add]))\n\n(defn twice [x]\n  (add x x))\n");
+        file_put_contents($project . '/src/app/uses_repo.phel', "(ns app.uses-repo\n  (:require app.user-repository :as repo))\n\n(defn load [id]\n  (repo/find-user id))\n");
         file_put_contents($project . '/tests/app/plain_failing_test.phel', "(ns app.plain-failing-test\n  (:require phel.test :refer [deftest is]))\n\n(deftest sums\n  (is (= 4 (+ 1 2))))\n");
 
         $run = $this->mcp([
@@ -404,13 +408,15 @@ final class McpCommandTest extends TestCase
             $this->call(3, 'doc', ['search' => 'find-user']),
             $this->call(4, 'doc', ['search' => 'join', 'namespaces' => ['string']]),
             $this->call(5, 'references', ['namespace' => 'app.uses-refer', 'symbol' => 'add']),
-            $this->call(6, 'eval', ['code' => '(map (fn [y] (throw (new \Exception "lazy"))) [1 2])']),
+            $this->call(6, 'eval', ['code' => '(map (fn [y] (throw (new \Exception "lazy"))) [1 2])', 'timeoutSeconds' => self::COLD_PROJECT_TIMEOUT]),
             $this->call(7, 'eval', ['code' => '(php/fwrite php/STDERR "to stderr") 1']),
             $this->call(8, 'eval', ['code' => '(php/str_repeat "x" 2000000000)']),
+            $this->call(9, 'resolve', ['namespace' => 'app.uses-repo', 'symbol' => 'repo/find-user']),
+            $this->call(10, 'references', ['namespace' => 'app.uses-repo', 'symbol' => 'repo/find-user']),
         ], $project);
 
         self::assertSame(0, $run['exitCode'], $run['stderr']);
-        [$tests, $docAdd, $docHyphen, $docShort, $references, $lazy, $stderr, $memory] = array_column($run['lines'], 'result');
+        [$tests, $docAdd, $docHyphen, $docShort, $references, $lazy, $stderr, $memory, $aliasResolve, $aliasReferences] = array_column($run['lines'], 'result');
 
         // A directory runs every test file under it.
         self::assertSame(3, $tests['structuredContent']['counts']['tests'], json_encode($tests, JSON_THROW_ON_ERROR));
@@ -440,6 +446,9 @@ final class McpCommandTest extends TestCase
 
         self::assertTrue($memory['isError']);
         self::assertStringContainsString('Allowed memory size', (string) $memory['structuredContent']['log']);
+
+        self::assertSame('app.user-repository/find-user', $aliasResolve['structuredContent']['definition']['namespace'] . '/' . $aliasResolve['structuredContent']['definition']['name']);
+        self::assertContains($project . '/src/app/uses_repo.phel', array_column($aliasReferences['structuredContent']['references'], 'uri'));
     }
 
     public function test_a_noisy_config_reaches_neither_the_protocol_stream_nor_the_tools(): void
@@ -464,7 +473,7 @@ final class McpCommandTest extends TestCase
         $project = $this->project();
         file_put_contents($project . '/src/app/broken.phel', "(ns app.broken)\n\n(defn ok [] 1)\n(throw (new \\Exception \"load failed\"))\n");
 
-        $run = $this->mcp([$this->call(1, 'eval', ['code' => "(ns user (:require app.broken))\n(app.broken/ok)"])], $project);
+        $run = $this->mcp([$this->call(1, 'eval', ['code' => "(ns user (:require app.broken))\n(app.broken/ok)", 'timeoutSeconds' => self::COLD_PROJECT_TIMEOUT])], $project);
 
         $error = $run['lines'][0]['result']['structuredContent'];
         self::assertSame('load failed', $error['error']);
@@ -497,11 +506,31 @@ final class McpCommandTest extends TestCase
         $elsewhere = sys_get_temp_dir();
         $code = "(ns user (:require app.calc :as c))\n(c/add 2 3)";
 
-        $withOption = $this->mcp([$this->call(1, 'eval', ['code' => $code])], $elsewhere, null, ['--project-dir', $project]);
-        $fromSubdirectory = $this->mcp([$this->call(1, 'eval', ['code' => $code])], $project . '/src/app');
+        $withOption = $this->mcp([$this->call(1, 'eval', ['code' => $code, 'timeoutSeconds' => self::COLD_PROJECT_TIMEOUT])], $elsewhere, null, ['--project-dir', $project]);
+        $fromSubdirectory = $this->mcp([$this->call(1, 'eval', ['code' => $code, 'timeoutSeconds' => self::COLD_PROJECT_TIMEOUT])], $project . '/src/app');
 
         self::assertSame('5', $withOption['lines'][0]['result']['structuredContent']['value'] ?? null, json_encode($withOption, JSON_THROW_ON_ERROR));
         self::assertSame('5', $fromSubdirectory['lines'][0]['result']['structuredContent']['value'] ?? null, json_encode($fromSubdirectory, JSON_THROW_ON_ERROR));
+    }
+
+    public function test_project_dir_loads_the_project_autoloader_and_keeps_its_output_off_stdout(): void
+    {
+        $project = $this->project();
+        file_put_contents(
+            $project . '/vendor/autoload.php',
+            sprintf("<?php\necho \"autoload says hi\\n\";\nfunction phel_mcp_test_src_dirs(): array { return ['src']; }\nreturn require '%s/vendor/autoload.php';\n", $this->repoRoot()),
+        );
+        file_put_contents(
+            $project . '/phel-config.php',
+            "<?php\nreturn new \\Phel\\Config\\PhelConfig()\n    ->withSrcDirs(phel_mcp_test_src_dirs())->withTestDirs(['tests'])->withVendorDir('');\n",
+        );
+
+        // mcp() checks that every stdout line is a JSON-RPC message.
+        $run = $this->mcp([$this->call(1, 'explain', ['code' => 'PHEL001'])], sys_get_temp_dir(), null, ['--project-dir', $project]);
+
+        self::assertSame(0, $run['exitCode'], $run['stderr']);
+        self::assertSame('PHEL001', $run['lines'][0]['result']['structuredContent']['code'] ?? null, json_encode($run, JSON_THROW_ON_ERROR));
+        self::assertStringContainsString('autoload says hi', (string) $run['stderr']);
     }
 
     public function test_project_dir_works_when_the_script_path_is_relative(): void
@@ -525,6 +554,19 @@ final class McpCommandTest extends TestCase
         self::assertSame(2, $result->exitCode);
         self::assertSame('', $result->stdout);
         self::assertStringContainsString('--project-dir "/no/such/dir" is not a directory', $result->stderr);
+    }
+
+    public function test_what_a_finished_eval_left_running_is_stopped(): void
+    {
+        if (PHP_OS_FAMILY === 'Windows' || !function_exists('posix_kill')) {
+            self::markTestSkipped('Process groups need ext-posix.');
+        }
+
+        $run = $this->mcp([$this->call(1, 'eval', ['code' => '(php/exec "sleep 33 > /dev/null 2>&1 & echo $!")'])]);
+
+        $pid = (string) ($run['lines'][0]['result']['structuredContent']['value'] ?? '');
+        self::assertMatchesRegularExpression('/^"\\d+"$/', $pid, json_encode($run, JSON_THROW_ON_ERROR));
+        $this->assertProcessGone(trim($pid, '"'));
     }
 
     public function test_a_timed_out_eval_stops_what_it_started(): void

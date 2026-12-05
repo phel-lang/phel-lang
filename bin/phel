@@ -214,6 +214,14 @@ function prepareMcpServer(): bool
     // deleted under us); __DIR__ is a last-resort anchor so we never pass false on.
     $cwd = getcwd() ?: __DIR__;
 
+    // Before the autoloader: `phel mcp` changes into --project-dir first, so
+    // the project's vendor/autoload.php loads, and what it prints goes to
+    // stderr instead of ahead of the first protocol line.
+    $isMcpServer = prepareMcpServer();
+    if ($isMcpServer) {
+        $cwd = getcwd() ?: $cwd;
+    }
+
     if ($runningInPhar) {
         // We're inside phel.phar. Autoload is already in place (from the stub).
         $autoloadFound = true;
@@ -259,11 +267,6 @@ function prepareMcpServer(): bool
             'php composer.phar install'.PHP_EOL,
         );
         exit(1);
-    }
-
-    $isMcpServer = prepareMcpServer();
-    if ($isMcpServer) {
-        $cwd = getcwd() ?: $cwd;
     }
 
     // Anchor the project root to the working directory (walk up to the nearest

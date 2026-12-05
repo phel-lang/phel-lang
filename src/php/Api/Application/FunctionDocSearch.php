@@ -21,6 +21,7 @@ use function round;
 use function similar_text;
 use function sprintf;
 use function str_contains;
+use function str_starts_with;
 use function usort;
 
 /**
@@ -88,12 +89,12 @@ final class FunctionDocSearch
 
         foreach ($phelFunctions as $phelFunction) {
             $fnName = $phelFunction->namespace . '/' . $phelFunction->name;
-            $percent = $this->similarity($fnName, $phelFunction->name, $search);
+            $requireNs = $this->requireNamespace($phelFunction->namespace, $loadedNamespaces);
+            $percent = $this->similarity($fnName, $phelFunction->name, $search, $this->isProjectNamespace($requireNs));
             if ($search !== '' && $percent < self::MIN_SIMILARITY_PERCENT) {
                 continue;
             }
 
-            $requireNs = $this->requireNamespace($phelFunction->namespace, $loadedNamespaces);
             $matches[] = [(int) round($percent), [
                 'namespace' => $phelFunction->namespace,
                 'name' => $fnName,
@@ -116,14 +117,16 @@ final class FunctionDocSearch
     }
 
     /**
-     * How close `$search` is to `namespace/name`, or to the bare name when the
-     * search names no namespace: `add` finds `app.calc/add` at 100%.
+     * How close `$search` is to `namespace/name`, or, for a project function
+     * when the search names no namespace, to the bare name: `add` finds
+     * `app.calc/add` at 100%. Standard library matches keep the `phel doc`
+     * scoring, whose short labels (`core/`) already rank them by name.
      */
-    private function similarity(string $fnName, string $name, string $search): float
+    private function similarity(string $fnName, string $name, string $search, bool $byBareName): float
     {
         $percent = 0.0;
         similar_text($fnName, $search, $percent);
-        if (str_contains($search, '/')) {
+        if (!$byBareName || str_contains($search, '/')) {
             return $percent;
         }
 
@@ -131,6 +134,11 @@ final class FunctionDocSearch
         similar_text($name, $search, $bare);
 
         return max($percent, $bare);
+    }
+
+    private function isProjectNamespace(?string $requireNs): bool
+    {
+        return $requireNs !== null && !str_starts_with($requireNs, 'phel.');
     }
 
     /**

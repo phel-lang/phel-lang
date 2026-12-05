@@ -17,15 +17,16 @@ use function unlink;
 use const DIRECTORY_SEPARATOR;
 
 /**
- * A server killed with SIGKILL cannot remove the request, result and JUnit
- * files of the call it was running. The next server removes those of this
- * user older than the longest deadline, so a running server's are safe.
+ * A server killed with SIGKILL cannot remove the request, result, JUnit and
+ * output capture files of the call it was running. The next server removes
+ * those of this user older than the longest deadline, so a running server's
+ * are safe.
  *
  * @internal
  */
 final class StaleTempFiles
 {
-    private const array PREFIXES = ['phel-mcp-request-', 'phel-mcp-result-', 'phel-mcp-junit-'];
+    private const array PREFIXES = ['phel-mcp-request-', 'phel-mcp-result-', 'phel-mcp-junit-', 'phel-mcp-out-', 'phel-mcp-err-'];
 
     /**
      * @return int how many files were removed

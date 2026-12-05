@@ -33,6 +33,40 @@ final class SymbolResolverTest extends TestCase
         self::assertSame('bar', $def->name);
     }
 
+    public function test_it_resolves_an_alias_and_a_referred_name_through_the_namespace_requires(): void
+    {
+        $resolver = new SymbolResolver();
+        $definitions = [];
+        foreach ([$this->makeDefinition('app.user-repository', 'find-user'), $this->makeDefinition('other.ns', 'find-user')] as $definition) {
+            $definitions[$definition->fullName()] = $definition;
+        }
+
+        $index = new ProjectIndex($definitions, [], [], [
+            'app.main' => ['aliases' => ['repo' => 'app.user-repository'], 'refers' => ['find-user' => 'app.user-repository']],
+        ]);
+
+        self::assertSame('app.user-repository/find-user', $resolver->resolve($index, 'app.main', 'repo/find-user')?->fullName());
+        self::assertSame('app.user-repository/find-user', $resolver->resolve($index, 'app.main', 'find-user')?->fullName());
+        self::assertNull($resolver->resolve($index, 'app.main', 'nope/find-user'));
+    }
+
+    public function test_a_required_name_matches_its_namespace_in_either_spelling_and_never_another(): void
+    {
+        $resolver = new SymbolResolver();
+        $definitions = [];
+        foreach ([$this->makeDefinition('app.a', 'add'), $this->makeDefinition('app\\calc', 'add')] as $definition) {
+            $definitions[$definition->fullName()] = $definition;
+        }
+
+        $index = new ProjectIndex($definitions, [], [], [
+            'app.main' => ['aliases' => ['c' => 'app.calc'], 'refers' => ['add' => 'app.calc', 'sub' => 'app.calc']],
+        ]);
+
+        self::assertSame('app\\calc/add', $resolver->resolve($index, 'app.main', 'c/add')?->fullName());
+        self::assertSame('app\\calc/add', $resolver->resolve($index, 'app.main', 'add')?->fullName());
+        self::assertNull($resolver->resolve($index, 'app.main', 'sub'), 'a referred name its namespace lacks');
+    }
+
     public function test_it_falls_back_to_unqualified_lookup(): void
     {
         $resolver = new SymbolResolver();

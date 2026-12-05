@@ -7,7 +7,11 @@ namespace Phel\Api\Application;
 use Phel\Shared\Api\Definition;
 use Phel\Shared\Api\Location;
 
+use function array_keys;
 use function hash;
+use function str_starts_with;
+
+use const DIRECTORY_SEPARATOR;
 
 /**
  * What `SymbolExtractor` found in each file, keyed by path and content hash,
@@ -20,11 +24,11 @@ use function hash;
  */
 final class SymbolExtractionCache
 {
-    /** @var array<string, array{string, array{namespace: string, namespaceLocation: Location|null, definitions: list<Definition>, references: array<string, list<Location>>}}> */
+    /** @var array<string, array{string, array{namespace: string, namespaceLocation: Location|null, definitions: list<Definition>, references: array<string, list<Location>>, requires: array{aliases: array<string, string>, refers: array<string, string>}}}> */
     private static array $byFile = [];
 
     /**
-     * @return array{namespace: string, namespaceLocation: Location|null, definitions: list<Definition>, references: array<string, list<Location>>}
+     * @return array{namespace: string, namespaceLocation: Location|null, definitions: list<Definition>, references: array<string, list<Location>>, requires: array{aliases: array<string, string>, refers: array<string, string>}}
      */
     public static function extract(SymbolExtractor $extractor, string $contents, string $file): array
     {
@@ -38,5 +42,29 @@ final class SymbolExtractionCache
         self::$byFile[$file] = [$hash, $result];
 
         return $result;
+    }
+
+    /**
+     * Forgets the files under the pass's roots that it no longer saw (deleted
+     * or renamed). Files under other roots stay, for a caller that indexes
+     * several projects in turn.
+     *
+     * @param list<string>        $roots real paths of the indexed directories
+     * @param array<string, true> $seen
+     */
+    public static function retain(array $roots, array $seen): void
+    {
+        foreach (array_keys(self::$byFile) as $file) {
+            if (isset($seen[$file])) {
+                continue;
+            }
+
+            foreach ($roots as $root) {
+                if (str_starts_with($file, $root . DIRECTORY_SEPARATOR)) {
+                    unset(self::$byFile[$file]);
+                    break;
+                }
+            }
+        }
     }
 }

@@ -17,6 +17,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 
 use function is_array;
 use function json_decode;
+use function similar_text;
 use function sprintf;
 
 use const JSON_THROW_ON_ERROR;
@@ -186,6 +187,27 @@ final class DocCommandTest extends TestCase
         self::assertSame('http-client', $get['namespace']);
         self::assertSame('phel.http-client', $get['requireNs']);
         self::assertSame('(:require phel.http-client :refer [get])', $get['require']);
+    }
+
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function test_standard_library_matches_are_scored_on_the_qualified_name_only(): void
+    {
+        $this->bootstrap();
+
+        $tester = new CommandTester(new DocCommand());
+        $tester->execute(['search' => 'reduce', '--format' => 'json']);
+
+        $entries = json_decode($tester->getDisplay(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($entries);
+
+        // A bare-name score would add every `x/reduce*` whose label is long.
+        foreach ($entries as $entry) {
+            self::assertIsArray($entry);
+            $percent = 0.0;
+            similar_text((string) $entry['name'], 'reduce', $percent);
+            self::assertGreaterThanOrEqual(45, $percent, (string) $entry['name']);
+        }
     }
 
     #[PreserveGlobalState(false)]
