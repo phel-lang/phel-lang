@@ -86,6 +86,11 @@
     (is (= (hash-set 1 2) (s/coerce [:set :int] x)) "set")
     (is (= [1 2] (s/coerce [:tuple :int :int] x)) "tuple")))
 
+(deftest test-coerce-tuple-reads-an-infinite-seq-only-past-its-length
+  (let [xs (range)]
+    (is (= xs (s/coerce [:tuple :int :int] xs)) "a seq longer than the tuple passes through")
+    (is (= [0 1] (s/coerce [:tuple :int :int] (take 2 xs))) "the right length coerces")))
+
 (deftest test-coerce-map
   (is (= {:id 1 :name "Alice"}
          (s/coerce [:map [:id :int] [:name :string]]

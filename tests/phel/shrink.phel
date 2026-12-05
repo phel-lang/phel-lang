@@ -160,6 +160,10 @@
                 (into [] (map r/rose-root (r/rose-children t))))
           (str "shrinks by element removal: " (type x))))))
 
+(deftest test-value-to-rose-keeps-a-seq-as-its-root
+  (let [x (map inc [0 1 2])]
+    (is (identical? x (r/rose-root (shrink/value->rose x))) "the root is the value itself")))
+
 (deftest test-value-to-rose-set-shrinks-by-removal
   (let [t       (shrink/value->rose (hash-set 1 2 3))
         shrinks (into [] (map r/rose-root (r/rose-children t)))]

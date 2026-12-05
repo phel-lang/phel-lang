@@ -4,6 +4,7 @@
   (:use Phel.Shared.Munge)
   (:use Phel.Command.CommandFacade)
   (:use Phel.Run.Domain.Test.UnknownReporterException)
+  (:use Phel.Lang.Collections.LazySeq.LazySeqConfig)
   (:use Phel.Shared.Printer.Printer)
   (:require phel.string :as s)
   (:require phel.test.selector :as selector))
@@ -609,18 +610,26 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
                   :when (not= (get expected k) (get actual k))]
               (diff-rows (conj path k) (get expected k) (get actual k)))))))
 
+(def- diff-seq-limit
+  ;; The same cap the printer uses for a lazy seq, so an infinite seq is never realized.
+  LazySeqConfig/REPL_DISPLAY_LIMIT)
+
 (defn- sequential-diff-rows [path expected actual]
-  (let [exp-vec (vec expected)
-        act-vec (vec actual)
-        exp-n   (count exp-vec)
-        act-n   (count act-vec)]
-    (apply concat
-           (for [i :range [0 (max exp-n act-n)]]
-             (cond
-               (>= i act-n) [[:removed (conj path i) (nth exp-vec i)]]
-               (>= i exp-n) [[:added (conj path i) (nth act-vec i)]]
-               (= (nth exp-vec i) (nth act-vec i)) []
-               :else (diff-rows (conj path i) (nth exp-vec i) (nth act-vec i)))))))
+  (let [exp-head (vec (take (inc diff-seq-limit) expected))
+        act-head (vec (take (inc diff-seq-limit) actual))
+        more?    (or (> (count exp-head) diff-seq-limit)
+                     (> (count act-head) diff-seq-limit))
+        exp-n    (min diff-seq-limit (count exp-head))
+        act-n    (min diff-seq-limit (count act-head))]
+    (concat
+     (apply concat
+            (for [i :range [0 (max exp-n act-n)]]
+              (cond
+                (>= i act-n)                          [[:removed (conj path i) (nth exp-head i)]]
+                (>= i exp-n)                          [[:added (conj path i) (nth act-head i)]]
+                (= (nth exp-head i) (nth act-head i)) []
+                :else                                 (diff-rows (conj path i) (nth exp-head i) (nth act-head i)))))
+     (if more? [[:more (conj path diff-seq-limit)]] []))))
 
 (defn- set-diff-rows [path expected actual]
   (concat
@@ -659,7 +668,8 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
       (case kind
         :removed (print-diff-line "-" (str prefix (readable-str a)))
         :added   (print-diff-line "+" (str prefix (readable-str a)))
-        :changed (print-diff-line "~" (str prefix (readable-str a) " -> " (readable-str b)))))))
+        :changed (print-diff-line "~" (str prefix (readable-str a) " -> " (readable-str b)))
+        :more    (print-diff-line "." (str prefix "... later elements not compared"))))))
 
 (defn- collection-diff-applicable?
   "Returns true when a `=`/`not=` failure carries two same-shape collections that actually differ. Same-shape rules out scalar pairs (a `1`/`2` diff is noise); the `not=` check rules out a `not=` failure's equal pair, which would render an empty diff."

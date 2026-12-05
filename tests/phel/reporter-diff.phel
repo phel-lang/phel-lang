@@ -80,6 +80,20 @@
     (let [out (run-default-reporter '(1 3) actual)]
       (is (= 1 (php/preg_match "/~ \\[1\\] 3 -> 2/" out)) (str "diff for " (type actual))))))
 
+(deftest test-infinite-seq-failure-returns-and-reports
+  (doseq [actual [(range) (iterate inc 0)]]
+    (let [out (run-default-reporter [0 1 2] actual)]
+      (is (= 1 (php/preg_match "/FAIL/" out)) "the failure is reported")
+      (is (= 1 (php/preg_match "/\\+ \\[3\\] 3/" out)) "rows up to the cap are shown")
+      (is (= 1 (php/preg_match "/\\[100\\] \\.\\.\\. later elements not compared/" out))
+          "a marker row stands for the rest"))))
+
+(deftest test-long-seq-diff-is-capped
+  (let [out (run-default-reporter (range 1000) (map inc (range 1000)))]
+    (is (= 1 (php/preg_match "/~ \\[99\\] 99 -> 100/" out)) "the last row inside the cap")
+    (is (= 0 (php/preg_match "/\\[100\\] 100/" out)) "no row past the cap")
+    (is (= 1 (php/preg_match "/\\[100\\] \\.\\.\\. later elements not compared/" out)) "marker row")))
+
 ;; ---------------------------------------------------------------------------
 ;; Set diff: items only on each side, no order alignment
 ;; ---------------------------------------------------------------------------

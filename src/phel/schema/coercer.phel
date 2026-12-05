@@ -163,7 +163,7 @@
   (if (not (or (vector? value) (seq? value)))
     value
     (let [args (v/schema-args schema)
-          src  (into [] value)]
+          src  (into [] (take (inc (count args)) value))]
       (if (not= (count src) (count args))
         value
         (loop [i 0 acc []]
