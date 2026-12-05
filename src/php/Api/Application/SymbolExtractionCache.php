@@ -7,6 +7,7 @@ namespace Phel\Api\Application;
 use Phel\Shared\Api\Definition;
 use Phel\Shared\Api\Location;
 
+use function array_intersect_key;
 use function hash;
 
 /**
@@ -20,11 +21,11 @@ use function hash;
  */
 final class SymbolExtractionCache
 {
-    /** @var array<string, array{string, array{namespace: string, namespaceLocation: Location|null, definitions: list<Definition>, references: array<string, list<Location>>}}> */
+    /** @var array<string, array{string, array{namespace: string, namespaceLocation: Location|null, definitions: list<Definition>, references: array<string, list<Location>>, requires: array{aliases: array<string, string>, refers: array<string, string>}}}> */
     private static array $byFile = [];
 
     /**
-     * @return array{namespace: string, namespaceLocation: Location|null, definitions: list<Definition>, references: array<string, list<Location>>}
+     * @return array{namespace: string, namespaceLocation: Location|null, definitions: list<Definition>, references: array<string, list<Location>>, requires: array{aliases: array<string, string>, refers: array<string, string>}}
      */
     public static function extract(SymbolExtractor $extractor, string $contents, string $file): array
     {
@@ -38,5 +39,15 @@ final class SymbolExtractionCache
         self::$byFile[$file] = [$hash, $result];
 
         return $result;
+    }
+
+    /**
+     * Forgets the files an index pass no longer saw (deleted or renamed).
+     *
+     * @param array<string, true> $seen
+     */
+    public static function retain(array $seen): void
+    {
+        self::$byFile = array_intersect_key(self::$byFile, $seen);
     }
 }
