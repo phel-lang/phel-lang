@@ -75,6 +75,11 @@
     (is (php/preg_match "/\\+ \\[5\\] 6/" out) "extra trailing entry marked with +")
     (is (= 0 (php/preg_match "/\\[0\\]/" out)) "matching rows are left out")))
 
+(deftest test-seq-diff-shows-index-aligned-rows
+  (doseq [actual [(seq [1 2]) (map inc [0 1]) (cons 1 (map inc [1]))]]
+    (let [out (run-default-reporter '(1 3) actual)]
+      (is (= 1 (php/preg_match "/~ \\[1\\] 3 -> 2/" out)) (str "diff for " (type actual))))))
+
 ;; ---------------------------------------------------------------------------
 ;; Set diff: items only on each side, no order alignment
 ;; ---------------------------------------------------------------------------

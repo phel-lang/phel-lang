@@ -78,6 +78,14 @@
 (deftest test-coerce-tuple
   (is (= [1 "a"] (s/coerce [:tuple :int :string] ["1" "a"]))))
 
+(deftest test-coerce-collection-from-any-seq
+  (doseq [x [(seq ["1" "2"]) (map str [1 2]) (cons "1" (map str [2]))]]
+    (is (= [1 2] (s/coerce [:vector :int] x)) "vector")
+    (is (vector? (s/coerce [:vector :int] x)) "builds a vector")
+    (is (list? (s/coerce [:list :int] x)) "builds a list")
+    (is (= (hash-set 1 2) (s/coerce [:set :int] x)) "set")
+    (is (= [1 2] (s/coerce [:tuple :int :int] x)) "tuple")))
+
 (deftest test-coerce-map
   (is (= {:id 1 :name "Alice"}
          (s/coerce [:map [:id :int] [:name :string]]

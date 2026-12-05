@@ -152,6 +152,14 @@
               (into [] (map r/rose-root (r/rose-children t))))
         "list shrinks by element removal")))
 
+(deftest test-value-to-rose-any-seq-shrinks-by-removal
+  (doseq [x [(seq [1 2 3]) (map inc [0 1 2]) (cons 1 (map inc [1 2]))]]
+    (let [t (shrink/value->rose x)]
+      (is (= '(1 2 3) (r/rose-root t)) "root is preserved")
+      (is (some (fn [v] (< (count v) 3))
+                (into [] (map r/rose-root (r/rose-children t))))
+          (str "shrinks by element removal: " (type x))))))
+
 (deftest test-value-to-rose-set-shrinks-by-removal
   (let [t       (shrink/value->rose (hash-set 1 2 3))
         shrinks (into [] (map r/rose-root (r/rose-children t)))]

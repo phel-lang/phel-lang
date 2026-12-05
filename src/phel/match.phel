@@ -65,9 +65,9 @@
        (symbol? (get form 2))))
 
 (defn- sequential-shape-check
-  "Runtime predicate accepting vectors, lists, and PHP arrays."
+  "Runtime predicate accepting vectors, seqs (lists, seq views, lazy seqs) and PHP arrays."
   [target]
-  `(or (vector? ~target) (list? ~target) (php/is_array ~target)))
+  `(or (vector? ~target) (seq? ~target) (php/is_array ~target)))
 
 (defn- and-checks
   "Combines a seq of boolean checks into a single expression, skipping
@@ -166,8 +166,8 @@
         fixed-len       (count head)
         shape           (sequential-shape-check target)
         length-ok       (if tail-sym
-                          `(>= (count ~target) ~fixed-len)
-                          `(= (count ~target) ~fixed-len))
+                          `(>= (bounded-count ~fixed-len ~target) ~fixed-len)
+                          `(= (bounded-count ~(inc fixed-len) ~target) ~fixed-len))
         elem-specs      (vec
                          (for [i :range [0 fixed-len]]
                            (let [elem-target `(get ~target ~i)
@@ -182,7 +182,9 @@
                                (for [e :in elem-specs]
                                  (get e :bindings)))
         tail-binding    (if tail-sym
-                          [tail-sym `(vec (slice ~target ~fixed-len))]
+                          [tail-sym `(if (seq? ~target)
+                                       (drop ~fixed-len ~target)
+                                       (vec (slice ~target ~fixed-len)))]
                           [])
         all-bindings    (vec (concat elem-bindings tail-binding))]
     {:check outer-check, :bindings all-bindings}))

@@ -27,6 +27,21 @@
   (is (= 2 (peek (map #(* % 2) [1 2 3]))) "peek on lazy seq from map returns the head")
   (is (nil? (peek (filter false? [1 2 3]))) "peek on empty lazy seq"))
 
+(deftest test-peek-on-a-seq-view-gives-the-head
+  (is (= 2 (peek (seq [2 3]))) "seq of a vector")
+  (is (= 3 (peek (rseq [1 2 3]))) "rseq of a vector")
+  (is (= [:a 1] (peek (seq {:a 1 :b 2}))) "seq of a map")
+  (is (= 1 (peek (seq (php-indexed-array 1 2)))) "seq of a php array")
+  (is (= (first (seq #{1 2})) (peek (seq #{1 2}))) "seq of a set")
+  (is (= 3 (peek (rest [1 2 3]))) "a subvector still gives its last element"))
+
+(deftest test-empty-on-a-seq-view-gives-the-empty-list
+  (is (= () (empty (seq [1 2]))) "seq of a vector")
+  (is (list? (empty (seq [1 2]))) "a real empty list")
+  (is (= () (empty (seq {:a 1}))) "seq of a map")
+  (is (= () (empty (rseq [1 2]))) "rseq of a vector")
+  (is (= {:k 1} (meta (empty (with-meta (seq [1 2]) {:k 1})))) "keeps the metadata"))
+
 (def- testing-set-global-array (php-indexed-array 1 2 3))
 
 (deftest test-native-global-array-set

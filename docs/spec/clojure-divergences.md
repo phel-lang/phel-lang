@@ -102,8 +102,8 @@ These return `nil` or a benign value where Clojure throws.
 | `conj`, `conj!`, `merge` | a two-element list onto a map is a map entry: `(conj {:a 0} '(:b 1))` is `{:a 0 :b 1}` (matches Basilisp). Any other length still throws |
 | `associative?` | `true` for a PHP array, and for `(seq "ab")`, which is the vector `["a" "b"]` |
 | `descendants` | `nil` for a PHP class, `(descendants stdClass)` among them, rather than a throw |
-| `peek` | lenient on maps (`nil`), lists, cons and lazy seqs (head), strings (last char). Throws only for sets and non-seqable scalars |
-| `empty` | a map entry gives `[]`, as a two-element vector does: `(empty (first {:a 1}))` is `[]` where Clojure returns `nil`. `seq`, `map`, `find` and `sort` over a map yield plain vectors, so `nil` only for the typed entry would depend on how the entry was obtained |
+| `peek` | lenient on maps (`nil`), lists, seq views, cons and lazy seqs (head), strings (last char). A seq view such as `(seq [2 3])` gives its head, `2`, where Clojure throws. Throws only for sets and non-seqable scalars |
+| `empty` | a seq view gives `()` with its metadata, as in Clojure: `(empty (seq [1 2]))` is `()`. A map entry gives `[]`, as a two-element vector does: `(empty (first {:a 1}))` is `[]` where Clojure returns `nil`. `seq`, `map`, `find` and `sort` over a map yield plain vectors, so `nil` only for the typed entry would depend on how the entry was obtained |
 | `rest` | a map entry gives a vector, as `rest` on a vector does: `(rest (first {:a 1}))` is `[1]` where Clojure returns the seq `(1)`. So `(conj (rest e) 9)` is `[1 9]`, not `(9 1)` |
 | `empty?` | `(empty? 0)` is `true` while `(seq 0)` throws, so it is not `(not (seq x))` for scalars. `(empty? 0.0)` and `(empty? 5)` are `false`; `true` and a keyword throw |
 | `dissoc` | accepts a set and removes the element |

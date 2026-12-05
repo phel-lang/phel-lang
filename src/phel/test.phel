@@ -574,9 +574,9 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
 ;; --------------------------
 
 (defn- sequential?
-  "Returns true when `v` is a vector or a list: the two ordered shapes the diff renderer aligns by index."
+  "Returns true when `v` is a vector or a seq (a list, a seq view, a lazy seq): the ordered shapes the diff renderer aligns by index."
   [v]
-  (or (vector? v) (list? v)))
+  (or (vector? v) (seq? v)))
 
 (defn- same-shape?
   "Returns true when `a` and `b` are both maps, both sets, or both sequential. Mixed-shape pairs fall back to the summary printer."
