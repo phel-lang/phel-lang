@@ -44,7 +44,8 @@ final readonly class EvalTool implements ToolInterface
                 . '(readable form) and anything it printed. Each call starts from a clean runtime: definitions do not carry '
                 . 'over between calls, so send the whole program, ns form and requires included. A compile or runtime error '
                 . 'comes back with isError, its PHEL error code, phase, file, line and column. The process is stopped at '
-                . 'timeoutSeconds. Runs with the rights of the user, like `phel run`; it is not a sandbox.',
+                . 'timeoutSeconds; anything the code started, background processes included, is stopped when the call ends (ext-posix). '
+                . 'Runs with the rights of the user, like `phel run`; it is not a sandbox.',
             'inputSchema' => ToolSchema::object([
                 'code' => ToolSchema::string('Phel source to evaluate. Several forms are allowed; the value of the last one is returned.'),
                 'timeoutSeconds' => ToolSchema::integer(

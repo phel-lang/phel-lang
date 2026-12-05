@@ -525,6 +525,19 @@ final class McpCommandTest extends TestCase
         self::assertStringContainsString('--project-dir "/no/such/dir" is not a directory', $result->stderr);
     }
 
+    public function test_what_a_finished_eval_left_running_is_stopped(): void
+    {
+        if (PHP_OS_FAMILY === 'Windows' || !function_exists('posix_kill')) {
+            self::markTestSkipped('Process groups need ext-posix.');
+        }
+
+        $run = $this->mcp([$this->call(1, 'eval', ['code' => '(php/exec "sleep 33 > /dev/null 2>&1 & echo $!")'])]);
+
+        $pid = (string) ($run['lines'][0]['result']['structuredContent']['value'] ?? '');
+        self::assertMatchesRegularExpression('/^"\\d+"$/', $pid, json_encode($run, JSON_THROW_ON_ERROR));
+        $this->assertProcessGone(trim($pid, '"'));
+    }
+
     public function test_a_timed_out_eval_stops_what_it_started(): void
     {
         if (PHP_OS_FAMILY === 'Windows' || !function_exists('posix_kill')) {
