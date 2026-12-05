@@ -470,10 +470,10 @@
     (php/unlink target-file)))
 
 (deftest test-__FILE__
-  (is (true? (>= (php/strpos __FILE__ "tests/phel/core/file-operation.phel") 0)) "__FILE__"))
+  (is (php/str_contains __FILE__ "tests/phel/core/file-operation.phel") "__FILE__"))
 
 (deftest test-__DIR__
-  (is (true? (and (false? (php/strpos __DIR__ "tests/phel/core/file-operation.phel")) (>= (php/strpos __DIR__ "tests/phel/core") 0))) "__DIR__"))
+  (is (and (not (php/str_contains __DIR__ "tests/phel/core/file-operation.phel")) (php/str_contains __DIR__ "tests/phel/core")) "__DIR__"))
 
 ;; --- with-open ---
 

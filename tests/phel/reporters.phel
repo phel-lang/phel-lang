@@ -580,6 +580,13 @@
     (is (= 1 (php/preg_match "/↷ ignored-case \\(skipped: flaky\\)/" out))
         "skip marker and parenthesised tag appear for skipped tests")))
 
+(deftest test-testdox-reporter-prints-an-empty-reason-when-none-is-given
+  (let [rep (t/resolve-reporter :testdox)
+        out (with-output-buffer
+              (rep {:type :skipped :test-name "ignored-case"}))]
+    (is (= 1 (php/preg_match "/^↷ ignored-case \\(skipped: \\)$/m" out))
+        "an event without a reason leaves the label empty")))
+
 (deftest test-testdox-reporter-prints-test-name-alone-without-message
   (let [rep (t/resolve-reporter :testdox)
         out (with-output-buffer
@@ -603,6 +610,10 @@
           a-pos (php/strpos xml "name=\"alpha\"")
           b-pos (php/strpos xml "name=\"beta\"")
           g-pos (php/strpos xml "name=\"gamma\"")]
+      (is (and (not (false? a-pos))
+               (not (false? b-pos))
+               (not (false? g-pos)))
+          "all three testcases present in output")
       (is (< a-pos b-pos) "alpha appears before beta")
       (is (< b-pos g-pos) "beta appears before gamma"))
     (php/unlink path)))
