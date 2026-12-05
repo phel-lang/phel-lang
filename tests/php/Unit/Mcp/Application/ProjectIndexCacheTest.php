@@ -74,6 +74,26 @@ final class ProjectIndexCacheTest extends TestCase
         $cache->get();
     }
 
+    public function test_a_hash_taken_in_the_second_of_a_write_is_checked_again_later(): void
+    {
+        $api = $this->createMock(ApiFacadeInterface::class);
+        $api->expects(self::exactly(2))->method('indexProject')->willReturn(new ProjectIndex([], []));
+        $now = 1_700_000_000;
+        $cache = new ProjectIndexCache($api, $this->command(), static function () use (&$now): int {
+            return $now;
+        });
+
+        file_put_contents($this->directory . '/a.phel', '(ns a)');
+        touch($this->directory . '/a.phel', $now);
+        $cache->get();
+        // A second same-size write in that second keeps the stat.
+        file_put_contents($this->directory . '/a.phel', '(ns b)');
+        touch($this->directory . '/a.phel', $now);
+        clearstatcache();
+        $now += 9;
+        $cache->get();
+    }
+
     public function test_touching_a_file_without_changing_it_keeps_the_index(): void
     {
         $api = $this->createMock(ApiFacadeInterface::class);

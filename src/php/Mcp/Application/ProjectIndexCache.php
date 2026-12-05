@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Mcp\Application;
 
+use Closure;
 use FilesystemIterator;
 use Phel\Shared\Api\ProjectIndex;
 use Phel\Shared\Facade\ApiFacadeInterface;
@@ -41,13 +42,22 @@ final class ProjectIndexCache
 
     private string $fingerprint = '';
 
-    /** @var array<string, array{int, int, string}> path => mtime, size, content hash */
+    /** @var array<string, array{int, int, string, int}> path => mtime, size, content hash, when it was hashed */
     private array $fileHashes = [];
 
+    /** @var Closure(): int */
+    private readonly Closure $clock;
+
+    /**
+     * @param (Closure(): int)|null $clock the current Unix time; `time()` unless a test fixes it
+     */
     public function __construct(
         private readonly ApiFacadeInterface $apiFacade,
         private readonly CommandFacadeInterface $commandFacade,
-    ) {}
+        ?Closure $clock = null,
+    ) {
+        $this->clock = $clock ?? time(...);
+    }
 
     public function get(): ProjectIndex
     {
@@ -106,18 +116,19 @@ final class ProjectIndexCache
 
     /**
      * The content decides, since a same-size edit within one second keeps the
-     * stat. Only a file whose stat changed, or whose mtime is too recent to
-     * rule out such an edit, is read again.
+     * stat (so do `touch -r` and `cp -p`). A hash is reused only when the stat
+     * is unchanged and it was taken well after that mtime: one taken in the
+     * same second as the write may predate a second same-size write.
      */
     private function contentHash(string $path, int $mtime, int $size): string
     {
         $known = $this->fileHashes[$path] ?? null;
-        if ($known !== null && $known[0] === $mtime && $known[1] === $size && $mtime < time() - self::RECENT_SECONDS) {
+        if ($known !== null && $known[0] === $mtime && $known[1] === $size && $known[3] >= $mtime + self::RECENT_SECONDS) {
             return $known[2];
         }
 
         $contentHash = @hash_file('xxh128', $path) ?: '';
-        $this->fileHashes[$path] = [$mtime, $size, $contentHash];
+        $this->fileHashes[$path] = [$mtime, $size, $contentHash, ($this->clock)()];
 
         return $contentHash;
     }
