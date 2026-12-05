@@ -590,8 +590,8 @@ final class Phel\Lang\Collections\LinkedList\EmptyList extends Phel\Lang\Abstrac
   public function toArray(): array
   public function withMeta(?Phel\Lang\Collections\Map\PersistentMapInterface $meta): static
 
-final class Phel\Lang\Collections\LinkedList\PersistentList extends Phel\Lang\AbstractType implements Phel\Lang\Collections\LinkedList\PersistentListInterface
-  public function __construct(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta, mixed $first, $rest, int $count, bool $isList = true)
+class Phel\Lang\Collections\LinkedList\PersistentList extends Phel\Lang\AbstractType implements Phel\Lang\Collections\LinkedList\PersistentListInterface
+  public final function __construct(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta, mixed $first, $rest, int $count, bool $isList = true)
   public function __invoke(?int $index)
   public function cdr()
   public function concat($xs): Phel\Lang\Collections\LinkedList\PersistentListInterface

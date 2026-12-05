@@ -106,13 +106,19 @@ These Shared and Lang classes are internal despite their namespace:
 - `Phel\Shared\FloatFormatter`
 - `Phel\Shared\Exceptions\SourceMappedErrorHandler`
 - `Phel\Lang\RegexDelimiter`
+- `Phel\Lang\Collections\LinkedList\ReleaseAnchorList`
 
 The same applies to these individual methods on otherwise public classes:
 `OptimizationLevel::pin()`, `NoColor::followOutput()`,
 `ExistingPaths::reportMissing()`, `CpuCountDetector::fromEnv()`,
 `PhelProjectDirectory::{cacheDirOverride,dirOverride,isAbsolutePath}()`,
-`ClassNotFoundHint::javaClassHint()` and
-`FrameworkNamespaces::{clojureTarget,isPhel}()`.
+`ClassNotFoundHint::javaClassHint()`,
+`FrameworkNamespaces::{clojureTarget,isPhel}()` and
+`PersistentList::detachRest()`.
+
+A list whose length is a multiple of 1024 is a `ReleaseAnchorList`, the cell that
+frees a long list without recursion, so `class` and `get_class` name it. Test for
+a list with `instanceof PersistentList` or `list?`, never by class name.
 
 Each exception carries `@internal` and is excluded by the snapshot rules.
 Generated-code entry points such as `\Phel::fnSlot()`, `Destructure`,
