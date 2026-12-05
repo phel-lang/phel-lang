@@ -49,7 +49,7 @@ final readonly class SequentialEquality
             return true;
         }
 
-        if (!self::isSequential($other)) {
+        if (!self::isSequential($other) || !self::isSequential($self)) {
             return false;
         }
 
