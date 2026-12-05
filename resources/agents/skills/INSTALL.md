@@ -55,8 +55,9 @@ run project code, and a tool such as `claude -p` starts a project server without
   `phel` you started, relative to the project when it lives inside it; an absolute path gets a warning, since it works
   on your machine only.
 - Where the script path resolves from: Cursor's docs give `${workspaceFolder}` for the project root and want a
-  command on the `PATH` or absolute, so the Cursor entry uses it. Claude Code and Codex start the server in the
-  directory they run in, so start them from the project root.
+  command on the `PATH` or with its full path, so the Cursor entry uses it. Codex starts the server in the directory
+  Codex runs in (its source, when `cwd` is not set), and Claude Code does in practice (its docs do not say), so start
+  them from the project root.
 - The files are yours: the command adds or updates only the `phel` entry and leaves the rest as written. If any file
   cannot be edited safely (invalid JSON, comments, a `phel` server written as an inline TOML table), it changes
   nothing, names the manual step on stderr and exits 2. That also holds for a later `--uninstall`: fix or delete the

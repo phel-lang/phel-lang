@@ -17,21 +17,37 @@ final class AgentPlatformRegistry
     public function __construct()
     {
         $this->platforms = [
+            // https://code.claude.com/docs/en/mcp states no working directory
+            // for a stdio server. Starting in the folder `claude` runs in is
+            // observed behaviour (`claude mcp list` connects a relative script
+            // from the project root), so the docs say to start it there.
             'claude' => new AgentPlatform('claude', 'skills/claude/phel-lang/SKILL.md', '.claude/skills/phel-lang/SKILL.md', ['.claude'], new McpConfigTarget(
                 '.mcp.json',
                 new JsonMcpConfigEditor(),
                 'Claude Code asks once before it starts a server from .mcp.json: run `claude` here and approve phel.',
             )),
-            // Cursor's MCP docs list `type` as required for stdio (agnostic-ai
-            // writes it too) and resolve ${workspaceFolder} in args, the one way
-            // they document to name a project path (a command must be on PATH or
-            // absolute), so the entry is `php ${workspaceFolder}/...`.
+            // https://cursor.com/docs/context/mcp (stdio table): `type` is
+            // required ("stdio"); `command` "Must be available on your system
+            // path or contain its full path"; variables are resolved "in these
+            // fields: command, args, env, url, and headers", with
+            // ${workspaceFolder} the "project root (the folder that contains
+            // .cursor/mcp.json)". No working directory is documented, so the
+            // script path is rooted there: `php ${workspaceFolder}/...`.
             'cursor' => new AgentPlatform('cursor', 'skills/cursor/phel.mdc', '.cursor/rules/phel.mdc', ['.cursor'], new McpConfigTarget(
                 '.cursor/mcp.json',
                 new JsonMcpConfigEditor('stdio'),
                 'Enable phel under MCP in Cursor settings if it asks.',
                 '${workspaceFolder}',
             )),
+            // https://developers.openai.com/codex/mcp: project `.codex/config.toml`
+            // is read in trusted projects only, and `cwd` is optional with no
+            // default stated. Without it, Codex starts the server in its runtime
+            // working directory: "`fallback_cwd` is used when the MCP server
+            // config omits `cwd`, so relative commands resolve from the caller's
+            // runtime working directory"
+            // (https://github.com/openai/codex/blob/582e5f8ff3e086b733c1cc86db690fb0cd30bae9/codex-rs/rmcp-client/src/stdio_server_launcher.rs#L327-L328,
+            // fed `local_process_cwd()` in codex-rs/codex-mcp/src/rmcp_client.rs#L1672).
+            // An absolute `cwd` would tie the committed file to one machine.
             'codex' => new AgentPlatform('codex', 'skills/codex/AGENTS.md', 'AGENTS.md', ['AGENTS.md', '.codex'], new McpConfigTarget(
                 '.codex/config.toml',
                 new TomlMcpConfigEditor(),
