@@ -1037,8 +1037,13 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
   ;; asserts, builds a delimited pattern with `preg_quote` and runs
   ;; `preg_replace` to swap a single character. Called once per JUnit XML
   ;; attribute (#3021 B1).
+  ;; XML 1.0 forbids most control characters even escaped, so an ANSI color
+  ;; code in a failure message becomes U+FFFD (ENT_SUBSTITUTE made it UTF-8).
   (when-not (nil? value)
-    (php/htmlspecialchars (if (string? value) value (str value)) junit-xml-flags)))
+    (php/preg_replace
+     "/[^\\x{9}\\x{A}\\x{D}\\x{20}-\\x{D7FF}\\x{E000}-\\x{FFFD}\\x{10000}-\\x{10FFFF}]/u"
+     "\u{FFFD}"
+     (php/htmlspecialchars (if (string? value) value (str value)) junit-xml-flags))))
 
 (defn- junit-attr [k v]
   (str (name k) "=\"" (junit-xml-escape v) "\""))
