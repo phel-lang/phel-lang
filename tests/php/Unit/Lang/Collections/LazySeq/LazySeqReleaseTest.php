@@ -583,6 +583,37 @@ final class LazySeqReleaseTest extends TestCase
     }
 
     /**
+     * A shutdown function registered by another one runs after the first
+     * mark of the destructor pass, which then registers itself again.
+     */
+    public function test_a_seq_streamed_in_a_nested_shutdown_function_is_freed_as_it_goes(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-d', 'memory_limit=64M', '-r', <<<'PHP'
+        require $argv[1];
+        use Phel\Lang\Collections\LazySeq\LazySeq;
+        use Phel\Lang\Equalizer;
+        use Phel\Lang\Hasher;
+        LazySeq::empty(new Hasher(), new Equalizer());
+        register_shutdown_function(static function (): void {
+            register_shutdown_function(static function (): void {
+                $seq = LazySeq::fromGenerator(new Hasher(), new Equalizer(), (static function (): Generator {
+                    for ($i = 0; $i < 1_000_000; ++$i) {
+                        yield $i;
+                    }
+                })());
+                for ($n = 0; $n < 1_000_000; ++$n) {
+                    $seq = $seq->cdr();
+                }
+                echo $n;
+            });
+        });
+        PHP, dirname(__DIR__, 6) . '/vendor/autoload.php']);
+
+        $this->assertSame(0, $process->exitCode, $process->stderr);
+        $this->assertSame('1000000', $process->stdout);
+    }
+
+    /**
      * @return iterable<string, array{string}>
      */
     public static function shutdownReleases(): iterable

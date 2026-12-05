@@ -79,6 +79,9 @@ final class MemoizedThunk
     /** Set once the last shutdown function ran: the destructor pass is next. */
     private static bool $destructorPass = false;
 
+    /** Whether a link was kept since {@see self::markDestructorPass()} last ran. */
+    private static bool $releasedSinceMark = false;
+
     /** An error from a drain that a constructor ran, for the next release to throw. */
     private static ?Throwable $deferredError = null;
 
@@ -110,7 +113,9 @@ final class MemoizedThunk
         // goes more than 364 calls of one class without a cut, from any state.
         // A cut that lands on an element does not cut the spine, so the
         // spine's longest uncut run grows with the calls per element: 403
-        // with one, 3,330 with 256, still far below a crash. A nesting
+        // links with one, at most 3,850 (at 768 calls per link) over a full
+        // scan. A fiber with the default stack crashed at 15,000 links, about
+        // 2.6 times that; a smaller `fiber.stack_size` leaves less. A nesting
         // depth count cannot see the engine's recursion: it frees the
         // properties after this returns.
         if (((self::$released = (self::$released * 1103515245 + 12345) & 0x7FFFFFFF) & self::$cutMask) !== 0) {
@@ -140,6 +145,7 @@ final class MemoizedThunk
             // is still freed as it goes.
             self::$graveyard[] = $child;
             self::$settled = false;
+            self::$releasedSinceMark = true;
             $error = self::$deferredError;
             if ($error instanceof Throwable) {
                 self::$deferredError = null;
@@ -243,6 +249,25 @@ final class MemoizedThunk
         return $error;
     }
 
+    /**
+     * Marks the destructor pass, which comes after every shutdown function.
+     * From then on a kept link may hang off an object whose destructor already
+     * ran, which no longer stops the engine's recursion, so nothing drains the
+     * queue. While seqs are still released, a shutdown function registered by
+     * another may follow, so it registers itself again to stay last.
+     */
+    private static function markDestructorPass(): void
+    {
+        if (self::$releasedSinceMark) {
+            self::$releasedSinceMark = false;
+            register_shutdown_function(self::markDestructorPass(...));
+
+            return;
+        }
+
+        self::$destructorPass = true;
+    }
+
     private function settle(): void
     {
         if (!self::$hooked) {
@@ -255,13 +280,10 @@ final class MemoizedThunk
             register_shutdown_function(static function (): void {
                 self::$shuttingDown = true;
                 self::$cutMask = 0;
-                // Runs after every shutdown function, just before the
-                // destructor pass. From then on a kept link may hang off an
-                // object whose destructor already ran, which no longer stops
-                // the engine's recursion, so nothing drains the queue.
-                register_shutdown_function(static function (): void {
-                    self::$destructorPass = true;
-                });
+                // Runs at least twice, so after the shutdown functions the
+                // ones before it register.
+                self::$releasedSinceMark = true;
+                register_shutdown_function(self::markDestructorPass(...));
             });
         }
 
