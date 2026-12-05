@@ -87,3 +87,20 @@
   (is (= 1 (get-in [(first {:a 1})] [0 1] :nf)) "get-in with a literal path")
   (is (= 1 (let [ks [0 1]] (get-in [(first {:a 1})] ks :nf))) "get-in with a runtime path")
   (is (nil? (empty (first {:a 1}))) "empty is nil, as for Clojure's MapEntry"))
+
+(deftest test-a-map-entry-walks-as-a-sequence
+  (let [e (first {:a 1})]
+    (is (= [1] (rest e)) "rest")
+    (is (= [1] (next e)) "next")
+    (is (= :a (first e)) "first")
+    (is (= 1 (second e)) "second")
+    (is (= [1] (nthrest e 1)) "nthrest")
+    (is (= '(1) (nthnext e 1)) "nthnext")
+    (is (= '(1) (drop 1 e)) "drop"))
+  (let [sum-tree (fn sum-tree [x]
+                   (cond
+                     (and (sequential? x) (empty? x)) 0
+                     (sequential? x)                  (+ (sum-tree (first x)) (sum-tree (rest x)))
+                     (number? x)                      x
+                     :else                            0))]
+    (is (= 3 (sum-tree [(first {:a 1}) 2])) "a sequential? walker")))

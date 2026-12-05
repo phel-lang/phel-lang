@@ -7,6 +7,7 @@
   (:use Phel.Lang.Collections.LazySeq.LazySeqInterface)
   (:use Phel.Lang.Collections.Map.MapEntry)
   (:use Phel.Lang.Collections.Map.PersistentMapInterface)
+  (:use Phel.Lang.Collections.Queue.PersistentQueue)
   (:use Phel.Lang.ConcatInterface)
   (:use Phel.Lang.FirstInterface)
   (:use Phel.Lang.Seq)
@@ -125,6 +126,15 @@
         (php/apush entries (MapEntry/create k v)))
       (next-vector-or-nil entries))))
 
+(def next-of-queue
+  {:private true
+   :doc "Returns the values after the front of a queue as a list, or nil. Clojure's `next` on a queue is a seq, not another queue."}
+  (fn [q]
+    (let [r (.cdr q)]
+      (if (php/=== r nil)
+        nil
+        (Phel/list (php/iterator_to_array r false))))))
+
 (def next
   {:doc "Returns the sequence after the first element, or nil if empty."
    :example "(next [1 2 3]) ; => [2 3]"}
@@ -136,7 +146,9 @@
         (if (php/instanceof xs Cons)
           (.nextSeq xs)
           (if (php/instanceof xs CdrInterface)
-            (.cdr xs)
+            (if (php/instanceof xs PersistentQueue)
+              (next-of-queue xs)
+              (.cdr xs))
             (if (php/is_string xs)
               (let [chars (php/mb_str_split xs)]
                 (if (php/<= (php/count chars) 1)
