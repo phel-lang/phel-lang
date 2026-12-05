@@ -53,3 +53,10 @@
   (let [last-in-chunk (with-meta (-> (range 100) rest rest rest) m)]
     (is (= 4 (first (rest last-in-chunk))))
     (is (nil? (meta (rest last-in-chunk))) "across a chunk")))
+
+(deftest test-cons-onto-a-lazy-seq-realizes-nothing
+  (let [calls (atom 0)
+        s (cons -1 (keep (fn [x] (swap! calls inc) x) (range 100)))]
+    (is (= -1 (first s)))
+    (is (= 0 @calls))
+    (is (= [-1 0 1] (take 3 s)))))

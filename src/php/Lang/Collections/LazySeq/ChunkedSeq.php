@@ -225,21 +225,17 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
     }
 
     /**
+     * Like Clojure's `(cons x seq)`: one cell whose tail is this seq, metadata
+     * included, with nothing realized.
+     *
      * @param T $x
      *
-     * @return self<T>
+     * @return Cons<T>
      */
     #[NoDiscard('the result is a new instance, the receiver is unchanged')]
-    public function cons($x): self
+    public function cons($x): Cons
     {
-        if ($this->pending !== null) {
-            $this->start();
-        }
-
-        $self = $this;
-
-        // The tail is the receiver itself, so `rest` of the result keeps its metadata, as in Clojure.
-        return new self($this->hasher, $this->equalizer, new Chunk([$x]), new MemoizedThunk(static fn(): self => $self));
+        return new Cons($this->hasher, $this->equalizer, $x, $this);
     }
 
     public function count(): int

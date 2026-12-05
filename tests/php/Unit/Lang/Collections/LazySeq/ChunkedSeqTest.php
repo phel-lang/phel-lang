@@ -466,4 +466,37 @@ final class ChunkedSeqTest extends TestCase
         $this->assertInstanceOf(LazySeqInterface::class, $rest);
         $this->assertSame(2, $rest->first());
     }
+
+    public function test_cons_realizes_nothing(): void
+    {
+        $pulled = 0;
+        $generator = (static function () use (&$pulled): Generator {
+            for ($i = 0; $i < 10; ++$i) {
+                ++$pulled;
+                yield $i;
+            }
+        })();
+        $chunkedSeq = ChunkedSeq::fromGenerator($this->hasher, $this->equalizer, $generator);
+
+        $consed = $chunkedSeq->cons(-1);
+
+        $this->assertSame(-1, $consed->first());
+        $this->assertSame(0, $pulled);
+        $this->assertSame(0, $consed->cdr()->first());
+    }
+
+    public function test_many_conses_onto_one_seq_are_released(): void
+    {
+        $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, range(0, 99), 32);
+        $before = memory_get_usage();
+
+        $conses = [];
+        for ($i = 0; $i < 100_000; ++$i) {
+            $conses[] = $chunkedSeq->cons($i);
+        }
+
+        $this->assertSame(99_999, $conses[99_999]->first());
+        unset($conses);
+        $this->assertLessThan(1_048_576, memory_get_usage() - $before);
+    }
 }
