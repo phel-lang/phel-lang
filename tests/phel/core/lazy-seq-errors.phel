@@ -17,12 +17,15 @@
 (defn- reads [s]
   (repeatedly 3 #(message-of (fn [] (doall s)))))
 
+(def- earlier
+  "A generator-backed seq failed on an earlier read with RuntimeException: boom")
+
 (deftest test-map-throws-on-every-read
-  (is (= ["boom" "boom" "boom"]
+  (is (= ["boom" earlier earlier]
          (reads (map #(if (= % 2) (boom) %) [1 2 3])))))
 
 (deftest test-filter-throws-on-every-read
-  (is (= ["boom" "boom" "boom"]
+  (is (= ["boom" earlier earlier]
          (reads (filter #(if (= % 2) (boom) true) (range 5))))))
 
 (deftest test-lazy-seq-body-runs-again-on-every-read
@@ -49,20 +52,28 @@
     (is (= [1 2] (vec s)))
     (is (= 2 @runs))))
 
+(deftest test-chunked-seqs-name-the-error-on-later-reads
+  (let [failing #(if (= % 40) (boom) %)]
+    (doseq [mk [#(keep failing (range 100))
+                #(take 100 (keep failing (range 100)))
+                #(partition 2 (keep failing (range 100)))
+                #(take 5 (iterate (fn [x] (if (= x 2) (boom) (inc x))) 0))]]
+      (is (= ["boom" earlier earlier] (reads (mk)))))))
+
 (deftest test-generator-seq-does-not-call-the-function-again
   (let [calls       (atom 0)
         s           (map #(do (swap! calls inc) (if (= % 2) (boom) %)) [1 2 3])
         first-error (error-of #(doall s))]
     (is (= "boom" (.getMessage first-error)))
-    (is (identical? first-error (error-of #(doall s))))
-    (is (identical? first-error (error-of #(count s))))
+    (is (= earlier (message-of #(doall s))))
+    (is (= earlier (message-of #(count s))))
     (is (= 2 @calls))))
 
 (deftest test-reading-operations-throw-again
   (let [mk (fn [] (map #(if (= % 2) (boom) %) [1 2 3]))]
     (doseq [read [doall count #(nth % 2) #(reduce + 0 %) vec]]
       (let [s (mk)]
-        (is (= ["boom" "boom"] [(message-of #(read s)) (message-of #(read s))]))))))
+        (is (= ["boom" earlier] [(message-of #(read s)) (message-of #(read s))]))))))
 
 (deftest test-composed-seqs-throw-again
   (let [failing (fn [] (map #(if (= % 2) (boom) %) [1 2 3]))]
@@ -73,7 +84,7 @@
                 #(take-while (constantly true) (failing))
                 #(map (fn [x y] (if (= x 2) (boom) (+ x y))) [1 2 3] [1 2 3])
                 #(map inc (lazy-seq (cons 1 (lazy-seq (boom)))))]]
-      (is (= ["boom" "boom" "boom"] (reads (mk)))))))
+      (is (= ["boom" earlier earlier] (reads (mk)))))))
 
 (deftest test-meta-copies-share-the-outcome
   (let [runs (atom 0)
@@ -86,5 +97,6 @@
   (let [s           (map #(if (= % 2) (boom) %) [1 2 3])
         copy        (with-meta s {:a 1})
         first-error (error-of #(doall copy))]
-    (is (identical? first-error (error-of #(doall copy))))
-    (is (identical? first-error (error-of #(doall s))))))
+    (is (= "boom" (.getMessage first-error)))
+    (is (= earlier (message-of #(doall copy))))
+    (is (= earlier (message-of #(doall s))))))

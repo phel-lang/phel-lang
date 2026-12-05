@@ -146,8 +146,9 @@ the outlier.
 
 ## 6. User functions can run fewer times
 
-Results match Clojure in the cases below. Only the number of calls differs,
-which a pure function cannot observe and one with side effects can.
+Results match Clojure in the first two cases below. Only the number of calls
+differs, which a pure function cannot observe and one with side effects can.
+The third also changes the result.
 
 ### `sort-by` calls its key function once per element
 
@@ -185,7 +186,7 @@ number of times should use `doseq`, `run!` or `dotimes` instead of a lazy seq.
 
 ### A generator-backed seq that threw does not call its function again
 
-Clojure builds `map` and `filter` on `lazy-seq`, whose body runs again on the next read after it threw, so reading the seq again calls the function again. Phel's `map`, `filter`, `concat` and the other seqs built on a PHP generator throw the same error object on every later read without calling the function, as the generator is closed after a throw. That error keeps its stack trace without the call arguments. A `lazy-seq` body that threw runs again on the next read, as in Clojure ([#4057](https://github.com/phel-lang/phel-lang/issues/4057)).
+Clojure builds `map` and `filter` on `lazy-seq`, whose body runs again on the next read after it threw, so reading the seq again calls the function again. Phel's `map`, `filter`, `concat`, `keep`, `partition` and the other seqs built on a PHP generator cannot: the generator is closed after a throw. The first read throws the error. Every later read throws a `RuntimeException` whose message names that error's class and message, without calling the function. So a function that fails once gives values on the second read in Clojure and an error on every read in Phel. The later reads do not carry the original error: keeping it would tie the seq to the error's stack trace, which leaks the seq and crashed PHP when a long one was freed. A `lazy-seq` body that threw runs again on the next read, as in Clojure ([#4057](https://github.com/phel-lang/phel-lang/issues/4057)).
 
 ## 7. Metadata on results
 

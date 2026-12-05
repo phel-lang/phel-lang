@@ -975,7 +975,7 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
     }
 
     /**
-     * Realizes the seq a thunk returned, and the ones that returns, iteratively
+     * Realizes the seq a thunk returned, and any seq that one returns, iteratively
      * to avoid recursion. Each nested seq whose thunk is taken here gets the
      * final result too, so another holder of it does not read it as empty. If
      * one fails, it keeps its thunk, and the cells whose thunk already returned
