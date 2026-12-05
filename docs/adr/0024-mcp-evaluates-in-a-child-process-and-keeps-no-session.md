@@ -40,14 +40,34 @@ The server stops its child when it stops itself:
 - On SIGTERM, SIGINT or SIGHUP (ext-pcntl) it stops the running child,
   removes the temporary files and exits with 128 plus the signal number.
 - Closed stdin is the client asking it to shut down. Requests already read
-  are still answered, so a `printf` pipe works, but each gets 30 seconds
-  from when stdin closed or the request started, whichever is later. Past
-  that the child is stopped and the result says so. Then the server exits.
+  are still answered, so a `printf` pipe works, but all of them within 15
+  seconds of stdin closing (MCP asks for a prompt exit). Past that a running
+  child is stopped, the queued requests are answered that they were stopped,
+  and the server exits. A cold first call took 8 s (eval) to 11 s (doc) on a
+  laptop and a warm one under 1 s, so 15 seconds keeps a piped first call
+  working.
 - As a backstop the worker sets `set_time_limit()` a few seconds past its
   deadline from its request file, and `test`, `lint` and `explain` children
-  get `-d max_execution_time`. Both count CPU time on Linux and macOS: a child
-  that sleeps outlives a server killed with SIGKILL, or killed by any signal
-  where ext-pcntl is missing (Windows). That case is best effort.
+  get `-d max_execution_time`. Linux counts CPU time there, so a child that
+  sleeps outlives a server killed with SIGKILL; macOS (measured on arm64:
+  a sleeping child died at the limit) and Windows count wall time. Without
+  ext-pcntl (Windows) the server cannot stop its child on any signal, so
+  that case relies on this backstop and is best effort.
+- A server killed with SIGKILL cannot remove the request, result and JUnit
+  temporary files (mode 0600) of the call it was running. The next server
+  removes this user's `phel-mcp-*` files older than the longest deadline.
+- A child leads a process group of its own (ext-posix), and stopping it
+  signals the group, so what it started (`(php/shell_exec "sleep 99")`)
+  stops too. Without ext-posix only the child itself is signalled.
+
+The server serves one project root: `--project-dir`, or the project its
+working directory is in. `bin/phel` changes into it before the config loads,
+so the children, the project index and path confinement agree on it whatever
+directory the client starts the server in.
+
+The worker sets a 1G `memory_limit` from its request, since `bin/phel` lifts
+the limit for compiles: runaway code ends with PHP's memory error. A cold
+stdlib compile in the worker peaked at 173 MB.
 
 The server keeps no state an agent depends on. The project index behind
 `resolve`, `references` and `complete` is a cache: rebuilt when a `.phel` file

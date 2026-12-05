@@ -284,8 +284,13 @@ Experimental: outside the [stability policy](stability.md#command-line-interface
 free to change in any release. `phel mcp` is a [Model Context
 Protocol](https://modelcontextprotocol.io/specification/) server on stdio:
 one JSON-RPC 2.0 message per line in, one per line out, until stdin closes,
-then it exits `0`. It works on the project in its working directory. Register
-it with an agent, for example `claude mcp add phel -- vendor/bin/phel mcp`.
+then it exits `0`. It serves the project at `--project-dir <dir>`, or else the
+project its working directory is in (a subdirectory finds the root). `bin/phel`
+changes into that root before the config loads, so every tool, child process
+and path argument works from there; a `--project-dir` that is not a directory
+exits `2`. Nothing reaches stdout before the first reply: what
+`phel-config.php` prints goes to stderr. Register it with an agent, for
+example `claude mcp add phel -- vendor/bin/phel mcp --project-dir "$PWD"`.
 
 It is dual-era. A `2026-07-28` client sends
 `io.modelcontextprotocol/protocolVersion` and
@@ -295,32 +300,35 @@ result. A `2025-11-25` or `2025-06-18` client opens with `initialize`; a
 version the server does not know gets `2025-11-25` back. A request naming
 another version in `_meta` gets `-32022` with `data.supported` (the versions
 `_meta` accepts) and `data.requested`. Errors: `-32700` for a line that is not JSON, `-32600` for
-a malformed message, `-32601` for an unknown method, `-32602` for missing
-`_meta`, malformed params or an unknown tool. A `notifications/cancelled` for
+a malformed message, `-32601` for an unknown method (and for `ping` with
+`2026-07-28` `_meta`: that revision has no ping), `-32602` for missing
+`_meta`, malformed params or an unknown tool. An error to a request whose id
+cannot be read carries no `id`. A `notifications/cancelled` for
 a tool that runs a child process stops it, and the request gets no reply.
 Closed stdin shuts the server down: requests already sent are answered, each
-within 30 seconds of stdin closing or of its start, whichever is later; a
+within 15 seconds of stdin closing, all together; a
 child still running then is stopped. With ext-pcntl, SIGTERM, SIGINT or
 SIGHUP stops the running child and the server exits with 128 plus the signal
 number.
 
 | Tool | Runs | Arguments | `structuredContent` |
 |---|---|---|---|
-| `eval` | child process | `code`, `timeoutSeconds` (default 30, max 300) | `value` (printed readably), `output`; on failure `error`, `errorCode`, `exceptionClass`, `phase`, `file`, `line`, `column`, `endLine`, `endColumn`, `output`; on timeout `timedOut` |
-| `test` | `phel test --reporter=junit-xml` | `paths`, `filter`, `timeoutSeconds` (default 300, max 1800) | `passed`, `counts` (`tests`, `failures`, `errors`, `skipped`), `failed` (`namespace`, `test`, `file`, `line`, `kind`, `type`, `message`, `details`; the first 50), `failedOmitted`; when not passed, `exitCode` and `log` |
-| `lint` | `phel lint --format=json` | `paths` (default: the configured source directories) | `diagnostics`, the [diagnostics](#diagnostics) unchanged |
+| `eval` | child process | `code`, `timeoutSeconds` (default 30, max 300) | `value` (printed readably), `output`, `stderr`; on failure `error`, `errorCode`, `exceptionClass`, `phase` (`print` when the value throws while it is printed), `file`, `line`, `column`, `endLine`, `endColumn`, `output`, `stderr`; on timeout `timedOut` |
+| `test` | `phel test --reporter=junit-xml` | `paths`: files or directories (default: the configured test directories), `filter`, `timeoutSeconds` (default 300, max 1800) | `passed`, `counts` (`tests`, `failures`, `errors`, `skipped`), `failed` (`namespace`, `test`, `file`, `line`, `kind`, `type`, `message`, `details`; the first 50), `failedOmitted`; when not passed, `exitCode` and `log` |
+| `lint` | `phel lint --format=json` | `paths` (default: the configured source directories) | `diagnostics`, the [diagnostics](#diagnostics) unchanged (the first 200), `diagnosticsOmitted` |
 | `explain` | `phel explain --format=json` | `code` | `code`, `title`, `summary`, `example`, `fix` |
-| `doc` | child process | `search`, `namespaces` (default: the standard library and the project) | `matches`, the `doc --format=json` list; no match is `[]`; `projectLoadError` when a project namespace failed to load |
-| `analyze` | child process | `source` and `uri`, or `path` | `diagnostics`, as `api-daemon` `analyzeSource` returns them |
+| `doc` | child process | `search` (matches `namespace/name` or the bare name), `namespaces` (`phel.string` or `string`; default: the standard library and the project) | `matches` (the first 30): the `doc --format=json` entries without `description`, project namespaces by source name and without `githubUrl`; `matchesOmitted`; `projectLoadError` when a project namespace failed to load |
+| `analyze` | child process | `source` and `uri`, or `path` | `diagnostics`, as `api-daemon` `analyzeSource` returns them (the first 200), `diagnosticsOmitted` |
 | `resolve` | in process | `namespace`, `symbol` | `definition`, a [project index](#project-index) definition or `null` |
-| `references` | in process | `namespace`, `symbol` | `references`, a list of locations, aliases and `:refer` included |
-| `complete` | in process | `source`, `line`, `col` | `completions`: `label`, `kind`, `detail`, `documentation` |
+| `references` | in process | `namespace`, `symbol`, resolved first as `resolve` does | `references` (the first 200): locations, aliases and `:refer` entries included; `referencesOmitted` |
+| `complete` | in process | `source`, `line`, `col` | `completions` (the first 100): `label`, `kind`, `detail`, `documentation`; `completionsOmitted` |
 
 Every result carries its `structuredContent` object also as JSON in one text
 block. A failure the agent can act on (a compile error, a timeout, a failing
 test run, an unknown code, a bad argument) is a result with `"isError": true`.
 Only `explain`, `resolve`, `references` and `complete`, which run no project
-code, carry the `readOnlyHint` annotation. Positions are 1-based.
+code, carry the `readOnlyHint` annotation. Positions are 1-based. A path
+argument must exist inside the project directory, symlinks resolved.
 
 `eval`, `analyze` and `doc` run in a fresh `phel _mcp-worker` child process
 ([ADR 0024](adr/0024-mcp-evaluates-in-a-child-process-and-keeps-no-session.md)),
@@ -328,6 +336,10 @@ so definitions do not carry over between calls and project code cannot write
 to the protocol stream or end the server. `eval`, `test`, `lint`, `analyze`
 and `doc` run project code with the rights of the user, as `phel run` does;
 none is a sandbox. A timed-out `eval` returns what it printed (ext-pcntl).
+Its `output` lists direct `php://stdout` writes before what the code printed
+through the capture: two streams keep no common order. The worker runs with a
+1G `memory_limit`; a child leads a process group of its own (ext-posix), so
+stopping it also stops what it started.
 `resolve`, `references` and `complete` read a project index of the configured
 source and test directories, rebuilt when a `.phel` file under them changes.
 
