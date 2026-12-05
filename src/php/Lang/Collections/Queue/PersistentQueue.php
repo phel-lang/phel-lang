@@ -211,7 +211,23 @@ final class PersistentQueue extends AbstractType implements TypeInterface, Count
 
     public function equals(mixed $other): bool
     {
-        return SequentialEquality::equals($this, $other, $this->equalizer);
+        if (!$other instanceof self || $this === $other) {
+            return SequentialEquality::equals($this, $other, $this->equalizer);
+        }
+
+        if ($other->count !== $this->count) {
+            return false;
+        }
+
+        // One generator and an array index beat two generators in lockstep.
+        $right = iterator_to_array($other, false);
+        foreach ($this as $idx => $value) {
+            if (!$this->equalizer->equals($value, $right[$idx])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public function hash(): int
