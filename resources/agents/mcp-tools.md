@@ -25,6 +25,10 @@ is not connected, run the shell command.
   sandbox. All five run it in a child process, so it cannot write to the protocol stream or stop the server. `explain`,
   `resolve`, `references` and `complete` run no project code.
 - `eval` returns what the code printed under `output` and what went to stderr under `stderr`, both cut when long.
+  Processes the code starts are stopped when the call ends only while they stay in its process group (with
+  ext-posix); one that leaves the group keeps running.
+- `resolve` and `references` take the namespace the symbol is used in and the symbol bare (`greet`) or qualified by
+  its full namespace (`app.greeter/greet`), not by an alias.
 - Long lists are cut: `failed`, `diagnostics`, `matches`, `references` and `completions` hold the first entries, and
   `failedOmitted`, `diagnosticsOmitted` and so on count the rest. A count above 0 means narrow the call (fewer
   `paths`, a longer prefix).
