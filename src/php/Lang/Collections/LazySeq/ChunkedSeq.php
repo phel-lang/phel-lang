@@ -41,15 +41,19 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
 
     /**
      * Set while a seq built by {@see self::fromGenerator()} has not pulled its
-     * first chunk: the generator, or for a `withMeta` copy the seq that holds
-     * it, so the generator is read once. `true` while that pull runs, and the
-     * error it threw if it failed, which every later read throws again.
+     * first chunk: the generator, or the anchor that holds it, or for a
+     * `withMeta` copy the seq that holds it, so the generator is read once.
+     * `true` while that pull runs, and the error it threw if it failed, which
+     * every later read throws again.
      *
-     * @var ChunkedSeq<T>|Generator<int, T>|Throwable|true|null
+     * @var ChunkedSeq<T>|Generator<int, T>|GeneratorReleaseAnchor|Throwable|true|null
      */
-    private Generator|self|Throwable|true|null $pending = null;
+    private Generator|self|GeneratorReleaseAnchor|Throwable|true|null $pending = null;
 
     private int $pendingChunkSize = 0;
+
+    /** Generator seqs still to build before the next one that gets a release anchor. */
+    private static int $untilAnchor = 64;
 
     /**
      * @param Chunk<T>                                  $chunk The current chunk of realized values
@@ -88,6 +92,10 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
         $seq = new self($hasher, $equalizer, $empty, null, $meta);
         $seq->pending = $generator;
         $seq->pendingChunkSize = $chunkSize;
+        if (--self::$untilAnchor === 0) {
+            self::$untilAnchor = GeneratorReleaseAnchor::nextGap();
+            $seq->pending = GeneratorReleaseAnchor::hold($generator);
+        }
 
         return $seq;
     }
@@ -435,6 +443,15 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
             $this->pending = null;
             $this->chunk = $pending->chunk;
             $this->thunk = $pending->thunk;
+
+            return;
+        }
+
+        if ($pending instanceof GeneratorReleaseAnchor) {
+            /** @var Generator<int, T> $generator the anchor holds the generator this seq was built from */
+            $generator = $pending->disarm();
+            $this->pending = $generator;
+            $this->start();
 
             return;
         }

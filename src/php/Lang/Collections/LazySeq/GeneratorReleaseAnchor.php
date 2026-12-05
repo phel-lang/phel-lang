@@ -1,0 +1,211 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Phel\Lang\Collections\LazySeq;
+
+use Fiber;
+use Generator;
+use LogicException;
+use Phel\Lang\Collections\ReleaseErrors;
+use Throwable;
+
+use function array_pop;
+use function gc_status;
+use function register_shutdown_function;
+use function spl_object_id;
+
+/**
+ * Holds the generator of about one in 128 seqs that
+ * {@see ChunkedSeq::fromGenerator()} builds, until the seq is first read. A
+ * generator holds the seq it reads from, often another unread generator seq,
+ * and PHP frees such a nest recursively with no stack guard. When its seq is
+ * freed, this moves the generator to a queue and frees it in a loop, so
+ * releasing a deep nest of unread `take` or `drop` seqs recurses only through
+ * the seqs between two anchors. The other seqs carry no destructor.
+ *
+ * Limits:
+ * - Anchors fall 64 to 191 builds apart, so a nest built in one loop gets one
+ *   at least every 191 levels. A loop that builds other generator seqs between
+ *   two levels gets them at random: about one level in 128 on average, with
+ *   longer runs. A release recurses through up to two runs.
+ * - A read seq keeps its generator in a thunk, not here, so a deep nest of read
+ *   seqs still frees recursively. Reading one that deep hits PHP's stack limit
+ *   first.
+ * - Once PHP's shutdown starts, or while the cycle collector runs, generators
+ *   are kept, never freed: they wait for the next release or the next anchor
+ *   built. PHP runs a destructor once, so a nest in a garbage cycle has spent
+ *   anchors after a collection and frees recursively, as before this class.
+ * - An error thrown by a destructor during a drain that building an anchor ran
+ *   waits for the next release, possibly in another fiber, and is lost if the
+ *   process ends before one.
+ * - `exit()` inside a shutdown function skips the hook that marks shutdown, so
+ *   PHP's destructor pass can then take the generator of an unread seq still
+ *   in use, and a destructor that reads that seq later gets a `LogicException`.
+ * - A fatal error, such as running out of memory, skips destructors, so a deep
+ *   nest still alive then is freed recursively at shutdown and can crash.
+ *
+ * @internal
+ */
+final class GeneratorReleaseAnchor
+{
+    /** @var list<Generator<mixed, mixed>> */
+    private static array $graveyard = [];
+
+    /** @var list<Generator<mixed, mixed>> */
+    private static array $kept = [];
+
+    /** False, or who drains the graveyard: true outside a fiber, else the fiber's id. */
+    private static int|bool $burying = false;
+
+    private static ?Throwable $deferredError = null;
+
+    private static bool $shutdownHooked = false;
+
+    private static bool $shuttingDown = false;
+
+    private static int $gapState = 0;
+
+    /**
+     * @param Generator<mixed, mixed>|null $generator
+     */
+    private function __construct(
+        private ?Generator $generator,
+    ) {}
+
+    public function __destruct()
+    {
+        // PHP also destructs live anchors at shutdown, and cycle members during a
+        // collection, which another destructor can still save. Keeping a second
+        // reference takes nothing away, so it is safe on both.
+        $generator = $this->generator;
+        if (!$generator instanceof Generator) {
+            return;
+        }
+
+        if (self::$shuttingDown || gc_status()['running']) {
+            self::$kept[] = $generator;
+
+            return;
+        }
+
+        // Detached, or this holder's own copy would keep the generator past the drain.
+        self::$graveyard[] = $generator;
+        unset($generator);
+        $this->generator = null;
+        if (self::isDrainingHere()) {
+            return;
+        }
+
+        $error = self::drain();
+        if (self::$deferredError instanceof Throwable) {
+            $error = $error instanceof Throwable ? ReleaseErrors::chain(self::$deferredError, $error) : self::$deferredError;
+            self::$deferredError = null;
+        }
+
+        if ($error instanceof Throwable) {
+            throw $error;
+        }
+    }
+
+    /**
+     * @param Generator<mixed, mixed> $generator
+     */
+    public static function hold(Generator $generator): self
+    {
+        if (!self::$shutdownHooked) {
+            self::$shutdownHooked = true;
+            // Registered from a shutdown function, so it runs after the ones the program registered.
+            register_shutdown_function(static function (): void {
+                register_shutdown_function(static function (): void {
+                    self::$shuttingDown = true;
+                });
+            });
+        }
+
+        // Generators kept during a collection or left by a dropped fiber wait for a drain.
+        // Its errors wait for the next release, so they never cost this build its seq.
+        if ((self::$kept !== [] || self::$graveyard !== []) && !self::$shuttingDown && !self::isDrainingHere() && !gc_status()['running']) {
+            $error = self::drain();
+            if ($error instanceof Throwable) {
+                self::$deferredError = self::$deferredError instanceof Throwable ? ReleaseErrors::chain(self::$deferredError, $error) : $error;
+            }
+        }
+
+        return new self($generator);
+    }
+
+    /**
+     * Hands the generator back for a first read, which keeps it in a thunk from
+     * then on, so freeing this no longer frees it.
+     *
+     * @return Generator<mixed, mixed>
+     */
+    public function disarm(): Generator
+    {
+        $generator = $this->generator;
+        if (!$generator instanceof Generator) {
+            throw new LogicException('A release anchor was disarmed twice.');
+        }
+
+        $this->generator = null;
+
+        return $generator;
+    }
+
+    /**
+     * How many generator seqs to build before the next anchor: 64 to 191, picked by
+     * the top bits of a full-period generator. A fixed period could lock onto a loop
+     * that builds that many seqs per nesting level and never anchor its nest.
+     */
+    public static function nextGap(): int
+    {
+        self::$gapState = (self::$gapState * 1103515245 + 12345) & 0x7FFFFFFF;
+
+        return 64 + (self::$gapState >> 24);
+    }
+
+    private static function isDrainingHere(): bool
+    {
+        $owner = self::$burying;
+
+        return $owner === true
+            || ($owner !== false && ($fiber = Fiber::getCurrent()) instanceof Fiber && $owner === spl_object_id($fiber));
+    }
+
+    private static function drain(): ?Throwable
+    {
+        $fiber = Fiber::getCurrent();
+        self::$burying = $fiber instanceof Fiber ? spl_object_id($fiber) : true;
+        // A drain can be suspended with this frame; holding the fiber would keep it alive.
+        unset($fiber);
+        $error = null;
+        try {
+            // A destructor in the freed nest can throw: keep draining, so no generator is stranded.
+            while (true) {
+                try {
+                    while (true) {
+                        $generator = null;
+                        if (self::$graveyard === []) {
+                            if (self::$kept === [] || gc_status()['running']) {
+                                break 2;
+                            }
+
+                            self::$graveyard = self::$kept;
+                            self::$kept = [];
+                        }
+
+                        $generator = array_pop(self::$graveyard);
+                    }
+                } catch (Throwable $throwable) {
+                    $error = $error instanceof Throwable ? ReleaseErrors::chain($error, $throwable) : $throwable;
+                }
+            }
+        } finally {
+            // Never back to an earlier owner: drains in two fibers can end in either order.
+            self::$burying = false;
+        }
+
+        return $error;
+    }
+}
