@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Lang;
 
 use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
+use Phel\Lang\Collections\LazySeq\Cons;
 use Phel\Lang\Collections\LazySeq\LazySeqInterface;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
@@ -25,8 +26,9 @@ use function is_string;
  * result, the target itself for an empty path.
  *
  * Maps and vectors are read here, with the exact reads `phel.core/get` makes
- * for them. Any other traversable level (a list, set, lazy seq, PHP array or
- * string, or a vector indexed by a `BigInt`) is handed to `phel.core/get`.
+ * for them. Any other traversable level (a list, set, lazy seq or its `Cons`
+ * cell, PHP array or string, or a vector indexed by a `BigInt`) is handed to
+ * `phel.core/get`.
  *
  * Do NOT rename: `GetInCallEmitter` bakes this FQN into generated PHP, and
  * cached `.phel` artifacts keep calling it by that name.
@@ -75,6 +77,7 @@ final class GetIn
             || $x instanceof PersistentListInterface
             || $x instanceof PersistentHashSetInterface
             || $x instanceof LazySeqInterface
+            || $x instanceof Cons
             || is_array($x)
             || is_string($x);
     }

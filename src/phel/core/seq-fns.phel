@@ -6,6 +6,7 @@
 (use Phel.Lang.Eduction)
 (use Phel.Lang.Collections.HashSet.PersistentHashSetInterface)
 (use Phel.Lang.Collections.HashSet.TransientHashSetInterface)
+(use Phel.Lang.Collections.LazySeq.Cons)
 (use Phel.Lang.Collections.LazySeq.LazySeq)
 (use Phel.Lang.Collections.LazySeq.LazySeqInterface)
 (use Phel.Lang.Collections.LinkedList.PersistentListInterface)
@@ -222,11 +223,13 @@ When `from` is associative, it is treated as a sequence of key-value pairs. Supp
              (.add to value))
            to)
 
-         ;; `conj` adds at the front of a list and makes a list of nil, so the
-         ;; elements end up reversed, as in Clojure.
+         ;; `conj` adds at the front of a list or any other seq and makes a
+         ;; list of nil, so the elements end up reversed, as in Clojure.
          (or (php/instanceof to PushInterface)
              (php/instanceof to PersistentListInterface)
-             (php/=== nil to))
+             (php/=== nil to)
+             (php/instanceof to LazySeqInterface)
+             (php/instanceof to Cons))
          (for [value :in entries
                :reduce [acc to]]
            (conj acc value))
@@ -264,6 +267,9 @@ When `from` is associative, it is treated as a sequence of key-value pairs. Supp
     (php/=== coll nil)                              (list value)
     (php/instanceof coll PersistentListInterface)   (cons value coll)
     (php/instanceof coll LazySeqInterface)          (cons value coll)
+    ;; A realized cell from `next` is a seq too, so conj adds at the front, as
+    ;; Clojure's `conj` on any seq does (#4028).
+    (php/instanceof coll Cons)                      (.cons coll value)
     ;; A PHP array is a push target only when it is a list. An associative one
     ;; is the map-like shape the rest of core already reads associatively
     ;; (`php->phel`, `into`, `get`, `keys`, `count`), so it takes the map path

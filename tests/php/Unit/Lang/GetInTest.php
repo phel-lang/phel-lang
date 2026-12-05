@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Lang;
 
 use Phel;
+use Phel\Lang\Collections\LazySeq\Cons;
+use Phel\Lang\Collections\LazySeq\LazySeq;
+use Phel\Lang\Equalizer;
 use Phel\Lang\GetIn;
+use Phel\Lang\Hasher;
 use Phel\Lang\Keyword;
 use Phel\Lang\Registry;
 use PHPUnit\Framework\TestCase;
@@ -130,5 +134,24 @@ final class GetInTest extends TestCase
         self::assertSame('get:1', GetIn::path('abc', [1]));
         self::assertSame('get:2', GetIn::path(Phel::set([1, 2]), [2]));
         self::assertSame('get:3', GetIn::path(Phel::list([1]), [3]));
+    }
+
+    /**
+     * A `Cons` cell, what `next` on a lazy seq returns, is `coll?` (#4016),
+     * so the runtime `get-in` reads through it and so must this (#4028).
+     */
+    public function test_a_cons_cell_delegates_to_core_get(): void
+    {
+        Registry::getInstance()->addDefinition(
+            'phel.core',
+            'get',
+            static fn(mixed $ds, mixed $k): string => 'get:' . $k,
+        );
+
+        $hasher = new Hasher();
+        $equalizer = new Equalizer();
+        $cell = new Cons($hasher, $equalizer, 1, LazySeq::empty($hasher, $equalizer));
+
+        self::assertSame('get:0', GetIn::path($cell, [0]));
     }
 }
