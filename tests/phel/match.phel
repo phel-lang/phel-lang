@@ -289,7 +289,13 @@
   (is (= [0 '(1 2)] (match [(range)] [[a & r]] [a (take 2 r)] :else :else))
       "rest of an infinite seq stays lazy")
   (is (= :else (match [(range)] [[a b]] [a b] :else :else))
-      "a fixed-length pattern does not count an infinite seq to the end"))
+      "a fixed-length pattern does not count an infinite seq to the end")
+  (is (= () (match ['(1)] [[a & r]] r :else :else)) "rest of a used-up seq is ()")
+  (is (= [1 2] (match [(php-indexed-array 1 2)] [[a b]] [a b] :else :else)) "php array")
+  (is (= :else (match [(php-indexed-array 1 2 3)] [[a b]] [a b] :else :else)) "longer php array")
+  (is (= [2 3] (match [(php-indexed-array 1 2 3)] [[a & r]] r :else :else)) "rest of a php array")
+  (is (vector? (match [(php-indexed-array 1 2 3)] [[a & r]] r :else :else)) "rest of a php array is a vector")
+  (is (vector? (match [[1 2 3]] [[a & r]] r :else :else)) "rest of a vector is a vector"))
 
 (deftest test-map-pattern-with-string-keys
   (is (= 7 (match [{"x" 3 "y" 4}] [{"x" a "y" b}] (+ a b) :else :else))

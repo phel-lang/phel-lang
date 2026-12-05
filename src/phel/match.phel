@@ -166,8 +166,8 @@
         fixed-len       (count head)
         shape           (sequential-shape-check target)
         length-ok       (if tail-sym
-                          `(>= (bounded-count ~fixed-len ~target) ~fixed-len)
-                          `(= (bounded-count ~(inc fixed-len) ~target) ~fixed-len))
+                          `(>= (if (seq? ~target) (bounded-count ~fixed-len ~target) (count ~target)) ~fixed-len)
+                          `(= (if (seq? ~target) (bounded-count ~(inc fixed-len) ~target) (count ~target)) ~fixed-len))
         elem-specs      (vec
                          (for [i :range [0 fixed-len]]
                            (let [elem-target `(get ~target ~i)
