@@ -38,7 +38,12 @@
   (is (= '(2 3) (transit/read-string (transit/write-string (map inc [1 2])))))
   (is (= {:a '(2 3)} (transit/read-string (transit/write-string {:a (map inc [1 2])}))) "nested")
   (is (= "[\"~#list\",[]]" (transit/write-string (map inc []))) "an empty lazy seq")
-  (is (= "[[1],[\"~#list\",[2]]]" (transit/write-string [[1] (map inc [1])])) "a vector stays an array beside a seq"))
+  (is (= "[[1],[\"~#list\",[2]]]" (transit/write-string [[1] (map inc [1])])) "a vector stays an array beside a seq")
+  (is (= "[\"~#list\",[0,2,3]]" (transit/write-string (cons 0 (map inc [1 2])))) "a cons cell over a lazy seq")
+  (is (= "[\"~#list\",[1,2]]" (transit/write-string (seq [1 2]))) "a seq of a vector")
+  (is (= "[\"~#list\",[[\"~:a\",1]]]" (transit/write-string (seq {:a 1}))) "a seq of a map")
+  (let [v (cons 0 (map inc [1 2]))]
+    (is (= v (transit/read-string (transit/write-string v))) "a cons cell round trips")))
 
 (deftest test-write-unsupported-names-the-phel-type
   (is (thrown-with-msg? \InvalidArgumentException
