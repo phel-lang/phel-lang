@@ -258,10 +258,10 @@
     (php/unlink path)))
 
 ;; ---------------------------------------------------------------------------
-;; Default reporter — legacy dot output plus summary block
+;; Default reporter: summary block, no markers inside an output buffer
 ;; ---------------------------------------------------------------------------
 
-(deftest test-default-reporter-matches-legacy-output
+(deftest test-default-reporter-prints-summary-without-markers-inside-an-output-buffer
   (let [rep (t/resolve-reporter :default)
         out (with-output-buffer
               (rep {:type :begin-test-run})
@@ -285,6 +285,8 @@
                   (rep {:type :begin-test-run})
                   (is (= 0 (+ 1 "")))
                   (rep (summary-of-current-stats)))))]
+    (is (= 1 (php/preg_match "/threw: InvalidArgumentException/" out))
+        "the assertion is reported as an error")
     (is (= 1 (php/preg_match "/Form: \\(= 0 \\(\\+ 1 \"\"\\)\\)/" out))
         "error output renders empty strings with quotes")))
 

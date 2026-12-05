@@ -98,7 +98,7 @@
   (let [uuid (random-uuid)]
     (is (uuid? uuid) "random-uuid returns a UUID value")
     (is (= 36 (php/strlen (str uuid))) "random-uuid prints to 36 characters")
-    (is (truthy? (php/preg_match "/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/" (str uuid)))
+    (is (= 1 (php/preg_match "/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/" (str uuid)))
         "random-uuid matches UUID v4 format")
     (is (not= uuid (random-uuid)) "random-uuid generates unique values")))
 
