@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Lang\TagHandlers;
 
-use function preg_replace;
+use Phel\Lang\RegexDelimiter;
 
 /**
  * Built-in handler for the `#regex "..."` tagged literal.
@@ -28,10 +28,6 @@ final readonly class RegexTagHandler extends AbstractStringTagHandler
 
     protected function handleString(string $form): string
     {
-        // Match `RegexParser::parse()`: escape unescaped `/` so the
-        // `/delimiter/` is never broken by the user's pattern.
-        $pattern = preg_replace('/(?<!\\\\)\\//', '\\/', $form) ?? $form;
-
-        return '/' . $pattern . '/';
+        return RegexDelimiter::wrap($form);
     }
 }

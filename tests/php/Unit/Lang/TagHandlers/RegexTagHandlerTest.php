@@ -32,6 +32,16 @@ final class RegexTagHandlerTest extends TestCase
         self::assertSame('/a\\/b/', ($this->handler)('a\\/b'));
     }
 
+    public function test_it_escapes_a_forward_slash_after_an_even_backslash_run(): void
+    {
+        self::assertSame('/a\\\\\/b/', ($this->handler)('a\\\\/b'));
+    }
+
+    public function test_it_spells_the_empty_pattern_with_an_empty_group(): void
+    {
+        self::assertSame('/(?:)/', ($this->handler)(''));
+    }
+
     public function test_it_rejects_non_string(): void
     {
         $this->expectException(TagHandlerException::class);
