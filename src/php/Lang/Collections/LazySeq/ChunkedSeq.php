@@ -52,8 +52,11 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
 
     private int $pendingChunkSize = 0;
 
-    /** Generator seqs still to build before the next one that gets a release anchor. */
-    private static int $untilAnchor = 64;
+    /**
+     * Generator seqs still to build before the next one that gets a release anchor.
+     * The first gets one, so the anchor class loads then, not in a later hot loop.
+     */
+    private static int $untilAnchor = 1;
 
     /**
      * @param Chunk<T>                                  $chunk The current chunk of realized values
