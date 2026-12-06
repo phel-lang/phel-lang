@@ -521,10 +521,12 @@ final class PersistentListReleaseTest extends TestCase
         self::assertLessThan(5, (int) $heldMb, 'MB still held after the collection');
     }
 
-    public function test_a_list_that_survived_a_collection_keeps_its_equality_and_hash(): void
+    public function test_an_anchor_that_survived_a_collection_links_only_the_next_anchor_on_its_rest_chain(): void
     {
         $process = Subprocess::run([PHP_BINARY, '-r', <<<'PHP'
             require $argv[1];
+            use Phel\Lang\Collections\LinkedList\PersistentList;
+            use Phel\Lang\Collections\LinkedList\ReleaseAnchorList;
             final class Saved
             {
                 public static $list;
@@ -537,6 +539,25 @@ final class PersistentListReleaseTest extends TestCase
                     Saved::$list = $this->list;
                 }
             }
+            $link = new ReflectionProperty(ReleaseAnchorList::class, 'nextAnchor');
+            $nextAnchorOnRest = static function (PersistentList $cell): ?ReleaseAnchorList {
+                for ($cell = $cell->rest(); $cell instanceof PersistentList; $cell = $cell->rest()) {
+                    if ($cell instanceof ReleaseAnchorList) {
+                        return $cell;
+                    }
+                }
+                return null;
+            };
+            $links = static function (PersistentList $list) use ($link, $nextAnchorOnRest): array {
+                $found = [];
+                for ($cell = $list; $cell instanceof PersistentList; $cell = $cell->rest()) {
+                    if ($cell instanceof ReleaseAnchorList) {
+                        $value = $link->getValue($cell);
+                        $found[] = $value === null ? 'none' : ($value === $nextAnchorOnRest($cell) ? 'next' : 'other');
+                    }
+                }
+                return $found;
+            };
             $reader = new Reader();
             $values = range(1, 5000);
             $values[2000] = $reader;
@@ -544,14 +565,26 @@ final class PersistentListReleaseTest extends TestCase
             $reader = null;
             $values = null;
             gc_collect_cycles();
-            $copy = \Phel::list(iterator_to_array(Saved::$list->getIterator(), false));
-            $equalizer = new \Phel\Lang\Equalizer();
-            $hasher = new \Phel\Lang\Hasher();
-            var_export([$equalizer->equals(Saved::$list, $copy), $equalizer->equals($copy, Saved::$list), $hasher->hash(Saved::$list) === $hasher->hash($copy)]);
+            echo 'survivor ', implode(' ', $links(Saved::$list)), "\n";
+            $anchor = Saved::$list;
+            while (!$anchor instanceof ReleaseAnchorList) {
+                $anchor = $anchor->rest();
+            }
+            $below = $anchor->rest();
+            while ($below->count() !== 1023) {
+                $below = $below->rest();
+            }
+            $consed = $below->cons(0);
+            echo 'withMeta ', implode(' ', $links($anchor->withMeta(\Phel::map()))), "\n";
+            echo 'cons ', $consed instanceof ReleaseAnchorList ? implode(' ', $links($consed)) : 'no anchor', "\n";
+            echo 'fresh ', implode(' ', $links(\Phel::list(range(1, 5000)))), "\n";
             PHP, $this->autoloadPath()]);
 
         self::assertSame(0, $process->exitCode, $process->stderr);
-        self::assertSame(var_export([true, true, true], true), $process->stdout);
+        self::assertSame(
+            "survivor next next next none\nwithMeta none next next none\ncons none\nfresh none none none none\n",
+            $process->stdout,
+        );
     }
 
     public function test_a_million_cell_list_in_a_garbage_cycle_through_its_own_element_is_freed(): void

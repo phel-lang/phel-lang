@@ -26,7 +26,7 @@ use function spl_object_id;
  *   256 KB of C stack: a fiber with a smaller `fiber.stack_size` can crash.
  * - A list freed while the cycle collector runs, or freed later after it survived
  *   one, recurses through about 2048 cells plus one level per 1024 cells of length,
- *   so a very long one needs more stack than the 256 KB above.
+ *   so it can need more stack: 1,000,000 cells freed inside a fiber passed at 512 KB.
  * - Once PHP's shutdown starts, tails are kept, never freed: memory stays held
  *   until the process exits.
  * - A tail left by a fiber dropped mid-release is freed by the next release or the
@@ -73,7 +73,12 @@ final class ReleaseAnchorList extends PersistentList
     private static bool $shuttingDown = false;
 
     // After the inherited `rest`: PHP frees properties in declaration order, so `rest` stops at the anchor this holds.
-    /** @var self<mixed>|null */
+    /**
+     * Shows in `clone`, `var_dump`, `serialize` and PHP `==` on a list that survived a
+     * collection; Phel `=`, `hash` and `count` do not read it.
+     *
+     * @var self<mixed>|null
+     */
     // @phpstan-ignore property.onlyWritten (only held, so the engine frees the tail anchor by anchor)
     private ?self $nextAnchor = null;
 
