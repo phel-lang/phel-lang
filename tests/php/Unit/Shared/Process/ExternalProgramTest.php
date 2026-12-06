@@ -13,7 +13,6 @@ use function file_put_contents;
 use function getenv;
 use function mkdir;
 use function putenv;
-use function realpath;
 use function sys_get_temp_dir;
 use function uniqid;
 
@@ -61,12 +60,32 @@ final class ExternalProgramTest extends TestCase
         self::assertSame([0, [$argument]], $result);
     }
 
-    public function test_run_starts_in_the_given_directory(): void
+    public function test_run_gives_the_program_an_empty_stdin(): void
     {
-        $result = ExternalProgram::run([PHP_BINARY, '-r', 'echo getcwd();'], $this->dir);
+        $result = ExternalProgram::run([PHP_BINARY, '-r', 'echo strlen((string) stream_get_contents(STDIN));']);
 
-        self::assertNotNull($result);
-        self::assertSame(realpath($this->dir), realpath($result[1][0]));
+        self::assertSame([0, ['0']], $result);
+    }
+
+    public function test_resolve_keeps_the_command_outside_windows(): void
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('Windows resolves the program to its full path');
+        }
+
+        self::assertSame(['git', 'status'], ExternalProgram::resolve(['git', 'status']));
+    }
+
+    public function test_resolve_uses_the_full_path_on_windows(): void
+    {
+        if (PHP_OS_FAMILY !== 'Windows') {
+            self::markTestSkipped('only Windows runs a program from the current directory first');
+        }
+
+        $stub = $this->usePathWithStub('phel-probe-stub');
+
+        self::assertSame([$stub, 'x'], ExternalProgram::resolve(['phel-probe-stub', 'x']));
+        self::assertNull(ExternalProgram::resolve(['definitely-not-a-real-binary-xyz']));
     }
 
     public function test_run_returns_null_for_a_missing_program(): void
@@ -79,6 +98,14 @@ final class ExternalProgramTest extends TestCase
         $this->usePathWithStub('phel-probe-stub');
 
         self::assertTrue(ExternalProgram::isOnPath('phel-probe-stub'));
+    }
+
+    public function test_find_returns_the_full_path_of_the_match(): void
+    {
+        $stub = $this->usePathWithStub('phel-probe-stub');
+
+        self::assertSame($stub, ExternalProgram::find('phel-probe-stub'));
+        self::assertNull(ExternalProgram::find('definitely-not-a-real-binary-xyz'));
     }
 
     public function test_is_on_path_is_false_for_a_missing_binary(): void
@@ -123,7 +150,7 @@ final class ExternalProgramTest extends TestCase
     private function usePathWithStub(string $name): string
     {
         $windows = PHP_OS_FAMILY === 'Windows';
-        $stub = $this->dir . '/' . $name . ($windows ? '.bat' : '');
+        $stub = $this->dir . DIRECTORY_SEPARATOR . $name . ($windows ? '.bat' : '');
         file_put_contents($stub, $windows ? "@exit /b 0\r\n" : "#!/bin/sh\nexit 0\n");
         chmod($stub, 0755);
         putenv('PATH=' . $this->dir);

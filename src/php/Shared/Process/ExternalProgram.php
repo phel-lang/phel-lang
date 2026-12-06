@@ -31,26 +31,22 @@ use function trim;
 final class ExternalProgram
 {
     /**
-     * Runs `$command` (program first) from an argument list, with stderr
-     * discarded.
+     * Runs `$command` (program first) from an argument list, with stdin
+     * empty and stderr discarded.
      *
      * @param non-empty-list<string> $command
      *
      * @return array{0: int, 1: list<string>}|null exit status and stdout lines, or null when the program cannot start
      */
-    public static function run(array $command, ?string $cwd = null): ?array
+    public static function run(array $command): ?array
     {
-        if (!function_exists('proc_open')) {
+        $command = self::resolve($command);
+        if ($command === null || !function_exists('proc_open')) {
             return null;
         }
 
         $pipes = [];
-        $process = @proc_open(
-            $command,
-            [0 => ['file', self::nullDevice(), 'r'], 1 => ['pipe', 'w'], 2 => ['file', self::nullDevice(), 'w']],
-            $pipes,
-            $cwd,
-        );
+        $process = @proc_open($command, [0 => ['null'], 1 => ['pipe', 'w'], 2 => ['null']], $pipes);
         if (!is_resource($process)) {
             return null;
         }
@@ -63,37 +59,76 @@ final class ExternalProgram
     }
 
     /**
-     * Whether `$binary` names an executable file, directly when it holds a
-     * directory separator, else in a `PATH` directory. On Windows each
-     * `PATHEXT` suffix is tried too.
+     * The command to hand to `proc_open`. On Windows the program becomes the
+     * absolute path found on `PATH`, because Windows would otherwise run a
+     * program of that name from the current directory first. Null when it is
+     * not found there.
+     *
+     * @param non-empty-list<string> $command
+     *
+     * @return non-empty-list<string>|null
      */
+    public static function resolve(array $command): ?array
+    {
+        if (!self::isWindows()) {
+            return $command;
+        }
+
+        $program = self::find($command[0]);
+        if ($program === null) {
+            return null;
+        }
+
+        $command[0] = $program;
+
+        return $command;
+    }
+
     public static function isOnPath(string $binary): bool
     {
+        return self::find($binary) !== null;
+    }
+
+    /**
+     * The executable file `$binary` names: itself when it holds a directory
+     * separator, else the first match in a `PATH` directory. On Windows each
+     * `PATHEXT` suffix is tried too.
+     */
+    public static function find(string $binary): ?string
+    {
         if ($binary === '') {
-            return false;
+            return null;
         }
 
         if (str_contains($binary, '/') || str_contains($binary, DIRECTORY_SEPARATOR)) {
-            return self::isExecutableFile($binary);
+            return self::isExecutableFile($binary) ? $binary : null;
         }
 
         $path = getenv('PATH');
         if ($path === false || $path === '') {
-            return false;
+            return null;
         }
 
         $suffixes = ['', ...self::pathExtSuffixes()];
         foreach (explode(PATH_SEPARATOR, $path) as $dir) {
             $dir = trim($dir, '"');
-            $dir = $dir === '' ? '.' : rtrim($dir, '/\\');
+            if ($dir === '') {
+                if (self::isWindows()) {
+                    continue;
+                }
+
+                $dir = '.';
+            }
+
             foreach ($suffixes as $suffix) {
-                if (self::isExecutableFile($dir . DIRECTORY_SEPARATOR . $binary . $suffix)) {
-                    return true;
+                $file = rtrim($dir, '/\\') . DIRECTORY_SEPARATOR . $binary . $suffix;
+                if (self::isExecutableFile($file)) {
+                    return $file;
                 }
             }
         }
 
-        return false;
+        return null;
     }
 
     /**
@@ -133,11 +168,6 @@ final class ExternalProgram
         }
 
         return $suffixes;
-    }
-
-    private static function nullDevice(): string
-    {
-        return self::isWindows() ? 'NUL' : '/dev/null';
     }
 
     private static function isWindows(): bool

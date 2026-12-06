@@ -29,7 +29,7 @@ use function stream_set_blocking;
  * records another way.
  *
  * Concrete subclasses only supply:
- *  - `buildCommand(array $paths): string`
+ *  - `buildCommand(array $paths): array` (program first, started without a shell)
  *  - `parseLine(string $line): ?WatchEvent`
  *  - `name(): string`
  *
@@ -82,8 +82,13 @@ abstract class AbstractShellWatcher implements FileWatcherInterface
         $this->running = true;
         $this->buffer = '';
 
+        $command = ExternalProgram::resolve($this->buildCommand($paths));
+        if ($command === null) {
+            return;
+        }
+
         $process = @proc_open(
-            $this->buildCommand($paths),
+            $command,
             // The mode is the child's side: it writes stdout. Its stderr goes
             // straight to ours, so a startup error shows and never fills a pipe.
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', 'php://stderr', 'w']],
@@ -153,8 +158,10 @@ abstract class AbstractShellWatcher implements FileWatcherInterface
 
     /**
      * @param list<string> $paths
+     *
+     * @return non-empty-list<string>
      */
-    abstract protected function buildCommand(array $paths): string;
+    abstract protected function buildCommand(array $paths): array;
 
     abstract protected function parseLine(string $line): ?WatchEvent;
 

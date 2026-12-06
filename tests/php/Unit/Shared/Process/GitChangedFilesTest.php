@@ -9,9 +9,12 @@ use Phel\Shared\Process\GitUnavailableException;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
 
+use function chdir;
+use function dirname;
 use function escapeshellarg;
 use function exec;
 use function file_put_contents;
+use function getcwd;
 use function mkdir;
 use function realpath;
 use function sort;
@@ -40,6 +43,20 @@ final class GitChangedFilesTest extends TestCase
         $this->expectException(GitUnavailableException::class);
 
         new GitChangedFiles()->changedFiles(null, $this->repo . '/src');
+    }
+
+    public function test_a_missing_directory_is_rejected_inside_another_checkout(): void
+    {
+        $cwd = (string) getcwd();
+        chdir(dirname(__DIR__, 5));
+
+        try {
+            $this->expectException(GitUnavailableException::class);
+
+            new GitChangedFiles()->changedFiles(null, $this->repo . '/missing');
+        } finally {
+            chdir($cwd);
+        }
     }
 
     public function test_uncommitted_and_untracked_files_are_listed_from_a_subdirectory(): void

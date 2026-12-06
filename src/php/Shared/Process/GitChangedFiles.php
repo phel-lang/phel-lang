@@ -107,8 +107,8 @@ final class GitChangedFiles
      *
      * @return array{0: int, 1: list<string>} exit status and stdout lines
      */
-    private function git(string $cwd, array $arguments): array
+    private function git(string $dir, array $arguments): array
     {
-        return ExternalProgram::run(['git', ...$arguments], $cwd) ?? [1, []];
+        return ExternalProgram::run(['git', '-C', $dir, ...$arguments]) ?? [1, []];
     }
 }
