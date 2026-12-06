@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace PhelTest\Integration\Mutate;
 
 use Override;
+use Phel\Mutate\Application\MutantWorker;
+use Phel\Mutate\Application\MutationRunner;
+use Phel\Mutate\Infrastructure\Command\MutateWorkerCommand;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use function array_column;
@@ -12,20 +16,23 @@ use function bin2hex;
 use function dirname;
 use function escapeshellarg;
 use function exec;
+use function fclose;
 use function file_get_contents;
 use function file_put_contents;
 use function implode;
 use function json_decode;
-use function microtime;
 use function mkdir;
+use function proc_close;
+use function proc_open;
 use function random_bytes;
 use function sprintf;
+use function stream_get_contents;
 use function sys_get_temp_dir;
 
 use const JSON_THROW_ON_ERROR;
 
 /**
- * A mutant that allocates without end must hit the worker's memory_limit and
+ * A mutant that allocates past the worker's memory_limit must die on it and
  * be scored killed, and a fresh worker must take the next mutant. The runner
  * is driven from a script so the worker can get a limit small enough to keep
  * this test cheap; `phel mutate` always uses `MutateConfig::WORKER_MEMORY_LIMIT`.
@@ -66,17 +73,21 @@ final class WorkerMemoryLimitTest extends TestCase
         exec('rm -rf ' . escapeshellarg($this->projectDir));
     }
 
-    public function test_a_mutant_that_allocates_without_end_is_killed_and_a_new_worker_runs_the_next(): void
+    public function test_a_mutant_that_allocates_past_the_limit_is_killed_and_a_new_worker_runs_the_next(): void
     {
-        // `(+ i 1)` -> `(- i 1)` never reaches `n` and keeps a megabyte per step.
+        // `(- 130 127)` -> `(+ 130 127)` keeps 257 MiB: past the 256M limit,
+        // yet small enough to finish, and fail its test, if the limit is missing.
         file_put_contents($this->projectDir . '/src/app/grow.phel', <<<'PHEL'
         (ns app.grow)
 
-        (defn blocks [n]
+        (defn fill [n]
           (loop [acc [] i 0]
             (if (< i n)
-              (recur (conj acc (php/str_repeat "x" 1048576)) (+ i 1))
+              (recur (conj acc (php/str_repeat "x" 1048576)) (inc i))
               (count acc))))
+
+        (defn blocks []
+          (fill (- 130 127)))
 
         (defn twice [x]
           (* 2 x))
@@ -88,30 +99,97 @@ final class WorkerMemoryLimitTest extends TestCase
           (:require app.grow :as g))
 
         (deftest blocks-counts
-          (is (= 3 (g/blocks 3))))
+          (is (= 3 (g/blocks))))
 
         (deftest twice-doubles
           (is (= 6 (g/twice 3))))
 
         PHEL);
 
-        $start = microtime(true);
-        $results = $this->runMutants();
-        $elapsed = microtime(true) - $start;
+        $results = $this->runMutants(self::TEST_MEMORY_LIMIT);
 
-        self::assertSame(['(+ i 1) -> (- i 1)', '(* 2 x) -> (/ 2 x)'], array_column($results, 'description'));
+        self::assertSame(['(- 130 127) -> (+ 130 127)', '(* 2 x) -> (/ 2 x)'], array_column($results, 'description'));
         [$runaway, $next] = $results;
         self::assertSame('killed', $runaway['verdict'], (string) $runaway['detail']);
-        self::assertStringContainsString('the worker died', (string) $runaway['detail']);
+        self::assertStringContainsString('Allowed memory size', (string) $runaway['detail']);
         self::assertSame('killed', $next['verdict'], (string) $next['detail']);
         self::assertStringNotContainsString('the worker died', (string) $next['detail'], 'the replacement worker must run the tests');
-        self::assertLessThan(120.0, $elapsed);
+    }
+
+    public function test_a_worker_that_cannot_start_fails_the_run_with_its_reason_and_scores_nothing(): void
+    {
+        file_put_contents($this->projectDir . '/src/app/calc.phel', "(ns app.calc)\n\n(defn twice [x]\n  (* 2 x))\n");
+        file_put_contents(
+            $this->projectDir . '/tests/app/calc_test.phel',
+            "(ns app.calc-test\n  (:require phel.test :refer [deftest is])\n  (:require app.calc :as c))\n\n(deftest doubles\n  (is (= 6 (c/twice 3))))\n",
+        );
+
+        $results = $this->runMutants('-1');
+
+        self::assertArrayHasKey('error', $results);
+        self::assertStringContainsString('could not load the project', (string) $results['error']);
+        self::assertStringContainsString('Invalid worker memory limit "-1"', (string) $results['error']);
     }
 
     /**
-     * @return list<array{description: string, verdict: string, detail: ?string, seconds: float}>
+     * @return iterable<string, array{string, int}>
      */
-    private function runMutants(): array
+    public static function memoryLimits(): iterable
+    {
+        yield 'gigabytes' => ['3G', 0];
+        yield 'lowercase unit, as php.ini allows' => ['3g', 0];
+        yield 'megabytes' => ['512M', 0];
+        yield 'bytes' => ['1073741824', 0];
+        yield 'unlimited' => ['-1', 1];
+        yield 'zero' => ['0', 1];
+        yield 'negative' => ['-2', 1];
+        yield 'empty' => ['', 1];
+        yield 'not a size' => ['garbage', 1];
+        yield 'two-letter unit' => ['3GB', 1];
+        yield 'below what the worker already uses' => ['1M', 1];
+    }
+
+    #[DataProvider('memoryLimits')]
+    public function test_the_worker_accepts_only_a_finite_memory_limit(string $limit, int $exitCode): void
+    {
+        $process = proc_open(
+            [PHP_BINARY, $this->repoRoot . '/bin/phel', MutateWorkerCommand::COMMAND_NAME, '--' . MutateWorkerCommand::OPT_MEMORY_LIMIT . '=' . $limit],
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        fclose($pipes[0]);
+        $stdout = (string) stream_get_contents($pipes[1]);
+        $stderr = (string) stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+
+        self::assertSame($exitCode, proc_close($process), $stderr);
+        self::assertSame('', $stdout);
+    }
+
+    public function test_a_worker_under_a_lower_system_ceiling_still_answers_with_frames(): void
+    {
+        $worker = MutantWorker::spawn([
+            PHP_BINARY,
+            '-d', 'max_memory_limit=512M',
+            '-d', 'display_errors=1',
+            $this->repoRoot . '/bin/phel',
+            MutateWorkerCommand::COMMAND_NAME,
+        ]);
+
+        try {
+            self::assertSame(['ok' => true], $worker->request(['type' => MutationRunner::TYPE_LOAD, 'files' => [], 'tests' => []], 60.0));
+            self::assertStringContainsString('max_memory_limit', $worker->readStderr());
+        } finally {
+            $worker->terminate();
+        }
+    }
+
+    /**
+     * @return array<array-key, mixed> one entry per mutant, or `error` when the run stopped
+     */
+    private function runMutants(string $memoryLimit): array
     {
         $script = $this->projectDir . '/run-mutants.php';
         file_put_contents($script, <<<'SCRIPT'
@@ -120,10 +198,12 @@ final class WorkerMemoryLimitTest extends TestCase
 
         use Phel\Mutate\Application\MutantWorker;
         use Phel\Mutate\Application\MutationRunner;
+        use Phel\Mutate\Domain\Exception\WorkerFailedException;
         use Phel\Mutate\Domain\MutantResult;
         use Phel\Mutate\Domain\MutateOptions;
         use Phel\Mutate\Infrastructure\Command\MutateWorkerCommand;
         use Phel\Mutate\MutateFacade;
+        use Phel\Mutate\MutateFactory;
 
         [, $phelBinary, $memoryLimit, $timeoutFactor] = $argv;
         \Phel\Shared\OptimizationLevel::pin(0);
@@ -135,15 +215,18 @@ final class WorkerMemoryLimitTest extends TestCase
         $mutants = $facade->generate($plan, $options);
         $facade->warm($plan);
 
-        $command = [PHP_BINARY, $phelBinary, MutateWorkerCommand::COMMAND_NAME, '--' . MutateWorkerCommand::OPT_MEMORY_LIMIT . '=' . $memoryLimit];
+        $command = [...new MutateFactory()->workerCommand($phelBinary), '--' . MutateWorkerCommand::OPT_MEMORY_LIMIT . '=' . $memoryLimit];
         $runner = new MutationRunner(static fn(): MutantWorker => MutantWorker::spawn($command), $plan->loadOrder, $plan->testNamespaces, (float) $timeoutFactor);
 
-        echo json_encode(array_map(static fn(MutantResult $r): array => [
-            'description' => $r->mutant->description,
-            'verdict' => $r->verdict->value,
-            'detail' => $r->detail,
-            'seconds' => $r->seconds,
-        ], $runner->run($mutants)->results), JSON_THROW_ON_ERROR);
+        try {
+            echo json_encode(array_map(static fn(MutantResult $r): array => [
+                'description' => $r->mutant->description,
+                'verdict' => $r->verdict->value,
+                'detail' => $r->detail,
+            ], $runner->run($mutants)->results), JSON_THROW_ON_ERROR);
+        } catch (WorkerFailedException $e) {
+            echo json_encode(['error' => $e->getMessage()], JSON_THROW_ON_ERROR);
+        }
         SCRIPT);
 
         $stderrFile = $this->projectDir . '/stderr.txt';
@@ -152,7 +235,7 @@ final class WorkerMemoryLimitTest extends TestCase
             escapeshellarg($this->projectDir),
             escapeshellarg($script),
             escapeshellarg($this->repoRoot . '/bin/phel'),
-            escapeshellarg(self::TEST_MEMORY_LIMIT),
+            escapeshellarg($memoryLimit),
             self::TIMEOUT_FACTOR,
             escapeshellarg($stderrFile),
         );
@@ -164,7 +247,6 @@ final class WorkerMemoryLimitTest extends TestCase
         $results = json_decode($text, true, 512, JSON_THROW_ON_ERROR);
         self::assertIsArray($results, $text . "\n" . $stderr);
 
-        /** @var list<array{description: string, verdict: string, detail: ?string, seconds: float}> $results */
         return $results;
     }
 }

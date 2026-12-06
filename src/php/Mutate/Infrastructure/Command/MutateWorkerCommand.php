@@ -25,6 +25,7 @@ use function fclose;
 use function fopen;
 use function fwrite;
 use function is_array;
+use function preg_match;
 use function sprintf;
 
 /**
@@ -65,9 +66,18 @@ final class MutateWorkerCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        // Stdout carries frames only, or the parent reads stray bytes as a
+        // frame header. A PHP notice goes to stderr. What the project or a
+        // mutant prints lands in a buffer that discards it and that project
+        // code cannot end (no PHP_OUTPUT_HANDLER_REMOVABLE); frames are
+        // written to php://stdout, which output buffering never sees.
+        ini_set('display_errors', 'stderr');
+        ob_start(static fn(): string => '', 1, PHP_OUTPUT_HANDLER_STDFLAGS & ~PHP_OUTPUT_HANDLER_REMOVABLE);
+
         // bin/phel lifts the limit; a mutant that allocates without end must die here.
+        // Above a system max_memory_limit PHP warns and uses that ceiling instead.
         $memoryLimit = ScalarCoercion::toString($input->getOption(self::OPT_MEMORY_LIMIT));
-        if (ini_set('memory_limit', $memoryLimit) === false) {
+        if (preg_match('/^[1-9]\d*[KMG]?$/i', $memoryLimit) !== 1 || ini_set('memory_limit', $memoryLimit) === false) {
             StandardError::of($output)->writeln(sprintf('<error>Invalid worker memory limit "%s".</error>', $memoryLimit));
 
             return self::FAILURE;
@@ -78,14 +88,6 @@ final class MutateWorkerCommand extends Command
         if ($stdin === false || $stdout === false) {
             return self::FAILURE;
         }
-
-        // Stdout carries frames only, or the parent reads stray bytes as a
-        // frame header. A PHP notice goes to stderr. What the project or a
-        // mutant prints lands in a buffer that discards it and that project
-        // code cannot end (no PHP_OUTPUT_HANDLER_REMOVABLE); frames are
-        // written to php://stdout, which output buffering never sees.
-        ini_set('display_errors', 'stderr');
-        ob_start(static fn(): string => '', 1, PHP_OUTPUT_HANDLER_STDFLAGS & ~PHP_OUTPUT_HANDLER_REMOVABLE);
 
         $session = $this->getFacade()->createWorkerSession();
         try {

@@ -51,12 +51,7 @@ final class MutateFactory extends AbstractFactory
 
     public function createMutationRunner(MutationPlan $plan, MutateOptions $options): MutationRunner
     {
-        $command = [
-            PHP_BINARY,
-            ...PcovScopeWidener::detect()->iniArguments(),
-            PhelBinaryLocator::locate(),
-            MutateWorkerCommand::COMMAND_NAME,
-        ];
+        $command = $this->workerCommand(PhelBinaryLocator::locate());
 
         return new MutationRunner(
             static fn(): MutantWorker => MutantWorker::spawn($command),
@@ -65,6 +60,19 @@ final class MutateFactory extends AbstractFactory
             $options->timeoutFactor,
             $options->workers,
         );
+    }
+
+    /**
+     * @return list<string> the argv of one `_mutate-worker`, interpreter first
+     */
+    public function workerCommand(string $phelBinary): array
+    {
+        return [
+            PHP_BINARY,
+            ...PcovScopeWidener::detect()->iniArguments(),
+            $phelBinary,
+            MutateWorkerCommand::COMMAND_NAME,
+        ];
     }
 
     public function createProjectWarmer(): ProjectWarmer
