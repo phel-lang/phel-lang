@@ -12,6 +12,8 @@ use PHPUnit\Framework\TestCase;
 
 use function function_exists;
 
+use const PHP_OS_FAMILY;
+
 final class TempDirFinderTest extends TestCase
 {
     #[RunInSeparateProcess]
@@ -38,8 +40,8 @@ final class TempDirFinderTest extends TestCase
     #[RunInSeparateProcess]
     public function test_makes_dir_writable_for_its_owner_when_possible(): void
     {
-        if (!function_exists('posix_geteuid')) {
-            self::markTestSkipped('needs POSIX permissions');
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('Windows has no POSIX mode bits');
         }
 
         $dir = sys_get_temp_dir() . '/phel-unwritable-' . uniqid('', true);
@@ -63,8 +65,8 @@ final class TempDirFinderTest extends TestCase
     #[RunInSeparateProcess]
     public function test_creates_a_missing_dir_for_its_owner_only(): void
     {
-        if (!function_exists('posix_geteuid')) {
-            self::markTestSkipped('needs POSIX permissions');
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('Windows has no POSIX mode bits');
         }
 
         $root = sys_get_temp_dir() . '/phel-new-' . uniqid('', true);
@@ -83,8 +85,8 @@ final class TempDirFinderTest extends TestCase
     #[RunInSeparateProcess]
     public function test_tightens_a_world_writable_dir_it_owns(): void
     {
-        if (!function_exists('posix_geteuid')) {
-            self::markTestSkipped('needs POSIX permissions');
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('Windows has no POSIX mode bits');
         }
 
         $dir = sys_get_temp_dir() . '/phel-open-' . uniqid('', true);

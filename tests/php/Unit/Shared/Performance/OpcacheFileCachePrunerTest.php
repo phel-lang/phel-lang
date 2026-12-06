@@ -94,6 +94,7 @@ final class OpcacheFileCachePrunerTest extends TestCase
 
         $this->plantBin(self::CURRENT_ID, $sourceRoot . '/alive.php');
         $this->plantBin(self::CURRENT_ID, $sourceRoot . '/gone.php');
+        self::assertFileExists($this->cacheDir . '/' . self::CURRENT_ID . $sourceRoot . '/gone.php.bin');
 
         $removed = new OpcacheFileCachePruner($this->fileCache)
             ->pruneOrphanedBins(self::CURRENT_ID, $sourceRoot);
@@ -107,10 +108,15 @@ final class OpcacheFileCachePrunerTest extends TestCase
 
     public function test_pruning_orphaned_bins_removes_the_directories_it_empties(): void
     {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('the POSIX OPcache file cache layout planted here holds a colon, which a Windows directory name cannot');
+        }
+
         $sourceRoot = $this->root . '/tmp';
         mkdir($sourceRoot, 0o755, true);
 
         $this->plantBin(self::CURRENT_ID, $sourceRoot . '/nested/gone.php');
+        self::assertFileExists($this->cacheDir . '/' . self::CURRENT_ID . $sourceRoot . '/nested/gone.php.bin');
 
         new OpcacheFileCachePruner($this->fileCache)->pruneOrphanedBins(self::CURRENT_ID, $sourceRoot);
 

@@ -214,11 +214,9 @@ final class McpConfigInstallerTest extends TestCase
 
     public function test_a_dangling_symlink_is_refused_and_left_alone(): void
     {
-        if (PHP_OS_FAMILY === 'Windows') {
-            self::markTestSkipped('PHP cannot create a symlink to a missing file on Windows');
-        }
-
+        touch($this->projectRoot . '/missing.json');
         symlink($this->projectRoot . '/missing.json', $this->projectRoot . '/.mcp.json');
+        unlink($this->projectRoot . '/missing.json');
 
         try {
             $this->installer->install($this->projectRoot, $this->target('claude'), true);
