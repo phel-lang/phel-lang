@@ -141,3 +141,122 @@
   (is (= 2 (count (next (lazy-seq [0 nil nil])))) "a nil head still counts")
   (is (= 0 (count (next (map identity [1])))) "next of a single element is nil")
   (is (false? (counted? (next (map identity [1 2 3])))) "still not counted in constant time"))
+
+(defn- php-arrays-by-shape []
+  {:list (php-indexed-array 1 2 3)
+   :gaps (php/array_filter (php-indexed-array 1 2 3 4) (fn [x] (even? x)))
+   :string-keys (php-associative-array "k" 1 "l" 2)
+   :keys-out-of-order (php-associative-array 1 :one 0 :zero)
+   :empty (php/array)})
+
+(deftest test-php-array-read-by-position
+  (let [a (php/array_filter (php-indexed-array 1 2 3 4) (fn [x] (even? x)))
+        m (php-associative-array "k" 1 "l" 2)]
+    (is (= 2 (first a)) "first of a PHP array with gaps in its keys")
+    (is (= 4 (second a)) "second of a PHP array with gaps in its keys")
+    (is (= 4 (last a)) "last of a PHP array with gaps in its keys")
+    (is (= 2 (nth a 0)) "nth 0 of a PHP array with gaps in its keys")
+    (is (= 4 (nth a 1)) "nth 1 of a PHP array with gaps in its keys")
+    (is (= :nf (nth a 2 :nf)) "nth past the end of a PHP array with gaps in its keys")
+    (is (= 1 (first m)) "first of an associative PHP array")
+    (is (= 2 (second m)) "second of an associative PHP array")
+    (is (= 2 (last m)) "last of an associative PHP array")
+    (is (= 1 (nth m 0 :nf)) "nth 0 of an associative PHP array")
+    (is (= [2] (vec (next m))) "next of an associative PHP array")
+    (is (= 1 (count (next m))) "count of next of an associative PHP array")
+    (is (= [2] (vec (rest m))) "rest of an associative PHP array")
+    (is (= :one (first (php-associative-array 1 :one 0 :zero)))
+        "first of a PHP array with integer keys out of order follows the array's order")
+    (is (= :zero (last (php-associative-array 1 :one 0 :zero)))
+        "last of a PHP array with integer keys out of order follows the array's order")))
+
+(deftest test-php-array-destructuring-by-position
+  (let [a (php/array_filter (php-indexed-array 1 2 3 4) (fn [x] (even? x)))
+        m (php-associative-array "k" 1 "l" 2)]
+    (is (= [2 4 nil] (let [[x y & r] a] [x y r])) "let binds a PHP array with gaps by position")
+    (is (= [1 2] (let [[x y] m] [x y])) "let binds an associative PHP array by position")
+    (is (= [2 [4]] ((fn [[x & r]] [x (vec r)]) a)) "fn arguments bind a PHP array by position")
+    (is (= [1 2] (loop [[x & r] m
+                        acc     []]
+                   (if (nil? x) acc (recur r (conj acc x)))))
+        "loop walks an associative PHP array by position")))
+
+(deftest test-php-array-readers-agree-with-seq-and-vec
+  (doseq [[shape x] (php-arrays-by-shape)]
+    (is (= (first (seq x)) (first x)) (str "first agrees with seq: " shape))
+    (is (= (last (vec x)) (last x)) (str "last agrees with vec: " shape))
+    (is (= (vec (rest (vec x))) (vec (rest x))) (str "rest agrees with vec: " shape))
+    (dotimes [i 4]
+      (is (= (nth (vec x) i :nf) (nth x i :nf)) (str "nth " i " agrees with vec: " shape)))))
+
+(deftest test-php-list-array-readers
+  (let [x (php-indexed-array 1 2 3)]
+    (is (= 1 (first x)))
+    (is (= 3 (last x)))
+    (is (= 2 (nth x 1)))
+    (is (= [2 3] (next x)) "next of a list PHP array is a vector")
+    (is (vector? (rest x)) "rest of a list PHP array is a vector")))
+
+(deftest test-php-array-tail-is-a-vector
+  (let [m (php-associative-array "k" 1 "l" 2 "m" 3)]
+    (is (= [2 3] (next m)) "next of an associative PHP array")
+    (is (= :vector (type (next m))) "next of an associative PHP array is a vector")
+    (is (= [2 3] (rest m)) "rest of an associative PHP array")
+    (is (= :vector (type (rest m))) "rest of an associative PHP array is a vector")
+    (is (= [3] (next (next m))) "next two steps in")
+    (is (= :vector (type (next (next m)))) "next two steps in is a vector")
+    (is (= :vector (type (rest (rest m)))) "rest two steps in is a vector")
+    (is (= [3] (nthrest m 2)) "nthrest of an associative PHP array")
+    (is (= :vector (type (nthrest m 1))) "nthrest of an associative PHP array is a vector")
+    (is (= [3] (nnext m)) "nnext of an associative PHP array")
+    (is (= :vector (type (let [[_ & r] m] r))) "[a & r] binds a vector")
+    (is (= :vector (type (let [[_ _ & r] m] r))) "[a b & r] binds a vector")
+    (is (nil? (get (rest m) "l")) "the tail keeps no string keys"))
+  (let [one (php-associative-array "k" 1)]
+    (is (= [] (rest one)) "rest of a one-element associative PHP array")
+    (is (vector? (rest one)) "rest of a one-element associative PHP array is a vector")
+    (is (nil? (next one)) "next of a one-element associative PHP array"))
+  (let [a (php/array_filter (php-indexed-array 1 2 3 4 5 6) (fn [x] (even? x)))
+        o (php-associative-array 2 :two 1 :one 0 :zero)]
+    (is (= [4 6] (next a)) "next of a PHP array with gaps in its keys")
+    (is (= :vector (type (rest a))) "rest of a PHP array with gaps in its keys is a vector")
+    (is (= [6] (next (next a))) "next of a PHP array with gaps, two steps in")
+    (is (= [:one :zero] (next o)) "next of a PHP array with integer keys out of order")
+    (is (= :vector (type (rest o))) "rest of a PHP array with integer keys out of order is a vector")
+    (is (= [:zero] (rest (rest o))) "rest of a PHP array with integer keys out of order, two steps in")))
+
+(deftest test-php-array-peek
+  (is (= 4 (peek (php/array_filter (php-indexed-array 1 2 3 4) (fn [x] (even? x)))))
+      "peek of a PHP array with gaps in its keys is its last element")
+  (is (= 2 (peek (php-associative-array "k" 1 "l" 2)))
+      "peek of an associative PHP array is its last value")
+  (is (= :zero (peek (php-associative-array 1 :one 0 :zero)))
+      "peek of a PHP array with integer keys out of order is its last element")
+  (is (nil? (peek (php/array))) "peek of an empty PHP array is nil"))
+
+(deftest test-php-array-pop-removes-the-last-element
+  (let [a        (php/array_filter (php-indexed-array 1 2 3 4) (fn [x] (even? x)))
+        m        (php-associative-array "k" 1 "l" 2)
+        popped-a (pop a)
+        popped-m (pop m)]
+    (is (= 4 popped-a) "pop on a PHP array with gaps returns its last element")
+    (is (= [2] (vec a)) "pop on a PHP array with gaps removes its last element")
+    (is (= 2 popped-m) "pop on an associative PHP array returns its last value")
+    (is (= [1] (vec m)) "pop on an associative PHP array removes its last entry")))
+
+(deftest test-empty-php-array-readers-raise-no-warning
+  (let [notices (atom [])
+        _       (php/set_error_handler
+                 (fn [_ msg _ _]
+                   (swap! notices conj msg)
+                   true))
+        results (try
+                  [(first (php/array))
+                   (next (php/array))
+                   (last (php/array))
+                   (peek (php/array))
+                   (nth (php/array) 0 :nf)
+                   (let [[x] (php/array)] x)]
+                  (finally (php/restore_error_handler)))]
+    (is (= [nil nil nil nil :nf nil] results) "readers of an empty PHP array give nil")
+    (is (= [] @notices) "readers of an empty PHP array raise no warning")))
