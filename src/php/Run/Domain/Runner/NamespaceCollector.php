@@ -13,6 +13,8 @@ use function array_map;
 use function array_unique;
 use function array_values;
 use function realpath;
+use function rtrim;
+use function str_replace;
 use function str_starts_with;
 
 /**
@@ -204,11 +206,7 @@ final readonly class NamespaceCollector
         $testRoots = $this->resolveRoots($testDirectories);
 
         $namespaces = [];
-        fwrite(STDERR, 'I4078 test dirs: ' . json_encode($testDirectories) . ' roots: ' . json_encode($testRoots) . PHP_EOL);
-        foreach ($this->buildFacade->getNamespaceFromDirectories($testDirectories, failOnInvalidNsForm: true) as $i => $info) {
-            if ($i < 3) {
-                fwrite(STDERR, 'I4078 file: ' . json_encode($info->getFile()) . ' under: ' . json_encode($this->isFileUnderAny($info->getFile(), $testRoots)) . PHP_EOL);
-            }
+        foreach ($this->buildFacade->getNamespaceFromDirectories($testDirectories, failOnInvalidNsForm: true) as $info) {
             if ($this->isFileUnderAny($info->getFile(), $testRoots)) {
                 $namespaces[$info->getNamespace()] = true;
             }
@@ -238,6 +236,12 @@ final readonly class NamespaceCollector
      */
     private function isFileUnderAny(string $file, array $roots): bool
     {
-        return array_any($roots, static fn(string $root): bool => $file === $root || str_starts_with($file, $root . '/'));
+        $file = str_replace('\\', '/', $file);
+
+        return array_any($roots, static function (string $root) use ($file): bool {
+            $root = rtrim(str_replace('\\', '/', $root), '/');
+
+            return $file === $root || str_starts_with($file, $root . '/');
+        });
     }
 }
