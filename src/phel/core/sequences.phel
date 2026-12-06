@@ -43,6 +43,10 @@
     (php/instanceof coll PersistentQueue)
     (first coll)
 
+    (php/is_array coll)
+    (let [k (php/array_key_last coll)]
+      (if (php/=== k nil) nil (php/aget coll k)))
+
     :else
     (let [n (count coll)]
       (if (php/=== 0 n)

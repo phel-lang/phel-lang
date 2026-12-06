@@ -7,6 +7,8 @@ namespace Phel\Lang\Generators;
 use Generator;
 use Iterator;
 
+use function count;
+
 /**
  * Multi-source and separator-aware combining generators.
  *
@@ -49,12 +51,12 @@ final class CombineGenerator
     /**
      * Interleaves multiple iterables.
      * Returns elements by taking one from each iterable in turn.
-     * Continues until the first iterable is exhausted, padding others with null.
+     * Stops as soon as any iterable is exhausted, without a partial round.
      *
      * Examples:
      *   interleave([1, 2, 3], ['a', 'b', 'c'])  // => [1, 'a', 2, 'b', 3, 'c']
      *   interleave([1, 2], ['a', 'b'], ['x', 'y'])  // => [1, 'a', 'x', 2, 'b', 'y']
-     *   interleave([1, 2, 3], ['a', 'b'])  // => [1, 'a', 2, 'b', 3, null]
+     *   interleave([1, 2, 3], ['a', 'b'])  // => [1, 'a', 2, 'b']
      *
      * @param mixed ...$iterables The sequences to interleave
      *
@@ -74,18 +76,17 @@ final class CombineGenerator
 
         $iterators = array_map(SequenceGenerator::toIterator(...), $iterables);
 
-        while (true) {
-            foreach ($iterators as $iterator) {
-                if (!$iterator->valid()) {
-                    return;
-                }
-            }
+        if (!self::allIteratorsValid($iterators)) {
+            return;
+        }
 
+        $sources = self::distinct($iterators);
+
+        do {
             foreach ($iterators as $iterator) {
                 yield $iterator->current();
-                $iterator->next();
             }
-        }
+        } while (self::advanceAll($sources));
     }
 
     /**
@@ -135,10 +136,20 @@ final class CombineGenerator
 
         $iterators = array_map(SequenceGenerator::toIterator(...), $iterables);
 
-        while (self::allIteratorsValid($iterators)) {
-            $values = self::extractCurrentValues($iterators);
-            yield $f(...$values);
+        if (!self::allIteratorsValid($iterators)) {
+            return;
         }
+
+        $sources = self::distinct($iterators);
+
+        do {
+            $values = [];
+            foreach ($iterators as $iterator) {
+                $values[] = $iterator->current();
+            }
+
+            yield $f(...$values);
+        } while (self::advanceAll($sources));
     }
 
     /**
@@ -152,20 +163,40 @@ final class CombineGenerator
     }
 
     /**
-     * Extracts current values from all iterators and advances them.
+     * Each iterator once, in order of first appearance. A PHP iterator passed
+     * in two positions is one object: advancing it once per position would
+     * skip elements.
      *
-     * @param Iterator<mixed, mixed>[] $iterators
+     * @param array<Iterator<mixed, mixed>> $iterators
      *
-     * @return list<mixed>
+     * @return array<Iterator<mixed, mixed>>
      */
-    private static function extractCurrentValues(array &$iterators): array
+    private static function distinct(array $iterators): array
     {
-        $values = [];
+        $distinct = [];
         foreach ($iterators as $iterator) {
-            $values[] = $iterator->current();
-            $iterator->next();
+            $distinct[spl_object_id($iterator)] ??= $iterator;
         }
 
-        return $values;
+        return count($distinct) === count($iterators) ? $iterators : array_values($distinct);
+    }
+
+    /**
+     * Moves every iterator to its next element, in order, and stops at the
+     * first one that ends. Called at the start of a round rather than after a
+     * read: advancing a lazy seq realizes its next element.
+     *
+     * @param Iterator<mixed, mixed>[] $iterators
+     */
+    private static function advanceAll(array $iterators): bool
+    {
+        foreach ($iterators as $iterator) {
+            $iterator->next();
+            if (!$iterator->valid()) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }
