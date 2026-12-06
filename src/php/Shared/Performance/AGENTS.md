@@ -23,6 +23,7 @@ Part of the Shared module (`.agnostic-ai/rules/module-shared.md`). Pure or read-
 - `PhelBinaryLocator::locate()`: `SCRIPT_FILENAME`, else `argv[0]`, else repo `bin/phel`, so workers run the parent's code and config. Shared because `RunFactory` and `MutateFactory` may not reach into each other.
 - `CpuCountDetector`: `PHEL_TEST_WORKERS` overrides; else system probes, else 4. `detect()` caps at 8, `detectMax()` does not.
 - `GitChangedFiles::changedFiles()`: uncommitted + untracked; else since the default branch's merge base; or `git diff <ref>`. Throws `GitUnavailableException` outside a repo. Backs `--changed` in `test` and `mutate`.
+- `ExternalProgram` (`@internal`): `run()` starts a program from an argument list, never through a shell, with stderr on the null device and an optional working directory; `isOnPath()` scans `PATH` (plus `PATHEXT` on Windows). Use it for every git or system probe: `2>/dev/null`, `cd dir &&` and `command -v` break under `cmd.exe`.
 
 
 <!-- agnostic-ai:rules:end -->

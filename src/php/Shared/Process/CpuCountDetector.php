@@ -7,15 +7,12 @@ namespace Phel\Shared\Process;
 use InvalidArgumentException;
 use Phel\Shared\EnvVar;
 
-use function fgets;
 use function file_exists;
 use function file_get_contents;
-use function is_resource;
+use function getenv;
 use function is_string;
 use function max;
 use function min;
-use function pclose;
-use function popen;
 use function preg_match_all;
 use function trim;
 
@@ -25,10 +22,11 @@ use function trim;
  *
  * Fallback chain:
  *   1. Env var PHEL_TEST_WORKERS (a positive integer; anything else throws)
- *   2. `nproc` on PATH
- *   3. `sysctl -n hw.ncpu` (macOS/BSD)
- *   4. /proc/cpuinfo line count (Linux without nproc)
- *   5. Hardcoded fallback of 4
+ *   2. Env var NUMBER_OF_PROCESSORS (Windows only, which has no probe below)
+ *   3. `nproc` on PATH
+ *   4. `sysctl -n hw.ncpu` (macOS/BSD)
+ *   5. /proc/cpuinfo line count (Linux without nproc)
+ *   6. Hardcoded fallback of 4
  *
  * `detect()` clamps to {@see DEFAULT_CAP} so default `--parallel=auto`
  * runs stay friendly to laptops and shared CI runners. `detectMax()`
@@ -67,12 +65,18 @@ final class CpuCountDetector
 
     private function detectFromSystem(): int
     {
-        $nproc = $this->parseInt($this->shellOut('nproc 2>/dev/null'));
+        if (PHP_OS_FAMILY === 'Windows') {
+            $processors = $this->parseInt(getenv('NUMBER_OF_PROCESSORS'));
+
+            return $processors !== null && $processors > 0 ? $processors : 4;
+        }
+
+        $nproc = $this->parseInt($this->firstLineOf(['nproc']));
         if ($nproc !== null && $nproc > 0) {
             return $nproc;
         }
 
-        $sysctl = $this->parseInt($this->shellOut('sysctl -n hw.ncpu 2>/dev/null'));
+        $sysctl = $this->parseInt($this->firstLineOf(['sysctl', '-n', 'hw.ncpu']));
         if ($sysctl !== null && $sysctl > 0) {
             return $sysctl;
         }
@@ -85,18 +89,14 @@ final class CpuCountDetector
         return 4;
     }
 
-    private function shellOut(string $command): ?string
+    /**
+     * @param non-empty-list<string> $command
+     */
+    private function firstLineOf(array $command): ?string
     {
-        $handle = @popen($command, 'r');
-        if (!is_resource($handle)) {
-            return null;
-        }
+        $result = ExternalProgram::run($command);
 
-        $out = (string) fgets($handle);
-        pclose($handle);
-
-        $out = trim($out);
-        return $out === '' ? null : $out;
+        return $result[1][0] ?? null;
     }
 
     private function readCpuinfo(): int

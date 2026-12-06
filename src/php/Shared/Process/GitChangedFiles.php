@@ -6,16 +6,14 @@ namespace Phel\Shared\Process;
 
 use function array_merge;
 use function array_unique;
-use function escapeshellarg;
-use function exec;
 use function realpath;
 use function sprintf;
 use function trim;
 
 /**
  * Asks git which files changed, for `phel test --changed` and `phel mutate
- * --changed`. Every call shells out to the `git` on `PATH` inside the
- * project directory; nothing is cached, a run asks once.
+ * --changed`. Every call runs the `git` on `PATH` inside the project
+ * directory; nothing is cached, a run asks once.
  */
 final class GitChangedFiles
 {
@@ -51,7 +49,7 @@ final class GitChangedFiles
 
     private function repositoryRoot(string $projectDir): string
     {
-        [$status, $lines] = $this->git($projectDir, 'rev-parse --show-toplevel');
+        [$status, $lines] = $this->git($projectDir, ['rev-parse', '--show-toplevel']);
         if ($status !== 0 || $lines === []) {
             throw new GitUnavailableException(sprintf(
                 '--changed needs a git repository around %s and `git` on the PATH.',
@@ -75,12 +73,12 @@ final class GitChangedFiles
             throw new GitUnavailableException(sprintf('--changed: invalid ref "%s"; refs must not start with "-".', $ref));
         }
 
-        [$status, $changed] = $this->git($root, 'diff --name-only ' . escapeshellarg($ref) . ' --');
+        [$status, $changed] = $this->git($root, ['diff', '--name-only', $ref, '--']);
         if ($status !== 0) {
             throw new GitUnavailableException(sprintf('git does not know the ref "%s".', $ref));
         }
 
-        [, $untracked] = $this->git($root, 'ls-files --others --exclude-standard');
+        [, $untracked] = $this->git($root, ['ls-files', '--others', '--exclude-standard']);
 
         $files = [];
         foreach (array_unique(array_merge($changed, $untracked)) as $relative) {
@@ -95,7 +93,7 @@ final class GitChangedFiles
     private function mergeBaseWithDefaultBranch(string $root): ?string
     {
         foreach (self::DEFAULT_BRANCH_CANDIDATES as $candidate) {
-            [$status, $lines] = $this->git($root, 'merge-base HEAD ' . escapeshellarg($candidate));
+            [$status, $lines] = $this->git($root, ['merge-base', 'HEAD', $candidate]);
             if ($status === 0 && isset($lines[0]) && trim($lines[0]) !== '') {
                 return trim($lines[0]);
             }
@@ -105,14 +103,12 @@ final class GitChangedFiles
     }
 
     /**
+     * @param list<string> $arguments
+     *
      * @return array{0: int, 1: list<string>} exit status and stdout lines
      */
-    private function git(string $cwd, string $arguments): array
+    private function git(string $cwd, array $arguments): array
     {
-        $output = [];
-        $status = 1;
-        exec(sprintf('cd %s && git %s 2>/dev/null', escapeshellarg($cwd), $arguments), $output, $status);
-
-        return [$status, $output];
+        return ExternalProgram::run(['git', ...$arguments], $cwd) ?? [1, []];
     }
 }

@@ -41,6 +41,7 @@ use Phel\Shared\OptimizationLevel;
 use Phel\Shared\PathContainment;
 use Phel\Shared\PhelProjectDirectory;
 use Phel\Shared\Process\CpuCountDetector;
+use Phel\Shared\Process\ExternalProgram;
 use Phel\Shared\SourceMap\SupersededSourceMaps;
 use Phel\Shared\StandardError;
 use Phel\Shared\VersionFinder;
@@ -242,6 +243,7 @@ final readonly class PublicApiSurface
             FloatFormatter::class,
             NumericOption::class,
             PathContainment::class,
+            ExternalProgram::class,
             SourceMappedErrorHandler::class,
             RegexDelimiter::class,
             ReleaseAnchorList::class,

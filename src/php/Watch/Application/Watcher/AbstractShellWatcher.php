@@ -4,27 +4,23 @@ declare(strict_types=1);
 
 namespace Phel\Watch\Application\Watcher;
 
+use Phel\Shared\Process\ExternalProgram;
 use Phel\Watch\Domain\ClockInterface;
 use Phel\Watch\Domain\FileSystemScannerInterface;
 use Phel\Watch\Domain\FileWatcherInterface;
 use Phel\Watch\Transfer\WatchEvent;
 
 use function array_pop;
-use function escapeshellarg;
 use function explode;
 use function fclose;
 use function feof;
-use function fgets;
 use function fread;
 use function is_resource;
-use function pclose;
-use function popen;
 use function proc_close;
 use function proc_get_status;
 use function proc_open;
 use function proc_terminate;
 use function stream_set_blocking;
-use function trim;
 
 /**
  * Shared plumbing for watchers that shell out to an external binary
@@ -152,15 +148,7 @@ abstract class AbstractShellWatcher implements FileWatcherInterface
 
     final protected static function binaryIsOnPath(string $binary): bool
     {
-        $handle = @popen('command -v ' . escapeshellarg($binary) . ' 2>/dev/null', 'r');
-        if (!is_resource($handle)) {
-            return false;
-        }
-
-        $out = (string) fgets($handle);
-        pclose($handle);
-
-        return trim($out) !== '';
+        return ExternalProgram::isOnPath($binary);
     }
 
     /**
