@@ -91,7 +91,7 @@
         ],
         "phpbench": "./vendor/bin/phpbench run --report=aggregate --ansi",
         "phpbench-base": "./vendor/bin/phpbench run --tag=baseline --report=aggregate --progress=plain --ansi",
-        "phpbench-ref": "./vendor/bin/phpbench run --ref=baseline --report=aggregate --progress=plain --ansi",
+        "phpbench-ref": "./tools/phpbench-ref.sh",
         "phpstan": "./vendor/bin/phpstan --memory-limit=1G",
         "psalm": "./vendor/bin/psalm --no-cache",
         "rector": "./vendor/bin/rector process --dry-run",
