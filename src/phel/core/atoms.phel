@@ -329,8 +329,24 @@ Returns the new value after the swap."
 ;; the tails of `let`, `do` and `if` keeps the body in statement position,
 ;; which the emitter compiles inline. A tail that compiles to a closure as a
 ;; value (`try`, `loop`, `foreach` or a macro call) gets the original
-;; expansion instead, which is faster for those shapes.
+;; expansion instead: binding such a tail to the cell measured about 10% slower
+;; than the original expansion, which needs one closure as well.
 (declare for-reduce-store-body)
+
+(defn- for-reduce-macro-head?
+  "Expand-time helper for `for` `:reduce`: true when `head-sym` resolves to a macro. A head that cannot name a macro, such as `\\Foo.` or `php/aset`, or one that fails to resolve, is not one."
+  [head-sym]
+  (let [head-name (.getName head-sym)]
+    (if (or (php/=== "php" (.getNamespace head-sym))
+            (php/str_starts_with head-name "\\")
+            (php/str_starts_with head-name ".")
+            (php/str_ends_with head-name "."))
+      false
+      (try
+        (let [node (.resolve (GlobalEnvironmentSingleton/getInstance) head-sym (NodeEnvironment/empty))]
+          (and (php/instanceof node GlobalVarNode)
+               (true? (:macro (.getMeta node)))))
+        (catch Throwable _ false)))))
 
 (defn- for-reduce-closure-tail?
   "Expand-time helper for `for` `:reduce`: true when the form led by `head-sym` may compile to a closure in value position."
@@ -339,9 +355,7 @@ Returns the new value after the swap."
     (or (= head-sym 'try)
         (= head-sym 'loop)
         (= head-sym 'foreach)
-        (let [node (.resolve (GlobalEnvironmentSingleton/getInstance) head-sym (NodeEnvironment/empty))]
-          (and (php/instanceof node GlobalVarNode)
-               (true? (:macro (.getMeta node))))))
+        (for-reduce-macro-head? head-sym))
     false))
 
 (defn- for-reduce-store
@@ -349,7 +363,7 @@ Returns the new value after the swap."
   [res-sym form]
   (let [head-sym (if (list? form) (first form) nil)]
     (cond
-      (= head-sym 'let)
+      (and (= head-sym 'let) (vector? (second form)))
       (let [tail-forms (for-reduce-store-body res-sym (nthrest form 2))]
         (if tail-forms `(let ~(second form) ~@tail-forms) nil))
 
@@ -357,13 +371,13 @@ Returns the new value after the swap."
       (let [tail-forms (for-reduce-store-body res-sym (next form))]
         (if tail-forms `(do ~@tail-forms) nil))
 
-      (= head-sym 'if)
+      (and (= head-sym 'if) (or (php/=== 3 (count form)) (php/=== 4 (count form))))
       (let [then-form (for-reduce-store res-sym (first (nthrest form 2)))
             else-form (for-reduce-store res-sym (first (nthrest form 3)))]
         (if (and then-form else-form) `(if ~(second form) ~then-form ~else-form) nil))
 
-      (for-reduce-closure-tail? head-sym) nil
-      :else                               `(php/aset ~res-sym 0 ~form))))
+      (for-reduce-closure-tail? head-sym)                                           nil
+      :else                                                                         `(php/aset ~res-sym 0 ~form))))
 
 (defn- for-reduce-store-body
   "Expand-time helper for `for` `:reduce`: keeps the leading `forms` as statements and stores the last, or returns nil like `for-reduce-store`."

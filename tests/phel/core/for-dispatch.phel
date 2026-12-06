@@ -1,5 +1,5 @@
 (ns phel-test.core.for-dispatch
-  (:require phel.test :refer [deftest is]))
+  (:require phel.test :refer [deftest is thrown?]))
 
 ;; Pins the whole `for` surface before its accumulator changes: every verb,
 ;; every modifier, nesting, the `:reduce` path, and the result type.
@@ -59,7 +59,48 @@
   (is (= 6 (for [x :in [1 2 3] :reduce [acc 0]] (try (+ acc x) (catch Exception e acc))))
       ":reduce with a try tail")
   (is (= 6 (for [x :in [1 2 3] :reduce [acc 0]] (when (pos? x) (+ acc x))))
-      ":reduce with a macro tail"))
+      ":reduce with a macro tail")
+  (is (= 5 (for [x :in [1 2 3] :reduce [acc 0]] (if (odd? x) (+ acc x) (when (pos? x) (+ acc 1)))))
+      ":reduce with an if tail whose else branch is a macro call")
+  (is (= 3 (for [x :in [1 2] :reduce [acc 0]] (if (odd? x) (let [y (\ArrayObject. (php/array x))] (+ acc (count y))) (+ acc 2))))
+      ":reduce with a constructor inside a let tail"))
+
+(deftest test-reduce-constructor-tails
+  (is (php/instanceof (for [x :in [1 2] :reduce [acc 0]] (\stdClass.)) \stdClass) "a backslash constructor")
+  (is (= 2 (php/count (for [x :in [1 2] :reduce [acc 0]] (\ArrayObject. (php/array x x))))) "a constructor with arguments")
+  (is (php/instanceof (for [x :in [1 2] :reduce [acc 0]] (\Phel\Lang\Hasher.)) \Phel\Lang\Hasher) "a namespaced constructor")
+  (is (php/instanceof (for [x :in [1 2] :reduce [acc 0]] (if (odd? x) acc (\stdClass.))) \stdClass) "a constructor in an if tail")
+  (is (php/instanceof (for [x :in [1 2] :reduce [acc 0]] (let [y x] (\stdClass.))) \stdClass) "a constructor in a let tail"))
+
+(deftest test-reduce-malformed-tails-still-fail
+  (is (thrown? Exception (eval '(for [x :in [1 2] :reduce [acc 0]] (if (odd? x) 1 2 3)))) "an if with too many forms")
+  (is (thrown? Exception (eval '(for [x :in [1 2] :reduce [acc 0]] (if (odd? x))))) "an if with no branch")
+  (is (thrown? Exception (eval '(for [x :in [1 2] :reduce [acc 0]] (let)))) "a let with no bindings"))
+
+;; A `:reduce` body that compiles inline writes to an outer PHP array the way
+;; `dofor` does. A body whose tail needs a closure (`when`, `try`, `loop`)
+;; still runs inside one, which copies the array, as on earlier versions.
+(deftest test-reduce-writes-to-an-outer-php-array
+  (is (= 3 (let [arr (php/array)]
+             (for [x :in [0 1 2] :reduce [acc 0]] (php/apush arr x) (+ acc x))
+             (php/count arr)))
+      "an inline body pushes onto the outer array")
+  (is (= 3 (let [arr (php/array)]
+             (for [x :in [0 1 2] :reduce [acc 0]] (php/aset arr x x) (+ acc x))
+             (php/count arr)))
+      "an inline body sets keys on the outer array")
+  (is (= 0 (let [arr (php/array 1 2 3)]
+             (for [x :in [0 1 2] :reduce [acc 0]] (php/aunset arr x) (+ acc x))
+             (php/count arr)))
+      "an inline body unsets keys on the outer array")
+  (is (= 0 (let [arr (php/array)]
+             (for [x :in [0 1 2] :reduce [acc 0]] (php/apush arr x) (when true (+ acc x)))
+             (php/count arr)))
+      "a body with a macro tail writes to a copy")
+  (is (= 3 (let [arr (php/array 1 2 3)]
+             (for [x :in [0 1 2] :reduce [acc 0]] (php/aunset arr x) (try (+ acc x) (catch Exception e acc)))
+             (php/count arr)))
+      "a body with a try tail unsets on a copy"))
 
 (deftest test-result-type
   (is (vector? (for [x :in [1 2]] x)) "the collecting form returns a vector")
