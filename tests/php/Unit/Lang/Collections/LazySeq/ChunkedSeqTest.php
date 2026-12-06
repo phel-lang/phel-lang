@@ -265,7 +265,9 @@ final class ChunkedSeqTest extends TestCase
         $peakRise = memory_get_peak_usage() - $before;
 
         $this->assertSame(100_000, $chunkedSeq?->count());
-        $this->assertLessThan(3_145_728, $peakRise);
+        // Windows rounds a block above 2 MiB up to a multiple of 2 MiB (zend_mm_alloc_huge), so one full block counts as 4 MiB there.
+        $limit = PHP_OS_FAMILY === 'Windows' ? 6_291_456 : 3_145_728;
+        $this->assertLessThan($limit, $peakRise);
     }
 
     public function test_from_array_held_last_chunk_keeps_no_more_than_its_block(): void
