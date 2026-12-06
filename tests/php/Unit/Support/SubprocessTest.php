@@ -12,7 +12,9 @@ use RuntimeException;
 use function hrtime;
 use function posix_kill;
 use function preg_match;
+use function sprintf;
 use function str_repeat;
+
 use function usleep;
 
 use const PHP_BINARY;
@@ -30,6 +32,7 @@ final class SubprocessTest extends TestCase
 
     public function test_it_feeds_stdin_larger_than_a_pipe_holds(): void
     {
+        $this->skipLargeStdinOnWindows();
         $result = Subprocess::run([PHP_BINARY, '-r', 'echo strlen(stream_get_contents(STDIN));'], stdin: str_repeat('x', 1_048_576));
 
         self::assertSame(0, $result->exitCode, $result->stderr);
@@ -53,25 +56,35 @@ final class SubprocessTest extends TestCase
         self::assertStringContainsString('Timed out after 5s running: ' . PHP_BINARY . ' -r', $message);
         self::assertStringContainsString("--- stderr ---\nwaiting\n", $message);
         self::assertSame(1, preg_match('/--- stdout ---\n(\d+)\n/', $message, $matches), $message);
-        $this->assertProcessEnds((int) $matches[1], 'the hung child');
+        self::assertFalse(posix_kill((int) $matches[1], 0), 'the hung child is still running');
     }
 
     #[RequiresPhpExtension('posix')]
-    #[RequiresPhpExtension('pcntl')]
     public function test_what_the_hung_child_started_is_killed_too(): void
     {
+        $lock = (string) tempnam(sys_get_temp_dir(), 'phel-subprocess-lock-');
+        $worker = sprintf('$f = fopen(%s, "c"); flock($f, LOCK_EX); echo "locked\n"; sleep(600);', var_export($lock, true));
         $message = $this->timeoutMessage([
             PHP_BINARY,
             '-r',
-            '$worker = proc_open([PHP_BINARY, "-r", "sleep(600);"], [], $pipes); echo proc_get_status($worker)["pid"], "\n"; sleep(600);',
+            sprintf('proc_open([PHP_BINARY, "-r", %s], [], $pipes); sleep(600);', var_export($worker, true)),
         ]);
 
-        self::assertSame(1, preg_match('/--- stdout ---\n(\d+)\n/', $message, $matches), $message);
-        $this->assertProcessEnds((int) $matches[1], 'the worker the hung child started');
+        self::assertStringContainsString("--- stdout ---\nlocked\n", $message, 'the worker took its lock before the limit');
+        $handle = fopen($lock, 'c');
+        self::assertIsResource($handle);
+        for ($attempt = 0; $attempt < 100 && !flock($handle, LOCK_EX | LOCK_NB); ++$attempt) {
+            usleep(50_000);
+        }
+
+        self::assertTrue(flock($handle, LOCK_EX | LOCK_NB), 'the worker the hung child started still holds its lock');
+        fclose($handle);
+        unlink($lock);
     }
 
     public function test_the_limit_covers_a_child_that_does_not_read_its_stdin(): void
     {
+        $this->skipLargeStdinOnWindows();
         $message = $this->timeoutMessage([PHP_BINARY, '-r', 'sleep(600); stream_get_contents(STDIN);'], str_repeat('x', 1_048_576));
 
         self::assertStringContainsString('Timed out after 5s', $message);
@@ -82,6 +95,19 @@ final class SubprocessTest extends TestCase
         $message = $this->timeoutMessage([PHP_BINARY, '-r', 'fclose(STDOUT); fclose(STDERR); sleep(600);']);
 
         self::assertStringContainsString('Timed out after 5s', $message);
+    }
+
+    public function test_stdin_is_still_written_after_the_child_closes_its_output(): void
+    {
+        $this->skipLargeStdinOnWindows();
+        $marker = (string) tempnam(sys_get_temp_dir(), 'phel-subprocess-stdin-');
+        $code = sprintf('fclose(STDOUT); fclose(STDERR); file_put_contents(%s, strlen(stream_get_contents(STDIN)));', var_export($marker, true));
+
+        $result = Subprocess::run([PHP_BINARY, '-r', $code], stdin: str_repeat('x', 1_048_576), timeoutSeconds: 60.0);
+
+        self::assertSame(0, $result->exitCode);
+        self::assertSame('1048576', file_get_contents($marker));
+        unlink($marker);
     }
 
     /**
@@ -101,13 +127,10 @@ final class SubprocessTest extends TestCase
         self::fail('a hung child must not return');
     }
 
-    private function assertProcessEnds(int $pid, string $what): void
+    private function skipLargeStdinOnWindows(): void
     {
-        // A killed process whose parent died stays a zombie until init reaps it.
-        for ($attempt = 0; $attempt < 100 && posix_kill($pid, 0); ++$attempt) {
-            usleep(50_000);
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('A write to a full stdin pipe can block past the limit on Windows.');
         }
-
-        self::assertFalse(posix_kill($pid, 0), $what . ' is still running');
     }
 }

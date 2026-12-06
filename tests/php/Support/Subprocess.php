@@ -6,7 +6,10 @@ namespace PhelTest\Support;
 
 use RuntimeException;
 
+use function array_reverse;
+use function array_shift;
 use function array_values;
+use function exec;
 use function fclose;
 use function feof;
 use function fread;
@@ -18,6 +21,7 @@ use function intdiv;
 use function is_array;
 use function is_resource;
 use function posix_kill;
+use function preg_match;
 use function proc_close;
 use function proc_get_status;
 use function proc_open;
@@ -29,7 +33,6 @@ use function substr;
 use function substr_count;
 use function usleep;
 
-use const PHP_BINARY;
 use const PHP_OS_FAMILY;
 
 /**
@@ -42,9 +45,6 @@ use const PHP_OS_FAMILY;
 final readonly class Subprocess
 {
     private const int SIGKILL = 9;
-
-    /** Puts the child in a process group of its own, so a timeout can stop what it started too. */
-    private const string GROUP_LEADER = 'posix_setpgid(0, 0); pcntl_exec("/bin/sh", ["-c", "exec \"\$@\"", "sh", ...array_slice($argv, 1)]);';
 
     private function __construct(
         public int $exitCode,
@@ -75,9 +75,7 @@ final readonly class Subprocess
             $descriptors[0] = ['pipe', 'r'];
         }
 
-        $ownGroup = self::canLeadAGroup();
-        $launched = $ownGroup ? [PHP_BINARY, '-r', self::GROUP_LEADER, '--', ...(is_array($command) ? $command : ['/bin/sh', '-c', $command])] : $command;
-        $process = proc_open($launched, $descriptors, $pipes, $cwd, $env);
+        $process = proc_open($command, $descriptors, $pipes, $cwd, $env);
         if (!is_resource($process)) {
             throw new RuntimeException('proc_open failed for: ' . self::describe($command));
         }
@@ -106,7 +104,8 @@ final readonly class Subprocess
                 $stdinPipe = null;
             }
 
-            if ($open === []) {
+            $writing = is_resource($stdinPipe) && $pending !== '';
+            if ($open === [] && !$writing) {
                 $status = proc_get_status($process);
                 if (!$status['running']) {
                     $exitStatus = $status;
@@ -119,7 +118,7 @@ final readonly class Subprocess
             }
 
             $read = array_values($open);
-            $write = is_resource($stdinPipe) && $pending !== '' ? [$stdinPipe] : null;
+            $write = $writing ? [$stdinPipe] : null;
             $except = null;
             $microseconds = intdiv($remaining, 1000);
             if (stream_select($read, $write, $except, intdiv($microseconds, 1_000_000), $microseconds % 1_000_000) === false) {
@@ -155,7 +154,7 @@ final readonly class Subprocess
                 fclose($pipe);
             }
 
-            self::kill($process, $ownGroup);
+            self::killTree($process);
             proc_close($process);
 
             throw new RuntimeException(sprintf(
@@ -177,19 +176,35 @@ final readonly class Subprocess
         return new self($exitCode, $output[1], $output[2]);
     }
 
-    private static function canLeadAGroup(): bool
-    {
-        return PHP_OS_FAMILY !== 'Windows' && function_exists('posix_setpgid') && function_exists('pcntl_exec');
-    }
-
     /**
+     * Kills the child's descendants, deepest first, then the child: a test runner's Ctrl-C still
+     * reaches them all because they stay in its process group. Windows only stops the direct child.
+     *
      * @param resource $process
      */
-    private static function kill($process, bool $ownGroup): void
+    private static function killTree($process): void
     {
-        $pid = proc_get_status($process)['pid'];
-        if ($ownGroup) {
-            posix_kill(-$pid, self::SIGKILL);
+        if (PHP_OS_FAMILY !== 'Windows' && function_exists('posix_kill')) {
+            $children = [];
+            exec('ps -A -o pid= -o ppid=', $rows);
+            foreach ($rows as $row) {
+                if (preg_match('/^\s*(\d+)\s+(\d+)\s*$/', $row, $match) === 1) {
+                    $children[(int) $match[2]][] = (int) $match[1];
+                }
+            }
+
+            $descendants = [];
+            $queue = [proc_get_status($process)['pid']];
+            while ($queue !== []) {
+                foreach ($children[array_shift($queue)] ?? [] as $child) {
+                    $descendants[] = $child;
+                    $queue[] = $child;
+                }
+            }
+
+            foreach (array_reverse($descendants) as $pid) {
+                posix_kill($pid, self::SIGKILL);
+            }
         }
 
         proc_terminate($process, self::SIGKILL);
