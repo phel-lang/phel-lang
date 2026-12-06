@@ -164,6 +164,7 @@ Commands and tests:
 - Test output: `thrown-with-msg?` accepts a regex, an exception outside `is` counts as an error, parallel and serial JUnit match, machine output keeps status on stderr, and mutation workers no longer hang. (#3813 #3537 #3627 #3642 #3525 #3526 #3696)
 - `phel test`, `phel bench` and `phel mutate` without paths fail with the file and its error when a file in the test directories has an `ns` form that does not compile, also under `--ns` or `--changed`. (#3992)
 - Windows: `phel test` with no path finds the tests in the test directories, `phel mutate` without test paths selects the tests in the test directories, and `phel lint --format=github` names files relative to the working directory. On every OS, `phel test --coverage` reports only files inside a source directory: `src` does not include `src-extra`. (#4078 #4090)
+- `phel mutate` caps each worker at 3 GB of memory. A mutant that builds a collection without end stops at the cap and is scored killed (or a timeout, if its deadline comes first), and a fresh worker takes the next mutant, instead of the run using up the machine's memory. (#4094)
 
 Editors and diagnostics:
 

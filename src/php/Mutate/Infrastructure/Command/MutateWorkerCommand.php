@@ -8,21 +8,26 @@ use Gacela\Framework\ServiceResolver\ServiceMap;
 use Gacela\Framework\ServiceResolverAwareTrait;
 use Phel\Mutate\Application\MutantWorkerSession;
 use Phel\Mutate\Application\MutationRunner;
+use Phel\Mutate\Domain\MemoryLimit;
 use Phel\Mutate\Domain\TestsByLine;
 use Phel\Mutate\MutateConfig;
 use Phel\Mutate\MutateFacade;
 use Phel\Mutate\MutateFactory;
 use Phel\Shared\Process\WorkerFrame;
 use Phel\Shared\ScalarCoercion;
+use Phel\Shared\StandardError;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
 use function fclose;
 use function fopen;
 use function fwrite;
+use function ini_get;
 use function is_array;
+use function sprintf;
 
 /**
  * Hidden subcommand: the `phel mutate` worker. Lives for the whole run and
@@ -50,21 +55,18 @@ final class MutateWorkerCommand extends Command
 
     public const string COMMAND_NAME = '_mutate-worker';
 
+    public const string OPT_MEMORY_LIMIT = 'memory-limit';
+
     protected function configure(): void
     {
         $this->setName(self::COMMAND_NAME)
             ->setDescription('Internal: mutation-testing worker. Not for direct use.')
-            ->setHidden(true);
+            ->setHidden(true)
+            ->addOption(self::OPT_MEMORY_LIMIT, null, InputOption::VALUE_REQUIRED, 'memory_limit for this worker.', MutateConfig::WORKER_MEMORY_LIMIT);
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $stdin = fopen('php://stdin', 'rb');
-        $stdout = fopen('php://stdout', 'wb');
-        if ($stdin === false || $stdout === false) {
-            return self::FAILURE;
-        }
-
         // Stdout carries frames only, or the parent reads stray bytes as a
         // frame header. A PHP notice goes to stderr. What the project or a
         // mutant prints lands in a buffer that discards it and that project
@@ -72,6 +74,23 @@ final class MutateWorkerCommand extends Command
         // written to php://stdout, which output buffering never sees.
         ini_set('display_errors', 'stderr');
         ob_start(static fn(): string => '', 1, PHP_OUTPUT_HANDLER_STDFLAGS & ~PHP_OUTPUT_HANDLER_REMOVABLE);
+
+        // bin/phel lifts the limit; a mutant that allocates without end must die here.
+        // PHP clamps a value above max_memory_limit in name only (the old limit
+        // stays in force), so ask for no more than that ceiling.
+        $memoryLimit = ScalarCoercion::toString($input->getOption(self::OPT_MEMORY_LIMIT));
+        if (MemoryLimit::bytes($memoryLimit) === null
+            || ini_set('memory_limit', (string) MemoryLimit::ceiling($memoryLimit, ini_get('max_memory_limit'))) === false) {
+            StandardError::of($output)->writeln(sprintf('<error>Invalid worker memory limit "%s".</error>', $memoryLimit));
+
+            return self::FAILURE;
+        }
+
+        $stdin = fopen('php://stdin', 'rb');
+        $stdout = fopen('php://stdout', 'wb');
+        if ($stdin === false || $stdout === false) {
+            return self::FAILURE;
+        }
 
         $session = $this->getFacade()->createWorkerSession();
         try {
