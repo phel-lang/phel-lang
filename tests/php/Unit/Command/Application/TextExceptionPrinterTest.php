@@ -20,6 +20,7 @@ use Phel\Shared\ColorStyleInterface;
 use Phel\Shared\Munge;
 use Phel\Shared\Parser\ReadModel\CodeSnippet;
 use Phel\Shared\Printer\Printer;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use stdClass;
@@ -80,6 +81,74 @@ MSG;
         $exceptionPrinter = $this->createPrinter();
 
         self::assertSame($expectedOutput, $exceptionPrinter->getExceptionString($exception, $codeSnippet));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideMultiLineSnippetEndings(): iterable
+    {
+        yield 'lf' => ["(do\n  (foo unknown)\n  (bar))"];
+        yield 'crlf' => ["(do\r\n  (foo unknown)\r\n  (bar))"];
+        yield 'mixed' => ["(do\r\n  (foo unknown)\n  (bar))"];
+    }
+
+    #[DataProvider('provideMultiLineSnippetEndings')]
+    public function test_exception_string_numbers_each_line_whatever_its_ending(string $code): void
+    {
+        $file = 'example-file.phel';
+
+        $codeSnippet = new CodeSnippet(
+            startLocation: new SourceLocation($file, line: 1, column: 0),
+            endLocation: new SourceLocation($file, line: 3, column: 8),
+            code: $code,
+        );
+
+        $type = $this->createStub(AbstractType::class);
+        $type->method('getStartLocation')->willReturn(new SourceLocation($file, line: 2, column: 7));
+        $type->method('getEndLocation')->willReturn(new SourceLocation($file, line: 2, column: 14));
+
+        $exception = AnalyzerException::withLocation('.', $type);
+
+        $expectedOutput = <<<'MSG'
+[PHEL007] .
+in example-file.phel:2
+
+1| (do
+2|   (foo unknown)
+          ^^^^^^^
+3|   (bar))
+
+MSG;
+
+        $output = $this->createPrinter()->getExceptionString($exception, $codeSnippet);
+
+        self::assertStringNotContainsString("\r", str_replace(PHP_EOL, '', $output));
+        self::assertSame(preg_replace('/\r\n|\n/', PHP_EOL, $expectedOutput), $output);
+    }
+
+    public function test_a_lone_carriage_return_inside_a_string_stays_in_its_row(): void
+    {
+        $file = 'example-file.phel';
+
+        $codeSnippet = new CodeSnippet(
+            startLocation: new SourceLocation($file, line: 1, column: 0),
+            endLocation: new SourceLocation($file, line: 1, column: 20),
+            code: "(foo \"a\rb\" unknown)",
+        );
+
+        $type = $this->createStub(AbstractType::class);
+        $type->method('getStartLocation')->willReturn(new SourceLocation($file, line: 1, column: 12));
+        $type->method('getEndLocation')->willReturn(new SourceLocation($file, line: 1, column: 19));
+
+        $exception = AnalyzerException::withLocation('.', $type);
+
+        $expectedOutput = '[PHEL007] .' . PHP_EOL
+            . 'in example-file.phel:1' . PHP_EOL . PHP_EOL
+            . "1| (foo \"a\rb\" unknown)" . PHP_EOL
+            . str_repeat(' ', 15) . '^^^^^^^' . PHP_EOL;
+
+        self::assertSame($expectedOutput, $this->createPrinter()->getExceptionString($exception, $codeSnippet));
     }
 
     public function test_user_facing_trace_maps_phel_frames_and_collapses_internal_ones(): void
