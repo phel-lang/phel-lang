@@ -10,21 +10,45 @@ use Phel\Compiler\CompilerFacade;
 use Phel\Compiler\Infrastructure\GlobalEnvironmentSingleton;
 use Phel\Lang\Symbol;
 use Phel\Shared\CompileOptions;
+use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
+use Throwable;
 
 final class StaticTypeCheckerTest extends TestCase
 {
+    use RemoveDirTrait;
+
+    private static string $projectDir;
+
     private CompilerFacade $compilerFacade;
 
     public static function setUpBeforeClass(): void
     {
+        self::$projectDir = sys_get_temp_dir() . '/phel-static-type-checker-' . uniqid();
+        mkdir(self::$projectDir);
+
+        try {
+            Phel::bootstrap(self::$projectDir);
+            Symbol::resetGen();
+            GlobalEnvironmentSingleton::initializeNew();
+            new BuildFacade()->compileFile(
+                __DIR__ . '/../../../../../../src/phel/core.phel',
+                self::$projectDir . '/core.php',
+            );
+        } catch (Throwable $throwable) {
+            self::tearDownAfterClass();
+
+            throw $throwable;
+        }
+    }
+
+    public static function tearDownAfterClass(): void
+    {
         Phel::bootstrap(__DIR__);
-        Symbol::resetGen();
-        GlobalEnvironmentSingleton::initializeNew();
-        new BuildFacade()->compileFile(
-            __DIR__ . '/../../../../../../src/phel/core.phel',
-            tempnam(sys_get_temp_dir(), 'phel-core'),
-        );
+        $projectDir = self::$projectDir;
+        self::removeDirTree($projectDir);
+        // The build cache saves its index at shutdown, which recreates the dir.
+        register_shutdown_function(static fn() => self::removeDirTree($projectDir));
     }
 
     protected function setUp(): void
