@@ -23,6 +23,18 @@ trait RemoveDirTrait
 {
     private function removeDir(string $dir): void
     {
+        self::removeDirTree($dir);
+    }
+
+    // A build cache defers its index save to shutdown, which recreates the dir.
+    private function removeDirNowAndAtShutdown(string $dir): void
+    {
+        self::removeDirTree($dir);
+        register_shutdown_function(static fn() => self::removeDirTree($dir));
+    }
+
+    private static function removeDirTree(string $dir): void
+    {
         if (!is_dir($dir)) {
             return;
         }
@@ -38,19 +50,12 @@ trait RemoveDirTrait
 
             $path = $dir . '/' . $entry;
             if (is_dir($path) && !is_link($path)) {
-                $this->removeDir($path);
+                self::removeDirTree($path);
             } else {
                 @unlink($path);
             }
         }
 
         @rmdir($dir);
-    }
-
-    // A build cache defers its index save to shutdown, which recreates the dir.
-    private function removeDirNowAndAtShutdown(string $dir): void
-    {
-        $this->removeDir($dir);
-        register_shutdown_function(fn() => $this->removeDir($dir));
     }
 }

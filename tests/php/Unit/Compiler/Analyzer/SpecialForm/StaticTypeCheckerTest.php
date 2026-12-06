@@ -4,19 +4,20 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Compiler\Analyzer\SpecialForm;
 
-use FilesystemIterator;
 use Phel;
 use Phel\Build\BuildFacade;
 use Phel\Compiler\CompilerFacade;
 use Phel\Compiler\Infrastructure\GlobalEnvironmentSingleton;
 use Phel\Lang\Symbol;
 use Phel\Shared\CompileOptions;
+use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
-use RecursiveDirectoryIterator;
-use RecursiveIteratorIterator;
+use Throwable;
 
 final class StaticTypeCheckerTest extends TestCase
 {
+    use RemoveDirTrait;
+
     private static string $projectDir;
 
     private CompilerFacade $compilerFacade;
@@ -25,22 +26,29 @@ final class StaticTypeCheckerTest extends TestCase
     {
         self::$projectDir = sys_get_temp_dir() . '/phel-static-type-checker-' . uniqid();
         mkdir(self::$projectDir);
-        Phel::bootstrap(self::$projectDir);
-        Symbol::resetGen();
-        GlobalEnvironmentSingleton::initializeNew();
-        new BuildFacade()->compileFile(
-            __DIR__ . '/../../../../../../src/phel/core.phel',
-            self::$projectDir . '/core.php',
-        );
+
+        try {
+            Phel::bootstrap(self::$projectDir);
+            Symbol::resetGen();
+            GlobalEnvironmentSingleton::initializeNew();
+            new BuildFacade()->compileFile(
+                __DIR__ . '/../../../../../../src/phel/core.phel',
+                self::$projectDir . '/core.php',
+            );
+        } catch (Throwable $throwable) {
+            self::tearDownAfterClass();
+
+            throw $throwable;
+        }
     }
 
     public static function tearDownAfterClass(): void
     {
         Phel::bootstrap(__DIR__);
         $projectDir = self::$projectDir;
-        self::removeProjectDir($projectDir);
+        self::removeDirTree($projectDir);
         // The build cache saves its index at shutdown, which recreates the dir.
-        register_shutdown_function(static fn() => self::removeProjectDir($projectDir));
+        register_shutdown_function(static fn() => self::removeDirTree($projectDir));
     }
 
     protected function setUp(): void
@@ -255,22 +263,5 @@ final class StaticTypeCheckerTest extends TestCase
         } finally {
             BuildFacade::disableBuildMode();
         }
-    }
-
-    private static function removeProjectDir(string $dir): void
-    {
-        if (!is_dir($dir)) {
-            return;
-        }
-
-        $entries = new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
-            RecursiveIteratorIterator::CHILD_FIRST,
-        );
-        foreach ($entries as $entry) {
-            $entry->isDir() && !$entry->isLink() ? @rmdir($entry->getPathname()) : @unlink($entry->getPathname());
-        }
-
-        @rmdir($dir);
     }
 }

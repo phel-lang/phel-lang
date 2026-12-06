@@ -24,7 +24,11 @@
 (deftest test-each-fixture-runs-around-test-body
   (swap! events conj :body-1)
   (is (= [:each-before :body-1] (take-last 2 @events))
-      ":each fixture opened right before the body"))
+      ":each fixture opened right before the body")
+  (is (= :once-before (first @events))
+      ":once fixture opened before any test")
+  (is (= 1 (count (filter #(= :once-before %) @events)))
+      ":once fixture fires exactly once per namespace"))
 
 (deftest test-fixtures-wrap-a-nested-run-in-order
   (reset! phel-test.fixtures.use-fixtures-tests/events [])
