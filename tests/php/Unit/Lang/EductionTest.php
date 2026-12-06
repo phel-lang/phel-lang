@@ -14,7 +14,7 @@ final class EductionTest extends TestCase
 {
     public function test_one_step_that_expands_to_many_items_drains_in_linear_time(): void
     {
-        $eduction = new Eduction(self::expandTo(50_000), [1]);
+        $eduction = new Eduction($this->expandTo(50_000), [1]);
 
         $start = hrtime(true);
         $count = 0;
@@ -30,7 +30,7 @@ final class EductionTest extends TestCase
 
     public function test_items_keep_their_order_and_each_step_numbers_its_keys_from_zero(): void
     {
-        $eduction = new Eduction(self::expandTo(2), ['a', 'b']);
+        $eduction = new Eduction($this->expandTo(2), ['a', 'b']);
 
         $pairs = [];
         foreach ($eduction as $key => $value) {
@@ -50,7 +50,7 @@ final class EductionTest extends TestCase
             }
         })();
 
-        $eduction = new Eduction(self::compose(self::expandTo(2), self::takeItems(3)), $source);
+        $eduction = new Eduction($this->compose($this->expandTo(2), $this->takeItems(3)), $source);
 
         self::assertSame(['a1', 'a2', 'b1'], iterator_to_array($eduction, false));
         self::assertSame(['a', 'b'], $read);
@@ -58,7 +58,7 @@ final class EductionTest extends TestCase
 
     public function test_completion_step_items_are_yielded_last(): void
     {
-        $eduction = new Eduction(self::pairUp(), [1, 2, 3]);
+        $eduction = new Eduction($this->pairUp(), [1, 2, 3]);
 
         self::assertSame([[1, 2], [3]], iterator_to_array($eduction, false));
     }
@@ -66,7 +66,7 @@ final class EductionTest extends TestCase
     /**
      * @return callable(callable): callable
      */
-    private static function expandTo(int $n): callable
+    private function expandTo(int $n): callable
     {
         return static fn(callable $rf): callable => static function (mixed ...$args) use ($rf, $n): mixed {
             if (count($args) < 2) {
@@ -88,7 +88,7 @@ final class EductionTest extends TestCase
     /**
      * @return callable(callable): callable
      */
-    private static function takeItems(int $n): callable
+    private function takeItems(int $n): callable
     {
         return static function (callable $rf) use ($n): callable {
             $left = $n;
@@ -109,7 +109,7 @@ final class EductionTest extends TestCase
     /**
      * @return callable(callable): callable
      */
-    private static function pairUp(): callable
+    private function pairUp(): callable
     {
         return static function (callable $rf): callable {
             $pending = [];
@@ -145,7 +145,7 @@ final class EductionTest extends TestCase
     /**
      * @return callable(callable): callable
      */
-    private static function compose(callable $outer, callable $inner): callable
+    private function compose(callable $outer, callable $inner): callable
     {
         return static fn(callable $rf): callable => $outer($inner($rf));
     }
