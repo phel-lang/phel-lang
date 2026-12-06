@@ -211,6 +211,23 @@ final class MutateCommandTest extends TestCase
         self::assertStringContainsString('not green', $output);
     }
 
+    public function test_an_excluded_tag_leaves_its_tests_out_of_the_baseline_and_the_mutants(): void
+    {
+        $this->writeSource("(ns app.calc)\n\n(defn add [a b]\n  (+ a b))\n");
+        $this->writeTests(
+            "(ns app.calc-test\n  (:require phel.test :refer [deftest is])\n  (:require app.calc :as calc))\n\n"
+            . "(deftest add-of-zeros\n  (is (= 0 (calc/add 0 0))))\n\n"
+            . "(deftest ^:slow add-is-wrong\n  (is (= 4 (calc/add 1 2))))\n\n"
+            . "(deftest ^:slow add-catches-the-mutant\n  (is (= 3 (calc/add 1 2))))\n",
+        );
+
+        [$exitCode, $output] = $this->runPhelMutate(['--exclude=slow', '--only=arith']);
+
+        self::assertSame(0, $exitCode, $output);
+        self::assertStringNotContainsString('not green', $output);
+        self::assertStringContainsString('Survived: 1', $output);
+    }
+
     public function test_a_mutant_that_never_terminates_is_a_timeout_not_a_hang(): void
     {
         // `(> n 0)` mutated to `(>= n 0)` still terminates; the arithmetic

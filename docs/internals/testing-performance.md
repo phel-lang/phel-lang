@@ -23,6 +23,13 @@ runs in workers, then runs the three `^:timing-sensitive` tests alone, since the
 assert concurrency by wall clock and would race the other workers.
 `composer test-core:serial` keeps the one-process path.
 
+Tests tagged `^:slow` build collections of hundreds of thousands of elements to
+guard release and stack-depth limits. They run in the normal suites, but under
+xdebug coverage they cost minutes, so the Phel mutation job passes
+`phel mutate --exclude=slow`. The 14 tagged tests took 247 s of a 540 s baseline
+in Docker (December 2026, #4113). Tag a new test only when it is that heavy under
+coverage, since the mutation job then never runs it against a mutant.
+
 ## Where the time goes
 
 - **`unit` is already fast** (~1 ms/test). Leave it alone.

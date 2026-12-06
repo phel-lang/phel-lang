@@ -122,7 +122,7 @@
   (loop [f form i 0]
     (if (< i n) (recur (postwalk identity f) (inc i)) f)))
 
-(deftest test-walking-sorted-collections-again-does-not-wrap-the-comparator
+(deftest ^:slow test-walking-sorted-collections-again-does-not-wrap-the-comparator
   (let [s0 (into (sorted-set-by (fn [a b] (compare a b))) (range 50))
         s  (postwalk-times s0 300)]
     (is (identical? (.getUserComparator s0) (.getUserComparator s))
@@ -212,7 +212,7 @@
     (is (= '(2 3 4) source) "the source seq is unchanged by the walk")))
 
 ;; Sizes that crashed the process when the walked seq was released (#4038 #4049).
-(deftest test-walk-large-seqs
+(deftest ^:slow test-walk-large-seqs
   (is (= 50000 (count (first (postwalk identity [(map inc (range 50000))]))))
       "a large lazy seq nested in a vector walks and is released")
   (is (= 200000 (count (postwalk identity (seq (vec (range 200000))))))

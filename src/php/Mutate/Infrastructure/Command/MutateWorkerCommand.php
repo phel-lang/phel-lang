@@ -169,6 +169,7 @@ final class MutateWorkerCommand extends Command
         $session->load(
             ScalarCoercion::toStringList($frame['files'] ?? null),
             ScalarCoercion::toStringList($frame['tests'] ?? null),
+            ScalarCoercion::toStringList($frame['exclude'] ?? null),
         );
 
         return ['ok' => true];

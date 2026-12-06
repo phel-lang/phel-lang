@@ -26,7 +26,7 @@ Parent side: `plan()` -> `MutationPlan` (source files, worker load order, test n
 - `MutantGenerator`: a site is any non-trivia child of any list in a definition body, seen through reader conditionals (`SemanticViews` caches the selected-branch view). Each mutant: one in-place `replaceChildren()`, `getCode()` of the top-level form, restore.
 - `MutationPlanner`: `--changed` keeps files `Shared\Process\GitChangedFiles` reports. File-level on purpose: a mutant redefines the whole definition.
 - `MutationRunner` (parent): a pool of `MutantWorker` subprocesses speaking `WorkerFrame`. Workers load and baseline at once, then take mutants as they free up; the first baseline is authoritative.
-- `MutantWorkerSession` (worker): `load()` evaluates files under `*interactive-mode*`; `baseline()` runs the suite with per-test coverage when a driver exists (`file => line => tests`); `mutant()` picks tests reaching the definition's lines (`not-covered` if none, all if no attribution), evals the mutated form in its namespace, runs `run-tests` with `:only-tests`, evals the original back.
+- `MutantWorkerSession` (worker): `load()` evaluates files under `*interactive-mode*`; `baseline()` runs the suite with per-test coverage when a driver exists (`file => line => tests`); `mutant()` picks tests reaching the definition's lines (`not-covered` if none, all if no attribution), evals the mutated form in its namespace, runs `run-tests` with `:only-tests`, evals the original back. `--exclude=<tag>` travels in the load frame and reaches every `run-tests` call as `:exclude`, so an excluded test is never attributed and never runs against a mutant. `mutation-phel.yml` passes `--exclude=slow`; why: `docs/internals/testing-performance.md`.
 
 ## Key Constraints
 

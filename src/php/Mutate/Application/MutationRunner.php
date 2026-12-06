@@ -76,6 +76,7 @@ final class MutationRunner
      * @param list<string>            $loadOrder      absolute `.phel` files, dependencies first
      * @param list<string>            $testNamespaces
      * @param int                     $workerCount    subprocesses to keep busy, at least 1
+     * @param list<string>            $excludeTags    test tags no run includes
      */
     public function __construct(
         private readonly Closure $spawnWorker,
@@ -83,6 +84,7 @@ final class MutationRunner
         private readonly array $testNamespaces,
         private readonly float $timeoutFactor,
         private readonly int $workerCount = 1,
+        private readonly array $excludeTags = [],
     ) {}
 
     /**
@@ -379,6 +381,7 @@ final class MutationRunner
             'type' => self::TYPE_LOAD,
             'files' => $this->loadOrder,
             'tests' => $this->testNamespaces,
+            'exclude' => $this->excludeTags,
         ];
     }
 }

@@ -10,7 +10,7 @@
 (defn- nat [k]
   (lazy-seq (cons k (map inc (nat k)))))
 
-(deftest test-infinite-sources-are-released-after-a-long-walk
+(deftest ^:slow test-infinite-sources-are-released-after-a-long-walk
   (is (= (dec n) (nth (iterate inc 0) (dec n))) "iterate")
   (is (= 3 (nth (cycle [1 2 3]) n)) "cycle")
   (is (= n (count (take n (repeatedly (constantly 1))))) "repeatedly"))

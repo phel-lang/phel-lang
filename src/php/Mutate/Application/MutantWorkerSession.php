@@ -47,6 +47,9 @@ final class MutantWorkerSession
     /** @var list<string> namespaces the tests live in, from the load frame */
     private array $testNamespaces = [];
 
+    /** @var list<string> test tags no run includes, from the load frame */
+    private array $excludeTags = [];
+
     /** @var array<string, array<int, list<string>>> phelFile => line => "ns/test-name", from the baseline; empty without a coverage driver */
     private array $testsByLine = [];
 
@@ -64,14 +67,16 @@ final class MutantWorkerSession
      *
      * @param list<string> $files          absolute `.phel` paths, dependencies first
      * @param list<string> $testNamespaces
+     * @param list<string> $excludeTags
      */
-    public function load(array $files, array $testNamespaces): void
+    public function load(array $files, array $testNamespaces, array $excludeTags = []): void
     {
         foreach ($files as $file) {
             $this->runFacade->evalFile($this->runFacade->getNamespaceFromFile($file));
         }
 
         $this->testNamespaces = $testNamespaces;
+        $this->excludeTags = $excludeTags;
         Registry::getInstance()->addDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::INTERACTIVE_MODE, true);
     }
 
@@ -202,18 +207,27 @@ final class MutantWorkerSession
             $namespaces[] = "'" . $namespace;
         }
 
-        $options = '{:reporters []}';
+        $options = ':reporters []';
+        if ($this->excludeTags !== []) {
+            $keywords = [];
+            foreach ($this->excludeTags as $tag) {
+                $keywords[] = sprintf('(keyword %s)', json_encode($tag, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+            }
+
+            $options .= sprintf(' :exclude [%s]', implode(' ', $keywords));
+        }
+
         if ($onlyTests !== null) {
             $quoted = [];
             foreach ($onlyTests as $test) {
                 $quoted[] = json_encode($test, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
             }
 
-            $options = sprintf('{:reporters [] :only-tests [%s]}', implode(' ', $quoted));
+            $options .= sprintf(' :only-tests [%s]', implode(' ', $quoted));
         }
 
         $code = sprintf(
-            '(do (phel.test/run-tests %s %s) '
+            '(do (phel.test/run-tests {%s} %s) '
             . '(phel.json/encode {"passed" (phel.test/successful?) '
             . '"total" (get (get (phel.test/get-stats) :counts) :total)}))',
             $options,

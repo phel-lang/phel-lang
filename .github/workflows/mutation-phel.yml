@@ -65,9 +65,12 @@ jobs:
           XDEBUG_MODE: coverage
           MUTATION_PATHS: ${{ github.event.inputs.paths || 'src/phel/core' }}
           MUTATION_MIN_MSI: ${{ github.event.inputs.min-msi || env.MIN_MSI }}
+        # ^:slow tests build very long collections and cost minutes under
+        # coverage; the baseline sets every mutant's timeout (#4113).
         run: |
           mkdir -p data
           ./bin/phel mutate "$MUTATION_PATHS" \
+            --exclude=slow \
             --parallel=auto \
             --min-msi="$MUTATION_MIN_MSI" \
             --min-covered-msi="$MIN_COVERED_MSI" \
