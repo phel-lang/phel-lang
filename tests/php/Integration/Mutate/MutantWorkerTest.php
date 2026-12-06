@@ -76,6 +76,37 @@ final class MutantWorkerTest extends TestCase
         }
     }
 
+    public function test_a_worker_that_dies_without_a_word_is_dead(): void
+    {
+        $worker = $this->spawn(<<<'PHP'
+        \Phel\Shared\Process\WorkerFrame::readBlocking(STDIN);
+        exit(255);
+        PHP);
+
+        try {
+            self::assertNull($worker->request(['type' => 'mutant'], 5.0));
+            self::assertTrue($worker->isDead());
+        } finally {
+            $worker->terminate();
+        }
+    }
+
+    public function test_a_worker_that_dies_halfway_through_a_frame_is_dead(): void
+    {
+        $worker = $this->spawn(<<<'PHP'
+        \Phel\Shared\Process\WorkerFrame::readBlocking(STDIN);
+        fwrite(STDOUT, substr(\Phel\Shared\Process\WorkerFrame::encode(['verdict' => 'survived']), 0, 14));
+        exit(255);
+        PHP);
+
+        try {
+            self::assertNull($worker->request(['type' => 'mutant'], 5.0));
+            self::assertTrue($worker->isDead());
+        } finally {
+            $worker->terminate();
+        }
+    }
+
     public function test_sustained_stderr_output_does_not_starve_the_request_deadline(): void
     {
         $worker = $this->spawn(<<<'PHP'

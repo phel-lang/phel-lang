@@ -14,8 +14,10 @@ use Phel\Mutate\MutateFacade;
 use Phel\Mutate\MutateFactory;
 use Phel\Shared\Process\WorkerFrame;
 use Phel\Shared\ScalarCoercion;
+use Phel\Shared\StandardError;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
@@ -23,6 +25,7 @@ use function fclose;
 use function fopen;
 use function fwrite;
 use function is_array;
+use function sprintf;
 
 /**
  * Hidden subcommand: the `phel mutate` worker. Lives for the whole run and
@@ -50,15 +53,26 @@ final class MutateWorkerCommand extends Command
 
     public const string COMMAND_NAME = '_mutate-worker';
 
+    public const string OPT_MEMORY_LIMIT = 'memory-limit';
+
     protected function configure(): void
     {
         $this->setName(self::COMMAND_NAME)
             ->setDescription('Internal: mutation-testing worker. Not for direct use.')
-            ->setHidden(true);
+            ->setHidden(true)
+            ->addOption(self::OPT_MEMORY_LIMIT, null, InputOption::VALUE_REQUIRED, 'memory_limit for this worker.', MutateConfig::WORKER_MEMORY_LIMIT);
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        // bin/phel lifts the limit; a mutant that allocates without end must die here.
+        $memoryLimit = ScalarCoercion::toString($input->getOption(self::OPT_MEMORY_LIMIT));
+        if (ini_set('memory_limit', $memoryLimit) === false) {
+            StandardError::of($output)->writeln(sprintf('<error>Invalid worker memory limit "%s".</error>', $memoryLimit));
+
+            return self::FAILURE;
+        }
+
         $stdin = fopen('php://stdin', 'rb');
         $stdout = fopen('php://stdout', 'wb');
         if ($stdin === false || $stdout === false) {
