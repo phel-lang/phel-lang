@@ -45,6 +45,10 @@ composer phpbench-ref    # compare current state against it
 The assertion in [`phpbench.json`](../../phpbench.json) fails the comparison when
 the measured mode deviates beyond the threshold.
 
+The budgets are relative to the stored baseline, so record it on the base
+revision first, for the same subjects and variants you compare. PHPBench compares
+a variant missing from the baseline with itself, so its assertion always passes.
+
 ## JIT gains
 
 `TypedSignatureBench` measures JIT specialization on `:tag`-annotated fns:

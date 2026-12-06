@@ -78,7 +78,7 @@ final class CoreBooleanBench extends CoreBenchCase
     }
 
     /**
-     * @Revs(1000)
+     * @Revs(2000)
      */
     public function bench_not_untyped(): void
     {
@@ -100,7 +100,7 @@ final class CoreBooleanBench extends CoreBenchCase
     }
 
     /**
-     * @Revs(1000)
+     * @Revs(2000)
      */
     public function bench_if_bool_param(): void
     {

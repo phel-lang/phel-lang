@@ -13,6 +13,7 @@ use Phel\Shared\Munge;
 use function file_get_contents;
 use function is_dir;
 use function realpath;
+use function trim;
 
 /**
  * Walks a list of source directories, reads every .phel file and aggregates
@@ -107,7 +108,10 @@ final readonly class ProjectIndexer implements ProjectIndexerInterface
     {
         $prefixes = [];
         foreach ($this->excludedDirs as $dir) {
-            $prefixes[] = $root . DIRECTORY_SEPARATOR . $dir . DIRECTORY_SEPARATOR;
+            $dir = trim($dir, '/' . DIRECTORY_SEPARATOR);
+            if ($dir !== '') {
+                $prefixes[] = $root . DIRECTORY_SEPARATOR . $dir . DIRECTORY_SEPARATOR;
+            }
         }
 
         return $prefixes;

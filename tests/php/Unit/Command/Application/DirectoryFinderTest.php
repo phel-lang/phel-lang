@@ -7,6 +7,7 @@ namespace PhelTest\Unit\Command\Application;
 use Phel\Command\Application\DirectoryFinder;
 use Phel\Command\Domain\CodeDirectories;
 use Phel\Command\Domain\Finder\VendorDirectoriesFinderInterface;
+use PhelTest\Support\Paths;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
 
@@ -30,9 +31,9 @@ final class DirectoryFinderTest extends TestCase
             $codeDirs = new CodeDirectories('phar://phel.phar/src', ['src', './src', $root . '/src'], ['tests'], 'out');
             $finder = new DirectoryFinder($root, $codeDirs, $vendorFinder);
 
-            self::assertSame([$root . '/src'], $finder->getProjectSourceDirectories());
-            self::assertSame(['phar://phel.phar/src', $root . '/src'], $finder->getSourceDirectories());
-            self::assertSame([$root . '/tests'], $finder->getTestDirectories());
+            self::assertSame([Paths::native($root . '/src')], $finder->getProjectSourceDirectories());
+            self::assertSame(['phar://phel.phar/src', Paths::native($root . '/src')], $finder->getSourceDirectories());
+            self::assertSame([Paths::native($root . '/tests')], $finder->getTestDirectories());
         } finally {
             chdir($cwd);
             $this->removeDir($root);

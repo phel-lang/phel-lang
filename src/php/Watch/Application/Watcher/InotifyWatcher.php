@@ -10,9 +10,7 @@ use Phel\Watch\Domain\FileSystemScannerInterface;
 use Phel\Watch\Transfer\WatchEvent;
 
 use function count;
-use function escapeshellarg;
 use function explode;
-use function implode;
 use function preg_match;
 use function rtrim;
 use function str_contains;
@@ -64,20 +62,17 @@ final class InotifyWatcher extends AbstractShellWatcher
     /**
      * @param list<string> $paths
      */
-    protected function buildCommand(array $paths): string
+    protected function buildCommand(array $paths): array
     {
-        $args = [];
-        foreach ($paths as $path) {
-            $args[] = escapeshellarg($path);
-        }
-
         // `-m` monitor, `-r` recursive, events close_write/create/delete/move,
         // format "<file><tab><event>". inotifywait expands only `%` codes, so
         // the tab must be a real one, not `\t`.
-        return escapeshellarg($this->binaryPath)
-            . ' -m -r --format ' . escapeshellarg("%w%f\t%e") . ' --quiet '
-            . '-e close_write -e create -e delete -e move '
-            . implode(' ', $args);
+        return [
+            $this->binaryPath,
+            '-m', '-r', '--format', "%w%f\t%e", '--quiet',
+            '-e', 'close_write', '-e', 'create', '-e', 'delete', '-e', 'move',
+            ...$paths,
+        ];
     }
 
     protected function parseLine(string $line): ?WatchEvent

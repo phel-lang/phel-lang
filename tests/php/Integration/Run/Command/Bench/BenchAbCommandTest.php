@@ -14,13 +14,16 @@ use function count;
 use function dirname;
 use function escapeshellarg;
 use function exec;
+use function file_get_contents;
 use function file_put_contents;
 use function implode;
 use function mkdir;
 use function preg_match;
 use function random_bytes;
+use function realpath;
 use function sprintf;
 use function sys_get_temp_dir;
+use function var_export;
 
 /**
  * `phel bench --ab` against a throwaway git repository whose committed code
@@ -29,34 +32,6 @@ use function sys_get_temp_dir;
  */
 final class BenchAbCommandTest extends TestCase
 {
-    private const string SLOW_SPEED = <<<'PHP'
-        <?php
-
-        namespace Fixture;
-
-        final class Speed
-        {
-            public static function run(): void
-            {
-                // One sample per side: the sleep must outweigh a runner stall (15 ms seen on macOS).
-                usleep(100000);
-            }
-        }
-        PHP;
-
-    private const string FAST_SPEED = <<<'PHP'
-        <?php
-
-        namespace Fixture;
-
-        final class Speed
-        {
-            public static function run(): void
-            {
-            }
-        }
-        PHP;
-
     private const string BENCH = <<<'PHEL'
         (ns fixture.speed
           (:use Fixture.Speed)
@@ -80,6 +55,8 @@ final class BenchAbCommandTest extends TestCase
 
     private string $projectDir;
 
+    private string $markerDir;
+
     #[Override]
     protected function setUp(): void
     {
@@ -88,6 +65,8 @@ final class BenchAbCommandTest extends TestCase
         mkdir($this->projectDir . '/src', 0o755, true);
         mkdir($this->projectDir . '/bench', 0o755, true);
         mkdir($this->projectDir . '/vendor', 0o755, true);
+        $this->markerDir = sys_get_temp_dir() . '/phel-bench-ab-markers-' . bin2hex(random_bytes(8));
+        mkdir($this->markerDir, 0o755, true);
 
         // An untracked, ignored vendor/ that maps `Fixture\` through its own
         // `__DIR__`: side A resolves it to the worktree only when its
@@ -128,29 +107,30 @@ final class BenchAbCommandTest extends TestCase
     #[Override]
     protected function tearDown(): void
     {
-        exec('rm -rf ' . escapeshellarg($this->projectDir));
+        exec('rm -rf ' . escapeshellarg($this->projectDir) . ' ' . escapeshellarg($this->markerDir));
     }
 
     public function test_it_measures_the_ref_and_the_working_tree_apart(): void
     {
-        $this->commit(self::SLOW_SPEED, self::BENCH);
-        file_put_contents($this->projectDir . '/src/Speed.php', self::FAST_SPEED);
+        $this->commit($this->speed('ref'), self::BENCH . $this->onlyBench('ref'));
+        file_put_contents($this->projectDir . '/src/Speed.php', $this->speed('working-tree'));
+        file_put_contents($this->projectDir . '/bench/speed.phel', self::BENCH . $this->onlyBench('working-tree'));
 
         [$exitCode, $output] = $this->runPhel(['bench', '--ab=HEAD', '--pairs=2']);
 
         self::assertSame(0, $exitCode, $output);
-        // The committed class sleeps and the working tree's does not: every
-        // pair must be faster. The same side measured twice would read as noise,
-        // near 0%. Demanding -90% or more made the test fail on a loaded machine
-        // (-82% seen), so any drop past half is enough to tell the sides apart.
-        // The fast side runs an empty method, so the drop can round to -100.00%.
-        self::assertMatchesRegularExpression('#fixture\.speed/bench-speed\s+\S+\s+\S+\s+-(?:[5-9]\d|100)\.\d\d%\s+2/2$#m', $output);
+        self::assertMatchesRegularExpression('#^fixture\.speed/bench-speed\s+\S+\s+\S+\s+\S+%\s+\d/2(?:\s+noise)?$#m', $output);
+        self::assertMatchesRegularExpression('#^fixture\.speed/bench-only-in-ref\s+-\s+gone$#m', $output, "the ref's results fill column A");
+        self::assertMatchesRegularExpression('#^fixture\.speed/bench-only-in-working-tree\s+-\s+new$#m', $output, "the working tree's results fill column B");
         $this->assertWorktreeIsGone($output);
+        self::assertSame(1, preg_match('/^A: HEAD \(\w+\), in (\S+)$/m', $output, $matches), $output);
+        self::assertSame($matches[1] . '/src', $this->marker('ref'), 'side A ran the committed class from its worktree');
+        self::assertSame(realpath($this->projectDir) . '/src', $this->marker('working-tree'), 'side B ran the working tree class');
     }
 
     public function test_it_removes_the_worktree_after_a_failing_run(): void
     {
-        $this->commit(self::FAST_SPEED, self::BROKEN_BENCH);
+        $this->commit($this->speed('ref'), self::BROKEN_BENCH);
         file_put_contents($this->projectDir . '/bench/speed.phel', self::BENCH);
 
         [$exitCode, $output] = $this->runPhel(['bench', '--ab=HEAD', '--pairs=2']);
@@ -163,7 +143,7 @@ final class BenchAbCommandTest extends TestCase
 
     public function test_it_rejects_an_unknown_ref(): void
     {
-        $this->commit(self::FAST_SPEED, self::BENCH);
+        $this->commit($this->speed('ref'), self::BENCH);
 
         [$exitCode, $output] = $this->runPhel(['bench', '--ab=no-such-ref']);
 
@@ -174,7 +154,7 @@ final class BenchAbCommandTest extends TestCase
 
     public function test_it_must_run_from_the_repository_root(): void
     {
-        $this->commit(self::FAST_SPEED, self::BENCH);
+        $this->commit($this->speed('ref'), self::BENCH);
 
         [$exitCode, $output] = $this->runPhel(['bench', '--ab=HEAD'], '/bench');
 
@@ -205,6 +185,39 @@ final class BenchAbCommandTest extends TestCase
         yield 'zero pairs' => [['--ab=HEAD', '--pairs=0'], '--pairs must be a whole number of at least 1'];
         yield 'fractional pairs' => [['--ab=HEAD', '--pairs=1.5'], '--pairs must be a whole number of at least 1'];
         yield 'pairs without --ab' => [['--pairs=3'], '--pairs only applies together with --ab'];
+    }
+
+    private function speed(string $tree): string
+    {
+        return sprintf(
+            <<<'PHP'
+                <?php
+
+                namespace Fixture;
+
+                final class Speed
+                {
+                    public static function run(): void
+                    {
+                        file_put_contents(%s, __DIR__);
+                    }
+                }
+                PHP,
+            var_export($this->markerDir . '/' . $tree, true),
+        );
+    }
+
+    private function onlyBench(string $tree): string
+    {
+        return sprintf("\n\n(defbench bench-only-in-%s\n  {:revs 1 :iterations 1 :warmup 0}\n  (+ 1 2))\n", $tree);
+    }
+
+    private function marker(string $tree): string
+    {
+        $path = $this->markerDir . '/' . $tree;
+        self::assertFileExists($path, 'the ' . $tree . ' side never ran');
+
+        return (string) file_get_contents($path);
     }
 
     private function commit(string $speed, string $bench): void

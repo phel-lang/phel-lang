@@ -118,7 +118,7 @@ final class SequentialEqualityBench
     /**
      * @BeforeMethods("setUpMixed")
      *
-     * @Revs(1000)
+     * @Revs(4000)
      *
      * @Iterations(10)
      */
@@ -130,7 +130,7 @@ final class SequentialEqualityBench
     /**
      * @BeforeMethods("setUpMixed")
      *
-     * @Revs(1000)
+     * @Revs(10000)
      *
      * @Iterations(10)
      */

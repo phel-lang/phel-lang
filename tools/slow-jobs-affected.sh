@@ -12,7 +12,7 @@ if [[ $# -ne 2 ]]; then
     exit 1
 fi
 
-slow_job_inputs='^(composer\.(json|lock)$|src/php/(Console|Command)/|\.github/workflows/tests\.yml$|\.github/actions/setup-phel/|tools/slow-jobs-affected\.sh$|phpunit\.xml\.dist$)'
+slow_job_inputs='^(composer\.(json|lock)$|src/php/(Console|Command)/|\.github/workflows/tests\.yml$|\.github/actions/setup-phel/|tools/slow-jobs-affected\.sh$|tools/shard-files\.sh$|tools/junit-file-seconds\.sh$|tools/integration-shard-seconds\.tsv$|phpunit\.xml\.dist$)'
 
 changed=$(git diff --name-only "$1...$2")
 

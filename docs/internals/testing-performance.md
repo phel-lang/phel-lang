@@ -19,8 +19,8 @@ psalm/phpstan result caches; `composer test-all:fresh` clears them first.
 `test-core` wall-clock swings with the compiled-PHP cache: a cold first run after
 a checkout pays the full compile. That compile is most of the cost, and workers
 split it: cold, serial takes ~49 s and `--parallel=auto` ~9 s. So `test-core`
-runs in workers, then runs the three `^:timing-sensitive` tests alone, since they
-assert concurrency by wall clock and would race the other workers.
+runs in workers. The async concurrency tests check the order in which tasks
+start and end, not the wall clock, so they run in the same pass.
 `composer test-core:serial` keeps the one-process path.
 
 ## Where the time goes
@@ -38,8 +38,15 @@ assert concurrency by wall clock and would race the other workers.
   Gacela configuration stays private to each process, and its merged files are
   cleared before each test so temporary and source directories cannot leak.
   `composer test-integration:serial` keeps the single-process path for debugging.
-- **Paratest schedules whole classes.** The slowest class sets the floor
-  (now `BenchAbCommandTest`, ~65 s). `--functional` (per-method)
+- **Paratest schedules whole classes.** The slowest class sets the floor.
+  On an 8-core Apple M3 loaded by other jobs (December 2026, two paratest
+  JUnit runs in #4099), the two slowest were `ApiDaemonCommandTest` (110 s)
+  and `McpCommandTest` (84 s). They are now split into
+  `ApiDaemonProjectNamespaceParityTest`, `ApiDaemonPhelNamespaceParityTest`
+  and `McpProtocolTest`, `McpDeadlinesAndSignalsTest`, `McpProjectToolsTest`,
+  none above 53 s even at a higher load. The floor is now `BuildCommandTest`
+  (85 s and 207 s in the two runs). `BenchAbCommandTest` took 19 s to 22 s.
+  `--functional` (per-method)
   and fewer processes were both measured slower (208 s and 187 s before the
   cache change), because the cost is CPU-bound compiling, not scheduling.
 - **`test-core --parallel` reuses per-worker state.** Workers are long-lived and

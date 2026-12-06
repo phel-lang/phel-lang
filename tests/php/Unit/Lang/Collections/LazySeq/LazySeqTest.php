@@ -17,8 +17,12 @@ use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\TypeFactory;
 use PhelTest\Unit\Lang\Collections\ModuloHasher;
 use PhelTest\Unit\Lang\Collections\SimpleEqualizer;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use stdClass;
+use WeakReference;
 
+use function count;
 use function iterator_to_array;
 use function sprintf;
 
@@ -124,6 +128,156 @@ final class LazySeqTest extends TestCase
 
         $this->assertSame(1, $lazySeq->first());
         $this->assertSame([1, 2, 3, 4, 5], $lazySeq->toArray());
+    }
+
+    public function test_from_array_reads_a_non_list_array_by_position(): void
+    {
+        $lazySeq = LazySeq::fromArray($this->hasher, $this->equalizer, ['x' => 1, 7 => 2, 'y' => 3, 0 => 4]);
+
+        self::assertSame([1, 2, 3, 4], $lazySeq->toArray());
+        self::assertSame(2, $lazySeq->cdr()?->first());
+    }
+
+    public function test_from_array_ends_with_an_empty_seq_before_null(): void
+    {
+        $last = LazySeq::fromArray($this->hasher, $this->equalizer, [1])?->cdr();
+
+        self::assertInstanceOf(LazySeq::class, $last);
+        self::assertNull($last->first());
+        self::assertNull($last->cdr());
+    }
+
+    public function test_from_array_realizes_no_node_before_it_is_read(): void
+    {
+        $meta = TypeFactory::getInstance()->persistentMapFromKVs('k', 'v');
+        $lazySeq = LazySeq::fromArray($this->hasher, $this->equalizer, [1, 2, 3], $meta);
+
+        self::assertFalse($lazySeq->isRealized());
+        self::assertSame(1, $lazySeq->first());
+
+        $rest = $lazySeq->cdr();
+        self::assertInstanceOf(LazySeq::class, $rest);
+        self::assertFalse($rest->isRealized());
+        self::assertSame($meta, $lazySeq->getMeta());
+        self::assertNull($rest->getMeta());
+    }
+
+    public function test_from_array_releases_the_elements_a_held_tail_has_passed(): void
+    {
+        $objects = [];
+        $refs = [];
+        for ($i = 0; $i < 1024; ++$i) {
+            $object = new stdClass();
+            $objects[] = $object;
+            $refs[] = WeakReference::create($object);
+        }
+
+        unset($object);
+        $seq = LazySeq::fromArray($this->hasher, $this->equalizer, $objects);
+        unset($objects);
+        for ($step = 0; $step < 960; ++$step) {
+            $seq = $seq?->cdr();
+        }
+
+        gc_collect_cycles();
+        $released = count(array_filter($refs, static fn(WeakReference $ref): bool => !$ref->get() instanceof stdClass));
+
+        self::assertSame(960, $released);
+        self::assertSame($refs[960]->get(), $seq?->first());
+    }
+
+    #[DataProvider('provideStepsPastTheFirstElement')]
+    public function test_from_array_held_tail_releases_the_first_element(int $steps): void
+    {
+        $array = range(1, 100);
+        $array[0] = new stdClass();
+        $first = WeakReference::create($array[0]);
+        $lazySeq = LazySeq::fromArray($this->hasher, $this->equalizer, $array);
+        unset($array);
+        for ($step = 0; $step < $steps; ++$step) {
+            $lazySeq = $lazySeq?->cdr();
+        }
+
+        self::assertNotInstanceOf(stdClass::class, $first->get());
+        self::assertSame($steps + 1, $lazySeq?->first());
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function provideStepsPastTheFirstElement(): iterable
+    {
+        yield 'inside the first block' => [5];
+        yield 'past the first block' => [40];
+    }
+
+    public function test_from_array_clone_walks_on_its_own_after_the_original(): void
+    {
+        $lazySeq = LazySeq::fromArray($this->hasher, $this->equalizer, [1, 2, 3]);
+        self::assertInstanceOf(LazySeq::class, $lazySeq);
+        $clone = clone $lazySeq;
+
+        self::assertSame([1, 2, 3], $lazySeq->toArray());
+        self::assertSame([1, 2, 3], $clone->toArray());
+    }
+
+    public function test_from_array_clone_walks_on_its_own_before_the_original(): void
+    {
+        $lazySeq = LazySeq::fromArray($this->hasher, $this->equalizer, [1, 2, 3]);
+        self::assertInstanceOf(LazySeq::class, $lazySeq);
+        $clone = clone $lazySeq;
+
+        self::assertSame([1, 2, 3], $clone->toArray());
+        self::assertSame([1, 2, 3], $lazySeq->toArray());
+    }
+
+    public function test_from_array_reads_a_later_element_through_its_reference_until_its_node_is_built(): void
+    {
+        $array = range(1, 100);
+        $value = &$array[70];
+        $lazySeq = LazySeq::fromArray($this->hasher, $this->equalizer, $array);
+        $value = 9;
+
+        self::assertSame(9, $lazySeq?->toArray()[70]);
+    }
+
+    public function test_from_array_captures_an_element_when_its_node_is_built(): void
+    {
+        $array = [1, 2, 3];
+        $head = &$array[0];
+        $lazySeq = LazySeq::fromArray($this->hasher, $this->equalizer, $array);
+        $head = 99;
+
+        self::assertSame([1, 2, 3], $lazySeq?->toArray());
+    }
+
+    /**
+     * A step that copies the rest of a 100,000-element array allocates about 2 MB. A shared buffer that grows can add 64 KB to one step.
+     *
+     * @param array<int, int> $array
+     */
+    #[DataProvider('provideLongArrays')]
+    public function test_from_array_step_copies_no_array(array $array): void
+    {
+        $seq = LazySeq::fromArray($this->hasher, $this->equalizer, $array);
+
+        self::assertLessThan(262_144, $this->largestPeakRisePerStep($seq));
+    }
+
+    /**
+     * @return iterable<string, array{array<int, int>}>
+     */
+    public static function provideLongArrays(): iterable
+    {
+        yield 'list' => [range(1, 100_000)];
+
+        $withHole = range(1, 100_000);
+        unset($withHole[0]);
+        yield 'hole' => [$withHole];
+
+        $deletedLeadingKey = [-1 => 0] + range(1, 100_000);
+        unset($deletedLeadingKey[-1]);
+        yield 'deleted leading key' => [$deletedLeadingKey];
     }
 
     public function test_creates_from_empty_array(): void
@@ -715,5 +869,20 @@ final class LazySeqTest extends TestCase
 
         self::assertSame([], $lazySeq->toArray());
         self::assertNull($lazySeq->first());
+    }
+
+    private function largestPeakRisePerStep(?LazySeqInterface $seq): int
+    {
+        // The first step loads classes, which allocates on its own.
+        $seq = $seq?->cdr();
+        $largest = 0;
+        for ($step = 0; $step < 200 && $seq instanceof LazySeqInterface; ++$step) {
+            $before = memory_get_usage();
+            memory_reset_peak_usage();
+            $seq = $seq->cdr();
+            $largest = max($largest, memory_get_peak_usage() - $before);
+        }
+
+        return $largest;
     }
 }

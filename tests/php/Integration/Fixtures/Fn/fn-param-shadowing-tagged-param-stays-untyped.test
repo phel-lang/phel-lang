@@ -1,0 +1,10 @@
+--PHEL--
+(fn [^string o]
+  (fn [o] (count o)))
+--PHP--
+(function(string $o) {
+  return (function($o): int {
+    static $__phel_call_0;
+    return ($__phel_call_0 ??= \Phel::getDefinition("phel.core", "count"))->__invoke($o);
+  });
+});

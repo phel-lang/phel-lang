@@ -8,6 +8,7 @@ use Closure;
 use Phel\Lang\Collections\SortedMap\SortedArrayHelper;
 use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class SortedArrayHelperTest extends TestCase
@@ -67,6 +68,79 @@ final class SortedArrayHelperTest extends TestCase
         self::assertSame(1, SortedArrayHelper::defaultCompare(NAN, 1));
         self::assertSame(1, SortedArrayHelper::defaultCompare(NAN, PHP_INT_MAX));
         self::assertSame(-1, SortedArrayHelper::defaultCompare(1, NAN));
+    }
+
+    /**
+     * @param list<mixed>  $sample
+     * @param list<string> $expected row i holds the sign of compare(sample[i], sample[j]) for every j
+     */
+    #[DataProvider('provideScalarOrderSamples')]
+    public function test_default_compare_keeps_the_order_of_scalars_and_names(array $sample, array $expected): void
+    {
+        $actual = [];
+        foreach ($sample as $a) {
+            $row = '';
+            foreach ($sample as $b) {
+                $c = SortedArrayHelper::defaultCompare($a, $b);
+                $row .= $c < 0 ? '<' : ($c > 0 ? '>' : '=');
+            }
+
+            $actual[] = $row;
+        }
+
+        self::assertSame($expected, $actual);
+    }
+
+    /**
+     * @return iterable<string, array{list<mixed>, list<string>}>
+     */
+    public static function provideScalarOrderSamples(): iterable
+    {
+        yield 'scalars' => [
+            [null, false, true, -1, 0, 1, 2, -0.0, 1.5, INF, -INF, NAN, '', '1', '10', 'a', 'b'],
+            [
+                '==<<=<<=<<<<=<<<<',
+                '==<<=<<=<<<<=<<<<',
+                '>>==>==>===<>====',
+                '>>==<<<<<<><><<<<',
+                '==<>=<<=<<><><<<<',
+                '>>=>>=<><<><>=<<<',
+                '>>=>>>=>><><>><<<',
+                '==<>=<<=<<><><<<<',
+                '>>=>>><>=<><>><<<',
+                '>>=>>>>>>=><>>><<',
+                '>>=<<<<<<<=<><<<<',
+                '>>>>>>>>>>>=>>>>>',
+                '==<<<<<<<<<<=<<<<',
+                '>>=>>=<><<><>=<<<',
+                '>>=>>>>>><><>>=<<',
+                '>>=>>>>>>>><>>>=<',
+                '>>=>>>>>>>><>>>>=',
+            ],
+        ];
+
+        yield 'names' => [
+            [
+                null, false, true, '', 'a', 'b', ':a',
+                Keyword::create('a'), Keyword::create('b'), Keyword::create('a', 'ns'),
+                Symbol::create('a'), Symbol::create('b'), Symbol::create('ns/a'),
+            ],
+            [
+                '==<=<<<<<<<<<',
+                '==<=<<<<<<<<<',
+                '>>=>=========',
+                '==<=<<<<<<<<<',
+                '>>=>=<>>>>=<<',
+                '>>=>>=>>>>>=<',
+                '>>=><<==<<<<<',
+                '>>=><<==<<=<<',
+                '>>=><<>>=<>=<',
+                '>>=><<>>>=>>=',
+                '>>=>=<>=<<=<<',
+                '>>=>>=>>=<>=<',
+                '>>=>>>>>>=>>=',
+            ],
+        ];
     }
 
     public function test_resolve_null_returns_default_comparator(): void
