@@ -319,7 +319,7 @@ final readonly class PublicApiSurface
                 continue;
             }
 
-            $relative = str_replace([$baseDir . '/', '.php'], '', $file->getPathname());
+            $relative = str_replace([Paths::slashes($baseDir) . '/', '.php'], '', Paths::slashes($file->getPathname()));
             $names[] = 'Phel\\' . str_replace('/', '\\', $relative);
         }
 

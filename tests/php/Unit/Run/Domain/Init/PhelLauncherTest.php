@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Run\Domain\Init;
 
 use Phel\Run\Domain\Init\PhelLauncher;
+use PhelTest\Support\Symlink;
 use PHPUnit\Framework\TestCase;
 
 final class PhelLauncherTest extends TestCase
@@ -190,7 +191,7 @@ final class PhelLauncherTest extends TestCase
                 PhelLauncher::fromPharPath($real . '/tools/phel.phar')->command($link),
             );
         } finally {
-            unlink($link);
+            Symlink::remove($link);
             unlink($real . '/tools/phel.phar');
             rmdir($real . '/tools');
             rmdir($real);

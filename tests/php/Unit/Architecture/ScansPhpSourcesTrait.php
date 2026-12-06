@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Architecture;
 
+use PhelTest\Support\Paths;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
@@ -39,7 +40,7 @@ trait ScansPhpSourcesTrait
                 continue;
             }
 
-            $relative = str_replace($baseDir . '/', '', $file->getPathname());
+            $relative = str_replace(Paths::slashes($baseDir) . '/', '', Paths::slashes($file->getPathname()));
             $files[$relative] = (string) file_get_contents($file->getPathname());
         }
 

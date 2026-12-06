@@ -12,6 +12,7 @@ use Phel\Shared\CompiledFile;
 use Phel\Shared\Facade\BuildFacadeInterface;
 use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\NamespaceInformation;
+use PhelTest\Support\Paths;
 use PHPUnit\Framework\TestCase;
 
 use RuntimeException;
@@ -33,7 +34,7 @@ final class FileRunnerTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->tmpDir = sys_get_temp_dir() . '/phel-runner-' . uniqid();
+        $this->tmpDir = Paths::native(sys_get_temp_dir() . '/phel-runner-' . uniqid());
         $this->primarySrc = $this->tmpDir . '/src';
         mkdir($this->tmpDir, 0777, true);
         mkdir($this->primarySrc, 0777, true);
@@ -95,7 +96,7 @@ final class FileRunnerTest extends TestCase
     public function test_resolves_ad_hoc_requires_from_script_dirname_only_as_fallback(): void
     {
         $script = $this->tmpDir . '/demo.phel';
-        $helper = $this->tmpDir . '/helper.phel';
+        $helper = Paths::native($this->tmpDir . '/helper.phel');
         file_put_contents($script, "(ns demo (:require helper))\n");
         file_put_contents($helper, "(ns helper)\n");
 
@@ -281,8 +282,8 @@ final class FileRunnerTest extends TestCase
     public function test_two_hop_ad_hoc_chain_evals_in_dependency_first_order(): void
     {
         $script = $this->tmpDir . '/demo.phel';
-        $helper = $this->tmpDir . '/helper.phel';
-        $subHelper = $this->tmpDir . '/sub-helper.phel';
+        $helper = Paths::native($this->tmpDir . '/helper.phel');
+        $subHelper = Paths::native($this->tmpDir . '/sub-helper.phel');
         file_put_contents($script, "(ns demo (:require helper))\n");
         file_put_contents($helper, "(ns helper (:require sub-helper))\n");
         file_put_contents($subHelper, "(ns sub-helper)\n");
@@ -363,7 +364,7 @@ final class FileRunnerTest extends TestCase
         // skipping it would defer the failure to a confusing "not defined"
         // later; the parse error must surface immediately.
         $script = $this->tmpDir . '/demo.phel';
-        $helper = $this->tmpDir . '/helper.phel';
+        $helper = Paths::native($this->tmpDir . '/helper.phel');
         file_put_contents($script, "(ns demo (:require helper))\n");
         file_put_contents($helper, "(ns helper\n"); // unbalanced form
 
