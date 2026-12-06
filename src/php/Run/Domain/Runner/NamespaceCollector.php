@@ -204,7 +204,11 @@ final readonly class NamespaceCollector
         $testRoots = $this->resolveRoots($testDirectories);
 
         $namespaces = [];
-        foreach ($this->buildFacade->getNamespaceFromDirectories($testDirectories, failOnInvalidNsForm: true) as $info) {
+        fwrite(STDERR, 'I4078 test dirs: ' . json_encode($testDirectories) . ' roots: ' . json_encode($testRoots) . PHP_EOL);
+        foreach ($this->buildFacade->getNamespaceFromDirectories($testDirectories, failOnInvalidNsForm: true) as $i => $info) {
+            if ($i < 3) {
+                fwrite(STDERR, 'I4078 file: ' . json_encode($info->getFile()) . ' under: ' . json_encode($this->isFileUnderAny($info->getFile(), $testRoots)) . PHP_EOL);
+            }
             if ($this->isFileUnderAny($info->getFile(), $testRoots)) {
                 $namespaces[$info->getNamespace()] = true;
             }
