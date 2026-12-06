@@ -41,7 +41,7 @@ final class FileEvaluatorTest extends TestCase
 
     protected function tearDown(): void
     {
-        $this->removeDir($this->tempDir);
+        $this->removeDirNowAndAtShutdown($this->tempDir);
         FileEvaluator::resetState();
     }
 
