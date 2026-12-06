@@ -11,9 +11,13 @@ use Phel\Lang\Collections\LazySeq\LazySeqInterface;
 use Phel\Lang\TypeFactory;
 use PhelTest\Unit\Lang\Collections\ModuloHasher;
 use PhelTest\Unit\Lang\Collections\SimpleEqualizer;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use stdClass;
+use WeakReference;
 
 use function array_slice;
+use function count;
 
 final class ChunkedSeqTest extends TestCase
 {
@@ -166,6 +170,201 @@ final class ChunkedSeqTest extends TestCase
         }
 
         $this->assertSame($array, $result);
+    }
+
+    public function test_from_array_reads_an_array_with_string_keys_by_position(): void
+    {
+        $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, ['x' => 1, 7 => 2, 'y' => 3], 2);
+
+        $this->assertSame([1, 2, 3], $chunkedSeq->toArray());
+        $this->assertSame(1, $chunkedSeq->first());
+    }
+
+    /**
+     * @param positive-int $chunkSize
+     */
+    #[DataProvider('provideChunkSizes')]
+    public function test_from_array_releases_the_elements_a_held_tail_has_passed(int $chunkSize): void
+    {
+        [$seq, $released] = $this->walkObjects(
+            fn(array $objects): ?ChunkedSeq => ChunkedSeq::fromArray($this->hasher, $this->equalizer, $objects, $chunkSize),
+        );
+
+        $this->assertSame(960, $released);
+        $this->assertInstanceOf(LazySeqInterface::class, $seq);
+    }
+
+    /**
+     * @param positive-int $chunkSize
+     */
+    #[DataProvider('provideChunkSizes')]
+    public function test_from_array_clone_walks_on_its_own(int $chunkSize): void
+    {
+        $first = ChunkedSeq::fromArray($this->hasher, $this->equalizer, [1, 2, 3], $chunkSize);
+        self::assertInstanceOf(ChunkedSeq::class, $first);
+        $firstClone = clone $first;
+        $second = ChunkedSeq::fromArray($this->hasher, $this->equalizer, [1, 2, 3], $chunkSize);
+        self::assertInstanceOf(ChunkedSeq::class, $second);
+        $secondClone = clone $second;
+
+        $this->assertSame([[1, 2, 3], [1, 2, 3]], [$first->toArray(), $firstClone->toArray()]);
+        $this->assertSame([[1, 2, 3], [1, 2, 3]], [$secondClone->toArray(), $second->toArray()]);
+    }
+
+    /**
+     * @param positive-int $chunkSize
+     */
+    #[DataProvider('provideChunkSizes')]
+    public function test_from_array_keeps_a_reference_in_the_chunk(int $chunkSize): void
+    {
+        $array = range(1, 100);
+        $head = &$array[0];
+        $later = &$array[70];
+        $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, $array, $chunkSize);
+        $head = 10;
+        $later = 710;
+
+        $values = $chunkedSeq?->toArray() ?? [];
+        $this->assertSame([10, 710], [$values[0], $values[70]]);
+    }
+
+    #[DataProvider('provideStepsPastTheFirstChunk')]
+    public function test_from_array_held_tail_releases_the_first_chunk(int $chunkSize, int $steps): void
+    {
+        $array = range(1, 100);
+        $array[0] = new stdClass();
+        $first = WeakReference::create($array[0]);
+        $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, $array, $chunkSize);
+        unset($array);
+        for ($step = 0; $step < $steps; ++$step) {
+            $chunkedSeq = $chunkedSeq?->cdr();
+        }
+
+        $this->assertNotInstanceOf(stdClass::class, $first->get());
+        $this->assertSame($steps + 1, $chunkedSeq?->first());
+    }
+
+    /**
+     * @return iterable<string, array{int, int}>
+     */
+    public static function provideStepsPastTheFirstChunk(): iterable
+    {
+        yield 'chunk size 1, inside the first block' => [1, 5];
+        yield 'chunk size 1, past the first block' => [1, 40];
+        yield 'chunk size 32, past the first block' => [32, 32];
+        yield 'chunk size 32, inside the second block' => [32, 40];
+    }
+
+    public function test_from_array_builds_a_one_item_remainder_without_a_full_block(): void
+    {
+        $array = range(1, 100_000);
+        gc_collect_cycles();
+        $before = memory_get_usage();
+        memory_reset_peak_usage();
+        $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, $array, 99_999);
+        $peakRise = memory_get_peak_usage() - $before;
+
+        $this->assertSame(100_000, $chunkedSeq?->count());
+        $this->assertLessThan(3_145_728, $peakRise);
+    }
+
+    public function test_from_array_held_last_chunk_keeps_no_more_than_its_block(): void
+    {
+        $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, range(1, 100_000), 32);
+        for ($step = 0; $step < 99_900; ++$step) {
+            $chunkedSeq = $chunkedSeq?->cdr();
+        }
+
+        gc_collect_cycles();
+        $before = memory_get_usage();
+        unset($chunkedSeq);
+        gc_collect_cycles();
+
+        $this->assertLessThan(65_536, $before - memory_get_usage());
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function provideChunkSizes(): iterable
+    {
+        yield 'chunk size 1' => [1];
+        yield 'chunk size 32' => [32];
+    }
+
+    public function test_from_array_reads_an_array_with_gaps_by_position(): void
+    {
+        $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, [5 => 'a', 2 => 'b', 9 => 'c', 100 => 'd', 3 => 'e'], 2);
+
+        $this->assertSame(['a', 'b', 'c', 'd', 'e'], $chunkedSeq->toArray());
+        $this->assertSame('c', $chunkedSeq->cdr()?->cdr()?->first());
+    }
+
+    public function test_from_array_keeps_the_chunk_sizes_and_meta_on_the_head(): void
+    {
+        $meta = TypeFactory::getInstance()->persistentMapFromKVs('a', 1);
+        $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, range(1, 7), 3, $meta);
+
+        $chunkedSeq->toArray();
+
+        $chunks = [];
+        $nextChunk = null;
+        for ($seq = $chunkedSeq; $seq instanceof ChunkedSeq; $seq = $step[1]) {
+            $step = $seq->realizedStep();
+            self::assertIsArray($step);
+            $chunks[] = $step[0];
+            $nextChunk ??= $step[1];
+        }
+
+        $this->assertSame([[1, 2, 3], [4, 5, 6], [7]], $chunks);
+        $this->assertSame($meta, $chunkedSeq->getMeta());
+        $this->assertInstanceOf(ChunkedSeq::class, $nextChunk);
+        $this->assertNull($nextChunk->getMeta());
+    }
+
+    public function test_from_array_builds_no_chunk_before_it_is_read(): void
+    {
+        $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, range(1, 6), 3);
+
+        $this->assertSame([[1, 2, 3], false], $chunkedSeq->realizedStep());
+
+        $lastOfChunk = $chunkedSeq->cdr()?->cdr();
+        $this->assertInstanceOf(ChunkedSeq::class, $lastOfChunk);
+        $this->assertSame(3, $lastOfChunk->first());
+        $this->assertSame([[3], false], $lastOfChunk->realizedStep());
+
+        $this->assertSame(4, $lastOfChunk->cdr()?->first());
+        $this->assertInstanceOf(ChunkedSeq::class, $chunkedSeq->realizedStep()[1] ?? null);
+    }
+
+    /**
+     * A chunk that copies the rest of a 100,000-element array allocates about 2 MB. A shared buffer that grows can add 64 KB to one step.
+     *
+     * @param array<int, int> $array
+     */
+    #[DataProvider('provideLongArrays')]
+    public function test_from_array_chunk_copies_no_rest_of_the_array(array $array, int $chunkSize): void
+    {
+        $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, $array, $chunkSize);
+
+        $this->assertLessThan(262_144, $this->largestPeakRisePerStep($chunkedSeq));
+    }
+
+    /**
+     * @return iterable<string, array{array<int, int>, int}>
+     */
+    public static function provideLongArrays(): iterable
+    {
+        yield 'chunk size 1' => [range(1, 100_000), 1];
+        yield 'chunk size 32' => [range(1, 100_000), 32];
+
+        $withHole = range(1, 100_000);
+        unset($withHole[0]);
+        yield 'hole, chunk size 1' => [$withHole, 1];
+
+        $deletedLeadingKey = [-1 => 0] + range(1, 100_000);
+        unset($deletedLeadingKey[-1]);
+        yield 'deleted leading key, chunk size 1' => [$deletedLeadingKey, 1];
     }
 
     public function test_empty_array_returns_null(): void
@@ -509,5 +708,49 @@ final class ChunkedSeqTest extends TestCase
         }
 
         $this->assertSame(99_999, $conses[99_999]->first());
+    }
+
+    /**
+     * Builds a seq over 1,024 objects, drops the array, walks 960 steps and counts the objects freed.
+     *
+     * @param callable(list<object>): ?LazySeqInterface $build
+     *
+     * @return array{?LazySeqInterface, int}
+     */
+    private function walkObjects(callable $build): array
+    {
+        $objects = [];
+        $refs = [];
+        for ($i = 0; $i < 1024; ++$i) {
+            $object = new stdClass();
+            $objects[] = $object;
+            $refs[] = WeakReference::create($object);
+        }
+
+        unset($object);
+        $seq = $build($objects);
+        unset($objects);
+        for ($step = 0; $step < 960; ++$step) {
+            $seq = $seq?->cdr();
+        }
+
+        gc_collect_cycles();
+
+        return [$seq, count(array_filter($refs, static fn(WeakReference $ref): bool => !$ref->get() instanceof stdClass))];
+    }
+
+    private function largestPeakRisePerStep(?LazySeqInterface $seq): int
+    {
+        // The first step loads classes, which allocates on its own.
+        $seq = $seq?->cdr();
+        $largest = 0;
+        for ($step = 0; $step < 200 && $seq instanceof LazySeqInterface; ++$step) {
+            $before = memory_get_usage();
+            memory_reset_peak_usage();
+            $seq = $seq->cdr();
+            $largest = max($largest, memory_get_peak_usage() - $before);
+        }
+
+        return $largest;
     }
 }

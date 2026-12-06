@@ -115,6 +115,7 @@ PHP API:
 - Built code reuses core function values, and repeated arithmetic operands and methods on caught exceptions skip redundant type checks: a `for` that filters integers with `even?` takes about 9.5% less time. (#3885)
 - `reduce` and `reduce-kv` keep their accumulator without a method call per element, so `(reduce + 0 v)` and `transduce` over 32 ints take about 20% less time. `run!` and `into` with a transducer gain too. (#4083)
 - Structs look up their fields in a table built once per struct type: reading a field with `(.-x s)` on a five-field struct takes about 0.18 μs instead of 0.68 μs, and walking one is about 1.4x faster. (#4082)
+- Walking a seq built with `LazySeq::fromArray` or `ChunkedSeq::fromArray` takes time in proportion to its length instead of its square. Walking 80,000 elements takes 0.1 s instead of 53 s with `LazySeq::fromArray`, and 0.02 s instead of 1.2 s with `ChunkedSeq::fromArray`. `ChunkedSeq::fromArray` also reads an array with string keys by position instead of giving `nil` with a warning. (#4077)
 
 ### Fixed
 
