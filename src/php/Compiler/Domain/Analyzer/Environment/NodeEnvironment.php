@@ -46,7 +46,7 @@ final class NodeEnvironment implements NodeEnvironmentInterface
     private ?Symbol $underscoreLocal = null;
 
     /**
-     * Derived index of $locals keyed by name (first occurrence wins), kept in
+     * Derived index of $locals keyed by name (the innermost binding), kept in
      * sync with $locals so lookups are O(1) instead of a linear scan.
      *
      * @var array<string, Symbol>
