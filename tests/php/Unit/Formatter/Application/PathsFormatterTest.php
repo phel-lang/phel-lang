@@ -21,6 +21,8 @@ use Throwable;
 use function getcwd;
 use function sprintf;
 
+use const DIRECTORY_SEPARATOR;
+
 final class PathsFormatterTest extends TestCase
 {
     public function test_lexer_failure_on_one_file_does_not_abort_the_batch(): void
@@ -115,6 +117,22 @@ final class PathsFormatterTest extends TestCase
             $this->pathFilter([$absolute]),
             $io,
         )->format([$absolute], new BufferedOutput(), false, ['src/gen/*']);
+
+        self::assertSame([], $result->changedPaths());
+    }
+
+    public function test_a_native_discovered_path_matches_a_pattern_written_with_slashes(): void
+    {
+        $native = 'src' . DIRECTORY_SEPARATOR . 'gen' . DIRECTORY_SEPARATOR . 'table_data.phel';
+        $absolute = getcwd() . DIRECTORY_SEPARATOR . $native;
+        $io = $this->fileIo([$native => '(t)', $absolute => '(t)']);
+
+        $result = new PathsFormatter(
+            $this->commandFacade(),
+            $this->formatterThrowing(null, null),
+            $this->pathFilter([$native, $absolute]),
+            $io,
+        )->format(['src'], new BufferedOutput(), false, ['src/gen/*']);
 
         self::assertSame([], $result->changedPaths());
     }
