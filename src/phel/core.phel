@@ -199,8 +199,8 @@ Maps are treated as a sequence of entries: `(first {:a 1})` returns a typed `Map
 A lazily consumed source with no indexed access of its own (an `eduction` pipeline, a PHP generator, an iterator) is answered by pulling a single element, the same way `empty?` answers it. `count` is the one that refuses such a source, because counting means draining it."
    :example "(first [1 2 3]) ; => 1"}
   (fn [xs]
-    (if (php/=== xs nil) nil
-        (if (php/instanceof xs FirstInterface)         (.first xs)
+    (if (php/instanceof xs FirstInterface)         (.first xs)
+        (if (php/=== xs nil) nil
             (if (php/is_array xs)                          (let [k (php/array_key_first xs)]
                                                              (if (php/=== k nil) nil (php/aget xs k)))
                 (if (php/instanceof xs PersistentMapInterface) (first-map-entry xs)
