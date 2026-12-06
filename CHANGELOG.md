@@ -113,7 +113,7 @@ PHP API:
 - A warm `phel run` or `phel test` skips rescanning source directories, and a file without `ns` no longer forces a full reread (about 2x faster). (#3699 #3629)
 - `case` with keyword statement arms dispatches about 6.5x faster. Literal arms still match big numbers and keywords read from cached data by value, at about 5% extra cost in keyword dispatch. (#3884)
 - Built code reuses core function values, and repeated arithmetic operands and methods on caught exceptions skip redundant type checks: a `for` that filters integers with `even?` takes about 9.5% less time. (#3885)
-- Structs look up their fields in a table built once per struct type: reading a field with `(.-x s)` is about 9x faster on a five-field struct, and `get`, `assoc` and iteration about 1.4x to 1.8x faster. (#4082)
+- Structs look up their fields in a table built once per struct type: reading a field with `(.-x s)` on a five-field struct takes about 0.18 μs instead of 0.68 μs, and walking one is about 1.4x faster. (#4082)
 
 ### Fixed
 

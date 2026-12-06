@@ -49,4 +49,34 @@ final class PersistentStructBench
     {
         $this->struct->find($this->lastKey);
     }
+
+    /**
+     * `(assoc s :e v)` with a new value, so a fresh struct is built.
+     *
+     * @Revs(1000)
+     *
+     * @Iterations(10)
+     */
+    public function bench_struct_put(): void
+    {
+        (void) $this->struct->put($this->lastKey, 6);
+    }
+
+    /**
+     * Every `seq`, `reduce` or printing walk over a struct goes through
+     * `getIterator`.
+     *
+     * @Revs(1000)
+     *
+     * @Iterations(10)
+     */
+    public function bench_struct_iterate(): mixed
+    {
+        $last = null;
+        foreach ($this->struct as $value) {
+            $last = $value;
+        }
+
+        return $last;
+    }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Lang\Collections\Struct;
 
 use Error;
+use ErrorException;
 use InvalidArgumentException;
 use Phel;
 use Phel\Lang\Collections\Map\PersistentArrayMap;
@@ -16,10 +17,20 @@ use Phel\Lang\Symbol;
 use Phel\Lang\TypeFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
+use ReflectionObject;
 use stdClass;
+
+use function count;
 
 final class StructTest extends TestCase
 {
+    /**
+     * `serialize()` of `FakeStruct::fromKVs(:a 1 :b "x")` before the per-class
+     * field table, when every struct held a private `$keyEncoder`.
+     */
+    private const string FAKE_STRUCT_PAYLOAD_WITH_KEY_ENCODER = 'Tzo0ODoiUGhlbFRlc3RcVW5pdFxMYW5nXENvbGxlY3Rpb25zXFN0cnVjdFxGYWtlU3RydWN0Ijo5OntzOjM3OiIAUGhlbFxMYW5nXEFic3RyYWN0VHlwZQBzdGFydExvY2F0aW9uIjtOO3M6MzU6IgBQaGVsXExhbmdcQWJzdHJhY3RUeXBlAGVuZExvY2F0aW9uIjtOO3M6NTg6IgBQaGVsXExhbmdcQ29sbGVjdGlvbnNcTWFwXEFic3RyYWN0UGVyc2lzdGVudE1hcABoYXNoQ2FjaGUiO047czo5OiIAKgBoYXNoZXIiO086MTY6IlBoZWxcTGFuZ1xIYXNoZXIiOjA6e31zOjEyOiIAKgBlcXVhbGl6ZXIiO086MTk6IlBoZWxcTGFuZ1xFcXVhbGl6ZXIiOjA6e31zOjc6IgAqAG1ldGEiO047czo2NToiAFBoZWxcTGFuZ1xDb2xsZWN0aW9uc1xTdHJ1Y3RcQWJzdHJhY3RQZXJzaXN0ZW50U3RydWN0AGtleUVuY29kZXIiO086MTc6IlBoZWxcU2hhcmVkXE11bmdlIjoyOntzOjI2OiIAUGhlbFxTaGFyZWRcTXVuZ2UAbWFwcGluZyI7YToyNjp7czoxOiItIjtzOjE6Il8iO3M6MToiLiI7czo1OiJfRE9UXyI7czoxOiI6IjtzOjc6Il9DT0xPTl8iO3M6MToiKyI7czo2OiJfUExVU18iO3M6MToiPiI7czo0OiJfR1RfIjtzOjE6IjwiO3M6NDoiX0xUXyI7czoxOiI9IjtzOjQ6Il9FUV8iO3M6MToifiI7czo3OiJfVElMREVfIjtzOjE6IiEiO3M6NjoiX0JBTkdfIjtzOjE6IkAiO3M6NzoiX0NJUkNBXyI7czoxOiIjIjtzOjc6Il9TSEFSUF8iO3M6MToiJyI7czoxMzoiX1NJTkdMRVFVT1RFXyI7czoxOiIiIjtzOjEzOiJfRE9VQkxFUVVPVEVfIjtzOjE6IiUiO3M6OToiX1BFUkNFTlRfIjtzOjE6Il4iO3M6NzoiX0NBUkVUXyI7czoxOiImIjtzOjExOiJfQU1QRVJTQU5EXyI7czoxOiIqIjtzOjY6Il9TVEFSXyI7czoxOiJ8IjtzOjU6Il9CQVJfIjtzOjE6InsiO3M6ODoiX0xCUkFDRV8iO3M6MToifSI7czo4OiJfUkJSQUNFXyI7czoxOiJbIjtzOjg6Il9MQlJBQ0tfIjtzOjE6Il0iO3M6ODoiX1JCUkFDS18iO3M6MToiLyI7czo3OiJfU0xBU0hfIjtzOjE6IlwiO3M6ODoiX0JTTEFTSF8iO3M6MToiPyI7czo3OiJfUU1BUktfIjtzOjE6IiQiO3M6ODoiX0RPTExBUl8iO31zOjI4OiIAUGhlbFxTaGFyZWRcTXVuZ2UAbnNNYXBwaW5nIjthOjE6e3M6MToiLSI7czoxOiJfIjt9fXM6NDoiACoAYSI7aToxO3M6NDoiACoAYiI7czoxOiJ4Ijt9';
+
     public function test_put(): void
     {
         $s = FakeStruct::fromKVs(Keyword::create('a'), 1, Keyword::create('b'), 2);
@@ -281,6 +292,27 @@ final class StructTest extends TestCase
         self::assertSame(1, $fake->a);
         self::assertFalse(isset($fake->my_field));
         self::assertFalse(isset($munged->a));
+    }
+
+    public function test_a_struct_serialized_by_an_earlier_version_unserializes_without_a_deprecation(): void
+    {
+        $payload = base64_decode(self::FAKE_STRUCT_PAYLOAD_WITH_KEY_ENCODER, true);
+        self::assertIsString($payload);
+
+        set_error_handler(static function (int $errno, string $message): never {
+            throw new ErrorException($message, 0, $errno);
+        });
+
+        try {
+            $s = unserialize($payload);
+        } finally {
+            restore_error_handler();
+        }
+
+        self::assertInstanceOf(FakeStruct::class, $s);
+        self::assertSame(1, $s->find(Keyword::create('a')));
+        self::assertSame('x', $s->find(Keyword::create('b')));
+        self::assertCount(count(new ReflectionClass($s)->getProperties()), new ReflectionObject($s)->getProperties());
     }
 
     private function toKeyValueList(PersistentMapInterface $struct): array

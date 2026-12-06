@@ -16,6 +16,7 @@ use Phel\Lang\Keyword;
 use Phel\Lang\NamedInterface;
 use Phel\Lang\TypeFactory;
 use Phel\Shared\Munge;
+use Phel\Shared\MungeInterface;
 
 use Traversable;
 
@@ -38,6 +39,12 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
      * which `setMutableField` may write.
      */
     protected const array MUTABLE_KEYS = [];
+
+    /**
+     * Never set. Payloads serialized before the per-class field table carry
+     * it, and unserializing them must not create a dynamic property.
+     */
+    private ?MungeInterface $keyEncoder = null;
 
     public function __construct()
     {
