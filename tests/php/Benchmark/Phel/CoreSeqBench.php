@@ -414,7 +414,7 @@ final class CoreSeqBench extends CoreBenchCase
     }
 
     /**
-     * The floor, not a target. It skips the `Volatile` accumulator and the
+     * The floor, not a target. It skips the accumulator cell and the
      * `reduced?` check per element that `reduce` owes its early termination
      * contract to, so the gap is a feature rather than waste.
      *
