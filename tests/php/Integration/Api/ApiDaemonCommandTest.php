@@ -49,8 +49,9 @@ PHP);
         file_put_contents($consumer, $validConsumer);
         $input = new InputStream();
         $daemon = $this->phelProcess($project, ['api-daemon']);
-        $daemon->setTimeout(null);
-        $daemon->setIdleTimeout(120);
+        $daemon->setTimeout(900);
+        // Covers up to six one-shot commands between two replies.
+        $daemon->setIdleTimeout(600);
         $daemon->setInput($input);
 
         try {

@@ -22,6 +22,7 @@ use function sprintf;
 use function stream_select;
 use function stream_set_blocking;
 use function substr_count;
+use function usleep;
 
 /**
  * Runs a child process and reads stdout and stderr together.
@@ -127,7 +128,9 @@ final readonly class Subprocess
             $except = null;
             $seconds = (int) $remaining;
             if (stream_select($read, $write, $except, $seconds, max(0, (int) (($remaining - $seconds) * 1_000_000))) === false) {
-                break;
+                usleep(10_000);
+
+                continue;
             }
 
             foreach ($open as $fd => $pipe) {

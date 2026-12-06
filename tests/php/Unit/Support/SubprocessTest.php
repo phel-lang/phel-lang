@@ -34,15 +34,15 @@ final class SubprocessTest extends TestCase
         try {
             Subprocess::run(
                 [PHP_BINARY, '-r', 'echo getmypid(), "\n"; fwrite(STDERR, "waiting\n"); sleep(600);'],
-                timeoutSeconds: 1.0,
+                timeoutSeconds: 5.0,
             );
             self::fail('a hung child must not return');
         } catch (RuntimeException $runtimeException) {
             $message = $runtimeException->getMessage();
         }
 
-        self::assertLessThan(300, microtime(true) - $startedAt, 'the run must stop at its limit, not when the child ends');
-        self::assertStringContainsString('Timed out after 1s running: ' . PHP_BINARY . ' -r', $message);
+        self::assertLessThan(30, microtime(true) - $startedAt, 'the run must stop at its limit, not when the child ends');
+        self::assertStringContainsString('Timed out after 5s running: ' . PHP_BINARY . ' -r', $message);
         self::assertStringContainsString("--- stderr ---\nwaiting\n", $message);
         self::assertSame(1, preg_match('/--- stdout ---\n(\d+)\n/', $message, $matches), $message);
         self::assertFalse(posix_kill((int) $matches[1], 0), 'the hung child is still running');
