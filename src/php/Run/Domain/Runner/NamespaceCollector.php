@@ -8,6 +8,7 @@ use Phel\Run\Domain\Test\CannotFindAnyTestsException;
 use Phel\Shared\Facade\BuildFacadeInterface;
 use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\NamespaceInformation;
+use Phel\Shared\PathContainment;
 
 use function array_map;
 use function array_unique;
@@ -23,6 +24,7 @@ final readonly class NamespaceCollector
     public function __construct(
         private BuildFacadeInterface $buildFacade,
         private CommandFacadeInterface $commandFacade,
+        private PathContainment $paths = new PathContainment(),
     ) {}
 
     /**
@@ -234,6 +236,6 @@ final readonly class NamespaceCollector
      */
     private function isFileUnderAny(string $file, array $roots): bool
     {
-        return array_any($roots, static fn(string $root): bool => $file === $root || str_starts_with($file, $root . '/'));
+        return array_any($roots, fn(string $root): bool => $this->paths->isUnder($file, $root));
     }
 }

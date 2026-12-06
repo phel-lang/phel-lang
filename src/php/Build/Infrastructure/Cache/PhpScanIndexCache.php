@@ -31,7 +31,7 @@ final class PhpScanIndexCache implements ScanIndexCacheInterface
 {
     use DeferredFlushTrait;
 
-    private const string VERSION = '1.2';
+    private const string VERSION = '1.3';
 
     /** @var array<string, ScanIndexEntry> */
     private array $entries;

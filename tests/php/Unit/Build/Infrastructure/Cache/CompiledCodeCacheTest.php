@@ -28,7 +28,7 @@ final class CompiledCodeCacheTest extends TestCase
     protected function tearDown(): void
     {
         SupersededSourceMaps::reset();
-        $this->removeDir($this->cacheDir);
+        $this->removeDirNowAndAtShutdown($this->cacheDir);
     }
 
     public function test_get_returns_null_for_unknown_source(): void

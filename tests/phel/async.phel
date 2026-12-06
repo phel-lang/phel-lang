@@ -18,6 +18,19 @@
 
 ;; --- Runtime integration tests (amphp/amp) ---
 
+;; Concurrency is proven by order, not by a clock: a task logs its start,
+;; suspends, then logs its end.
+(defn- logged-delay [events id]
+  (swap! events conj [:start id])
+  (delay 0.05)
+  (swap! events conj [:end id])
+  id)
+
+(defn- all-started-before-any-ended? [events ids]
+  (and (= (* 2 (count ids)) (count events))
+       (= (set ids)
+          (set (map second (take-while #(= :start (first %)) events))))))
+
 (deftest test-async-await-basic
   (let [future (async (+ 1 2))]
     (is (= 3 (await future)) "async/await round-trips a simple value")))
@@ -47,19 +60,14 @@
   (let [result (await-any [(async 42)])]
     (is (= 42 result) "await-any returns the first resolved value")))
 
-;; Tagged `^:timing-sensitive` because the assertion is a wall-clock
-;; measurement on a shared CI runner, where a slow scheduler tick is
-;; indistinguishable from work that did not run concurrently. The tag is
-;; excluded on the macOS job (see .github/workflows/tests.yml); Linux still
-;; runs it, so a genuine loss of concurrency is still caught.
-(deftest ^:timing-sensitive test-async-concurrent-execution
-  (let [start   (php/microtime true)
-        results (await-all [(async (delay 0.05) :a)
-                            (async (delay 0.05) :b)
-                            (async (delay 0.05) :c)])
-        elapsed (- (php/microtime true) start)]
+(deftest test-async-concurrent-execution
+  (let [events  (atom [])
+        results (await-all [(async (logged-delay events :a))
+                            (async (logged-delay events :b))
+                            (async (logged-delay events :c))])]
     (is (= [:a :b :c] results) "all futures resolve correctly")
-    (is (< elapsed 0.15) "concurrent execution is faster than sequential")))
+    (is (all-started-before-any-ended? @events [:a :b :c])
+        "every task starts before the first one ends")))
 
 (deftest test-async-error-propagation
   (let [future (async (throw (new RuntimeException "boom")))]
@@ -94,17 +102,12 @@
   (is (thrown? InvalidArgumentException (pmap inc))
       "pmap requires at least one collection"))
 
-;; Tagged `^:timing-sensitive` because the assertion is a wall-clock
-;; measurement on a shared CI runner, where a slow scheduler tick is
-;; indistinguishable from work that did not run concurrently. The tag is
-;; excluded on the macOS job (see .github/workflows/tests.yml); Linux still
-;; runs it, so a genuine loss of concurrency is still caught.
-(deftest ^:timing-sensitive test-pmap-is-concurrent
-  (let [start   (php/microtime true)
-        results (pmap (fn [x] (delay 0.05) x) [:a :b :c :d])
-        elapsed (- (php/microtime true) start)]
+(deftest test-pmap-is-concurrent
+  (let [events  (atom [])
+        results (pmap #(logged-delay events %) [:a :b :c :d])]
     (is (= [:a :b :c :d] results) "pmap returns all results")
-    (is (< elapsed 0.15) "pmap runs work concurrently via fibers")))
+    (is (all-started-before-any-ended? @events [:a :b :c :d])
+        "pmap starts every call before the first one ends")))
 
 ;; --- future tests ---
 
@@ -142,24 +145,16 @@
                           (catch RuntimeException _e true))))]
     (is (= true raised?) "deref re-raises the future's exception")))
 
-;; Tagged `^:timing-sensitive` because the assertion is a wall-clock
-;; measurement on a shared CI runner, where a slow scheduler tick is
-;; indistinguishable from work that did not run concurrently. The tag is
-;; excluded on the macOS job (see .github/workflows/tests.yml); Linux still
-;; runs it, so a genuine loss of concurrency is still caught.
-(deftest ^:timing-sensitive test-future-concurrent-execution
-  (let [result  (await (async
-                        (let [start   (php/microtime true)
-                              f1      (future (do (delay 0.05) 1))
-                              f2      (future (do (delay 0.05) 2))
-                              f3      (future (do (delay 0.05) 3))
-                              vs      [(deref f1) (deref f2) (deref f3)]
-                              elapsed (- (php/microtime true) start)]
-                          [vs elapsed])))
-        vs      (first result)
-        elapsed (get result 1)]
+(deftest test-future-concurrent-execution
+  (let [events (atom [])
+        vs     (await (async
+                       (let [f1 (future (logged-delay events 1))
+                             f2 (future (logged-delay events 2))
+                             f3 (future (logged-delay events 3))]
+                         [(deref f1) (deref f2) (deref f3)])))]
     (is (= [1 2 3] vs) "all futures return correct values")
-    (is (< elapsed 0.15) "three 50ms futures run in parallel (~50ms, not 150ms)")))
+    (is (all-started-before-any-ended? @events [1 2 3])
+        "every future starts before the first one ends")))
 
 (deftest test-future-interops-with-await-all
   (let [result (await (async (await-all [(future 1) (future 2) (future 3)])))]

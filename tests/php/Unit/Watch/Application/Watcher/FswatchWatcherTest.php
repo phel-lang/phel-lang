@@ -25,9 +25,9 @@ final class FswatchWatcherTest extends TestCase
 
     public function test_is_available_is_true_for_a_binary_on_path(): void
     {
-        // `sh` is guaranteed on PATH in any POSIX CI environment; this proves the
-        // PATH-probing branch returns true (not just the missing-binary branch).
-        self::assertTrue(FswatchWatcher::isAvailable('sh'));
+        // `sh` is on PATH on any POSIX system and `cmd` on any Windows one; this
+        // proves the PATH-probing branch returns true, not only the missing one.
+        self::assertTrue(FswatchWatcher::isAvailable(PHP_OS_FAMILY === 'Windows' ? 'cmd' : 'sh'));
     }
 
     private function scanner(): FileSystemScannerInterface

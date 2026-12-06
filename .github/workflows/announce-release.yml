@@ -24,9 +24,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Run unit tests
         run: node --test scripts/announce-release/*.test.mjs
@@ -37,7 +37,7 @@ jobs:
         run: node scripts/announce-release.mjs
 
       - name: Upload thread draft
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: thread-${{ github.event.release.tag_name || inputs.tag }}
           path: |

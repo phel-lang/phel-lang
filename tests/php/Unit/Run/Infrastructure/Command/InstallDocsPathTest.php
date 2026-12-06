@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Run\Infrastructure\Command;
 
 use Phel\Run\Infrastructure\Command\InstallDocsPath;
+use Phel\Shared\PathContainment;
 use PHPUnit\Framework\TestCase;
 
 final class InstallDocsPathTest extends TestCase
@@ -29,6 +30,38 @@ final class InstallDocsPathTest extends TestCase
         self::assertSame(
             'The full table is in /opt/phel/docs/migration/deprecated-surface.md.',
             InstallDocsPath::rewrite(self::TEXT, '/app', '/opt/phel'),
+        );
+    }
+
+    public function test_a_windows_vendor_install_names_the_path_from_the_project(): void
+    {
+        self::assertSame(
+            'The full table is in vendor/phel-lang/phel-lang/docs/migration/deprecated-surface.md.',
+            InstallDocsPath::rewrite(self::TEXT, 'C:\\app', 'C:\\app\\vendor\\phel-lang\\phel-lang', new PathContainment(windows: true)),
+        );
+    }
+
+    public function test_a_windows_install_in_a_sibling_directory_is_named_absolutely(): void
+    {
+        self::assertSame(
+            'The full table is in C:\\app-other/docs/migration/deprecated-surface.md.',
+            InstallDocsPath::rewrite(self::TEXT, 'C:\\app', 'C:\\app-other', new PathContainment(windows: true)),
+        );
+    }
+
+    public function test_a_windows_install_path_with_a_digit_after_a_backslash_is_kept_as_written(): void
+    {
+        self::assertSame(
+            'The full table is in C:\\Users\\me\\2026\\app/docs/migration/deprecated-surface.md.',
+            InstallDocsPath::rewrite(self::TEXT, 'C:\\work', 'C:\\Users\\me\\2026\\app', new PathContainment(windows: true)),
+        );
+    }
+
+    public function test_an_install_path_with_a_dollar_and_a_digit_is_kept_as_written(): void
+    {
+        self::assertSame(
+            'The full table is in /opt/$1/phel/docs/migration/deprecated-surface.md.',
+            InstallDocsPath::rewrite(self::TEXT, '/app', '/opt/$1/phel'),
         );
     }
 

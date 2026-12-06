@@ -166,11 +166,9 @@ final class Atom extends AbstractType
     }
 
     /**
-     * @param T $oldValue
-     * @param T $newValue
-     */
-    /**
-     * @param PersistentMapInterface<mixed, mixed> $watches values are the callables `addWatch()` stored
+     * @param PersistentMapInterface<mixed, mixed> $watches  values are the callables `addWatch()` stored
+     * @param T                                    $oldValue
+     * @param T                                    $newValue
      */
     private function notifyWatches(PersistentMapInterface $watches, mixed $oldValue, mixed $newValue): void
     {

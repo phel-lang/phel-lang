@@ -13,6 +13,7 @@ use Phel\Mutate\Application\MutationPlanner;
 use Phel\Mutate\Application\MutationRunner;
 use Phel\Mutate\Application\PcovScopeWidener;
 use Phel\Mutate\Application\ProjectWarmer;
+use Phel\Mutate\Domain\MemoryLimit;
 use Phel\Mutate\Domain\MutateOptions;
 use Phel\Mutate\Domain\MutationPlan;
 use Phel\Mutate\Domain\Mutator\MutatorRegistry;
@@ -23,6 +24,8 @@ use Phel\Shared\Facade\RunFacadeInterface;
 use Phel\Shared\Process\CpuCountDetector;
 use Phel\Shared\Process\GitChangedFiles;
 use Phel\Shared\Process\PhelBinaryLocator;
+
+use function ini_get;
 
 use const PHP_BINARY;
 
@@ -51,12 +54,7 @@ final class MutateFactory extends AbstractFactory
 
     public function createMutationRunner(MutationPlan $plan, MutateOptions $options): MutationRunner
     {
-        $command = [
-            PHP_BINARY,
-            ...PcovScopeWidener::detect()->iniArguments(),
-            PhelBinaryLocator::locate(),
-            MutateWorkerCommand::COMMAND_NAME,
-        ];
+        $command = $this->workerCommand(PhelBinaryLocator::locate());
 
         return new MutationRunner(
             static fn(): MutantWorker => MutantWorker::spawn($command),
@@ -65,6 +63,26 @@ final class MutateFactory extends AbstractFactory
             $options->timeoutFactor,
             $options->workers,
         );
+    }
+
+    /**
+     * @return list<string> the argv of one `_mutate-worker`, interpreter first
+     */
+    public function workerCommand(string $phelBinary): array
+    {
+        $ceiling = MemoryLimit::ceiling(MutateConfig::WORKER_MEMORY_LIMIT, ini_get('max_memory_limit'));
+
+        // Startup warnings must not reach the frame stream, project code must not
+        // lift the ceiling, and bootstrap gets the ceiling whatever php.ini says.
+        return [
+            PHP_BINARY,
+            '-d', 'display_errors=stderr',
+            '-d', 'max_memory_limit=' . $ceiling,
+            '-d', 'memory_limit=' . $ceiling,
+            ...PcovScopeWidener::detect()->iniArguments(),
+            $phelBinary,
+            MutateWorkerCommand::COMMAND_NAME,
+        ];
     }
 
     public function createProjectWarmer(): ProjectWarmer

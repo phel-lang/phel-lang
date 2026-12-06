@@ -31,7 +31,7 @@ Install dependencies with `composer install` before PHP/Phel tooling if `vendor/
 | Phel test file | `./bin/phel test tests/phel/<file>` |
 | `unit` / `integration` | `composer test-unit` / `composer test-integration` (integration uses paratest) |
 | `compiler` | `composer test-compiler`: PHP unit and integration suites |
-| `core` | `composer test-core`: Phel workers, then timing-sensitive tests alone; `composer test-core:serial` runs serially |
+| `core` | `composer test-core`: Phel workers; `composer test-core:serial` runs serially |
 | `quality` | `composer test-quality`: formatter dry run, Psalm, PHPStan, Rector and config validation |
 | `all` | `COMPOSER_PROCESS_TIMEOUT=0 composer test`: quality, compiler and core, matching CI |
 | Formatting fixes | `composer fix`: Rector then CS Fixer; prefer explicit changed paths when isolating a change |

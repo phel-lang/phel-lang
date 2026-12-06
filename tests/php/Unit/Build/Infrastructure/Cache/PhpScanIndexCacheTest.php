@@ -6,21 +6,20 @@ namespace PhelTest\Unit\Build\Infrastructure\Cache;
 
 use Phel\Build\Infrastructure\Cache\PhpScanIndexCache;
 use Phel\Shared\NamespaceInformation;
+use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
 
-use function file_exists;
 use function file_put_contents;
 use function filemtime;
-use function is_dir;
 use function mkdir;
-use function rmdir;
 use function sys_get_temp_dir;
 use function uniqid;
-use function unlink;
 use function var_export;
 
 final class PhpScanIndexCacheTest extends TestCase
 {
+    use RemoveDirTrait;
+
     private string $cacheFile = '';
 
     private string $tmpDir = '';
@@ -43,17 +42,7 @@ final class PhpScanIndexCacheTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach ([$this->cacheFile, $this->cacheFile . '.lock', $this->liveFile] as $file) {
-            if (file_exists($file)) {
-                unlink($file);
-            }
-        }
-
-        foreach ([$this->liveDir, $this->tmpDir] as $dir) {
-            if (is_dir($dir)) {
-                rmdir($dir);
-            }
-        }
+        $this->removeDirNowAndAtShutdown($this->tmpDir);
     }
 
     public function test_a_torn_cache_file_reads_as_empty(): void
@@ -79,6 +68,16 @@ final class PhpScanIndexCacheTest extends TestCase
         file_put_contents($this->cacheFile, '<?php return ' . var_export([
             'version' => '1.1',
             'entries' => [$this->liveDir => $entry],
+        ], true) . ';');
+
+        self::assertNull(new PhpScanIndexCache($this->cacheFile)->get($this->liveDir));
+    }
+
+    public function test_an_index_saved_before_windows_paths_compared_with_one_separator_is_not_reused(): void
+    {
+        file_put_contents($this->cacheFile, '<?php return ' . var_export([
+            'version' => '1.2',
+            'entries' => [$this->liveDir => $this->serializedEntry($this->liveDir, $this->liveFile)],
         ], true) . ';');
 
         self::assertNull(new PhpScanIndexCache($this->cacheFile)->get($this->liveDir));
@@ -182,7 +181,7 @@ final class PhpScanIndexCacheTest extends TestCase
     private function writeCacheFile(array $entries): void
     {
         $payload = [
-            'version' => '1.2',
+            'version' => '1.3',
             'entries' => $entries,
         ];
 

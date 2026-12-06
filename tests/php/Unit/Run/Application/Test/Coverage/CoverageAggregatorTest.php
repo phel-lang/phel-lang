@@ -6,6 +6,7 @@ namespace PhelTest\Unit\Run\Application\Test\Coverage;
 
 use Phel\Run\Application\Test\Coverage\CoverageAggregator;
 use Phel\Shared\Facade\CommandFacadeInterface;
+use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
 
 use function file_put_contents;
@@ -15,7 +16,11 @@ use function uniqid;
 
 final class CoverageAggregatorTest extends TestCase
 {
+    use RemoveDirTrait;
+
     private string $projectDir;
+
+    private string $vendorDir;
 
     private string $calcPhel;
 
@@ -28,10 +33,16 @@ final class CoverageAggregatorTest extends TestCase
         $this->calcPhel = $this->projectDir . '/src/calc.phel';
         file_put_contents($this->calcPhel, "(ns app.calc)\n(defn add [a b] (+ a b))\n(defn unused [x] x)\n");
 
-        $vendorDir = sys_get_temp_dir() . '/phel-cov-vendor-' . uniqid();
-        mkdir($vendorDir, 0o755, true);
-        $this->vendorPhel = $vendorDir . '/lib.phel';
+        $this->vendorDir = sys_get_temp_dir() . '/phel-cov-vendor-' . uniqid();
+        mkdir($this->vendorDir, 0o755, true);
+        $this->vendorPhel = $this->vendorDir . '/lib.phel';
         file_put_contents($this->vendorPhel, "(ns lib)\n");
+    }
+
+    protected function tearDown(): void
+    {
+        $this->removeDir($this->projectDir);
+        $this->removeDir($this->vendorDir);
     }
 
     public function test_maps_covered_and_uncovered_lines_to_phel_source(): void
@@ -63,6 +74,22 @@ final class CoverageAggregatorTest extends TestCase
 
         $report = new CoverageAggregator($commandFacade, [$this->projectDir], 'pcov')->aggregate([
             '/cache/lib.php' => [5 => 1],
+        ]);
+
+        self::assertSame([], $report->files());
+    }
+
+    public function test_excludes_a_sibling_directory_sharing_the_project_dir_prefix(): void
+    {
+        mkdir($this->projectDir . '/src-extra');
+        $extraPhel = $this->projectDir . '/src-extra/extra.phel';
+        file_put_contents($extraPhel, "(ns extra)\n");
+        $commandFacade = $this->commandFacade([
+            '/cache/extra.php' => ['filename' => $extraPhel, 'lines' => [5 => 1]],
+        ]);
+
+        $report = new CoverageAggregator($commandFacade, [$this->projectDir . '/src'], 'pcov')->aggregate([
+            '/cache/extra.php' => [5 => 1],
         ]);
 
         self::assertSame([], $report->files());

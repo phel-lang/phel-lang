@@ -51,7 +51,7 @@ function test_a_phel_source_change_is_affected() {
 function test_benchmark_inputs_outside_src_are_affected() {
     local file
     for file in tests/php/Benchmark/FooBench.php phpbench.json composer.json composer.lock \
-        .github/workflows/tests.yml .github/actions/setup-phel/action.yml tools/benchmark-revisions.sh; do
+        .github/workflows/tests.yml .github/actions/setup-phel/action.yml tools/benchmark-revisions.sh tools/shard-files.sh; do
         commit_files "$file"
         assert_equals 'affected=true' "$(affected)" "$file"
     done

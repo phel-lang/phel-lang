@@ -16,6 +16,7 @@ use Phel\Compiler\Domain\Reader\Exceptions\ReaderException;
 use Phel\Shared\BuildOptions;
 use Phel\Shared\EmitterResult;
 use Phel\Shared\ReaderResult;
+use PhelTest\Support\Paths;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -144,7 +145,7 @@ final class SharedCompilerBoundaryTest extends TestCase
                 continue;
             }
 
-            $relative = str_replace($sharedDir . '/', '', $file->getPathname());
+            $relative = str_replace(Paths::slashes($sharedDir) . '/', '', Paths::slashes($file->getPathname()));
             $found[$relative] = $matches[1];
         }
 

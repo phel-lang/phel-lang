@@ -74,36 +74,36 @@
   ([f init coll]
    ;; `reduced?` and `not` spelled as the PHP checks they are. Both run once
    ;; per element, and `reduced?` is `(php/instanceof x Reduced)` behind a
-   ;; function call; `done` only ever holds a bool, so the loop guard does not
-   ;; need Phel truthiness either (#2973).
-   (let [acc  (new Volatile init)
-         done (new Volatile false)]
-     ;; One `.reset` around the branch rather than one in each arm: the emitter
-     ;; wrapped the else arm's `(.reset acc result)` in a closure it built and
-     ;; called on every element (#3323).
-     (dofor [x :in (Seq/elementsOf coll) :while (php/=== false (.deref done))]
-       (let [result (f (.deref acc) x)]
-         (.reset acc (if (php/instanceof result Reduced)
-                       (do (.reset done true)
-                           (.deref result))
-                       result))))
-     (.deref acc))))
+   ;; function call; the done flag only ever holds a bool, so the loop guard
+   ;; does not need Phel truthiness either (#2973).
+   ;;
+   ;; One PHP array holds the accumulator and the done flag instead of two
+   ;; `Volatile`s. `dofor` runs inline, so `php/aset` reaches the binding, and
+   ;; each read or write is an array access instead of a method call behind a
+   ;; static-or-instance check.
+   (let [cell (php/array init false)]
+     (dofor [x :in (Seq/elementsOf coll) :while (php/=== false (php/aget cell 1))]
+       (let [result (f (php/aget cell 0) x)]
+         (if (php/instanceof result Reduced)
+           (do (php/aset cell 0 (.deref result))
+               (php/aset cell 1 true))
+           (php/aset cell 0 result))))
+     (php/aget cell 0))))
 
 (defn reduce-kv
   "Reduces an associative collection by applying `f` to the accumulator, key and value of each entry, starting with `init`. Vectors use the index as key. Respects early termination via `(reduced val)`."
   {:example "(reduce-kv (fn [m k v] (assoc m v k)) {} {:a 1 :b 2}) ; => {1 :a, 2 :b}"
    :see-also ["reduce" "update-keys" "update-vals" "reduced"]}
   [f init coll]
-  (let [acc  (new Volatile init)
-        done (new Volatile false)]
-    ;; Same two inlines as `reduce` above, for the same per-element reason.
-    (dofor [[k v] :pairs coll :while (php/=== false (.deref done))]
-      (let [result (f (.deref acc) k v)]
+  ;; Same cell and inlines as `reduce` above, for the same per-element reason.
+  (let [cell (php/array init false)]
+    (dofor [[k v] :pairs coll :while (php/=== false (php/aget cell 1))]
+      (let [result (f (php/aget cell 0) k v)]
         (if (php/instanceof result Reduced)
-          (do (.reset acc (.deref result))
-              (.reset done true))
-          (.reset acc result))))
-    (.deref acc)))
+          (do (php/aset cell 0 (.deref result))
+              (php/aset cell 1 true))
+          (php/aset cell 0 result))))
+    (php/aget cell 0)))
 
 (defn completing
   "Takes a reducing function `f` of 2 args and returns a fn suitable for transduce by adding a 1-arity (completion) that calls `cf` (default: identity)."

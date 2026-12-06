@@ -289,7 +289,7 @@ final class RuntimeErrorReportFormatterTest extends TestCase
 
         self::assertStringContainsString(
             "at /proj/src/main.phel:3\n#0 /proj/src/main.phel:6 : (app\\main\\level3 1)\n   ... 4 internal frames",
-            $report,
+            str_replace(PHP_EOL, "\n", $report),
         );
     }
 
