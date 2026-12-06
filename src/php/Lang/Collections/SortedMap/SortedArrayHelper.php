@@ -4,10 +4,20 @@ declare(strict_types=1);
 
 namespace Phel\Lang\Collections\SortedMap;
 
+use ArithmeticError;
 use Closure;
+use Phel\Lang\BigDecimal;
+use Phel\Lang\BigInt;
+use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
+use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\SequentialEquality;
+use Phel\Lang\Collections\Struct\AbstractPersistentStruct;
+use Phel\Lang\Hasher;
 use Phel\Lang\IteratorUnwrapper;
 use Phel\Lang\NamedInterface;
+use Phel\Lang\NumericCoercion;
+use Phel\Lang\NumericOperations;
+use Phel\Lang\Ratio;
 use Traversable;
 
 use function count;
@@ -24,11 +34,12 @@ final class SortedArrayHelper
     /** @var (Closure(mixed, mixed): int)|null */
     private static ?Closure $defaultComparator = null;
 
+    private static ?Hasher $hasher = null;
+
     /**
-     * Default comparator: compares NamedInterface objects (Keywords, Symbols)
-     * by full name, two sequential collections by their elements, everything
-     * else via spaceship operator. The object test comes first: it costs a
-     * scalar key less than a name test would.
+     * Default comparator. Scalars compare with `<=>`, keywords and symbols by
+     * full name. When either side is another object, see
+     * {@see self::compareWithObject()}.
      */
     public static function defaultCompare(mixed $a, mixed $b): int
     {
@@ -37,13 +48,11 @@ final class SortedArrayHelper
                 return $a->getFullName() <=> $b->getFullName();
             }
 
-            // On two objects `<=>` compares private fields such as a hash cache,
-            // so an equal list or vector would order by its internal state.
-            if (is_object($b) && $a !== $b
-                && SequentialEquality::isSequential($a) && SequentialEquality::isSequential($b)
-            ) {
-                return self::compareSequential($a, $b);
-            }
+            return self::compareWithObject($a, $b);
+        }
+
+        if (is_object($b)) {
+            return self::compareWithObject($a, $b);
         }
 
         // PHP's `NAN <=> x` is 1 for every operand (even NaN itself), which is
@@ -162,7 +171,7 @@ final class SortedArrayHelper
                 return $leftValid <=> $rightValid;
             }
 
-            $cmp = self::compareElements($left->current(), $right->current());
+            $cmp = self::defaultCompare($left->current(), $right->current());
             if ($cmp !== 0) {
                 return $cmp;
             }
@@ -173,16 +182,151 @@ final class SortedArrayHelper
     }
 
     /**
-     * `<=>` between a collection and a scalar casts the collection, so a
-     * collection element sorts after every other element instead.
+     * On an object `<=>` reads private fields such as a hash cache, or casts
+     * the object to a number against a scalar, so it is the last resort here:
+     * numbers compare by value, maps and sets after numbers and names, and a
+     * sequential collection by its elements and after every other value.
      */
-    private static function compareElements(mixed $x, mixed $y): int
+    private static function compareWithObject(mixed $a, mixed $b): int
     {
-        $xIsSequential = SequentialEquality::isSequential($x);
-        if ($xIsSequential !== SequentialEquality::isSequential($y)) {
-            return $xIsSequential ? 1 : -1;
+        $aIsNan = is_float($a) && is_nan($a);
+        $bIsNan = is_float($b) && is_nan($b);
+        if ($aIsNan || $bIsNan) {
+            return $aIsNan <=> $bIsNan;
         }
 
-        return self::defaultCompare($x, $y);
+        if ($a === $b) {
+            return 0;
+        }
+
+        $aIsNumber = self::isNumber($a);
+        $bIsNumber = self::isNumber($b);
+        if ($aIsNumber && $bIsNumber) {
+            return self::compareNumbers($a, $b);
+        }
+
+        $aIsUnordered = self::isUnorderedCollection($a);
+        $bIsUnordered = self::isUnorderedCollection($b);
+        if ($aIsUnordered && $bIsUnordered) {
+            return self::compareUnordered($a, $b);
+        }
+
+        if ($aIsUnordered && ($bIsNumber || $b instanceof NamedInterface)) {
+            return 1;
+        }
+
+        if ($bIsUnordered && ($aIsNumber || $a instanceof NamedInterface)) {
+            return -1;
+        }
+
+        $aIsSequential = SequentialEquality::isSequential($a);
+        $bIsSequential = SequentialEquality::isSequential($b);
+        if ($aIsSequential && $bIsSequential) {
+            return self::compareSequential($a, $b);
+        }
+
+        if ($aIsSequential || $bIsSequential) {
+            return $aIsSequential ? 1 : -1;
+        }
+
+        return $a <=> $b;
+    }
+
+    private static function compareNumbers(mixed $a, mixed $b): int
+    {
+        try {
+            return NumericOperations::compare($a, $b) <=> 0;
+        } catch (ArithmeticError) {
+            // A ratio such as 1/3 has no exact decimal form to meet a BigDecimal.
+            return NumericCoercion::toFloat($a) <=> NumericCoercion::toFloat($b);
+        }
+    }
+
+    /**
+     * Equal values compare 0, unequal ones by value hash, then by kind and by
+     * the sorted hashes of their entries, which tells apart maps whose hashes
+     * cancel out, such as `{:a 1}` and `{1 :a}`. Only values that agree on all
+     * of these fall back to `<=>`.
+     *
+     * @param PersistentHashSetInterface<mixed>|PersistentMapInterface<mixed, mixed> $a
+     * @param PersistentHashSetInterface<mixed>|PersistentMapInterface<mixed, mixed> $b
+     */
+    private static function compareUnordered(PersistentMapInterface|PersistentHashSetInterface $a, PersistentMapInterface|PersistentHashSetInterface $b): int
+    {
+        if ($a->equals($b) && $b->equals($a)) {
+            return 0;
+        }
+
+        $byHash = $a->hash() <=> $b->hash();
+        if ($byHash !== 0) {
+            return $byHash;
+        }
+
+        $byKind = self::unorderedKind($a) <=> self::unorderedKind($b);
+        if ($byKind !== 0) {
+            return $byKind;
+        }
+
+        $byEntries = self::entryHashes($a) <=> self::entryHashes($b);
+        if ($byEntries !== 0) {
+            return $byEntries;
+        }
+
+        return $a <=> $b;
+    }
+
+    /**
+     * @param PersistentHashSetInterface<mixed>|PersistentMapInterface<mixed, mixed> $value
+     */
+    private static function unorderedKind(PersistentMapInterface|PersistentHashSetInterface $value): string
+    {
+        if ($value instanceof AbstractPersistentStruct) {
+            return $value::class;
+        }
+
+        return $value instanceof PersistentMapInterface ? 'map' : 'set';
+    }
+
+    /**
+     * @param PersistentHashSetInterface<mixed>|PersistentMapInterface<mixed, mixed> $value
+     *
+     * @return list<array{int, int}>
+     */
+    private static function entryHashes(PersistentMapInterface|PersistentHashSetInterface $value): array
+    {
+        $hasher = self::$hasher ??= new Hasher();
+        $hashes = [];
+        if ($value instanceof PersistentMapInterface) {
+            foreach ($value as $key => $entry) {
+                $hashes[] = [$hasher->hash($key), $hasher->hash($entry)];
+            }
+        } else {
+            foreach ($value as $element) {
+                $hashes[] = [$hasher->hash($element), 0];
+            }
+        }
+
+        sort($hashes);
+
+        return $hashes;
+    }
+
+    private static function isNumber(mixed $value): bool
+    {
+        return is_int($value)
+            || is_float($value)
+            || $value instanceof BigInt
+            || $value instanceof Ratio
+            || $value instanceof BigDecimal;
+    }
+
+    /**
+     * @phpstan-assert-if-true PersistentMapInterface<mixed, mixed>|PersistentHashSetInterface<mixed> $value
+     *
+     * @psalm-assert-if-true PersistentMapInterface<mixed, mixed>|PersistentHashSetInterface<mixed> $value
+     */
+    private static function isUnorderedCollection(mixed $value): bool
+    {
+        return $value instanceof PersistentMapInterface || $value instanceof PersistentHashSetInterface;
     }
 }

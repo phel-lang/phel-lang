@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Lang\Collections\SortedMap;
 
+use Phel\Lang\BigInt;
+use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
 use Phel\Lang\Collections\LazySeq\LazySeq;
+use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\SortedMap\PersistentSortedMap;
 use Phel\Lang\Collections\SortedMap\SortedArrayHelper;
 use Phel\Lang\Equalizer;
 use Phel\Lang\Hasher;
 use Phel\Lang\Keyword;
+use Phel\Lang\Ratio;
 use Phel\Lang\TypeFactory;
+use PhelTest\Unit\Lang\Collections\Struct\MungedFieldStruct;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -129,7 +134,80 @@ final class SortedArrayHelperCollectionKeyTest extends TestCase
             }
         }
 
-        $n = count($keys);
+        $this->assertConsistentOrder($cmp);
+    }
+
+    public function test_number_objects_compare_by_value(): void
+    {
+        $big = BigInt::fromInt(42);
+
+        self::assertSame(-1, SortedArrayHelper::defaultCompare(1, $big));
+        self::assertSame(1, SortedArrayHelper::defaultCompare($big, 1));
+        self::assertSame(0, SortedArrayHelper::defaultCompare(42, $big));
+        self::assertSame(-1, SortedArrayHelper::defaultCompare(Ratio::create(1, 2), 1));
+        self::assertSame(1, SortedArrayHelper::defaultCompare(NAN, $big));
+        self::assertSame(-1, SortedArrayHelper::defaultCompare($big, NAN));
+
+        $vector = $this->types->persistentVectorFromArray([1]);
+        $list = $this->types->persistentListFromArray([$big]);
+        self::assertSame(-1, SortedArrayHelper::defaultCompare($vector, $list));
+        self::assertSame(1, SortedArrayHelper::defaultCompare($list, $vector));
+    }
+
+    public function test_a_collection_key_sorts_after_a_string(): void
+    {
+        $vector = $this->types->persistentVectorFromArray([1]);
+        $list = $this->types->persistentListFromArray([1]);
+
+        foreach ([$vector, $list] as $key) {
+            self::assertSame(1, SortedArrayHelper::defaultCompare($key, 'A'));
+            self::assertSame(-1, SortedArrayHelper::defaultCompare('A', $key));
+        }
+    }
+
+    public function test_maps_sets_and_structs_follow_a_consistent_order(): void
+    {
+        /** @var list<array{int, mixed}> $keys */
+        $keys = [];
+        foreach ($this->unorderedValues() as $id => $representations) {
+            foreach ($representations as $key) {
+                $keys[] = [$id, $key];
+            }
+        }
+
+        $cmp = [];
+        foreach ($keys as $i => [$idA, $a]) {
+            foreach ($keys as $j => [$idB, $b]) {
+                $c = SortedArrayHelper::defaultCompare($a, $b);
+                $cmp[$i][$j] = $c;
+                if ($idA === $idB) {
+                    self::assertSame(0, $c, "equal keys {$i} and {$j}");
+                } else {
+                    self::assertNotSame(0, $c, "unequal keys {$i} and {$j}");
+                }
+            }
+        }
+
+        $this->assertConsistentOrder($cmp);
+    }
+
+    /**
+     * @return iterable<string, array{list<list<mixed>>}>
+     */
+    public static function provideFamilies(): iterable
+    {
+        foreach (self::FAMILIES as $name => $values) {
+            yield $name => [$values];
+        }
+    }
+
+    /**
+     * @param array<int, array<int, int>> $cmp
+     */
+    private function assertConsistentOrder(array $cmp): void
+    {
+        $sign = static fn(int $c): int => $c <=> 0;
+        $n = count($cmp);
         for ($i = 0; $i < $n; ++$i) {
             for ($j = 0; $j < $n; ++$j) {
                 self::assertSame(-$sign($cmp[$j][$i]), $sign($cmp[$i][$j]), "antisymmetry of {$i} and {$j}");
@@ -143,13 +221,84 @@ final class SortedArrayHelperCollectionKeyTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{list<list<mixed>>}>
+     * Each value, keyed by an id equal values share, in several internal states:
+     * fresh, hashed, built by another route and restored from `serialize`.
+     *
+     * @return array<int, list<mixed>>
      */
-    public static function provideFamilies(): iterable
+    private function unorderedValues(): array
     {
-        foreach (self::FAMILIES as $name => $values) {
-            yield $name => [$values];
+        $kw = static fn(string $name): Keyword => Keyword::create($name);
+        $map = fn(array $kvs): array => $this->states(
+            fn(): PersistentMapInterface => $this->types->persistentMapFromArray($kvs),
+            function () use ($kvs): PersistentMapInterface {
+                $map = $this->types->persistentMapFromArray([]);
+                for ($i = count($kvs) - 2; $i >= 0; $i -= 2) {
+                    $map = $map->put($kvs[$i], $kvs[$i + 1]);
+                }
+
+                return $map;
+            },
+        );
+        $set = fn(array $values): array => $this->states(
+            fn(): PersistentHashSetInterface => $this->types->persistentHashSetFromArray($values),
+            fn(): PersistentHashSetInterface => $this->types->persistentHashSetFromArray(array_reverse($values)),
+        );
+        $struct = fn(int $c): array => $this->states(
+            static fn(): MungedFieldStruct => new MungedFieldStruct(1, 2, $c),
+            static fn(): MungedFieldStruct => new MungedFieldStruct(1, 2, $c),
+        );
+        $wide = [];
+        for ($i = 0; $i < 12; ++$i) {
+            $wide[] = $kw('k' . $i);
+            $wide[] = $i;
         }
+
+        $nested = fn(callable $element): array => array_merge(
+            ...array_map(
+                fn($e): array => [
+                    $this->types->persistentVectorFromArray([$e]),
+                    $this->types->persistentListFromArray([$e]),
+                ],
+                $element(),
+            ),
+        );
+
+        return [
+            0 => $map([$kw('a'), 1]),
+            1 => $map([$kw('a'), 2]),
+            2 => $map([$kw('b'), 1]),
+            3 => $map([$kw('a'), 1, $kw('b'), 2]),
+            4 => $map($wide),
+            5 => $set([1, 2]),
+            6 => $set([1, 3]),
+            7 => $set([]),
+            8 => $struct(3),
+            9 => $struct(4),
+            10 => $map([]),
+            11 => $nested(static fn(): array => $map([$kw('a'), 1])),
+            12 => $nested(static fn(): array => $set([1, 2])),
+            13 => $nested(static fn(): array => $struct(3)),
+            14 => $nested(static fn(): array => $map([$kw('a'), 2])),
+            15 => $map([1, $kw('a')]),
+            16 => $map([$kw('my-field'), 1, $kw('ok?'), 2, $kw('this'), 3]),
+            17 => $map([1, 1, 2, 2]),
+            18 => $map([$kw('a'), $kw('a')]),
+        ];
+    }
+
+    /**
+     * @param callable(): object $build
+     * @param callable(): object $otherRoute
+     *
+     * @return list<object>
+     */
+    private function states(callable $build, callable $otherRoute): array
+    {
+        $hashed = $build();
+        $hashed->hash();
+
+        return [$build(), $hashed, $otherRoute(), unserialize(serialize($hashed))];
     }
 
     /**
