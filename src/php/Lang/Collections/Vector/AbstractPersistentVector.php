@@ -231,10 +231,10 @@ abstract class AbstractPersistentVector extends AbstractType implements Persiste
     }
 
     /**
-     * Remove values on a indexed data structures.
+     * Returns the elements in the selected range.
      *
-     * @param int  $offset The offset where to start to remove values
-     * @param ?int $length The number of how many elements should be removed
+     * @param int  $offset first index to keep; a negative one counts from the end
+     * @param ?int $length how many elements to keep; null keeps the rest, a negative one keeps the count plus `$length`
      *
      * @return PersistentVectorInterface<T>
      */

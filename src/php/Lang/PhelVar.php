@@ -72,8 +72,8 @@ final readonly class PhelVar implements EqualsInterface, FnInterface, HashableIn
     }
 
     /**
-     * Reads the metadata attached to this var's underlying definition.
-     * `MetaInterface` lets `(meta #'sym)` route through the standard runtime
+     * Reads the metadata `withMeta` attached to this handle, else the var's
+     * own metadata. `MetaInterface` lets `(meta #'sym)` route through the standard runtime
      * path instead of the quoted-symbol special case.
      *
      * @return PersistentMapInterface<mixed, mixed>|null
