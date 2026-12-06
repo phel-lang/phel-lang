@@ -5,11 +5,10 @@ declare(strict_types=1);
 namespace Phel\Shared;
 
 use Composer\InstalledVersions;
+use Phel\Shared\Process\ExternalProgram;
 
 use function class_exists;
 use function dirname;
-use function escapeshellarg;
-use function exec;
 use function file_exists;
 use function getenv;
 use function in_array;
@@ -59,7 +58,7 @@ final readonly class VersionResolver
 
     private function tagCommitHash(): string
     {
-        $hash = $this->execGitCommand('rev-list -n 1 ' . VersionFinder::LATEST_VERSION);
+        $hash = $this->execGitCommand(['rev-list', '-n', '1', VersionFinder::LATEST_VERSION]);
         if ($hash !== '') {
             return $hash;
         }
@@ -77,7 +76,7 @@ final readonly class VersionResolver
 
     private function currentCommit(): string
     {
-        $hash = $this->execGitCommand('rev-parse --verify HEAD');
+        $hash = $this->execGitCommand(['rev-parse', '--verify', 'HEAD']);
         if ($hash !== '') {
             return $hash;
         }
@@ -113,16 +112,17 @@ final readonly class VersionResolver
      * Callers treat the empty result as the signal to fall back to Composer's
      * InstalledVersions. Never the current directory: that is the user's
      * project, whose commit is not Phel's version.
+     *
+     * @param list<string> $arguments
      */
-    private function execGitCommand(string $command): string
+    private function execGitCommand(array $arguments): string
     {
         if (!file_exists($this->phelRoot . '/.git')) {
             return '';
         }
 
-        $output = [];
-        @exec('git -C ' . escapeshellarg($this->phelRoot) . ' ' . $command . ' 2>/dev/null', $output);
+        $result = ExternalProgram::run(['git', '-C', $this->phelRoot, ...$arguments]);
 
-        return trim($output[0] ?? '');
+        return trim($result[1][0] ?? '');
     }
 }

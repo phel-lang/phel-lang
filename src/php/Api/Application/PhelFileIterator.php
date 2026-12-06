@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Api\Application;
 
+use Phel\Shared\PathContainment;
 use Phel\Shared\ScalarCoercion;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -11,7 +12,6 @@ use RegexIterator;
 use UnexpectedValueException;
 
 use function is_array;
-use function str_starts_with;
 
 /**
  * Stateless helper that yields every `.phel` file under a directory tree.
@@ -26,7 +26,7 @@ final class PhelFileIterator
      *
      * @return iterable<string>
      */
-    public static function iterate(string $directory, array $excludedPrefixes = []): iterable
+    public static function iterate(string $directory, array $excludedPrefixes = [], PathContainment $paths = new PathContainment()): iterable
     {
         try {
             $dirIterator = new RecursiveDirectoryIterator($directory);
@@ -46,7 +46,7 @@ final class PhelFileIterator
             }
 
             $file = ScalarCoercion::toString($match[0]);
-            if (self::isExcluded($file, $excludedPrefixes)) {
+            if (self::isExcluded($file, $excludedPrefixes, $paths)) {
                 continue;
             }
 
@@ -57,8 +57,8 @@ final class PhelFileIterator
     /**
      * @param list<string> $excludedPrefixes
      */
-    private static function isExcluded(string $file, array $excludedPrefixes): bool
+    private static function isExcluded(string $file, array $excludedPrefixes, PathContainment $paths): bool
     {
-        return array_any($excludedPrefixes, static fn(string $prefix): bool => str_starts_with($file, $prefix));
+        return array_any($excludedPrefixes, static fn(string $prefix): bool => $paths->isUnder($file, $prefix));
     }
 }

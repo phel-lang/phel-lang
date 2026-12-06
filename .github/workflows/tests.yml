@@ -97,17 +97,9 @@ jobs:
           php-version: ${{ matrix.php }}
 
       # A cold run compiles every namespace; workers share that work, which is
-      # 5x faster than one process. Three tests assert concurrency by wall
-      # clock and would race the other workers, so they run on their own below.
+      # 5x faster than one process.
       - name: Run tests to the core library
-        run: php ./bin/phel test --parallel=auto --exclude=timing-sensitive
-
-      # Linux only: on the macOS runner a slow scheduler tick is
-      # indistinguishable from work that did not run concurrently, so these
-      # fail there intermittently for a reason that is not a Phel bug.
-      - name: Run the wall-clock concurrency tests alone
-        if: matrix.os == 'ubuntu-latest'
-        run: php ./bin/phel test --include=timing-sensitive
+        run: php ./bin/phel test --parallel=auto
 
       # PHP 8.6 OPcache corrupted a directly returned reference assignment, so
       # one test runs with OPcache on and no file update protection.
@@ -137,8 +129,7 @@ jobs:
           PHEL_OPTIMIZATION_LEVEL: '2'
         run: |
           rm -rf ./.phel/cache
-          php ./bin/phel test --parallel=auto --exclude=timing-sensitive
-          php ./bin/phel test --include=timing-sensitive
+          php ./bin/phel test --parallel=auto
 
   # Windows is the "Best effort" tier in docs/stability.md: bugs are accepted and
   # fixed, but a Windows-only failure does not block a release, so this job reports
@@ -198,14 +189,22 @@ jobs:
   # phpbench.json (currently +/- 25%).
   #
   # Both runs happen on the same runner, back to back, because comparing numbers
-  # from two different machines measures the machines.
-  bench-tests:
-    name: Bench tests
+  # from two different machines measures the machines. The suite is split by
+  # file into shards (tools/shard-files.sh), and each shard measures base
+  # and head of its own files on its own runner.
+  bench-shards:
+    name: Bench shard ${{ matrix.shard }} of ${{ strategy.job-total }}
     runs-on: ubuntu-latest
     # The nightly run would compare the last commit to its parent, which the
     # push to main already did.
     if: github.event_name != 'schedule'
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [ 1, 2, 3, 4 ]
+    outputs:
+      affected: ${{ steps.scope.outputs.affected }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -234,11 +233,18 @@ jobs:
             exit 0
           fi
 
-          result=$(bash tools/benchmark-affected.sh "$BASE_SHA" "$HEAD_SHA")
-          echo "$result" >> "$GITHUB_OUTPUT"
-          if [[ "$result" == 'affected=false' ]]; then
-            echo 'Benchmark comparison skipped: this pull request changes no file that can move a benchmark (see tools/benchmark-affected.sh).' >> "$GITHUB_STEP_SUMMARY"
-          fi
+          bash tools/benchmark-affected.sh "$BASE_SHA" "$HEAD_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: List the benchmark files of this shard
+        if: steps.scope.outputs.affected == 'true'
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARD_TOTAL: ${{ strategy.job-total }}
+        run: |
+          bash tools/shard-files.sh "$SHARD" "$SHARD_TOTAL" tests/php/Benchmark '*Bench.php' 'public function bench' > "$RUNNER_TEMP/benchmark-files"
+          cat "$RUNNER_TEMP/benchmark-files"
+          # phpbench given no path runs the whole suite, so an empty shard must fail.
+          test -s "$RUNNER_TEMP/benchmark-files"
 
       - uses: ./.github/actions/setup-phel
         if: steps.scope.outputs.affected == 'true'
@@ -255,7 +261,17 @@ jobs:
           # likewise the PR's, so what gets compared is this change, not
           # dependency drift.
           git checkout --quiet "$HEAD_SHA" -- tests/php/Benchmark phpbench.json
-          vendor/bin/phpbench run --iterations=5 --warmup=2 --tag=baseline --store --progress=none --report=aggregate
+          mapfile -t benchmark_files < "$RUNNER_TEMP/benchmark-files"
+          # This pass only records the baseline, so an assertion failing here
+          # is tolerated; the compare pass is the one that asserts. A subject
+          # that errors still fails the step, and phpbench then exits before its
+          # report, so the stored run is printed instead.
+          status=0
+          vendor/bin/phpbench run --iterations=5 --warmup=2 --tag=baseline --store --tolerate-failure --report=aggregate "${benchmark_files[@]}" || status=$?
+          if [[ "$status" -ne 0 ]]; then
+            vendor/bin/phpbench report --ref=baseline --report=aggregate || true
+          fi
+          exit "$status"
 
       # The iteration count is raised because a shared runner is not a
       # benchmarking machine. The tolerance itself lives in `phpbench.json`
@@ -278,10 +294,35 @@ jobs:
         if: steps.scope.outputs.affected == 'true'
         run: |
           git checkout --quiet --force "$HEAD_SHA"
+          mapfile -t benchmark_files < "$RUNNER_TEMP/benchmark-files"
           vendor/bin/phpbench run \
             --iterations=5 --warmup=2 \
             --ref=baseline \
-            --report=aggregate
+            --report=aggregate \
+            "${benchmark_files[@]}"
+
+  # Keeps the `Bench tests` check name: it fails unless every shard passed, or
+  # every shard was skipped (nightly).
+  bench-tests:
+    name: Bench tests
+    runs-on: ubuntu-latest
+    needs: bench-shards
+    if: ${{ !cancelled() }}
+    timeout-minutes: 5
+    steps:
+      - name: Check that every benchmark shard passed
+        env:
+          SHARDS_RESULT: ${{ needs.bench-shards.result }}
+          AFFECTED: ${{ needs.bench-shards.outputs.affected }}
+        run: |
+          if [[ "$AFFECTED" == false ]]; then
+            echo 'Benchmark comparison skipped: this pull request changes no file that can move a benchmark (see tools/benchmark-affected.sh).' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          if [[ "$SHARDS_RESULT" != success && "$SHARDS_RESULT" != skipped ]]; then
+            echo "The benchmark shards ended with: $SHARDS_RESULT" >&2
+            exit 1
+          fi
 
   bash-tests:
     name: Bash tests
@@ -299,28 +340,56 @@ jobs:
   # behind it. `^6.0` and `^7.2` used to be declared and do not work: neither
   # has the `markdown` output style `phel\cli` renders with.
   symfony-console-compat:
-    name: Compat tests on symfony/console ${{ matrix.console }}
+    name: Compat tests on symfony/console ${{ matrix.console }}${{ matrix.shards > 1 && format(' (shard {0} of {1})', matrix.shard, matrix.shards) || '' }}
     runs-on: ubuntu-latest
     needs: changes
     if: needs.changes.outputs.slow == 'true'
+    timeout-minutes: 30
     strategy:
       fail-fast: false
+      # `infection/infection` requires `symfony/console ^6.4 || ^7.4 || ^8.0`
+      # and every `brianium/paratest` release that accepts PHP 8.6 requires
+      # `^7.4.8 || ^8.1.7`, so neither installs beside 7.3. Both are dev-only
+      # tools with no part in the compatibility claim, and `require-dev` is never
+      # installed by a consuming project, so the 7.3 cell drops them rather than
+      # narrowing what we promise. Without paratest its integration suite runs
+      # serially, split by file into shards (tools/shard-files.sh) weighted by
+      # the seconds each file took (tools/integration-shard-seconds.tsv).
       matrix:
-        console: [ '7.3.*', '^8.0' ]
+        include:
+          - console: '^8.0'
+            shard: 1
+            shards: 1
+            integration: test-integration
+          - console: '7.3.*'
+            shard: 1
+            shards: 4
+            drop: infection/infection brianium/paratest
+            integration: test-integration:serial
+          - console: '7.3.*'
+            shard: 2
+            shards: 4
+            drop: infection/infection brianium/paratest
+            integration: test-integration:serial
+          - console: '7.3.*'
+            shard: 3
+            shards: 4
+            drop: infection/infection brianium/paratest
+            integration: test-integration:serial
+          - console: '7.3.*'
+            shard: 4
+            shards: 4
+            drop: infection/infection brianium/paratest
+            integration: test-integration:serial
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: ./.github/actions/setup-phel
 
-      # `infection/infection` requires `symfony/console ^6.4 || ^7.4 || ^8.0`,
-      # skipping 7.3 entirely, so it cannot be installed alongside the low end of
-      # the range we advertise. It is a dev-only mutation-testing tool that plays
-      # no part in the compatibility claim under test here, and `require-dev` is
-      # never installed by a consuming project, so it is dropped for this run
-      # rather than narrowing what we promise. `brianium/paratest` is dropped for
-      # the same reason: every release that accepts PHP 8.6 requires
-      # `symfony/console ^7.4.8`, so the integration suite runs serially here.
       - name: Drop dev-only tools that constrain symfony/console
-        run: composer remove --dev infection/infection brianium/paratest --no-update --no-interaction --no-ansi
+        if: matrix.drop
+        env:
+          DROP: ${{ matrix.drop }}
+        run: composer remove --dev $DROP --no-update --no-interaction --no-ansi
 
       - name: Pin symfony/console to ${{ matrix.console }} for this run
         run: composer update --with "symfony/console:${{ matrix.console }}" --with-all-dependencies --no-interaction --no-ansi --no-progress
@@ -329,7 +398,32 @@ jobs:
         run: composer show symfony/console | head -3
 
       - name: Run core tests
+        if: matrix.shard == 1
         run: composer run-script test-core
 
+      - name: List the integration test files of this shard
+        if: matrix.shards > 1
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ matrix.shards }}
+        run: |
+          bash tools/shard-files.sh "$SHARD" "$SHARDS" tests/php/Integration '*Test.php' 'public function test|#\[Test\]' \
+            tools/integration-shard-seconds.tsv 0.3 > "$RUNNER_TEMP/integration-files"
+          cat "$RUNNER_TEMP/integration-files"
+          # PHPUnit given no path runs the whole suite, so an empty shard must fail.
+          test -s "$RUNNER_TEMP/integration-files"
+
       - name: Run compiler integration tests
-        run: composer run-script test-integration:serial
+        env:
+          INTEGRATION_SCRIPT: ${{ matrix.integration }}
+        run: |
+          integration_args=()
+          if [[ -f "$RUNNER_TEMP/integration-files" ]]; then
+            mapfile -t integration_args < "$RUNNER_TEMP/integration-files"
+            integration_args+=(--log-junit "$RUNNER_TEMP/integration-junit.xml")
+          fi
+          composer run-script "$INTEGRATION_SCRIPT" -- "${integration_args[@]}"
+
+      - name: Show the seconds each integration test file took
+        if: ${{ !cancelled() && matrix.shards > 1 }}
+        run: bash tools/junit-file-seconds.sh "$RUNNER_TEMP/integration-junit.xml" "$GITHUB_WORKSPACE"

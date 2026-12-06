@@ -9,6 +9,8 @@ use Phel\Shared\Process\CpuCountDetector;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+use function ctype_digit;
+use function exec;
 use function getenv;
 use function putenv;
 
@@ -75,6 +77,36 @@ final class CpuCountDetectorTest extends TestCase
         putenv('PHEL_TEST_WORKERS=12');
 
         self::assertSame(12, new CpuCountDetector()->detectMax());
+    }
+
+    public function test_windows_reads_the_processor_count_from_the_environment(): void
+    {
+        if (PHP_OS_FAMILY !== 'Windows') {
+            self::markTestSkipped('NUMBER_OF_PROCESSORS is read on Windows only');
+        }
+
+        // On the Windows CI runner a value set with putenv() did not reach the
+        // detector, so this reads the value Windows itself set.
+        $processors = getenv('NUMBER_OF_PROCESSORS');
+        if ($processors === false || !ctype_digit($processors)) {
+            self::markTestSkipped('NUMBER_OF_PROCESSORS is not set');
+        }
+
+        self::assertSame((int) $processors, new CpuCountDetector()->detectMax());
+    }
+
+    public function test_posix_reports_the_count_of_the_system_probe(): void
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('Windows has no nproc or sysctl');
+        }
+
+        exec('nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null', $output, $status);
+        if ($status !== 0 || !isset($output[0])) {
+            self::markTestSkipped('neither nproc nor sysctl is available');
+        }
+
+        self::assertSame((int) $output[0], new CpuCountDetector()->detectMax());
     }
 
     #[DataProvider('provideInvalidWorkerCounts')]

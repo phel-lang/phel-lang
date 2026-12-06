@@ -9,6 +9,7 @@ use Phel\Lang\Symbol;
 use WeakMap;
 
 use function array_key_exists;
+use function array_search;
 use function array_slice;
 use function count;
 
@@ -45,7 +46,7 @@ final class NodeEnvironment implements NodeEnvironmentInterface
     private ?Symbol $underscoreLocal = null;
 
     /**
-     * Derived index of $locals keyed by name (first occurrence wins), kept in
+     * Derived index of $locals keyed by name (the innermost binding), kept in
      * sync with $locals so lookups are O(1) instead of a linear scan.
      *
      * @var array<string, Symbol>
@@ -101,6 +102,11 @@ final class NodeEnvironment implements NodeEnvironmentInterface
     public function getLocals(): array
     {
         return $this->locals;
+    }
+
+    public function findLocal(string $name): ?Symbol
+    {
+        return $this->localsByName[$name] ?? null;
     }
 
     public function hasLocal(Symbol $x): bool
@@ -163,23 +169,21 @@ final class NodeEnvironment implements NodeEnvironmentInterface
 
     public function withMergedLocals(array $locals): NodeEnvironmentInterface
     {
-        $seen = [];
+        // One entry per name, at the position the name first appeared, holding
+        // the innermost binding: a by-name lookup (`LocalVarNode`'s tag
+        // fallback) must find a rebinding parameter, not the outer local.
+        $positions = [];
         $allLocalSymbols = [];
 
-        foreach ($this->locals as $local) {
+        foreach ([...$this->locals, ...$locals] as $local) {
             $name = $local->getName();
-            if (!isset($seen[$name])) {
-                $seen[$name] = true;
-                $allLocalSymbols[] = $local;
+            if (isset($positions[$name])) {
+                $allLocalSymbols[$positions[$name]] = $local;
+                continue;
             }
-        }
 
-        foreach ($locals as $local) {
-            $name = $local->getName();
-            if (!isset($seen[$name])) {
-                $seen[$name] = true;
-                $allLocalSymbols[] = $local;
-            }
+            $positions[$name] = count($allLocalSymbols);
+            $allLocalSymbols[] = $local;
         }
 
         $result = $this->withoutShadowedLocals($locals);
@@ -214,11 +218,17 @@ final class NodeEnvironment implements NodeEnvironmentInterface
         $result = clone $this;
         $name = $local->getName();
 
-        // First-occurrence-wins: append and index the local only when its
-        // name is new, exactly as `withMergedLocals` dedups. A rebinding of
-        // the same name keeps the first symbol (and its position).
-        if (!isset($this->localsByName[$name])) {
-            $result->locals[] = $local;
+        // As `withMergedLocals`: a rebinding keeps the name's position and
+        // holds the new symbol. `let` merges its bindings first, so the usual
+        // case finds the symbol installed and skips the search.
+        $installed = $this->localsByName[$name] ?? null;
+        if ($installed !== $local) {
+            if ($installed instanceof Symbol) {
+                $result->locals[array_search($installed, $this->locals, true)] = $local;
+            } else {
+                $result->locals[] = $local;
+            }
+
             $result->localsByName[$name] = $local;
         }
 

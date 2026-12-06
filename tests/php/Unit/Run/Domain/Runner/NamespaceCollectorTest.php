@@ -12,6 +12,7 @@ use Phel\Shared\Facade\BuildFacadeInterface;
 use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\NamespaceInformation;
 use Phel\Shared\Parser\ReadModel\CodeSnippet;
+use Phel\Shared\PathContainment;
 use PHPUnit\Framework\TestCase;
 
 final class NamespaceCollectorTest extends TestCase
@@ -97,6 +98,37 @@ final class NamespaceCollectorTest extends TestCase
         $this->expectExceptionObject($broken);
 
         new NamespaceCollector($buildFacade, $commandFacade)->getDependenciesFromPaths([]);
+    }
+
+    public function test_without_paths_finds_tests_under_windows_style_directories(): void
+    {
+        $buildFacade = $this->createMock(BuildFacadeInterface::class);
+        $commandFacade = $this->createStub(CommandFacadeInterface::class);
+
+        $commandFacade->method('getSourceDirectories')->willReturn(['D:\a\proj/src']);
+        $commandFacade->method('getVendorSourceDirectories')->willReturn([]);
+        $commandFacade->method('getTestDirectories')->willReturn(['D:\a\proj\tests\phel\\']);
+
+        $test = new NamespaceInformation('D:\a\proj\tests\phel\core\list-test.phel', 'phel-test.core.list-test', []);
+        $bundled = new NamespaceInformation('D:\a\proj\src\phel\json.phel', 'phel.json', []);
+        $sibling = new NamespaceInformation('D:\a\proj\tests\phel-other\x.phel', 'other.x', []);
+        $buildFacade->method('getNamespaceFromDirectories')->willReturn([$test, $bundled, $sibling]);
+
+        $seeds = [];
+        $buildFacade
+            ->expects(self::once())
+            ->method('getDependenciesForNamespace')
+            ->with(self::anything(), self::callback(
+                static function (array $namespaces) use (&$seeds): bool {
+                    $seeds = $namespaces;
+                    return true;
+                },
+            ))
+            ->willReturn([]);
+
+        new NamespaceCollector($buildFacade, $commandFacade, new PathContainment(windows: true))->getDependenciesFromPaths([]);
+
+        self::assertSame(['phel-test.core.list-test', 'phel.json'], $seeds);
     }
 
     /**

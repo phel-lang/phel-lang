@@ -6,13 +6,9 @@ namespace PhelTest\Unit\Lint\Application\Rule;
 
 use Phel\Lint\Application\Rule\RedundantDoRule;
 use Phel\Shared\LintRuleCodes;
-use PHPUnit\Framework\Attributes\PreserveGlobalState;
-use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 
 final class RedundantDoRuleTest extends RuleTestCase
 {
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_do_with_zero_body_forms(): void
     {
         $rule = new RedundantDoRule();
@@ -24,8 +20,6 @@ final class RedundantDoRuleTest extends RuleTestCase
         self::assertSame(LintRuleCodes::REDUNDANT_DO, $diagnostics[0]->code);
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_do_with_single_body_form(): void
     {
         $rule = new RedundantDoRule();
@@ -34,8 +28,6 @@ final class RedundantDoRuleTest extends RuleTestCase
         self::assertCount(1, $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_multi_form_do(): void
     {
         $rule = new RedundantDoRule();

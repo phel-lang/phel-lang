@@ -54,21 +54,24 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-      # xdebug in coverage mode: per-test attribution is what keeps the run to
-      # minutes, since a mutant then runs only the tests that reach its definition.
+      # Per-test attribution keeps the run to minutes: a mutant runs only the
+      # tests that reach its definition. pcov gives the same map as xdebug and,
+      # on PHP 8.6 with the Xdebug 3.6 preview, a baseline about 3x faster (#4113).
       - uses: ./.github/actions/setup-phel
         with:
-          coverage: xdebug
+          coverage: pcov
 
       - name: Run phel mutate
         env:
-          XDEBUG_MODE: coverage
           MUTATION_PATHS: ${{ github.event.inputs.paths || 'src/phel/core' }}
           MUTATION_MIN_MSI: ${{ github.event.inputs.min-msi || env.MIN_MSI }}
         shell: bash
+        # ^:slow tests build very long collections and cost minutes under
+        # coverage; the baseline sets every mutant's timeout (#4113).
         run: |
           mkdir -p data
           ./bin/phel mutate "$MUTATION_PATHS" \
+            --exclude=slow \
             --parallel=auto \
             --min-msi="$MUTATION_MIN_MSI" \
             --min-covered-msi="$MIN_COVERED_MSI" \

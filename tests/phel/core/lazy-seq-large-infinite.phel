@@ -1,0 +1,19 @@
+(ns phel-test.core.lazy-seq-large-infinite
+  (:require phel.test :refer [deftest is]))
+
+;; Infinite lazy sources walked far and then released. Split from
+;; `lazy-seq-large.phel` (#4030), which explains why each form builds, walks
+;; and drops a chain this long.
+
+(def ^:private n 200000)
+
+(defn- nat [k]
+  (lazy-seq (cons k (map inc (nat k)))))
+
+(deftest ^:slow test-infinite-sources-are-released-after-a-long-walk
+  (is (= (dec n) (nth (iterate inc 0) (dec n))) "iterate")
+  (is (= 3 (nth (cycle [1 2 3]) n)) "cycle")
+  (is (= n (count (take n (repeatedly (constantly 1))))) "repeatedly"))
+
+(deftest test-a-self-referential-lazy-seq-is-released
+  (is (= 300 (nth (nat 0) 300))))

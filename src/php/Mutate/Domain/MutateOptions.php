@@ -19,6 +19,7 @@ final readonly class MutateOptions
      * @param int          $workers       worker subprocesses to keep busy, at least 1
      * @param bool         $changed       mutate only the source files git reports as changed
      * @param string|null  $changedRef    with `changed`, the git ref to diff against (null: uncommitted, else the default branch)
+     * @param list<string> $excludeTags   test tags left out of the baseline and every mutant run
      */
     public function __construct(
         public array $paths = [],
@@ -30,5 +31,6 @@ final readonly class MutateOptions
         public int $workers = 1,
         public bool $changed = false,
         public ?string $changedRef = null,
+        public array $excludeTags = [],
     ) {}
 }

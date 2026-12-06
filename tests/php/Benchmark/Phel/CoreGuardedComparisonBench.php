@@ -89,7 +89,7 @@ final class CoreGuardedComparisonBench extends CoreBenchCase
     }
 
     /**
-     * @Revs(1000)
+     * @Revs(2000)
      */
     public function bench_eq_literal_untyped(): void
     {

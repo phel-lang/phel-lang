@@ -8,6 +8,7 @@ use Gacela\Framework\Bootstrap\GacelaConfig;
 use Gacela\Framework\Gacela;
 use Phel\Command\CommandConfig;
 use Phel\Config\PhelConfig;
+use PhelTest\Support\Paths;
 use PHPUnit\Framework\TestCase;
 
 final class CommandConfigTest extends TestCase
@@ -17,7 +18,7 @@ final class CommandConfigTest extends TestCase
         $this->bootstrapWithErrorLogFile('.phel/error.log');
 
         self::assertSame(
-            '--stack-trace to show, full trace in .phel/error.log',
+            '--stack-trace to show, full trace in ' . Paths::native('.phel/error.log'),
             new CommandConfig()->getCollapsedTraceHint(),
         );
     }

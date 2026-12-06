@@ -20,6 +20,11 @@ interface NodeEnvironmentInterface extends ContextualEnvironmentInterface
     public function hasLocal(Symbol $x): bool;
 
     /**
+     * The innermost declaration bound to `$name`, or null.
+     */
+    public function findLocal(string $name): ?Symbol;
+
+    /**
      * The innermost `_` local in scope, which a read of `_` refers to.
      */
     public function getUnderscoreLocal(): ?Symbol;

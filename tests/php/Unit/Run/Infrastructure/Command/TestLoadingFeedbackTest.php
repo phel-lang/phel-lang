@@ -10,6 +10,8 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use const PHP_EOL;
+
 final class TestLoadingFeedbackTest extends TestCase
 {
     public function test_discovering_announces_immediately(): void
@@ -31,7 +33,7 @@ final class TestLoadingFeedbackTest extends TestCase
         $feedback->advance('app.b');
         $feedback->finishLoading();
 
-        self::assertSame("Loading 3 namespace(s)...\n", $output->fetch());
+        self::assertSame('Loading 3 namespace(s)...' . PHP_EOL, $output->fetch());
     }
 
     public function test_decorated_output_rewrites_the_loading_line_in_place(): void

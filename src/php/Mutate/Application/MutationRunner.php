@@ -18,6 +18,7 @@ use function array_key_exists;
 use function array_key_first;
 use function array_shift;
 use function count;
+use function implode;
 use function is_array;
 use function is_string;
 use function max;
@@ -76,6 +77,7 @@ final class MutationRunner
      * @param list<string>            $loadOrder      absolute `.phel` files, dependencies first
      * @param list<string>            $testNamespaces
      * @param int                     $workerCount    subprocesses to keep busy, at least 1
+     * @param list<string>            $excludeTags    test tags no run includes
      */
     public function __construct(
         private readonly Closure $spawnWorker,
@@ -83,6 +85,7 @@ final class MutationRunner
         private readonly array $testNamespaces,
         private readonly float $timeoutFactor,
         private readonly int $workerCount = 1,
+        private readonly array $excludeTags = [],
     ) {}
 
     /**
@@ -354,6 +357,14 @@ final class MutationRunner
             ));
         }
 
+        if (ScalarCoercion::toInt($baseline['total'] ?? null) === 0) {
+            throw new BaselineFailedException(
+                'No test ran in the unmutated suite, so no mutant could be caught'
+                . ($this->excludeTags === [] ? '' : sprintf(' (excluded tags: %s)', implode(', ', $this->excludeTags)))
+                . '.',
+            );
+        }
+
         if ($index === 0) {
             $this->baselineSeconds = ScalarCoercion::toFloat($baseline['seconds'] ?? null);
             $this->coverageDriver = ScalarCoercion::toString($baseline['coverage'] ?? null);
@@ -379,6 +390,7 @@ final class MutationRunner
             'type' => self::TYPE_LOAD,
             'files' => $this->loadOrder,
             'tests' => $this->testNamespaces,
+            'exclude' => $this->excludeTags,
         ];
     }
 }

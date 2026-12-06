@@ -6,6 +6,7 @@ namespace Phel\Build\Domain\Compile;
 
 use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\NamespaceInformation;
+use Phel\Shared\PathContainment;
 use RuntimeException;
 
 use function dirname;
@@ -13,12 +14,7 @@ use function explode;
 use function implode;
 use function ltrim;
 use function preg_replace;
-use function rtrim;
 use function sprintf;
-use function str_replace;
-use function str_starts_with;
-use function strlen;
-use function substr;
 
 /**
  * Resolves the destination relative path for a Phel source file inside the
@@ -41,6 +37,7 @@ final readonly class CompiledTargetPathResolver
 
     public function __construct(
         private CompilerFacadeInterface $compilerFacade,
+        private PathContainment $paths = new PathContainment(),
     ) {}
 
     /**
@@ -54,23 +51,23 @@ final readonly class CompiledTargetPathResolver
         }
 
         if ($primaryFile !== null) {
-            $primaryDir = dirname($primaryFile) . DIRECTORY_SEPARATOR;
-            if (str_starts_with($info->getFile(), $primaryDir)) {
-                $targetDir = dirname($this->fromNamespace($info->getNamespace()));
-                $relative = $this->toCompiledPath(substr($info->getFile(), strlen($primaryDir)));
+            $relative = $this->paths->relativeTo($info->getFile(), dirname($primaryFile));
+            if ($relative !== null && $relative !== '') {
+                $targetDir = dirname($this->fromNamespace($info->getNamespace(), '/'));
+                $relative = $this->toCompiledPath($relative);
 
-                return $targetDir === '.' ? $relative : $targetDir . DIRECTORY_SEPARATOR . $relative;
+                return $targetDir === '.' ? $relative : $targetDir . '/' . $relative;
             }
         }
 
         return $this->fromSourceFile($info->getFile(), $sourceDirectories);
     }
 
-    private function fromNamespace(string $namespace): string
+    private function fromNamespace(string $namespace, string $separator = DIRECTORY_SEPARATOR): string
     {
         $munged = $this->compilerFacade->encodeNs($namespace);
 
-        return implode(DIRECTORY_SEPARATOR, explode('\\', $munged)) . self::TARGET_FILE_EXTENSION;
+        return implode($separator, explode('\\', $munged)) . self::TARGET_FILE_EXTENSION;
     }
 
     /**
@@ -79,10 +76,8 @@ final readonly class CompiledTargetPathResolver
     private function fromSourceFile(string $file, array $sourceDirectories): string
     {
         foreach ($sourceDirectories as $directory) {
-            $prefix = rtrim($directory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
-            if (str_starts_with($file, $prefix)) {
-                $relative = substr($file, strlen($prefix));
-
+            $relative = $this->paths->relativeTo($file, $directory);
+            if ($relative !== null && $relative !== '') {
                 return $this->toCompiledPath($relative);
             }
         }
@@ -95,8 +90,6 @@ final readonly class CompiledTargetPathResolver
 
     private function toCompiledPath(string $relativeSourcePath): string
     {
-        $normalized = str_replace('/', DIRECTORY_SEPARATOR, ltrim($relativeSourcePath, '/'));
-
-        return (string) preg_replace('/\.(phel|cljc)$/i', self::TARGET_FILE_EXTENSION, $normalized);
+        return (string) preg_replace('/\.(phel|cljc)$/i', self::TARGET_FILE_EXTENSION, ltrim($relativeSourcePath, '/'));
     }
 }
