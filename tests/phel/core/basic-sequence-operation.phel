@@ -197,6 +197,34 @@
     (is (= [2 3] (next x)) "next of a list PHP array is a vector")
     (is (vector? (rest x)) "rest of a list PHP array is a vector")))
 
+(deftest test-php-array-tail-is-a-vector
+  (let [m (php-associative-array "k" 1 "l" 2 "m" 3)]
+    (is (= [2 3] (next m)) "next of an associative PHP array")
+    (is (= :vector (type (next m))) "next of an associative PHP array is a vector")
+    (is (= [2 3] (rest m)) "rest of an associative PHP array")
+    (is (= :vector (type (rest m))) "rest of an associative PHP array is a vector")
+    (is (= [3] (next (next m))) "next two steps in")
+    (is (= :vector (type (next (next m)))) "next two steps in is a vector")
+    (is (= :vector (type (rest (rest m)))) "rest two steps in is a vector")
+    (is (= [3] (nthrest m 2)) "nthrest of an associative PHP array")
+    (is (= :vector (type (nthrest m 1))) "nthrest of an associative PHP array is a vector")
+    (is (= [3] (nnext m)) "nnext of an associative PHP array")
+    (is (= :vector (type (let [[_ & r] m] r))) "[a & r] binds a vector")
+    (is (= :vector (type (let [[_ _ & r] m] r))) "[a b & r] binds a vector")
+    (is (nil? (get (rest m) "l")) "the tail keeps no string keys"))
+  (let [one (php-associative-array "k" 1)]
+    (is (= [] (rest one)) "rest of a one-element associative PHP array")
+    (is (vector? (rest one)) "rest of a one-element associative PHP array is a vector")
+    (is (nil? (next one)) "next of a one-element associative PHP array"))
+  (let [a (php/array_filter (php-indexed-array 1 2 3 4 5 6) (fn [x] (even? x)))
+        o (php-associative-array 2 :two 1 :one 0 :zero)]
+    (is (= [4 6] (next a)) "next of a PHP array with gaps in its keys")
+    (is (= :vector (type (rest a))) "rest of a PHP array with gaps in its keys is a vector")
+    (is (= [6] (next (next a))) "next of a PHP array with gaps, two steps in")
+    (is (= [:one :zero] (next o)) "next of a PHP array with integer keys out of order")
+    (is (= :vector (type (rest o))) "rest of a PHP array with integer keys out of order is a vector")
+    (is (= [:zero] (rest (rest o))) "rest of a PHP array with integer keys out of order, two steps in")))
+
 (deftest test-php-array-peek
   (is (= 4 (peek (php/array_filter (php-indexed-array 1 2 3 4) (fn [x] (even? x)))))
       "peek of a PHP array with gaps in its keys is its last element")
