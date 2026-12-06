@@ -65,6 +65,7 @@ jobs:
           XDEBUG_MODE: coverage
           MUTATION_PATHS: ${{ github.event.inputs.paths || 'src/phel/core' }}
           MUTATION_MIN_MSI: ${{ github.event.inputs.min-msi || env.MIN_MSI }}
+        shell: bash
         run: |
           mkdir -p data
           ./bin/phel mutate "$MUTATION_PATHS" \
