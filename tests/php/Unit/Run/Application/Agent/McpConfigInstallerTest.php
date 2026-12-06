@@ -17,6 +17,8 @@ use PHPUnit\Framework\TestCase;
 use function dirname;
 use function function_exists;
 
+use const PHP_OS_FAMILY;
+
 final class McpConfigInstallerTest extends TestCase
 {
     use RemoveDirTrait;
@@ -88,7 +90,10 @@ final class McpConfigInstallerTest extends TestCase
 
         self::assertTrue(is_link($this->projectRoot . '/.mcp.json'));
         self::assertStringContainsString('"phel"', (string) file_get_contents($real));
-        self::assertSame(0o600, fileperms($real) & 0o777);
+        if (PHP_OS_FAMILY !== 'Windows') {
+            self::assertSame(0o600, fileperms($real) & 0o777);
+        }
+
         self::assertSame([], glob($this->projectRoot . '/.shared.json.*') ?: []);
     }
 
@@ -180,6 +185,10 @@ final class McpConfigInstallerTest extends TestCase
 
     public function test_a_config_the_user_cannot_read_is_refused(): void
     {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('chmod 0200 does not make a file unreadable on Windows');
+        }
+
         if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
             self::markTestSkipped('root can read a write-only file');
         }
@@ -204,6 +213,10 @@ final class McpConfigInstallerTest extends TestCase
 
     public function test_a_dangling_symlink_is_refused_and_left_alone(): void
     {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('PHP cannot create a symlink to a missing file on Windows');
+        }
+
         symlink($this->projectRoot . '/missing.json', $this->projectRoot . '/.mcp.json');
 
         try {

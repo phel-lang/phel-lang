@@ -38,6 +38,10 @@ final class TempDirFinderTest extends TestCase
     #[RunInSeparateProcess]
     public function test_makes_dir_writable_for_its_owner_when_possible(): void
     {
+        if (!function_exists('posix_geteuid')) {
+            self::markTestSkipped('needs POSIX permissions');
+        }
+
         $dir = sys_get_temp_dir() . '/phel-unwritable-' . uniqid('', true);
         mkdir($dir);
         chmod($dir, 0555);
@@ -59,6 +63,10 @@ final class TempDirFinderTest extends TestCase
     #[RunInSeparateProcess]
     public function test_creates_a_missing_dir_for_its_owner_only(): void
     {
+        if (!function_exists('posix_geteuid')) {
+            self::markTestSkipped('needs POSIX permissions');
+        }
+
         $root = sys_get_temp_dir() . '/phel-new-' . uniqid('', true);
         $dir = $root . '/tmp';
 
@@ -75,6 +83,10 @@ final class TempDirFinderTest extends TestCase
     #[RunInSeparateProcess]
     public function test_tightens_a_world_writable_dir_it_owns(): void
     {
+        if (!function_exists('posix_geteuid')) {
+            self::markTestSkipped('needs POSIX permissions');
+        }
+
         $dir = sys_get_temp_dir() . '/phel-open-' . uniqid('', true);
         mkdir($dir);
         chmod($dir, 0o777);
