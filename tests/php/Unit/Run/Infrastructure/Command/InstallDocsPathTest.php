@@ -49,6 +49,22 @@ final class InstallDocsPathTest extends TestCase
         );
     }
 
+    public function test_a_windows_install_path_with_a_digit_after_a_backslash_is_kept_as_written(): void
+    {
+        self::assertSame(
+            'The full table is in C:\\Users\\me\\2026\\app/docs/migration/deprecated-surface.md.',
+            InstallDocsPath::rewrite(self::TEXT, 'C:\\work', 'C:\\Users\\me\\2026\\app', new PathContainment(windows: true)),
+        );
+    }
+
+    public function test_an_install_path_with_a_dollar_and_a_digit_is_kept_as_written(): void
+    {
+        self::assertSame(
+            'The full table is in /opt/$1/phel/docs/migration/deprecated-surface.md.',
+            InstallDocsPath::rewrite(self::TEXT, '/app', '/opt/$1/phel'),
+        );
+    }
+
     public function test_the_phar_keeps_the_path(): void
     {
         self::assertSame(self::TEXT, InstallDocsPath::rewrite(self::TEXT, '/app', 'phar:///usr/bin/phel.phar'));
