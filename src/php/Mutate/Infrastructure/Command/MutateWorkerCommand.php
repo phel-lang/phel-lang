@@ -8,6 +8,7 @@ use Gacela\Framework\ServiceResolver\ServiceMap;
 use Gacela\Framework\ServiceResolverAwareTrait;
 use Phel\Mutate\Application\MutantWorkerSession;
 use Phel\Mutate\Application\MutationRunner;
+use Phel\Mutate\Domain\MemoryLimit;
 use Phel\Mutate\Domain\TestsByLine;
 use Phel\Mutate\MutateConfig;
 use Phel\Mutate\MutateFacade;
@@ -24,8 +25,8 @@ use Throwable;
 use function fclose;
 use function fopen;
 use function fwrite;
+use function ini_get;
 use function is_array;
-use function preg_match;
 use function sprintf;
 
 /**
@@ -75,9 +76,11 @@ final class MutateWorkerCommand extends Command
         ob_start(static fn(): string => '', 1, PHP_OUTPUT_HANDLER_STDFLAGS & ~PHP_OUTPUT_HANDLER_REMOVABLE);
 
         // bin/phel lifts the limit; a mutant that allocates without end must die here.
-        // Above a system max_memory_limit PHP warns and uses that ceiling instead.
+        // PHP clamps a value above max_memory_limit in name only (the old limit
+        // stays in force), so ask for no more than that ceiling.
         $memoryLimit = ScalarCoercion::toString($input->getOption(self::OPT_MEMORY_LIMIT));
-        if (preg_match('/^[1-9]\d*[KMG]?$/i', $memoryLimit) !== 1 || ini_set('memory_limit', $memoryLimit) === false) {
+        if (MemoryLimit::bytes($memoryLimit) === null
+            || ini_set('memory_limit', (string) MemoryLimit::ceiling($memoryLimit, ini_get('max_memory_limit'))) === false) {
             StandardError::of($output)->writeln(sprintf('<error>Invalid worker memory limit "%s".</error>', $memoryLimit));
 
             return self::FAILURE;
