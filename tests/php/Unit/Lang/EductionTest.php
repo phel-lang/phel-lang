@@ -6,12 +6,15 @@ namespace PhelTest\Unit\Lang;
 
 use Phel\Lang\Eduction;
 use Phel\Lang\Reduced;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use stdClass;
 use WeakReference;
 
+use function array_fill;
 use function count;
+use function iterator_to_array;
 
 final class EductionTest extends TestCase
 {
@@ -22,24 +25,50 @@ final class EductionTest extends TestCase
      * until it spans 250 ms of CPU time, so a coarse CPU clock (15.6 ms ticks
      * on Windows) cannot round it to zero, and the large size repeats as often.
      */
-    public function test_one_step_that_expands_to_many_items_drains_in_linear_time(): void
+    #[DataProvider('itemKinds')]
+    public function test_one_step_that_expands_to_many_items_drains_in_linear_time(mixed $item): void
     {
         $repeats = 0;
         $start = $this->cpuMicroseconds();
         do {
-            $this->drain(25_000);
+            $this->drain(25_000, $item);
             ++$repeats;
             $small = $this->cpuMicroseconds() - $start;
         } while ($small < 250_000);
 
         $start = $this->cpuMicroseconds();
         for ($i = 0; $i < $repeats; ++$i) {
-            $this->drain(100_000);
+            $this->drain(100_000, $item);
         }
 
         $large = $this->cpuMicroseconds() - $start;
 
         self::assertLessThan(10.0, $large / $small);
+    }
+
+    public static function itemKinds(): iterable
+    {
+        yield 'strings' => ['item'];
+        yield 'nulls' => [null];
+    }
+
+    public function test_a_null_item_keeps_its_key_so_every_item_survives_iterator_to_array(): void
+    {
+        $eduction = new Eduction($this->emitEach(['a', null, 'b']), [1]);
+
+        self::assertSame(['a', null, 'b'], iterator_to_array($eduction));
+    }
+
+    public function test_keys_count_up_within_each_step_as_before(): void
+    {
+        $eduction = new Eduction($this->emitEach(['a', null, 'b']), [1, 2]);
+
+        $keys = [];
+        foreach ($eduction as $key => $ignored) {
+            $keys[] = $key;
+        }
+
+        self::assertSame([0, 1, 2, 0, 1, 2], $keys);
     }
 
     public function test_a_yielded_item_is_released_while_the_rest_of_its_step_still_drains(): void
@@ -94,6 +123,37 @@ final class EductionTest extends TestCase
         self::assertSame('late', $items->current());
     }
 
+    public function test_an_item_emitted_while_a_batch_is_paused_follows_it_with_the_next_key(): void
+    {
+        $emit = null;
+        $source = (static function (): iterable {
+            yield 'x';
+            throw new RuntimeException('source read again');
+        })();
+        $expand = $this->expandTo(2);
+        $eduction = new Eduction(
+            static function (callable $rf) use (&$emit, $expand): callable {
+                $emit = $rf;
+
+                return $expand($rf);
+            },
+            $source,
+        );
+
+        $items = $eduction->getIterator();
+        self::assertSame('x1', $items->current());
+
+        self::assertIsCallable($emit);
+        $emit(null, 'late');
+
+        $items->next();
+        $rest = [[$items->key(), $items->current()]];
+        $items->next();
+        $rest[] = [$items->key(), $items->current()];
+
+        self::assertSame([[1, 'x2'], [2, 'late']], $rest);
+    }
+
     public function test_items_keep_their_order_and_each_step_numbers_its_keys_from_zero(): void
     {
         $eduction = new Eduction($this->expandTo(2), ['a', 'b']);
@@ -129,10 +189,10 @@ final class EductionTest extends TestCase
         self::assertSame([[1, 2], [3]], iterator_to_array($eduction, false));
     }
 
-    private function drain(int $items): void
+    private function drain(int $items, mixed $item): void
     {
         $count = 0;
-        foreach (new Eduction($this->expandTo($items), [1]) as $ignored) {
+        foreach (new Eduction($this->emitEach(array_fill(0, $items, $item)), [1]) as $ignored) {
             ++$count;
         }
 
@@ -145,6 +205,27 @@ final class EductionTest extends TestCase
         self::assertIsArray($usage);
 
         return $usage['ru_utime.tv_sec'] * 1_000_000 + $usage['ru_utime.tv_usec'];
+    }
+
+    /**
+     * @param list<mixed> $items
+     *
+     * @return callable(callable): callable
+     */
+    private function emitEach(array $items): callable
+    {
+        return static fn(callable $rf): callable => static function (mixed ...$args) use ($rf, $items): mixed {
+            if (count($args) < 2) {
+                return $rf(...$args);
+            }
+
+            $acc = $args[0];
+            foreach ($items as $item) {
+                $acc = $rf($acc, $item);
+            }
+
+            return $acc;
+        };
     }
 
     /**
