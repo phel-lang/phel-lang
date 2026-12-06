@@ -7,6 +7,8 @@ namespace Phel\Lang\Generators;
 use Generator;
 use Iterator;
 
+use function count;
+
 /**
  * Multi-source and separator-aware combining generators.
  *
@@ -78,11 +80,13 @@ final class CombineGenerator
             return;
         }
 
+        $sources = self::distinct($iterators);
+
         do {
             foreach ($iterators as $iterator) {
                 yield $iterator->current();
             }
-        } while (self::advanceAll($iterators));
+        } while (self::advanceAll($sources));
     }
 
     /**
@@ -136,6 +140,8 @@ final class CombineGenerator
             return;
         }
 
+        $sources = self::distinct($iterators);
+
         do {
             $values = [];
             foreach ($iterators as $iterator) {
@@ -143,7 +149,7 @@ final class CombineGenerator
             }
 
             yield $f(...$values);
-        } while (self::advanceAll($iterators));
+        } while (self::advanceAll($sources));
     }
 
     /**
@@ -154,6 +160,25 @@ final class CombineGenerator
     private static function allIteratorsValid(array $iterators): bool
     {
         return array_all($iterators, static fn(Iterator $iterator): bool => $iterator->valid());
+    }
+
+    /**
+     * Each iterator once, in order of first appearance. A PHP iterator passed
+     * in two positions is one object: advancing it once per position would
+     * skip elements.
+     *
+     * @param array<Iterator<mixed, mixed>> $iterators
+     *
+     * @return array<Iterator<mixed, mixed>>
+     */
+    private static function distinct(array $iterators): array
+    {
+        $distinct = [];
+        foreach ($iterators as $iterator) {
+            $distinct[spl_object_id($iterator)] ??= $iterator;
+        }
+
+        return count($distinct) === count($iterators) ? $iterators : array_values($distinct);
     }
 
     /**

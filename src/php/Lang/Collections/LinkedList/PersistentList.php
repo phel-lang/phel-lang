@@ -87,6 +87,10 @@ class PersistentList extends AbstractType implements PersistentListInterface
             return self::empty($hasher, $equalizer, $isList);
         }
 
+        if (!array_is_list($values)) {
+            $values = array_values($values);
+        }
+
         $result = self::empty($hasher, $equalizer, $isList);
         for ($i = count($values) - 1; $i >= 0; --$i) {
             $result = $result->prepend($values[$i]);

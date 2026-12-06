@@ -791,6 +791,17 @@
     (is (= [111 114] (doall (take 2 (map + xs (iterate inc 10) (range 100 200)))))
         "the element after the second is never realized")))
 
+(deftest test-map-variadic-does-not-read-past-a-source-that-ended
+  (let [thr (lazy-seq (cons 1 (lazy-seq (throw (new \RuntimeException "read past the end")))))]
+    (is (= [[1 1]] (doall (map vector [1] thr)))
+        "the first source ends, so the second is not advanced")
+    (is (thrown? \RuntimeException (doall (map vector thr [1])))
+        "an earlier source is still advanced first")))
+
+(deftest test-map-variadic-reads-one-php-iterator-in-two-positions-as-one-source
+  (let [it (new \ArrayIterator (php-indexed-array 1 2 3))]
+    (is (= [[1 1] [2 2] [3 3]] (doall (map vector it it))))))
+
 (deftest test-map-variadic-infinite-next-to-finite
   (is (= [10 21 32] (doall (map + (range) [10 20 30]))))
   (is (= [10 21 32] (doall (map + [10 20 30] (range))))))
@@ -1100,7 +1111,18 @@
 
 (deftest test-lazy-cat-reads-every-seqable-argument
   (is (= [[:a 1] "x" "y" 3 2 [:b 2]]
-         (doall (lazy-cat {:a 1} "xy" (php-indexed-array 3) #{2} nil (sorted-map :b 2))))))
+         (doall (lazy-cat {:a 1} "xy" (php-indexed-array 3) #{2} nil (sorted-map :b 2)))))
+  (is (= [1 2 2 4]
+         (doall (lazy-cat (php-associative-array "k" 1 "l" 2)
+                          (php/array_filter (php-indexed-array 1 2 3 4) (fn [x] (even? x))))))))
+
+(deftest test-lazy-cat-argument-that-threw-is-not-run-again
+  (let [n   (atom 0)
+        bad (lazy-cat [1] (do (swap! n inc) (throw (new \RuntimeException "boom"))))]
+    (is (= 1 (first bad)))
+    (is (thrown-with-msg? \RuntimeException "boom" (doall bad)))
+    (is (thrown-with-msg? \RuntimeException "A generator-backed seq failed on an earlier read with RuntimeException: boom" (doall bad)))
+    (is (= 1 @n) "the concat around the arguments is generator-backed, so it stays failed")))
 
 (deftest test-lazy-cat-ignores-local-concat-and-lazy-seq
   (let [concat   (fn [& _] :local-concat)

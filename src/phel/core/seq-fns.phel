@@ -1384,7 +1384,7 @@ With one argument returns an infinite lazy sequence of calls to f."
         (fn [] ~@body)))
 
 (defmacro lazy-cat
-  "Concatenates collections into a lazy sequence. Each argument is wrapped in `lazy-seq`, so it is evaluated when the sequence first reads it, once, not at the call. That lets a sequence refer to itself: `(def fib (lazy-cat [0 1] (map + fib (rest fib))))`."
+  "Concatenates collections into a lazy sequence. Each argument is wrapped in `lazy-seq`, so it is evaluated when the sequence first reads it, once, not at the call. That lets a sequence refer to itself: `(def fib (lazy-cat [0 1] (map + fib (rest fib))))`. Unlike Clojure, an argument that threw is not run again: the sequence throws on every later read."
   {:example "(lazy-cat [1 2] [3 4]) ; => (1 2 3 4)"
    :see-also ["concat" "lazy-seq"]}
   [& colls]

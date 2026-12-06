@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Lang\Generators;
 
+use ArrayIterator;
 use ArrayObject;
 use Generator;
 use Phel\Lang\Generators\CombineGenerator;
@@ -208,6 +209,35 @@ final class CombineGeneratorTest extends TestCase
         );
 
         self::assertSame([11, 22], $this->takeValues($result, 2));
+    }
+
+    public function test_map_multi_reads_one_iterator_in_two_positions_as_one_source(): void
+    {
+        $iterator = new ArrayIterator([1, 2, 3]);
+        $result = CombineGenerator::mapMulti(static fn($a, $b): array => [$a, $b], $iterator, $iterator);
+
+        self::assertSame([[1, 1], [2, 2], [3, 3]], iterator_to_array($result, false));
+    }
+
+    public function test_map_multi_reads_one_iterator_in_three_positions_as_one_source(): void
+    {
+        $iterator = new ArrayIterator([1, 2, 3]);
+        $result = CombineGenerator::mapMulti(
+            static fn($a, $b, $c): array => [$a, $b, $c],
+            $iterator,
+            [10, 20],
+            $iterator,
+        );
+
+        self::assertSame([[1, 10, 1], [2, 20, 2]], iterator_to_array($result, false));
+    }
+
+    public function test_interleave_reads_one_iterator_in_two_positions_as_one_source(): void
+    {
+        $iterator = new ArrayIterator([1, 2, 3]);
+        $result = CombineGenerator::interleave($iterator, $iterator);
+
+        self::assertSame([1, 1, 2, 2, 3, 3], iterator_to_array($result, false));
     }
 
     public function test_interleave_reads_no_element_ahead(): void
