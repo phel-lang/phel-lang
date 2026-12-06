@@ -79,7 +79,7 @@ MSG;
 
         $exceptionPrinter = $this->createPrinter();
 
-        self::assertSame($expectedOutput, $exceptionPrinter->getExceptionString($exception, $codeSnippet));
+        self::assertSame(str_replace("\n", PHP_EOL, $expectedOutput), $exceptionPrinter->getExceptionString($exception, $codeSnippet));
     }
 
     public function test_user_facing_trace_maps_phel_frames_and_collapses_internal_ones(): void
