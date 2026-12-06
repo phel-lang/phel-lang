@@ -357,7 +357,9 @@ Returns the new value after the swap."
       ;; Same inline-`foreach` reasoning as the collecting branch below.
       (let [[sym _]   (:reduce options)
             loop-body (for-builder
-                       `(php/aset ~res-sym 0 (let [~sym (php/aget ~res-sym 0)] (do ~@body)))
+                       `(let [~sym     (php/aget ~res-sym 0)
+                              acc-val# (do ~@body)]
+                          (php/aset ~res-sym 0 acc-val#))
                        head 0)]
         `(let [~res-sym (php/array ~(second (:reduce options)))]
            ~loop-body

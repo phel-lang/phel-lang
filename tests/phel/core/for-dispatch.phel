@@ -36,7 +36,16 @@
   (is (= [3 2 1] (for [x :in [1 2 3] :reduce [acc []]] (cons x acc))) ":reduce builds")
   (is (= 0 (for [x :in [] :reduce [acc 0]] (+ acc x))) ":reduce over empty returns the init")
   (is (= 4 (for [x :in [1 2 3 4] :when (even? x) :reduce [acc 0]] (+ acc (- x acc))))
-      ":reduce with a modifier"))
+      ":reduce with a modifier")
+  (is (= [6 3] (for [x :in [1 2 3] :reduce [[sum n] [0 0]]] [(+ sum x) (inc n)]))
+      ":reduce destructures the accumulator")
+  (is (= [6 [3 2 1]] (let [seen (atom [])
+                           sum  (for [x :in [1 2 3] :reduce [acc 0]]
+                                  (swap! seen #(cons x %))
+                                  (+ acc x))]
+                       [sum @seen]))
+      ":reduce runs every body form and keeps the last")
+  (is (nil? (for [x :in [1 2] :reduce [acc 0]])) ":reduce with no body gives nil"))
 
 (deftest test-result-type
   (is (vector? (for [x :in [1 2]] x)) "the collecting form returns a vector")

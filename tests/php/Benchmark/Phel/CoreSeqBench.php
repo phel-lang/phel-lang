@@ -185,6 +185,8 @@ final class CoreSeqBench extends CoreBenchCase
 
     private mixed $emptyMap = null;
 
+    private mixed $emptyList = null;
+
     /** @var callable */
     private $reductions;
 
@@ -697,6 +699,17 @@ final class CoreSeqBench extends CoreBenchCase
     }
 
     /**
+     * The list target, which runs the `for` `:reduce` loop that `conj`s each
+     * element onto the front.
+     *
+     * @Revs(1000)
+     */
+    public function bench_into_list(): void
+    {
+        ($this->into)($this->emptyList, $this->ints);
+    }
+
+    /**
      * Two passes over a transient map, one to bucket and one to make each
      * bucket persistent. Both moved off `get`/`assoc` and `for … :pairs`:
      * 51.8μs to 34.6μs.
@@ -1112,6 +1125,7 @@ final class CoreSeqBench extends CoreBenchCase
         $this->emptyVector = Phel::vector([]);
         $this->map = Phel::map(Phel::keyword('a'), 1, Phel::keyword('b'), 2);
         $this->emptyMap = Phel::map();
+        $this->emptyList = Phel::list([]);
 
         $kvA = [];
         $kvB = [];
