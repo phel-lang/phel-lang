@@ -2,8 +2,9 @@
 # symfony/console 7.3 compat shards of tests.yml (run 47635664744). Refresh it
 # from the "Show the seconds each integration test file took" step of each 7.3
 # shard, keeping the lines of 10 s or more.
+# The Mcp* and ApiDaemon* rows share the seconds of the classes #4099 split,
+# in proportion to their test count, until a run measures them.
 104	tests/php/Integration/Mutate/MutateCommandTest.php
-94	tests/php/Integration/Mcp/McpCommandTest.php
 87	tests/php/Integration/Run/Command/Run/RunCommandTest.php
 84	tests/php/Integration/Build/Command/BuildCommandTest.php
 78	tests/php/Integration/Compiler/SameFileArityCheckTest.php
@@ -12,16 +13,18 @@
 63	tests/php/Integration/Build/Command/BuildCommandPortablePathsTest.php
 57	tests/php/Integration/Run/Command/Bench/BenchCommandTest.php
 49	tests/php/Integration/Lint/LintCacheFingerprintTest.php
-47	tests/php/Integration/Api/ApiDaemonCommandTest.php
 46	tests/php/Integration/Console/InvocationErrorExitCodeTest.php
 43	tests/php/Integration/Run/Command/Test/TestCommandChanged/TestCommandChangedTest.php
 40	tests/php/Integration/Build/Command/PhpArrayArgumentErrorTest.php
 40	tests/php/Integration/Run/Command/Compile/CompileCommandTest.php
+38	tests/php/Integration/Mcp/McpProjectToolsTest.php
 37	tests/php/Integration/Console/RunArgvOptionsTest.php
 34	tests/php/Integration/Run/Command/Test/TestCommandProjectSuccess/TestCommandProjectSuccessTest.php
 32	tests/php/Integration/Run/Command/Test/TestCommandFocus/TestCommandFocusTest.php
+30	tests/php/Integration/Mcp/McpProtocolTest.php
 29	tests/php/Integration/Run/Command/Bench/BenchAbCommandTest.php
 28	tests/php/Integration/Build/Command/BuildCommandLoadE2ETest.php
+26	tests/php/Integration/Mcp/McpDeadlinesAndSignalsTest.php
 25	tests/php/Integration/Build/Command/BuildCommandStripSymbolMetaTest.php
 24	tests/php/Integration/Build/Cache/CacheEnvVarsE2ETest.php
 22	tests/php/Integration/Build/Command/CacheClearOpcacheTest.php
@@ -33,6 +36,9 @@
 17	tests/php/Integration/Run/Command/Repl/ReplLazyBundledNamespaceTest.php
 17	tests/php/Integration/Run/Command/Repl/ReplPromptNamespaceTest.php
 17	tests/php/Integration/Run/Command/Test/TestCommandDeprecationsWarmCache/TestCommandDeprecationsWarmCacheTest.php
+16	tests/php/Integration/Api/ApiDaemonPhelNamespaceParityTest.php
+16	tests/php/Integration/Api/ApiDaemonProjectNamespaceParityTest.php
+15	tests/php/Integration/Api/ApiDaemonCommandTest.php
 15	tests/php/Integration/Console/MachineModeStdoutTest.php
 15	tests/php/Integration/Lint/LintCommandTest.php
 13	tests/php/Integration/Bootstrap/PhelDirectoryIgnoresItselfTest.php

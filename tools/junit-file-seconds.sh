@@ -2,6 +2,8 @@
 
 # Prints the seconds each test file took in a PHPUnit JUnit log, slowest first,
 # one `<seconds>\t<path>` line per file, with <root>/ stripped from the path.
+# A test counts for the class suite that ran it, not for `testcase/@file`,
+# which names the file declaring the method (an abstract parent when inherited).
 
 set -euo pipefail
 
@@ -10,20 +12,33 @@ if [[ $# -ne 2 ]]; then
     exit 1
 fi
 
-grep -o '<testcase [^>]*>' "$1" | awk -v root="${2%/}/" '
+grep -oE '<testsuite [^>]*>|</testsuite>|<testcase [^>]*>' "$1" | awk -v root="${2%/}/" '
+    function attribute(name,    value) {
+        if (match($0, " " name "=\"[^\"]*\"")) {
+            value = substr($0, RSTART + length(name) + 3, RLENGTH - length(name) - 4)
+        }
+        return value
+    }
+    /^<testsuite / {
+        file = attribute("file")
+        if (file == "" || index(attribute("name"), "::") > 0) {
+            file = depth > 0 ? suite[depth] : ""
+        }
+        if ($0 !~ /\/>$/) {
+            suite[++depth] = file
+        }
+        next
+    }
+    /^<\/testsuite>/ {
+        depth--
+        next
+    }
     {
-        file = ""
-        seconds = 0
-        if (match($0, / file="[^"]*"/)) {
-            file = substr($0, RSTART + 7, RLENGTH - 8)
-        }
-        if (match($0, / time="[^"]*"/)) {
-            seconds = substr($0, RSTART + 7, RLENGTH - 8)
-        }
+        file = depth > 0 && suite[depth] != "" ? suite[depth] : attribute("file")
         if (index(file, root) == 1) {
             file = substr(file, length(root) + 1)
         }
-        total[file] += seconds
+        total[file] += attribute("time")
     }
     END {
         for (file in total) {
