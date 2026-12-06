@@ -18,6 +18,7 @@ use Phel\Compiler\CompilerFacade;
 use Phel\Shared\Exceptions\CompilerException;
 use Phel\Shared\NamespaceInformation;
 use PhelTest\Support\CountingScanFileStream;
+use PhelTest\Support\Paths;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
 
@@ -154,9 +155,9 @@ final class CachedNamespaceExtractorScanIndexTest extends TestCase
         $this->makeExtractor($cache, $callCount)->getNamespacesFromDirectories([$this->dir]);
         $cache->save();
 
-        $entry = $cache->get($this->dir);
+        $entry = $cache->get(Paths::native($this->dir));
         self::assertNotNull($entry);
-        self::assertArrayHasKey($this->dir . '/empty', $entry->perDir);
+        self::assertArrayHasKey(Paths::native($this->dir . '/empty'), $entry->perDir);
         $this->writePhel('empty/new.cljc', '(ns app.new)');
         touch($this->dir, $rootMtime);
         clearstatcache();

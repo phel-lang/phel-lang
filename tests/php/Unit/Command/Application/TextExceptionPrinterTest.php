@@ -185,7 +185,7 @@ MSG;
         $trace = $exceptionPrinter->getUserFacingTraceString(new RuntimeException('plain php'));
 
         self::assertMatchesRegularExpression(
-            '/^(\s*\.\.\. \d+ internal frames?( \(.+\))?\n?)?$/',
+            '/^(\s*\.\.\. \d+ internal frames?( \(.+\))?\R?)?$/',
             $trace,
         );
         self::assertStringNotContainsString('#0', $trace);

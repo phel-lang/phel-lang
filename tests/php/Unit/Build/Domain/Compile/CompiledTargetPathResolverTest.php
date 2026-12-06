@@ -7,6 +7,7 @@ namespace PhelTest\Unit\Build\Domain\Compile;
 use Phel\Build\Domain\Compile\CompiledTargetPathResolver;
 use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\NamespaceInformation;
+use PhelTest\Support\Paths;
 use PHPUnit\Framework\TestCase;
 
 use function str_replace;
@@ -16,7 +17,7 @@ final class CompiledTargetPathResolverTest extends TestCase
     public function test_a_primary_is_placed_by_its_namespace(): void
     {
         self::assertSame(
-            'app/main.php',
+            Paths::native('app/main.php'),
             $this->resolver()->resolve(new NamespaceInformation('/p/src/main.phel', 'app.main', [], true), ['/p/src']),
         );
     }

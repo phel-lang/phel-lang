@@ -6,6 +6,7 @@ namespace Phel\Build\Application;
 
 use Gacela\Framework\Cache\FileCache;
 use InvalidArgumentException;
+use Phel\Shared\PathContainment;
 use Phel\Shared\Performance\OpcacheFileCache;
 use Phel\Shared\Performance\OpcacheFileCachePruner;
 use Phel\Shared\ProjectRootResolver;
@@ -85,7 +86,7 @@ final readonly class CacheClearer
                 continue;
             }
 
-            if (str_starts_with($this->comparisonPath($protectedPath), $this->comparisonPath($path))) {
+            if (new PathContainment()->isUnder($protectedPath, $path)) {
                 throw new InvalidArgumentException('Refusing to clear protected directory: ' . $dir);
             }
         }
@@ -111,20 +112,6 @@ final readonly class CacheClearer
         ) {
             throw new InvalidArgumentException('Refusing to clear filesystem root: ' . $dir);
         }
-    }
-
-    private function comparisonPath(string $path): string
-    {
-        if (PHP_OS_FAMILY === 'Windows') {
-            $path = strtolower(str_replace('\\', '/', $path));
-            if (str_starts_with($path, '//?/unc/')) {
-                $path = '//' . substr($path, 8);
-            } elseif (str_starts_with($path, '//?/')) {
-                $path = substr($path, 4);
-            }
-        }
-
-        return rtrim($path, '/') . '/';
     }
 
     private function deleteDirectory(string $dir): bool

@@ -945,7 +945,7 @@ final class CoreSeqBench extends CoreBenchCase
      * part `FIRST_CHUNK_SIZE` moves; the `_realized` pair below is what pays
      * for it, one extra chunk boundary on a sequence consumed in full.
      *
-     * @Revs(1000)
+     * @Revs(2000)
      */
     public function bench_partition_by_unrealized(): void
     {
@@ -961,7 +961,7 @@ final class CoreSeqBench extends CoreBenchCase
     }
 
     /**
-     * @Revs(1000)
+     * @Revs(2000)
      */
     public function bench_dedupe_unrealized(): void
     {

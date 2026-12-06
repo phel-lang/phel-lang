@@ -20,6 +20,8 @@ use function random_bytes;
 use function symlink;
 use function sys_get_temp_dir;
 
+use const PHP_OS_FAMILY;
+
 final class OpcacheFileCachePrunerTest extends TestCase
 {
     use RemoveDirTrait;
@@ -49,6 +51,10 @@ final class OpcacheFileCachePrunerTest extends TestCase
 
     public function test_prunes_a_subtree_whose_system_id_is_not_the_current_one(): void
     {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('the POSIX OPcache file cache layout planted here holds a colon, which a Windows directory name cannot');
+        }
+
         $this->plantBin(self::CURRENT_ID, '/opt/app/bin/phel');
         $this->plantBin(self::CURRENT_ID . 'phar:', '///opt/app/phel.phar/bin/phel');
         $this->plantBin(self::FOREIGN_ID, '/opt/app/bin/phel');
@@ -78,12 +84,17 @@ final class OpcacheFileCachePrunerTest extends TestCase
 
     public function test_prunes_a_bin_whose_source_file_is_gone(): void
     {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('the POSIX OPcache file cache layout planted here holds a colon, which a Windows directory name cannot');
+        }
+
         $sourceRoot = $this->root . '/tmp';
         mkdir($sourceRoot, 0o755, true);
         file_put_contents($sourceRoot . '/alive.php', '<?php');
 
         $this->plantBin(self::CURRENT_ID, $sourceRoot . '/alive.php');
         $this->plantBin(self::CURRENT_ID, $sourceRoot . '/gone.php');
+        self::assertFileExists($this->cacheDir . '/' . self::CURRENT_ID . $sourceRoot . '/gone.php.bin');
 
         $removed = new OpcacheFileCachePruner($this->fileCache)
             ->pruneOrphanedBins(self::CURRENT_ID, $sourceRoot);
@@ -97,10 +108,15 @@ final class OpcacheFileCachePrunerTest extends TestCase
 
     public function test_pruning_orphaned_bins_removes_the_directories_it_empties(): void
     {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('the POSIX OPcache file cache layout planted here holds a colon, which a Windows directory name cannot');
+        }
+
         $sourceRoot = $this->root . '/tmp';
         mkdir($sourceRoot, 0o755, true);
 
         $this->plantBin(self::CURRENT_ID, $sourceRoot . '/nested/gone.php');
+        self::assertFileExists($this->cacheDir . '/' . self::CURRENT_ID . $sourceRoot . '/nested/gone.php.bin');
 
         new OpcacheFileCachePruner($this->fileCache)->pruneOrphanedBins(self::CURRENT_ID, $sourceRoot);
 
