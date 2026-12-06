@@ -35,7 +35,7 @@ final class SecondaryFileHarvesterTest extends TestCase
 
     protected function tearDown(): void
     {
-        $this->removeDir($this->tempDir);
+        $this->removeDirNowAndAtShutdown($this->tempDir);
     }
 
     public function test_harvest_writes_secondary_compiled_at_optimization_level_2(): void

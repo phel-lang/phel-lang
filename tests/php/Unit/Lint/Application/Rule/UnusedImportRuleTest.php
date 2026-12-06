@@ -7,13 +7,9 @@ namespace PhelTest\Unit\Lint\Application\Rule;
 use Phel\Lint\Application\Rule\UnusedImportRule;
 use Phel\Shared\LintRuleCodes;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\PreserveGlobalState;
-use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 
 final class UnusedImportRuleTest extends RuleTestCase
 {
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_unused_php_import(): void
     {
         $rule = new UnusedImportRule();
@@ -31,8 +27,6 @@ PHEL;
         self::assertSame(LintRuleCodes::UNUSED_IMPORT, $diagnostics[0]->code);
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_used_import(): void
     {
         $rule = new UnusedImportRule();
@@ -47,8 +41,6 @@ PHEL;
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_a_used_dot_separated_import(): void
     {
         $rule = new UnusedImportRule();
@@ -65,8 +57,6 @@ PHEL;
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_an_unused_dot_separated_import(): void
     {
         $rule = new UnusedImportRule();
@@ -84,8 +74,6 @@ PHEL;
         self::assertStringContainsString('Phel.Lang.Keyword', $diagnostics[0]->message);
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_a_used_backslash_separated_import(): void
     {
         $rule = new UnusedImportRule();
@@ -100,8 +88,6 @@ PHEL;
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_import_used_only_in_a_loaded_file(): void
     {
         $source = <<<PHEL
@@ -119,8 +105,6 @@ PHEL;
         self::assertSame([], new UnusedImportRule()->apply($this->buildAnalysisWithLoadedSource($source, $loaded)));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_when_a_load_cannot_be_followed(): void
     {
         $source = <<<PHEL
@@ -134,8 +118,6 @@ PHEL;
     }
 
     #[DataProvider('classReferences')]
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_an_import_referenced_through_a_class_form(string $body): void
     {
         $source = "(ns user\n  (:use DateTimeImmutable))\n\n" . $body;
@@ -163,8 +145,6 @@ PHEL;
         yield 'union tag' => ['(defn f [^"DateTimeImmutable|int" d] d)'];
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_an_import_named_only_in_strings_and_other_tags(): void
     {
         $source = <<<PHEL
@@ -177,8 +157,6 @@ PHEL;
         self::assertCount(1, new UnusedImportRule()->apply($this->buildAnalysis($source)));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_a_constructor_of_another_class_with_the_same_short_name_is_not_a_use(): void
     {
         $source = <<<PHEL
@@ -192,8 +170,6 @@ PHEL;
     }
 
     #[DataProvider('nonClassReferences')]
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_an_import_named_only_outside_class_positions(string $body): void
     {
         $source = "(ns user\n  (:use DateTimeImmutable))\n\n" . $body;

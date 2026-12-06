@@ -271,7 +271,16 @@ jobs:
           # dependency drift.
           git checkout --quiet "$HEAD_SHA" -- tests/php/Benchmark phpbench.json
           mapfile -t benchmark_files < "$RUNNER_TEMP/benchmark-files"
-          vendor/bin/phpbench run --iterations=5 --warmup=2 --tag=baseline --store --progress=none --report=aggregate "${benchmark_files[@]}"
+          # This pass only records the baseline, so an assertion failing here
+          # is tolerated; the compare pass is the one that asserts. A subject
+          # that errors still fails the step, and phpbench then exits before its
+          # report, so the stored run is printed instead.
+          status=0
+          vendor/bin/phpbench run --iterations=5 --warmup=2 --tag=baseline --store --tolerate-failure --report=aggregate "${benchmark_files[@]}" || status=$?
+          if [[ "$status" -ne 0 ]]; then
+            vendor/bin/phpbench report --ref=baseline --report=aggregate || true
+          fi
+          exit "$status"
 
       # The iteration count is raised because a shared runner is not a
       # benchmarking machine. The tolerance itself lives in `phpbench.json`

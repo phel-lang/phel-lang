@@ -80,7 +80,7 @@ directory the client starts the server in.
 
 The worker sets a 1G `memory_limit` from its request, since `bin/phel` lifts
 the limit for compiles: runaway code ends with PHP's memory error
-(`McpCommandTest` asserts it).
+(`McpProjectToolsTest` asserts it).
 
 `2026-07-28` removed `ping`, so a request in that era gets `-32601`; legacy
 sessions keep it. An error to a request whose id cannot be read leaves `id`
@@ -118,7 +118,8 @@ describes, not implicit per-connection state.
 
 ## Enforcement
 
-`tests/php/Integration/Mcp/McpCommandTest.php`: `(println "hi")` leaves stdout
+`tests/php/Integration/Mcp/`, in `McpProtocolTest`, `McpDeadlinesAndSignalsTest`
+and `McpProjectToolsTest`: `(println "hi")` leaves stdout
 with JSON lines only, `(loop [] (recur))` with `timeoutSeconds: 2` returns a
 timeout with what it printed and leaves no child process running, a cancelled
 `eval` gets no reply, closed stdin stops a sleeping child within the grace,

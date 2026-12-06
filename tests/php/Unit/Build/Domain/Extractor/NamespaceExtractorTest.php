@@ -19,6 +19,7 @@ use Phel\Shared\Exceptions\ErrorCode;
 use Phel\Shared\Exceptions\MissingNsFormException;
 use Phel\Shared\NamespaceInformation;
 use PhelTest\Support\CapturesDeprecationsTrait;
+use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -32,6 +33,10 @@ use function sprintf;
 final class NamespaceExtractorTest extends TestCase
 {
     use CapturesDeprecationsTrait;
+    use RemoveDirTrait;
+
+    /** @var list<string> */
+    private array $tempDirs = [];
 
     public static function setUpBeforeClass(): void
     {
@@ -41,6 +46,9 @@ final class NamespaceExtractorTest extends TestCase
     protected function tearDown(): void
     {
         $this->stopCapturingDeprecations();
+        foreach ($this->tempDirs as $dir) {
+            $this->removeDir($dir);
+        }
     }
 
     public function test_get_namespace_from_file(): void
@@ -160,7 +168,7 @@ final class NamespaceExtractorTest extends TestCase
 
     public function test_scan_skips_unparseable_files(): void
     {
-        $dir = sys_get_temp_dir() . '/phel-extractor-test-' . uniqid();
+        $dir = $this->tempDir();
         mkdir($dir, 0777, true);
 
         $goodPath = $dir . '/good.phel';
@@ -179,15 +187,11 @@ final class NamespaceExtractorTest extends TestCase
 
         self::assertCount(1, $infos, 'Malformed file must be skipped, good file still returned.');
         self::assertSame('good.ns', $infos[0]->getNamespace());
-
-        unlink($goodPath);
-        unlink($badPath);
-        rmdir($dir);
     }
 
     public function test_scan_skips_a_file_that_does_not_start_with_an_ns_form(): void
     {
-        $dir = sys_get_temp_dir() . '/phel-extractor-test-' . uniqid();
+        $dir = $this->tempDir();
         mkdir($dir . '/sub', 0777, true);
 
         $goodPath = $dir . '/good.phel';
@@ -238,7 +242,7 @@ final class NamespaceExtractorTest extends TestCase
 
     public function test_scan_skips_a_file_whose_ns_form_does_not_analyse_unless_asked_to_fail(): void
     {
-        $dir = sys_get_temp_dir() . '/phel-extractor-test-' . uniqid();
+        $dir = $this->tempDir();
         mkdir($dir, 0777, true);
         file_put_contents($dir . '/good.phel', '(ns good.ns)');
         file_put_contents($dir . '/bad.phel', '(ns bad.ns (:require [phel.string :refer :all]))');
@@ -258,7 +262,7 @@ final class NamespaceExtractorTest extends TestCase
 
     public function test_primary_ns_file_comes_before_its_in_ns_siblings(): void
     {
-        $dir = sys_get_temp_dir() . '/phel-extractor-test-' . uniqid();
+        $dir = $this->tempDir();
         mkdir($dir . '/split', 0777, true);
 
         $primaryPath = $dir . '/main.phel';
@@ -290,16 +294,11 @@ final class NamespaceExtractorTest extends TestCase
         self::assertStringEndsWith('/main.phel', $matches[0]->getFile());
         self::assertFalse($matches[1]->isPrimaryDefinition());
         self::assertStringEndsWith('/split/part.phel', $matches[1]->getFile());
-
-        unlink($secondaryPath);
-        unlink($primaryPath);
-        rmdir($dir . '/split');
-        rmdir($dir);
     }
 
     public function test_a_file_reached_through_two_scanned_dirs_is_read_once(): void
     {
-        $dir = sys_get_temp_dir() . '/phel-extractor-test-' . uniqid();
+        $dir = $this->tempDir();
         mkdir($dir . '/split', 0777, true);
         file_put_contents($dir . '/main.phel', '(ns split\\ns)');
         file_put_contents($dir . '/split/part.phel', '(in-ns split\\ns)');
@@ -332,7 +331,7 @@ final class NamespaceExtractorTest extends TestCase
 
     public function test_the_same_namespace_in_two_files_still_warns(): void
     {
-        $dir = sys_get_temp_dir() . '/phel-extractor-test-' . uniqid();
+        $dir = $this->tempDir();
         mkdir($dir . '/a', 0777, true);
         mkdir($dir . '/b', 0777, true);
         file_put_contents($dir . '/a/dup.phel', '(ns dup\\ns)');
@@ -364,7 +363,7 @@ final class NamespaceExtractorTest extends TestCase
 
     public function test_scan_skips_configured_output_subdirectory(): void
     {
-        $dir = sys_get_temp_dir() . '/phel-extractor-test-' . uniqid();
+        $dir = $this->tempDir();
         mkdir($dir . '/out/phel', 0777, true);
 
         $sourcePath = $dir . '/src.phel';
@@ -384,17 +383,11 @@ final class NamespaceExtractorTest extends TestCase
 
         self::assertCount(1, $infos, 'Output subtree must not be walked.');
         self::assertStringEndsWith('/src.phel', $infos[0]->getFile());
-
-        unlink($sourcePath);
-        unlink($outputCopyPath);
-        rmdir($dir . '/out/phel');
-        rmdir($dir . '/out');
-        rmdir($dir);
     }
 
     public function test_scan_skips_absolute_excluded_directory(): void
     {
-        $dir = sys_get_temp_dir() . '/phel-extractor-test-' . uniqid();
+        $dir = $this->tempDir();
         mkdir($dir . '/vendor-build', 0777, true);
 
         $sourcePath = $dir . '/src.phel';
@@ -414,11 +407,6 @@ final class NamespaceExtractorTest extends TestCase
 
         self::assertCount(1, $infos, 'Excluded directory subtree must not be walked.');
         self::assertStringEndsWith('/src.phel', $infos[0]->getFile());
-
-        unlink($sourcePath);
-        unlink($excludedPath);
-        rmdir($dir . '/vendor-build');
-        rmdir($dir);
     }
 
     public function test_unreadable_file_raises_an_extractor_exception(): void
@@ -521,12 +509,18 @@ final class NamespaceExtractorTest extends TestCase
         $filePath = tempnam(sys_get_temp_dir(), self::class);
         file_put_contents($filePath, $code);
 
-        $nsExtractor = new NamespaceExtractor(
-            new CompilerFacade(),
-            new TopologicalNamespaceSorter(),
-            new SystemFileIo(),
-        );
+        try {
+            return $this->newExtractor()->getNamespaceFromFile($filePath);
+        } finally {
+            unlink($filePath);
+        }
+    }
 
-        return $nsExtractor->getNamespaceFromFile($filePath);
+    private function tempDir(): string
+    {
+        $dir = sys_get_temp_dir() . '/phel-extractor-test-' . uniqid();
+        $this->tempDirs[] = $dir;
+
+        return $dir;
     }
 }
