@@ -403,13 +403,7 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
         }
 
         /** @var self<TValue> $result */
-        $result = self::fromBlockAt(
-            $hasher,
-            $equalizer,
-            ArrayBlock::chain($array, ArrayBlock::elementsPerBlock(count($array))),
-            0,
-            $meta,
-        );
+        $result = self::fromBlock($hasher, $equalizer, ArrayBlock::of($array, LazySeqConfig::CHUNK_SIZE), $meta);
 
         return $result;
     }
@@ -738,19 +732,18 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
      *
      * @return self<TValue>|null
      */
-    private static function fromBlockAt(
+    private static function fromBlock(
         HasherInterface $hasher,
         EqualizerInterface $equalizer,
         ?ArrayBlock $block,
-        int $index,
         ?PersistentMapInterface $meta = null,
     ): ?self {
         if (!$block instanceof ArrayBlock) {
             return null;
         }
 
-        $value = $block->items[$index];
-        [$nextBlock, $nextIndex] = $block->after($index);
+        $value = $block->items[0];
+        $nextBlock = $block->drop(1);
 
         /** @var self<TValue> $result */
         $result = new self(
@@ -763,7 +756,7 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
                 new self(
                     $hasher,
                     $equalizer,
-                    static fn(): ?LazySeq => self::fromBlockAt($hasher, $equalizer, $nextBlock, $nextIndex),
+                    static fn(): ?LazySeq => self::fromBlock($hasher, $equalizer, $nextBlock),
                 ),
             ),
             $meta,

@@ -122,10 +122,9 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
             return self::fromArrayRest($hasher, $equalizer, $array, $chunkSize, $meta);
         }
 
-        $perBlock = ArrayBlock::elementsPerBlock(count($array));
-        $elementsPerBlock = $chunkSize >= $perBlock ? $chunkSize : $chunkSize * intdiv($perBlock + $chunkSize - 1, $chunkSize);
+        $blockSize = $chunkSize >= LazySeqConfig::CHUNK_SIZE ? $chunkSize : $chunkSize * intdiv(LazySeqConfig::CHUNK_SIZE, $chunkSize);
 
-        return self::fromBlockAt($hasher, $equalizer, ArrayBlock::chain($array, $elementsPerBlock), 0, $chunkSize, $meta);
+        return self::fromBlock($hasher, $equalizer, ArrayBlock::of($array, $blockSize), $chunkSize, $meta);
     }
 
     public function isRealized(): bool
@@ -373,23 +372,23 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
      *
      * @return ChunkedSeq<TValue>
      */
-    private static function fromBlockAt(
+    private static function fromBlock(
         HasherInterface $hasher,
         EqualizerInterface $equalizer,
         ArrayBlock $block,
-        int $index,
         int $chunkSize,
         ?PersistentMapInterface $meta = null,
     ): self {
-        [$nextBlock, $nextIndex] = $block->after($index, $chunkSize);
+        $items = count($block->items) <= $chunkSize ? $block->items : array_slice($block->items, 0, $chunkSize);
+        $nextBlock = $block->drop($chunkSize);
 
         $thunk = $nextBlock instanceof ArrayBlock
             ? new MemoizedThunk(
-                static fn(): ChunkedSeq => self::fromBlockAt($hasher, $equalizer, $nextBlock, $nextIndex, $chunkSize),
+                static fn(): ChunkedSeq => self::fromBlock($hasher, $equalizer, $nextBlock, $chunkSize),
             )
             : null;
 
-        return new self($hasher, $equalizer, new Chunk(array_slice($block->items, $index, $chunkSize)), $thunk, $meta);
+        return new self($hasher, $equalizer, new Chunk($items), $thunk, $meta);
     }
 
     /**

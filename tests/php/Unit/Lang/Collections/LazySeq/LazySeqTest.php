@@ -22,7 +22,6 @@ use PHPUnit\Framework\TestCase;
 use stdClass;
 use WeakReference;
 
-use function array_slice;
 use function count;
 use function iterator_to_array;
 use function sprintf;
@@ -181,10 +180,35 @@ final class LazySeqTest extends TestCase
         }
 
         gc_collect_cycles();
-        $released = count(array_filter(array_slice($refs, 0, 768), static fn(WeakReference $ref): bool => !$ref->get() instanceof stdClass));
+        $released = count(array_filter($refs, static fn(WeakReference $ref): bool => !$ref->get() instanceof stdClass));
 
-        self::assertSame(768, $released);
+        self::assertSame(960, $released);
         self::assertSame($refs[960]->get(), $seq?->first());
+    }
+
+    #[DataProvider('provideStepsPastTheFirstElement')]
+    public function test_from_array_held_tail_releases_the_first_element(int $steps): void
+    {
+        $array = range(1, 100);
+        $array[0] = new stdClass();
+        $first = WeakReference::create($array[0]);
+        $lazySeq = LazySeq::fromArray($this->hasher, $this->equalizer, $array);
+        unset($array);
+        for ($step = 0; $step < $steps; ++$step) {
+            $lazySeq = $lazySeq?->cdr();
+        }
+
+        self::assertNotInstanceOf(stdClass::class, $first->get());
+        self::assertSame($steps + 1, $lazySeq?->first());
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function provideStepsPastTheFirstElement(): iterable
+    {
+        yield 'inside the first block' => [5];
+        yield 'past the first block' => [40];
     }
 
     public function test_from_array_clone_walks_on_its_own_after_the_original(): void
