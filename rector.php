@@ -7,8 +7,10 @@ use Rector\CodingStyle\Rector\String_\UseClassKeywordForClassNameResolutionRecto
 use Rector\Config\RectorConfig;
 use Rector\DeadCode\Rector\Cast\RecastingRemovalRector;
 use Rector\DeadCode\Rector\Expression\RemoveDeadStmtRector;
+use Rector\DeadCode\Rector\Property\RemoveUnusedPrivatePropertyRector;
 use Rector\DeadCode\Rector\ClassMethod\RemoveUselessUnionReturnDocblockRector;
 use Rector\Php84\Rector\Foreach_\ForeachToArrayAllRector;
+use Rector\Php85\Rector\Class_\WakeupToUnserializeRector;
 use Rector\PHPUnit\CodeQuality\Rector\Class_\PreferPHPUnitThisCallRector;
 use Rector\PHPUnit\Set\PHPUnitSetList;
 use Rector\Renaming\Rector\MethodCall\RenameMethodRector;
@@ -90,6 +92,15 @@ return RectorConfig::configure()
         // The test exercises `__isset`, which `property_exists` bypasses.
         IssetOnPropertyObjectToPropertyExistsRector::class => [
             __DIR__ . '/tests/php/Unit/Lang/Collections/Struct/StructTest.php',
+        ],
+        // These properties are only written: holding the objects is their job,
+        // so a long list is freed anchor by anchor and shutdown keeps tails alive.
+        RemoveUnusedPrivatePropertyRector::class => [
+            __DIR__ . '/src/php/Lang/Collections/LinkedList/ReleaseAnchorList.php',
+        ],
+        // `__unserialize` runs after an element's own `__wakeup`, which may read the list.
+        WakeupToUnserializeRector::class => [
+            __DIR__ . '/src/php/Lang/Collections/LinkedList/ReleaseAnchorList.php',
         ],
         PrivatizeFinalClassPropertyRector::class => [
             __DIR__ . '/tests/php/Unit/Printer/TypePrinter/StubStruct.php',
