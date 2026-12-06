@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 use Phel\Lang\Generators\FileGenerator;
 use PhelTest\Support\Paths;
+use PhelTest\Support\Symlink;
 use PHPUnit\Framework\TestCase;
 
 use function sys_get_temp_dir;
@@ -113,7 +114,7 @@ final class FileGeneratorTest extends TestCase
 
             self::assertSame(array_map(Paths::native(...), [$root . '/a.txt', $root . '/sub', $root . '/sub/b.txt']), $paths);
         } finally {
-            unlink($root . '/sub/up');
+            Symlink::remove($root . '/sub/up');
             unlink($root . '/sub/b.txt');
             unlink($root . '/a.txt');
             rmdir($root . '/sub');
@@ -135,7 +136,7 @@ final class FileGeneratorTest extends TestCase
 
             self::assertSame(array_map(Paths::native(...), [$root . '/tree/link', $root . '/tree/link/c.txt']), $paths);
         } finally {
-            unlink($root . '/tree/link');
+            Symlink::remove($root . '/tree/link');
             unlink($root . '/elsewhere/c.txt');
             rmdir($root . '/elsewhere');
             rmdir($root . '/tree');
@@ -155,8 +156,8 @@ final class FileGeneratorTest extends TestCase
         try {
             self::assertCount(2, iterator_to_array(FileGenerator::fileSeq($root . '/tree'), false));
         } finally {
-            unlink($root . '/tree/one');
-            unlink($root . '/tree/two');
+            Symlink::remove($root . '/tree/one');
+            Symlink::remove($root . '/tree/two');
             unlink($root . '/elsewhere/c.txt');
             rmdir($root . '/elsewhere');
             rmdir($root . '/tree');

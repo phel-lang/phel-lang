@@ -8,8 +8,6 @@ use Phel\Shared\PhelProjectDirectory;
 use PhelTest\Support\Paths;
 use PHPUnit\Framework\TestCase;
 
-use const PHP_OS_FAMILY;
-
 final class PhelProjectDirectoryTest extends TestCase
 {
     private string $projectRoot = '';
@@ -72,24 +70,19 @@ final class PhelProjectDirectoryTest extends TestCase
 
     public function test_best_effort_returns_path_when_directory_cannot_be_created(): void
     {
-        if (PHP_OS_FAMILY === 'Windows') {
-            self::markTestSkipped('chmod 0555 does not stop mkdir on Windows');
-        }
-
-        $unwritable = sys_get_temp_dir() . '/phel-unwritable-' . uniqid('', true);
-        mkdir($unwritable, 0o555);
+        $notADirectory = Paths::native(sys_get_temp_dir() . '/phel-not-a-dir-' . uniqid('', true));
+        touch($notADirectory);
 
         try {
-            $dir = @PhelProjectDirectory::ensure($unwritable);
+            $dir = PhelProjectDirectory::ensure($notADirectory);
 
             self::assertSame(
-                $unwritable . '/' . PhelProjectDirectory::DIRECTORY_NAME,
+                Paths::native($notADirectory . '/' . PhelProjectDirectory::DIRECTORY_NAME),
                 $dir,
             );
             self::assertDirectoryDoesNotExist($dir);
         } finally {
-            chmod($unwritable, 0o755);
-            rmdir($unwritable);
+            unlink($notADirectory);
         }
     }
 

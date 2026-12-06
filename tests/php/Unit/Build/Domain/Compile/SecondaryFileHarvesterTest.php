@@ -12,7 +12,6 @@ use Phel\Build\Infrastructure\IO\SystemFileIo;
 use Phel\Shared\CompiledSourceHash;
 use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\NamespaceInformation;
-use PhelTest\Support\Paths;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
 
@@ -70,8 +69,8 @@ final class SecondaryFileHarvesterTest extends TestCase
      */
     private function harvestSecondary(int $optimizationLevel, string $storedHash): string
     {
-        $sourceDir = Paths::native($this->tempDir . '/src');
-        $sourceFile = Paths::native($sourceDir . '/phel/core/meta.phel');
+        $sourceDir = $this->tempDir . '/src';
+        $sourceFile = $sourceDir . '/phel/core/meta.phel';
         mkdir($sourceDir . '/phel/core', 0755, true);
         $sourceCode = '(in-ns phel\\core\\meta)';
         file_put_contents($sourceFile, $sourceCode);

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Build\Domain\Extractor;
 
 use Phel\Build\Domain\Extractor\ExcludedScanPaths;
-use PhelTest\Support\Paths;
 use PHPUnit\Framework\TestCase;
 
 final class ExcludedScanPathsTest extends TestCase
@@ -14,30 +13,30 @@ final class ExcludedScanPathsTest extends TestCase
     {
         $paths = ExcludedScanPaths::none();
 
-        self::assertFalse($paths->contains(Paths::native('/repo/src/foo.phel'), Paths::native('/repo/src')));
+        self::assertFalse($paths->contains('/repo/src/foo.phel', '/repo/src'));
     }
 
     public function test_dest_dir_basename_is_pruned_relative_to_scan_root(): void
     {
         $paths = new ExcludedScanPaths(destDirBasename: 'out');
 
-        self::assertTrue($paths->contains(Paths::native('/repo/out/phel/core.phel'), Paths::native('/repo')));
-        self::assertFalse($paths->contains(Paths::native('/repo/src/phel/core.phel'), Paths::native('/repo')));
+        self::assertTrue($paths->contains('/repo/out/phel/core.phel', '/repo'));
+        self::assertFalse($paths->contains('/repo/src/phel/core.phel', '/repo'));
     }
 
     public function test_dest_dir_basename_does_not_match_sibling_scan_root(): void
     {
         $paths = new ExcludedScanPaths(destDirBasename: 'out');
 
-        self::assertFalse($paths->contains(Paths::native('/other/out/phel/core.phel'), Paths::native('/repo')));
+        self::assertFalse($paths->contains('/other/out/phel/core.phel', '/repo'));
     }
 
     public function test_a_custom_vendor_dir_is_pruned_below_the_scan_root_only(): void
     {
         $paths = new ExcludedScanPaths(vendorDirBasename: 'deps');
 
-        self::assertTrue($paths->shouldPruneDirectory('deps', Paths::native('/project/deps'), Paths::native('/project')));
-        self::assertFalse($paths->contains(Paths::native('/project/deps/acme/lib/src/lib.phel'), Paths::native('/project/deps/acme/lib/src')));
+        self::assertTrue($paths->shouldPruneDirectory('deps', '/project/deps', '/project'));
+        self::assertFalse($paths->contains('/project/deps/acme/lib/src/lib.phel', '/project/deps/acme/lib/src'));
     }
 
     public function test_absolute_excluded_directory_is_matched_regardless_of_scan_root(): void
@@ -49,8 +48,8 @@ final class ExcludedScanPathsTest extends TestCase
         try {
             $paths = new ExcludedScanPaths(excludedDirectories: [$dir]);
 
-            self::assertTrue($paths->contains(Paths::native($real . '/nested.phel'), Paths::native('/any/scan/root')));
-            self::assertFalse($paths->contains(Paths::native('/elsewhere/file.phel'), Paths::native('/any/scan/root')));
+            self::assertTrue($paths->contains($real . '/nested.phel', '/any/scan/root'));
+            self::assertFalse($paths->contains('/elsewhere/file.phel', '/any/scan/root'));
         } finally {
             rmdir($dir);
         }
@@ -60,7 +59,7 @@ final class ExcludedScanPathsTest extends TestCase
     {
         $paths = new ExcludedScanPaths(excludedDirectories: ['']);
 
-        self::assertFalse($paths->contains(Paths::native('/anything.phel'), Paths::native('/scan')));
+        self::assertFalse($paths->contains('/anything.phel', '/scan'));
     }
 
     public function test_worktrees_subtree_is_always_pruned(): void
@@ -68,16 +67,16 @@ final class ExcludedScanPathsTest extends TestCase
         $paths = ExcludedScanPaths::none();
 
         self::assertTrue($paths->contains(
-            Paths::native('/repo/.claude/worktrees/agent-xyz/src/phel/http-client.phel'),
-            Paths::native('/repo/src/phel'),
+            '/repo/.claude/worktrees/agent-xyz/src/phel/http-client.phel',
+            '/repo/src/phel',
         ));
         self::assertTrue($paths->contains(
-            Paths::native('/repo/.codex/worktrees/run-1/src/phel/http-client.phel'),
-            Paths::native('/repo/src/phel'),
+            '/repo/.codex/worktrees/run-1/src/phel/http-client.phel',
+            '/repo/src/phel',
         ));
         self::assertFalse($paths->contains(
-            Paths::native('/repo/src/phel/http-client.phel'),
-            Paths::native('/repo/src/phel'),
+            '/repo/src/phel/http-client.phel',
+            '/repo/src/phel',
         ));
     }
 
@@ -86,16 +85,16 @@ final class ExcludedScanPathsTest extends TestCase
         $paths = ExcludedScanPaths::none();
 
         self::assertTrue($paths->contains(
-            Paths::native('/repo/resources/agents/examples/todo-app/tests/phel/handlers_test.phel'),
-            Paths::native('/repo/tests/phel'),
+            '/repo/resources/agents/examples/todo-app/tests/phel/handlers_test.phel',
+            '/repo/tests/phel',
         ));
         self::assertTrue($paths->contains(
-            Paths::native('/repo/.agents/skills/repo-helper/scripts/probe.phel'),
-            Paths::native('/repo/src/phel'),
+            '/repo/.agents/skills/repo-helper/scripts/probe.phel',
+            '/repo/src/phel',
         ));
         self::assertFalse($paths->contains(
-            Paths::native('/repo/tests/phel/core/handlers_test.phel'),
-            Paths::native('/repo/tests/phel'),
+            '/repo/tests/phel/core/handlers_test.phel',
+            '/repo/tests/phel',
         ));
     }
 
@@ -104,8 +103,8 @@ final class ExcludedScanPathsTest extends TestCase
         $paths = ExcludedScanPaths::none();
 
         self::assertFalse($paths->contains(
-            Paths::native('/repo/resources/agents/examples/todo-app/src/phel/store.phel'),
-            Paths::native('/repo/resources/agents/examples/todo-app/src/phel'),
+            '/repo/resources/agents/examples/todo-app/src/phel/store.phel',
+            '/repo/resources/agents/examples/todo-app/src/phel',
         ));
     }
 
@@ -114,46 +113,46 @@ final class ExcludedScanPathsTest extends TestCase
         // Configured output dirs may not exist yet (e.g. before first build);
         // the literal path is still used as a prefix so the subtree is pruned
         // once it materialises.
-        $paths = new ExcludedScanPaths(excludedDirectories: [Paths::native('/not/yet/built')]);
+        $paths = new ExcludedScanPaths(excludedDirectories: ['/not/yet/built']);
 
-        self::assertTrue($paths->contains(Paths::native('/not/yet/built/phel/core.phel'), Paths::native('/scan')));
+        self::assertTrue($paths->contains('/not/yet/built/phel/core.phel', '/scan'));
     }
 
     public function test_phel_own_php_sources_are_pruned_at_descent(): void
     {
         $phelSrc = (string) realpath(__DIR__ . '/../../../../../../src');
 
-        self::assertTrue(ExcludedScanPaths::none()->shouldPruneDirectory('php', Paths::native($phelSrc . '/php'), $phelSrc));
+        self::assertTrue(ExcludedScanPaths::none()->shouldPruneDirectory('php', $phelSrc . '/php', $phelSrc));
     }
 
     public function test_a_user_php_directory_is_not_pruned(): void
     {
-        self::assertFalse(ExcludedScanPaths::none()->shouldPruneDirectory('php', Paths::native('/repo/src/php'), Paths::native('/repo/src')));
+        self::assertFalse(ExcludedScanPaths::none()->shouldPruneDirectory('php', '/repo/src/php', '/repo/src'));
     }
 
     public function test_is_always_excluded_matches_worktree_paths(): void
     {
         self::assertTrue(ExcludedScanPaths::isAlwaysExcluded(
-            Paths::native('/repo/.claude/worktrees/agent-xyz/src/phel/http-client.phel'),
+            '/repo/.claude/worktrees/agent-xyz/src/phel/http-client.phel',
         ));
         self::assertTrue(ExcludedScanPaths::isAlwaysExcluded(
-            Paths::native('/repo/worktrees/foo/src/phel/util.phel'),
+            '/repo/worktrees/foo/src/phel/util.phel',
         ));
     }
 
     public function test_is_always_excluded_matches_vendor_and_dot_dirs(): void
     {
-        self::assertTrue(ExcludedScanPaths::isAlwaysExcluded(Paths::native('/repo/vendor/phel/core.phel')));
-        self::assertTrue(ExcludedScanPaths::isAlwaysExcluded(Paths::native('/repo/.git/objects/foo')));
-        self::assertTrue(ExcludedScanPaths::isAlwaysExcluded(Paths::native('/repo/node_modules/x/y.phel')));
-        self::assertTrue(ExcludedScanPaths::isAlwaysExcluded(Paths::native('/repo/.agents/x/y.phel')));
-        self::assertTrue(ExcludedScanPaths::isAlwaysExcluded(Paths::native('/repo/resources/agents/todo/src/phel/x.phel')));
+        self::assertTrue(ExcludedScanPaths::isAlwaysExcluded('/repo/vendor/phel/core.phel'));
+        self::assertTrue(ExcludedScanPaths::isAlwaysExcluded('/repo/.git/objects/foo'));
+        self::assertTrue(ExcludedScanPaths::isAlwaysExcluded('/repo/node_modules/x/y.phel'));
+        self::assertTrue(ExcludedScanPaths::isAlwaysExcluded('/repo/.agents/x/y.phel'));
+        self::assertTrue(ExcludedScanPaths::isAlwaysExcluded('/repo/resources/agents/todo/src/phel/x.phel'));
     }
 
     public function test_is_always_excluded_returns_false_for_normal_paths(): void
     {
-        self::assertFalse(ExcludedScanPaths::isAlwaysExcluded(Paths::native('/repo/src/phel/core.phel')));
-        self::assertFalse(ExcludedScanPaths::isAlwaysExcluded(Paths::native('/repo/tests/phel/foo.phel')));
-        self::assertFalse(ExcludedScanPaths::isAlwaysExcluded(Paths::native('/repo/resources/repl/startup.phel')));
+        self::assertFalse(ExcludedScanPaths::isAlwaysExcluded('/repo/src/phel/core.phel'));
+        self::assertFalse(ExcludedScanPaths::isAlwaysExcluded('/repo/tests/phel/foo.phel'));
+        self::assertFalse(ExcludedScanPaths::isAlwaysExcluded('/repo/resources/repl/startup.phel'));
     }
 }

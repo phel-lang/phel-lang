@@ -6,7 +6,6 @@ namespace PhelTest\Unit\Build\Infrastructure\Cache;
 
 use Phel\Build\Domain\Cache\NamespaceCacheEntry;
 use Phel\Build\Infrastructure\Cache\PhpNamespaceCache;
-use PhelTest\Support\Paths;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
 
@@ -85,21 +84,21 @@ final class PhpNamespaceCacheTest extends TestCase
     public function test_load_evicts_entries_whose_path_matches_always_excluded_segments(): void
     {
         $this->writeCacheFile([
-            Paths::native('/repo/src/phel/util.phel') => [
+            '/repo/src/phel/util.phel' => [
                 'mtime' => 100,
                 'recordedAt' => 100,
                 'namespace' => 'phel.util',
                 'dependencies' => [],
                 'isPrimaryDefinition' => true,
             ],
-            Paths::native('/repo/.claude/worktrees/a/src/phel/util.phel') => [
+            '/repo/.claude/worktrees/a/src/phel/util.phel' => [
                 'mtime' => 100,
                 'recordedAt' => 100,
                 'namespace' => 'phel.util',
                 'dependencies' => [],
                 'isPrimaryDefinition' => true,
             ],
-            Paths::native('/repo/vendor/foo/bar.phel') => [
+            '/repo/vendor/foo/bar.phel' => [
                 'mtime' => 100,
                 'recordedAt' => 100,
                 'namespace' => 'foo.bar',
@@ -110,10 +109,10 @@ final class PhpNamespaceCacheTest extends TestCase
 
         $cache = new PhpNamespaceCache($this->cacheFile);
 
-        self::assertNotNull($cache->get(Paths::native('/repo/src/phel/util.phel')));
-        self::assertNull($cache->get(Paths::native('/repo/.claude/worktrees/a/src/phel/util.phel')));
-        self::assertNull($cache->get(Paths::native('/repo/vendor/foo/bar.phel')));
-        self::assertSame([Paths::native('/repo/src/phel/util.phel')], $cache->getAllFiles());
+        self::assertNotNull($cache->get('/repo/src/phel/util.phel'));
+        self::assertNull($cache->get('/repo/.claude/worktrees/a/src/phel/util.phel'));
+        self::assertNull($cache->get('/repo/vendor/foo/bar.phel'));
+        self::assertSame(['/repo/src/phel/util.phel'], $cache->getAllFiles());
     }
 
     /**
