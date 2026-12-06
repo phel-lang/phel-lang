@@ -307,7 +307,7 @@ jobs:
     name: Bench tests
     runs-on: ubuntu-latest
     needs: bench-shards
-    if: always()
+    if: ${{ !cancelled() }}
     timeout-minutes: 5
     steps:
       - name: Check that every benchmark shard passed
