@@ -15,6 +15,8 @@ use Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitter\ApplyEmitter;
 use Phel\Lang\Symbol;
 use PHPUnit\Framework\TestCase;
 
+use const PHP_EOL;
+
 final class ApplyEmitterTest extends TestCase
 {
     private ApplyEmitter $applyEmitter;
@@ -82,9 +84,9 @@ final class ApplyEmitterTest extends TestCase
         $applyNode = new ApplyNode(NodeEnvironment::empty(), $fnNode, $args);
         $this->applyEmitter->emit($applyNode);
 
-        $this->expectOutputString('((function(...$x) {
+        $this->expectOutputString(str_replace("\n", PHP_EOL, '((function(...$x) {
   $x = \Phel::vector($x);
   return x;
-});)(...\Phel\Lang\Seq::toApplyArguments(\Phel::vector([1])));');
+});)(...\Phel\Lang\Seq::toApplyArguments(\Phel::vector([1])));'));
     }
 }

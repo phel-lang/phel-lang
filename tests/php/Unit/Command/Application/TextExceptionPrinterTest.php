@@ -80,7 +80,7 @@ MSG;
 
         $exceptionPrinter = $this->createPrinter();
 
-        self::assertSame($expectedOutput, $exceptionPrinter->getExceptionString($exception, $codeSnippet));
+        self::assertSame(str_replace("\n", PHP_EOL, $expectedOutput), $exceptionPrinter->getExceptionString($exception, $codeSnippet));
     }
 
     /**

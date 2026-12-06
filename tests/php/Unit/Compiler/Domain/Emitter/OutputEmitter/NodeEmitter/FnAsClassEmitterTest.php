@@ -14,6 +14,8 @@ use Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitter\MethodEmitter;
 use Phel\Lang\Symbol;
 use PHPUnit\Framework\TestCase;
 
+use const PHP_EOL;
+
 final class FnAsClassEmitterTest extends TestCase
 {
     private FnAsClassEmitter $fnAsClassEmitter;
@@ -44,9 +46,9 @@ final class FnAsClassEmitterTest extends TestCase
 
         $this->fnAsClassEmitter->emit($fnNode);
 
-        $this->expectOutputString('(function($x) {
+        $this->expectOutputString(str_replace("\n", PHP_EOL, '(function($x) {
   return $x;
-});');
+});'));
     }
 
     public function test_without_parameters(): void
@@ -62,9 +64,9 @@ final class FnAsClassEmitterTest extends TestCase
 
         $this->fnAsClassEmitter->emit($fnNode);
 
-        $this->expectOutputString('(function() {
+        $this->expectOutputString(str_replace("\n", PHP_EOL, '(function() {
   return $x;
-});');
+});'));
     }
 
     public function test_with_uses(): void
@@ -80,9 +82,9 @@ final class FnAsClassEmitterTest extends TestCase
 
         $this->fnAsClassEmitter->emit($fnNode);
 
-        $this->expectOutputString('(function($x) use($use1, $use2) {
+        $this->expectOutputString(str_replace("\n", PHP_EOL, '(function($x) use($use1, $use2) {
   return $x;
-});');
+});'));
     }
 
     public function test_is_variadic(): void
@@ -98,10 +100,10 @@ final class FnAsClassEmitterTest extends TestCase
 
         $this->fnAsClassEmitter->emit($fnNode);
 
-        $this->expectOutputString('(function(...$x) {
+        $this->expectOutputString(str_replace("\n", PHP_EOL, '(function(...$x) {
   $x = \Phel::vector($x);
   return $x;
-});');
+});'));
     }
 
     public function test_is_recurs(): void
@@ -117,11 +119,11 @@ final class FnAsClassEmitterTest extends TestCase
 
         $this->fnAsClassEmitter->emit($fnNode);
 
-        $this->expectOutputString('(function($x) {
+        $this->expectOutputString(str_replace("\n", PHP_EOL, '(function($x) {
   while (true) {
     return $x;break;
   }
-});');
+});'));
     }
 
     public function test_variadic_and_recurs(): void
@@ -137,12 +139,12 @@ final class FnAsClassEmitterTest extends TestCase
 
         $this->fnAsClassEmitter->emit($fnNode);
 
-        $this->expectOutputString('(function(...$x) {
+        $this->expectOutputString(str_replace("\n", PHP_EOL, '(function(...$x) {
   $x = \Phel::vector($x);
   while (true) {
     return $x;break;
   }
-});');
+});'));
     }
 
     public function test_named_fn_still_emits_class(): void
@@ -159,13 +161,13 @@ final class FnAsClassEmitterTest extends TestCase
 
         $this->fnAsClassEmitter->emit($fnNode);
 
-        $this->expectOutputString('new class() extends \Phel\Lang\AbstractFn {
+        $this->expectOutputString(str_replace("\n", PHP_EOL, 'new class() extends \Phel\Lang\AbstractFn {
   public const BOUND_TO = "user\\\\my_fn";
 
   public function __invoke($x) {
     return $x;
   }
-};');
+};'));
     }
 
     public function test_named_fn_as_definition_emits_self_binding_via_this(): void
@@ -183,14 +185,14 @@ final class FnAsClassEmitterTest extends TestCase
 
         $this->fnAsClassEmitter->emit($fnNode);
 
-        $this->expectOutputString('new class() extends \Phel\Lang\AbstractFn {
+        $this->expectOutputString(str_replace("\n", PHP_EOL, 'new class() extends \Phel\Lang\AbstractFn {
   public const BOUND_TO = "user\\\\my_fn";
 
   public function __invoke($x) {
     $my_fn = $this;
     return $x;
   }
-};');
+};'));
     }
 
     public function test_named_fn_as_closure_emits_self_binding_iife(): void
@@ -207,12 +209,12 @@ final class FnAsClassEmitterTest extends TestCase
 
         $this->fnAsClassEmitter->emit($fnNode);
 
-        $this->expectOutputString('(function() {
+        $this->expectOutputString(str_replace("\n", PHP_EOL, '(function() {
   $foo = function($x) use(&$foo) {
     return $x;
   };
   return $foo;
-})();');
+})();'));
     }
 
     public function test_anonymous_fn_as_closure_does_not_emit_self_binding(): void
@@ -230,9 +232,9 @@ final class FnAsClassEmitterTest extends TestCase
 
         // Regression: unchanged from the pre-Scope-B emission, no $name = $this
         // or `use (&$name)` leak.
-        $this->expectOutputString('(function($x) {
+        $this->expectOutputString(str_replace("\n", PHP_EOL, '(function($x) {
   return $x;
-});');
+});'));
     }
 
     public function test_named_fn_as_closure_with_uses_captures_self_plus_original_uses(): void
@@ -249,12 +251,12 @@ final class FnAsClassEmitterTest extends TestCase
 
         $this->fnAsClassEmitter->emit($fnNode);
 
-        $this->expectOutputString('(function() use($use1, $use2) {
+        $this->expectOutputString(str_replace("\n", PHP_EOL, '(function() use($use1, $use2) {
   $foo = function($x) use(&$foo, $use1, $use2) {
     return $x;
   };
   return $foo;
-})();');
+})();'));
     }
 
     public function test_named_fn_as_multi_arity_child_uses_this_not_iife(): void
@@ -274,9 +276,9 @@ final class FnAsClassEmitterTest extends TestCase
         // Inside a MultiFnNode constructor this closure runs bound to the
         // enclosing AbstractFn instance, so `$foo = $this;` resolves the
         // self-reference to the multi-fn class (invokable via __invoke).
-        $this->expectOutputString('(function($x) {
+        $this->expectOutputString(str_replace("\n", PHP_EOL, '(function($x) {
   $foo = $this;
   return $x;
-});');
+});'));
     }
 }
