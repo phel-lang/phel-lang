@@ -9,13 +9,9 @@ use Phel\Lint\Domain\FileAnalysis;
 use Phel\Shared\Api\Definition;
 use Phel\Shared\Api\ProjectIndex;
 use Phel\Shared\LintRuleCodes;
-use PHPUnit\Framework\Attributes\PreserveGlobalState;
-use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 
 final class DiscouragedVarRuleTest extends RuleTestCase
 {
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_a_use_of_a_locally_deprecated_definition(): void
     {
         $rule = new DiscouragedVarRule();
@@ -32,8 +28,6 @@ PHEL;
         self::assertStringContainsString('use new-thing', $diagnostics[0]->message);
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_the_deprecated_definition_itself(): void
     {
         $rule = new DiscouragedVarRule();
@@ -42,8 +36,6 @@ PHEL;
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_a_definition_whose_docstring_merely_says_deprecated(): void
     {
         $rule = new DiscouragedVarRule();
@@ -61,8 +53,6 @@ PHEL;
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_a_use_of_a_definition_deprecated_elsewhere_in_the_project(): void
     {
         $rule = new DiscouragedVarRule();
@@ -88,8 +78,6 @@ PHEL;
         self::assertStringContainsString("'set-meta!'", $diagnostics[0]->message);
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_a_project_definition_that_is_not_deprecated(): void
     {
         $rule = new DiscouragedVarRule();
