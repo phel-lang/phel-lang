@@ -1,9 +1,0 @@
---PHEL--
-(fn [x]
-  (.m x (new \ArrayObject))
-  1)
---PHP--
-(function($x) {
-  ((($__phel_guard_1 = (new \ArrayObject())) || true) && is_string($x) ? $x::m($__phel_guard_1) : $x->m($__phel_guard_1)); unset($__phel_guard_1);
-  return 1;
-});

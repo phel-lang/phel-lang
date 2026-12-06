@@ -1,8 +1,0 @@
---PHEL--
-(fn [x]
-  (.m x (php/preg_match "/a/" "a" (php/ref x))))
---PHP--
-(function($x) {
-  $target_1 = $x;
-  return (($__phel_guard_2 = preg_match("/a/", "a", $x)) || true) && is_string($target_1) ? $target_1::m($__phel_guard_2) : $target_1->m($__phel_guard_2);
-});

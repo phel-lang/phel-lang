@@ -5,21 +5,21 @@ declare(strict_types=1);
 namespace Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitter;
 
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
-use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
+use Phel\Compiler\Domain\Analyzer\Ast\DefStructMethod;
 use Phel\Compiler\Domain\Analyzer\Ast\FnNode;
-use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\MethodCallNode;
 use Phel\Compiler\Domain\Analyzer\Ast\MultiFnNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpClassNameNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpNamedArgNode;
-use Phel\Compiler\Domain\Analyzer\Ast\PhpNewNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpObjectCallNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpRefNode;
-use Phel\Compiler\Domain\Analyzer\Ast\PhpVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PropertyOrConstantAccessNode;
+use Phel\Compiler\Domain\Analyzer\Ast\QuoteNode;
 use Phel\Compiler\Domain\Analyzer\Ast\ReifyNode;
-use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
+use Phel\Compiler\Domain\Analyzer\Ast\SetNode;
+use Phel\Compiler\Domain\Analyzer\Ast\SourcePathNode;
+use Phel\Compiler\Domain\Analyzer\Ast\VectorNode;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\ByRefLocalCollector;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\ContextualWrapEmitter;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\NodeChildren;
@@ -32,11 +32,9 @@ use Phel\Lang\Symbol;
 use RuntimeException;
 
 use function array_any;
-use function array_keys;
-use function array_values;
+use function array_filter;
+use function array_map;
 use function assert;
-use function count;
-use function ksort;
 
 /**
  * @internal
@@ -77,7 +75,7 @@ final readonly class PhpObjectCallEmitter implements NodeEmitterInterface
             return;
         }
 
-        if ($targetExpr instanceof LocalVarNode && !$this->spilledArgTakesReference($node)) {
+        if ($targetExpr instanceof LocalVarNode) {
             $this->emitSimpleTarget($node);
 
             return;
@@ -95,10 +93,8 @@ final readonly class PhpObjectCallEmitter implements NodeEmitterInterface
         $this->outputEmitter->emitContextPrefix($node->getEnv(), $node->getStartSourceLocation());
 
         $this->outputEmitter->emitStr('(', $node->getStartSourceLocation());
-
-        $temps = [];
         if ($this->dispatchResolver->resolve($node) === PhpObjectCallDispatch::Runtime) {
-            $temps = $this->emitRuntimeDispatch($node, fn(): null => $this->emitTarget($node));
+            $this->emitRuntimeDispatch($node, fn(): null => $this->emitTarget($node));
         } else {
             $this->emitTarget($node);
             $this->outputEmitter->emitStr($this->fnCode($node), $node->getStartSourceLocation());
@@ -108,7 +104,6 @@ final readonly class PhpObjectCallEmitter implements NodeEmitterInterface
         $this->outputEmitter->emitStr(')', $node->getStartSourceLocation());
 
         $this->outputEmitter->emitContextSuffix($node->getEnv(), $node->getStartSourceLocation());
-        $this->emitReleaseTemps($node, $temps);
     }
 
     /**
@@ -120,19 +115,16 @@ final readonly class PhpObjectCallEmitter implements NodeEmitterInterface
     private function emitComputedTarget(PhpObjectCallNode $node): void
     {
         $targetSym = Symbol::gen('target_');
-        $temps = [];
 
         new ContextualWrapEmitter($this->outputEmitter)->emit(
             $node,
             function () use ($node, $targetSym): void {
                 $this->emitTempAssignment($node, $targetSym);
             },
-            function () use ($node, $targetSym, &$temps): void {
-                $temps = $this->emitTargetCall($node, $targetSym);
+            function () use ($node, $targetSym): void {
+                $this->emitTargetCall($node, $targetSym);
             },
         );
-
-        $this->emitReleaseTemps($node, $temps);
     }
 
     /**
@@ -170,22 +162,19 @@ final readonly class PhpObjectCallEmitter implements NodeEmitterInterface
         $this->outputEmitter->emitLine(';', $node->getStartSourceLocation());
     }
 
-    /**
-     * @return list<Symbol>
-     */
-    private function emitTargetCall(PhpObjectCallNode $node, Symbol $targetSym): array
+    private function emitTargetCall(PhpObjectCallNode $node, Symbol $targetSym): void
     {
         $emitTarget = fn(): null => $this->outputEmitter->emitPhpVariable($targetSym, $node->getStartSourceLocation());
 
         if ($this->dispatchResolver->resolve($node) === PhpObjectCallDispatch::Runtime) {
-            return $this->emitRuntimeDispatch($node, $emitTarget);
+            $this->emitRuntimeDispatch($node, $emitTarget);
+
+            return;
         }
 
         $emitTarget();
         $this->outputEmitter->emitStr($this->fnCode($node), $node->getStartSourceLocation());
         $this->emitCall($node);
-
-        return [];
     }
 
     /**
@@ -196,28 +185,25 @@ final readonly class PhpObjectCallEmitter implements NodeEmitterInterface
      * call. `$emitTarget` is only ever a local or a `target_` temp, so emitting
      * it three times cannot duplicate a side effect.
      *
-     * Both arms take the argument list, so an argument is first assigned to a
-     * temporary in the condition, in source order, unless
-     * {@see self::spillPositions} reads it in place: written once, it keeps
-     * nested method calls from doubling the emitted code per level. The
-     * arguments therefore run before PHP resolves the method.
+     * Each level of runtime dispatches nested in arguments doubles the code,
+     * so a call whose argument holds a dispatch that itself holds one picks a
+     * first-class callable in the ternary and passes its argument list once:
+     * `(is_string($t) ? $t::m(...) : $t->m(...))(args)`. PHP still resolves
+     * the method before it evaluates and binds the arguments. The closure
+     * costs more per call than the ternary, so two levels keep the ternary:
+     * their code at most quadruples, which keeps the size linear in depth.
      *
      * @param callable(): null $emitTarget
-     *
-     * @return list<Symbol> the temporaries, for the caller to release
      */
-    private function emitRuntimeDispatch(PhpObjectCallNode $node, callable $emitTarget): array
+    private function emitRuntimeDispatch(PhpObjectCallNode $node, callable $emitTarget): void
     {
         $location = $node->getStartSourceLocation();
-        $args = $this->methodArgs($node);
-        $spills = $this->spillArgs($args);
+        $callExpr = $node->getCallExpr();
 
-        foreach ($spills as $i => $temp) {
-            $this->outputEmitter->emitStr('((', $location);
-            $this->outputEmitter->emitPhpVariable($temp, $location);
-            $this->outputEmitter->emitStr(' = ', $location);
-            $this->outputEmitter->emitNode($this->argValue($args[$i]));
-            $this->outputEmitter->emitStr(') || true) && ', $location);
+        if ($callExpr instanceof MethodCallNode && array_any($callExpr->getArgs(), fn(AbstractNode $arg): bool => $this->holdsDispatch($arg, true))) {
+            $this->emitCallableDispatch($callExpr, $emitTarget, $location);
+
+            return;
         }
 
         $this->outputEmitter->emitStr('is_string(', $location);
@@ -226,179 +212,73 @@ final readonly class PhpObjectCallEmitter implements NodeEmitterInterface
 
         $emitTarget();
         $this->outputEmitter->emitStr('::', $location);
-        $this->emitCall($node, $spills);
+        $this->emitCall($node);
 
         $this->outputEmitter->emitStr(' : ', $location);
 
         $emitTarget();
         $this->outputEmitter->emitStr('->', $location);
-        $this->emitCall($node, $spills);
-
-        return array_values($spills);
+        $this->emitCall($node);
     }
 
     /**
-     * A temporary would otherwise keep the argument alive until the function
-     * returns, delaying its destructor past the statements that follow. In
-     * expression position it still does: there is no statement to put the
-     * `unset` in.
-     *
-     * @param list<Symbol> $temps
+     * @param callable(): null $emitTarget
      */
-    private function emitReleaseTemps(PhpObjectCallNode $node, array $temps): void
+    private function emitCallableDispatch(MethodCallNode $callExpr, callable $emitTarget, ?SourceLocation $location): void
     {
-        if ($temps === [] || !$node->getEnv()->isContext(NodeEnvironment::CONTEXT_STATEMENT)) {
-            return;
-        }
+        $method = $callExpr->getFn();
 
-        $location = $node->getStartSourceLocation();
-        $this->outputEmitter->emitStr(' unset(', $location);
-        foreach ($temps as $i => $temp) {
-            if ($i > 0) {
-                $this->outputEmitter->emitStr(', ', $location);
-            }
+        $this->outputEmitter->emitStr('(is_string(', $location);
+        $emitTarget();
+        $this->outputEmitter->emitStr(') ? ', $location);
 
-            $this->outputEmitter->emitPhpVariable($temp, $location);
-        }
+        $emitTarget();
+        $this->outputEmitter->emitStr('::', $location);
+        $this->outputEmitter->emitStr($method->getName(), $method->getStartLocation());
+        $this->outputEmitter->emitStr('(...) : ', $location);
 
-        $this->outputEmitter->emitStr(');', $location);
+        $emitTarget();
+        $this->outputEmitter->emitStr('->', $location);
+        $this->outputEmitter->emitStr($method->getName(), $method->getStartLocation());
+        $this->outputEmitter->emitStr('(...))(', $location);
+        $this->outputEmitter->emitArgList($callExpr->getArgs(), $location);
+        $this->outputEmitter->emitStr(')', $location);
     }
 
     /**
-     * @param list<AbstractNode> $args
-     *
-     * @return array<int, Symbol> temporaries keyed by argument position
+     * Whether the node holds a runtime dispatch, or with `$nested` one whose
+     * arguments hold another. Walks into nested fn bodies and collection
+     * metadata too, which are also written into both arms. A node it cannot
+     * open counts as holding one.
      */
-    private function spillArgs(array $args): array
+    private function holdsDispatch(AbstractNode $node, bool $nested): bool
     {
-        $positions = $this->spillPositions($args);
-        ksort($positions);
-
-        $spills = [];
-        foreach (array_keys($positions) as $i) {
-            $spills[$i] = Symbol::gen('__phel_guard_');
-        }
-
-        return $spills;
-    }
-
-    /**
-     * Positions whose argument is assigned to a temporary before the call.
-     * Every other argument is read in place inside both arms, after the
-     * temporaries, so it must read the same value it would have read in its
-     * own turn: a local unless a later temporary may rebind it (see
-     * {@see self::mayRebindLocal}), a property or constant on a local or class name unless any
-     * later temporary runs code at all. Read in place, a property still binds
-     * to a by-reference parameter.
-     *
-     * @param list<AbstractNode> $args
-     *
-     * @return array<int, true>
-     */
-    private function spillPositions(array $args): array
-    {
-        $positions = [];
-        $laterSpill = false;
-        $laterRef = false;
-        for ($i = count($args) - 1; $i >= 0; --$i) {
-            $value = $this->argValue($args[$i]);
-            if ($this->isReadInPlace($value, $laterSpill, $laterRef)) {
-                continue;
-            }
-
-            $positions[$i] = true;
-            $laterSpill = true;
-            $laterRef = $laterRef || $this->mayRebindLocal($value);
-        }
-
-        return $positions;
-    }
-
-    private function isReadInPlace(AbstractNode $value, bool $laterSpill, bool $laterRef): bool
-    {
-        if ($value instanceof LiteralNode || $value instanceof PhpRefNode) {
+        if ($node instanceof PhpObjectCallNode
+            && $node->getCallExpr() instanceof MethodCallNode
+            && $this->dispatchResolver->resolve($node) === PhpObjectCallDispatch::Runtime
+            && (!$nested || array_any($node->getCallExpr()->getArgs(), fn(AbstractNode $arg): bool => $this->holdsDispatch($arg, false)))
+        ) {
             return true;
         }
 
-        if ($value instanceof LocalVarNode) {
-            return !$laterRef;
-        }
-
-        return !$laterSpill && $this->isMemberRead($value);
-    }
-
-    private function isMemberRead(AbstractNode $value): bool
-    {
-        return $value instanceof PhpObjectCallNode
-            && $value->getCallExpr() instanceof PropertyOrConstantAccessNode
-            && ($value->getTargetExpr() instanceof LocalVarNode || $value->getTargetExpr() instanceof PhpClassNameNode);
-    }
-
-    /**
-     * A spilled argument runs before the runtime dispatch reads a local
-     * receiver, so one that may write a local through `php/ref` needs the
-     * receiver captured in a `target_` temp first.
-     */
-    private function spilledArgTakesReference(PhpObjectCallNode $node): bool
-    {
-        if ($this->dispatchResolver->resolve($node) !== PhpObjectCallDispatch::Runtime) {
+        if ($node instanceof PhpRefNode
+            || $node instanceof QuoteNode
+            || $node instanceof PhpClassNameNode
+            || $node instanceof PropertyOrConstantAccessNode
+            || $node instanceof SourcePathNode
+        ) {
             return false;
         }
 
-        $args = $this->methodArgs($node);
-
-        return array_any(array_keys($this->spillPositions($args)), fn(int $i): bool => $this->mayRebindLocal($this->argValue($args[$i])));
-    }
-
-    /**
-     * Whether evaluating the node may assign an enclosing local: through
-     * `php/ref`, or by passing a bare local to a PHP function, constructor or
-     * static method, whose parameter may be by-reference. An instance call
-     * passes locals through its copy barrier and a nested fn captures by
-     * value, so neither can.
-     */
-    private function mayRebindLocal(AbstractNode $node): bool
-    {
-        if ($node instanceof PhpRefNode) {
-            return true;
-        }
-
-        if ($node instanceof FnNode || $node instanceof MultiFnNode || $node instanceof ReifyNode) {
-            return false;
-        }
-
-        if ($this->passesBareLocalToPhp($node)) {
-            return true;
-        }
-
-        return array_any(NodeChildren::of($node) ?? [], fn(AbstractNode $child): bool => $this->mayRebindLocal($child));
-    }
-
-    private function passesBareLocalToPhp(AbstractNode $node): bool
-    {
-        $args = match (true) {
-            $node instanceof CallNode && $node->getFn() instanceof PhpVarNode => $node->getArguments(),
-            $node instanceof PhpNewNode => $node->getArgs(),
-            $node instanceof PhpObjectCallNode && $node->getTargetExpr() instanceof PhpClassNameNode => $this->methodArgs($node),
-            default => [],
+        $children = match (true) {
+            $node instanceof FnNode => [$node->getBody()],
+            $node instanceof MultiFnNode => $node->getFnNodes(),
+            $node instanceof ReifyNode => array_map(static fn(DefStructMethod $method): FnNode => $method->getFnNode(), $node->getMethods()),
+            $node instanceof VectorNode, $node instanceof SetNode => [...(NodeChildren::of($node) ?? []), ...array_filter([$node->getMeta()])],
+            default => NodeChildren::of($node),
         };
 
-        return array_any($args, fn(AbstractNode $arg): bool => $this->argValue($arg) instanceof LocalVarNode);
-    }
-
-    /**
-     * @return list<AbstractNode>
-     */
-    private function methodArgs(PhpObjectCallNode $node): array
-    {
-        $callExpr = $node->getCallExpr();
-
-        return $callExpr instanceof MethodCallNode ? $callExpr->getArgs() : [];
-    }
-
-    private function argValue(AbstractNode $arg): AbstractNode
-    {
-        return $arg instanceof PhpNamedArgNode ? $arg->getValueExpr() : $arg;
+        return $children === null || array_any($children, fn(AbstractNode $child): bool => $this->holdsDispatch($child, $nested));
     }
 
     private function emitTarget(PhpObjectCallNode $node): void
@@ -417,52 +297,19 @@ final readonly class PhpObjectCallEmitter implements NodeEmitterInterface
         $this->outputEmitter->emitNode($targetExpr);
     }
 
-    /**
-     * @param array<int, Symbol> $spills
-     */
-    private function emitCall(PhpObjectCallNode $node, array $spills = []): void
+    private function emitCall(PhpObjectCallNode $node): void
     {
         $callExpr = $node->getCallExpr();
 
         if ($callExpr instanceof MethodCallNode) {
-            $location = $node->getStartSourceLocation();
             $this->outputEmitter->emitStr($callExpr->getFn()->getName(), $callExpr->getFn()->getStartLocation());
-            $this->outputEmitter->emitStr('(', $location);
-            if ($spills === []) {
-                $this->outputEmitter->emitArgList($callExpr->getArgs(), $location);
-            } else {
-                $this->emitSpilledArgList($callExpr->getArgs(), $spills, $location);
-            }
-
-            $this->outputEmitter->emitStr(')', $location);
+            $this->outputEmitter->emitStr('(', $node->getStartSourceLocation());
+            $this->outputEmitter->emitArgList($callExpr->getArgs(), $node->getStartSourceLocation());
+            $this->outputEmitter->emitStr(')', $node->getStartSourceLocation());
         } elseif ($callExpr instanceof PropertyOrConstantAccessNode) {
             $this->outputEmitter->emitStr($callExpr->getName()->getName(), $callExpr->getName()->getStartLocation());
         } else {
             throw new RuntimeException('Not supported ' . $callExpr::class);
-        }
-    }
-
-    /**
-     * @param list<AbstractNode> $args
-     * @param array<int, Symbol> $spills
-     */
-    private function emitSpilledArgList(array $args, array $spills, ?SourceLocation $location): void
-    {
-        foreach ($args as $i => $arg) {
-            if ($i > 0) {
-                $this->outputEmitter->emitStr(', ', $location);
-            }
-
-            if (!isset($spills[$i])) {
-                $this->outputEmitter->emitNode($arg);
-                continue;
-            }
-
-            if ($arg instanceof PhpNamedArgNode) {
-                $this->outputEmitter->emitStr($arg->getName() . ': ', $arg->getStartSourceLocation());
-            }
-
-            $this->outputEmitter->emitPhpVariable($spills[$i], $location);
         }
     }
 
