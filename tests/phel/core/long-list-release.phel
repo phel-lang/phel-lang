@@ -1,13 +1,13 @@
 (ns phel-test.core.long-list-release
   (:require phel.test :refer [deftest is]))
 
-(deftest test-seq-on-a-large-vector-is-released
+(deftest ^:slow test-seq-on-a-large-vector-is-released
   (is (= 200000 (count (seq (vec (range 200000)))))))
 
-(deftest test-into-an-empty-list-is-released
+(deftest ^:slow test-into-an-empty-list-is-released
   (is (= 200000 (count (into '() (range 200000))))))
 
-(deftest test-apply-list-is-released
+(deftest ^:slow test-apply-list-is-released
   (is (= 200000 (count (apply list (range 200000))))))
 
 (deftest test-a-list-of-1024-elements-is-still-a-list

@@ -62,6 +62,7 @@ final class MutateFactory extends AbstractFactory
             $plan->testNamespaces,
             $options->timeoutFactor,
             $options->workers,
+            $options->excludeTags,
         );
     }
 
