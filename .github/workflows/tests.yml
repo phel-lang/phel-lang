@@ -177,6 +177,12 @@ jobs:
         continue-on-error: true
         run: php bin/phel test
 
+      - name: TEMP i4078 explicit paths
+        continue-on-error: true
+        run: |
+          php bin/phel test tests/phel/core/
+          php bin/phel test tests/phel/core/arith-dispatch.phel
+
       - name: Report the outcome
         run: |
           {
