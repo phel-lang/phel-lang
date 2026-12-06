@@ -35,29 +35,42 @@ final readonly class CacheClearer
     public function clearAll(): array
     {
         foreach ([$this->tempDir, $this->cacheDir, $this->opcacheDir] as $dir) {
+            $this->assertNotFilesystemRoot($dir);
+        }
+
+        // is_link() is false for `link/`, which would send the walk into the target.
+        $tempDir = $this->withoutTrailingSeparator($this->tempDir);
+        $cacheDir = $this->withoutTrailingSeparator($this->cacheDir);
+        $opcacheDir = $this->withoutTrailingSeparator($this->opcacheDir);
+        foreach ([$tempDir, $cacheDir, $opcacheDir] as $dir) {
             $this->assertSafeDirectory($dir);
         }
 
         $clearedPaths = [];
 
-        if ($this->deleteDirectory($this->tempDir)) {
-            $clearedPaths[] = $this->tempDir;
+        if ($this->deleteDirectory($tempDir)) {
+            $clearedPaths[] = $tempDir;
         }
 
-        if ($this->deleteDirectory($this->cacheDir)) {
-            $clearedPaths[] = $this->cacheDir;
+        if ($this->deleteDirectory($cacheDir)) {
+            $clearedPaths[] = $cacheDir;
         }
 
         // Emptied in place, never removed: PHP aborts at startup when
         // opcache.file_cache points at a path that does not exist (#3268).
         // A symlinked root is left alone: emptying it would empty its target,
         // and unlinking it would leave opcache.file_cache pointing nowhere.
-        $opcachePruner = new OpcacheFileCachePruner(new OpcacheFileCache($this->opcacheDir));
-        if (!is_link($this->opcacheDir) && $opcachePruner->clearContents()) {
-            $clearedPaths[] = $this->opcacheDir;
+        $opcachePruner = new OpcacheFileCachePruner(new OpcacheFileCache($opcacheDir));
+        if (!is_link($opcacheDir) && $opcachePruner->clearContents()) {
+            $clearedPaths[] = $opcacheDir;
         }
 
         return $clearedPaths;
+    }
+
+    private function withoutTrailingSeparator(string $dir): string
+    {
+        return rtrim($dir, PHP_OS_FAMILY === 'Windows' ? '/\\' : '/');
     }
 
     private function assertSafeDirectory(string $dir): void
