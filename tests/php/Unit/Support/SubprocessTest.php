@@ -18,6 +18,7 @@ use function str_repeat;
 use function usleep;
 
 use const PHP_BINARY;
+use const PHP_OS_FAMILY;
 
 final class SubprocessTest extends TestCase
 {
@@ -41,11 +42,15 @@ final class SubprocessTest extends TestCase
 
     public function test_a_shell_command_string_still_runs(): void
     {
-        $result = Subprocess::run('echo one && echo two >&2 && exit 4');
+        $isWindows = PHP_OS_FAMILY === 'Windows';
+        $lineEnding = $isWindows ? "\r\n" : "\n";
+        $command = $isWindows ? 'echo one&& echo two>&2&& exit 4' : 'echo one && echo two >&2 && exit 4';
+
+        $result = Subprocess::run($command);
 
         self::assertSame(4, $result->exitCode);
-        self::assertSame("one\n", $result->stdout);
-        self::assertSame("two\n", $result->stderr);
+        self::assertSame('one' . $lineEnding, $result->stdout);
+        self::assertSame('two' . $lineEnding, $result->stderr);
     }
 
     #[RequiresPhpExtension('posix')]
