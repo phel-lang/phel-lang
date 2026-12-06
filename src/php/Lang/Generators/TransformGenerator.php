@@ -157,18 +157,6 @@ final class TransformGenerator
     }
 
     /**
-     * Maps a function over an iterable with index.
-     * Applies the function to each element along with its index (0-based).
-     *
-     * Examples:
-     *   mapIndexed(fn($i, $v) => "$i:$v", ['a', 'b', 'c'])  // => ['0:a', '1:b', '2:c']
-     *   mapIndexed(fn($i, $v) => $i * $v, [1, 2, 3])        // => [0, 2, 6]
-     *
-     * @param callable(int, mixed):mixed $f The mapping function that takes index and value
-     *
-     * @return Generator<int, mixed>
-     */
-    /**
      * The intermediate accumulator values of a reduction, `init` first.
      *
      * Written here as a generator rather than in Phel, where each element cost
@@ -209,6 +197,11 @@ final class TransformGenerator
         }
     }
 
+    /**
+     * @param callable(int, mixed):mixed $f
+     *
+     * @return Generator<int, mixed>
+     */
     public static function mapIndexed(callable $f, mixed $iterable): Generator
     {
         foreach (SequenceGenerator::indexed($iterable) as [$index, $value]) {

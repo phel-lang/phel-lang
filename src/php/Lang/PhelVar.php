@@ -75,8 +75,7 @@ final readonly class PhelVar implements EqualsInterface, FnInterface, HashableIn
      * Reads the metadata attached to this var's underlying definition.
      * `MetaInterface` lets `(meta #'sym)` route through the standard runtime
      * path instead of the quoted-symbol special case.
-     */
-    /**
+     *
      * @return PersistentMapInterface<mixed, mixed>|null
      */
     public function getMeta(): ?PersistentMapInterface
@@ -151,8 +150,7 @@ final readonly class PhelVar implements EqualsInterface, FnInterface, HashableIn
      * and returns the new metadata map. The previous override (or the
      * definition meta when no override was set) is fed in as the first
      * argument.
-     */
-    /**
+     *
      * @param callable(PersistentMapInterface<mixed, mixed>|null, mixed...): (PersistentMapInterface<mixed, mixed>|null) $f
      *
      * @return PersistentMapInterface<mixed, mixed>|null
@@ -168,8 +166,7 @@ final readonly class PhelVar implements EqualsInterface, FnInterface, HashableIn
     /**
      * Installs `$meta` as this var's per-var metadata, replacing any prior
      * override. Returns the installed map.
-     */
-    /**
+     *
      * @param PersistentMapInterface<mixed, mixed>|null $meta
      *
      * @return PersistentMapInterface<mixed, mixed>|null

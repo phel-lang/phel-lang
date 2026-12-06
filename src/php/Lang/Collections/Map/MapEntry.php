@@ -133,8 +133,7 @@ final readonly class MapEntry implements TypeInterface, Stringable, Countable, I
      * Returns the rest of the entry as a single-element vector containing
      * the value, mirroring `(next [k v])` on a 2-vector. Lets destructuring
      * `[a b]` bind `b` to the value.
-     */
-    /**
+     *
      * @return PersistentVectorInterface<mixed>
      */
     #[NoDiscard('the result is a new instance, the receiver is unchanged')]

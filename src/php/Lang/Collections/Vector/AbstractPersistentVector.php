@@ -235,8 +235,7 @@ abstract class AbstractPersistentVector extends AbstractType implements Persiste
      *
      * @param int  $offset The offset where to start to remove values
      * @param ?int $length The number of how many elements should be removed
-     */
-    /**
+     *
      * @return PersistentVectorInterface<T>
      */
     #[NoDiscard('the result is a new instance, the receiver is unchanged')]

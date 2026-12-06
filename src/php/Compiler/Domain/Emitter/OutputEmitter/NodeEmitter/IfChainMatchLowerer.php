@@ -43,8 +43,7 @@ use function is_string;
  * bool / Keyword) so the emitter can render them via `emitLiteral`
  * directly — bypassing the context-prefix machinery that would
  * inject `return …;` inside a match arm and break PHP syntax.
- */
-/**
+ *
  * @phpstan-type MatchArm array{key: mixed, expr: mixed, literalFirst: bool}
  * @phpstan-type LoweredMatch array{init: AbstractNode, arms: list<MatchArm>, fallback: mixed, comparisonLocal: LocalVarNode|null}
  *
