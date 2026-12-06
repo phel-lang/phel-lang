@@ -38,7 +38,9 @@ PHP);
         file_put_contents($consumer, $validConsumer);
         $input = new InputStream();
         $daemon = $this->phelProcess($project, ['api-daemon']);
-        $daemon->setTimeout(120);
+        $daemon->setTimeout(900);
+        // Covers up to six one-shot commands between two replies.
+        $daemon->setIdleTimeout(600);
         $daemon->setInput($input);
 
         try {
@@ -167,7 +169,7 @@ PHP);
 
     private function phelProcess(string $project, array $args): Process
     {
-        return new Process([PHP_BINARY, dirname(__DIR__, 4) . '/bin/phel', ...$args], $project, ['PHEL_NO_OPCACHE_REEXEC' => '1'], timeout: 30);
+        return new Process([PHP_BINARY, dirname(__DIR__, 4) . '/bin/phel', ...$args], $project, ['PHEL_NO_OPCACHE_REEXEC' => '1'], timeout: 120);
     }
 
     private function commandDiagnostics(string $project, array $args): array

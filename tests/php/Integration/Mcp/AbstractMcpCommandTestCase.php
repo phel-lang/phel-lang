@@ -95,6 +95,8 @@ abstract class AbstractMcpCommandTestCase extends TestCase
             $stdin,
             null,
             $replies === false ? null : $replies ?? $expected,
+            // One server run can hold several calls with a cold-project deadline each.
+            3 * self::COLD_PROJECT_TIMEOUT,
         );
         $stdout = trim($result->stdout);
 
