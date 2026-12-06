@@ -41,6 +41,13 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
     protected const array MUTABLE_KEYS = [];
 
     /**
+     * The private properties declared below. From this class `$this->{$name}` reaches
+     * them, not a field of the same name, so such a field is read and written
+     * through the subclass instead.
+     */
+    private const array PRIVATE_PROPERTIES = ['keyEncoder' => true];
+
+    /**
      * Never read. Kept, holding one shared encoder, so a serialized struct
      * keeps the shape earlier versions write and read: an older payload loads
      * without a dynamic property, and an older runtime can load a newer one.
@@ -67,7 +74,7 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
     public function __get(string $name)
     {
         if ($this->isField($name)) {
-            return $this->{$name};
+            return isset(self::PRIVATE_PROPERTIES[$name]) ? $this->readShadowed($name) : $this->{$name};
         }
 
         throw new Error(sprintf('Undefined property: %s::$%s', static::class, $name));
@@ -78,7 +85,7 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
      */
     public function __isset(string $name)
     {
-        return $this->isField($name) && $this->{$name} !== null;
+        return $this->isField($name) && $this->__get($name) !== null;
     }
 
     /**
@@ -103,6 +110,16 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
     public function put($key, $value): PersistentMapInterface
     {
         $stringKey = $this->validateKey($key);
+
+        if (isset(self::PRIVATE_PROPERTIES[$stringKey])) {
+            if (ValueIdentity::isSame($this->readShadowed($stringKey), $value)) {
+                return $this;
+            }
+
+            $newInstance = clone $this;
+            $newInstance->writeShadowed($stringKey, $value);
+            return $newInstance;
+        }
 
         if (ValueIdentity::isSame($this->{$stringKey}, $value)) {
             return $this;
@@ -138,7 +155,7 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
         }
 
         $stringKey = $this->validateKey($key);
-        return $this->{$stringKey};
+        return isset(self::PRIVATE_PROPERTIES[$stringKey]) ? $this->readShadowed($stringKey) : $this->{$stringKey};
     }
 
     /**
@@ -170,7 +187,7 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
     public function getIterator(): Traversable
     {
         foreach ($this->encodedFields() as $field => $property) {
-            yield Keyword::create((string) $field) => $this->{$property};
+            yield Keyword::create((string) $field) => isset(self::PRIVATE_PROPERTIES[$property]) ? $this->readShadowed($property) : $this->{$property};
         }
     }
 
@@ -200,7 +217,13 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
             throw new InvalidArgumentException(sprintf('Field %s of %s is not mutable', $field, static::class));
         }
 
-        $this->{$this->encodedFields()[$field] ?? $this->sharedEncoder()->encode($field)} = $value;
+        $property = $this->encodedFields()[$field] ?? $this->sharedEncoder()->encode($field);
+        if (isset(self::PRIVATE_PROPERTIES[$property])) {
+            $this->writeShadowed($property, $value);
+        } else {
+            $this->{$property} = $value;
+        }
+
         $this->forgetHash();
 
         return $value;
@@ -234,6 +257,18 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
         static $fieldsByProperty = [];
 
         return isset(($fieldsByProperty[static::class] ??= array_flip($this->encodedFields()))[$propertyName]);
+    }
+
+    private function readShadowed(string $property): mixed
+    {
+        return (fn(): mixed => $this->{$property})->call($this);
+    }
+
+    private function writeShadowed(string $property, mixed $value): void
+    {
+        (function () use ($property, $value): void {
+            $this->{$property} = $value;
+        })->call($this);
     }
 
     private function sharedEncoder(): Munge
@@ -302,7 +337,8 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
             }
 
             $kvs[] = $entryKey;
-            $kvs[] = $this->{$this->encodedFields()[$allowedKey]};
+            $property = $this->encodedFields()[$allowedKey];
+            $kvs[] = isset(self::PRIVATE_PROPERTIES[$property]) ? $this->readShadowed($property) : $this->{$property};
         }
 
         return TypeFactory::getInstance()->persistentMapFromArray($kvs);

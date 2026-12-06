@@ -24,6 +24,7 @@ use ReflectionObject;
 use stdClass;
 
 use function count;
+use function json_encode;
 
 final class StructTest extends TestCase
 {
@@ -31,6 +32,8 @@ final class StructTest extends TestCase
      * `serialize()` of `FakeStruct::fromKVs(:a 1 :b "x")` before the per-class
      * field table, when every struct held a private `$keyEncoder`.
      */
+    private const string KEY_ENCODER_FIELD_PAYLOAD_FROM_MAIN = 'Tzo1OToiUGhlbFRlc3RcVW5pdFxMYW5nXENvbGxlY3Rpb25zXFN0cnVjdFxLZXlFbmNvZGVyRmllbGRTdHJ1Y3QiOjk6e3M6Mzc6IgBQaGVsXExhbmdcQWJzdHJhY3RUeXBlAHN0YXJ0TG9jYXRpb24iO047czozNToiAFBoZWxcTGFuZ1xBYnN0cmFjdFR5cGUAZW5kTG9jYXRpb24iO047czo1ODoiAFBoZWxcTGFuZ1xDb2xsZWN0aW9uc1xNYXBcQWJzdHJhY3RQZXJzaXN0ZW50TWFwAGhhc2hDYWNoZSI7TjtzOjk6IgAqAGhhc2hlciI7TzoxNjoiUGhlbFxMYW5nXEhhc2hlciI6MDp7fXM6MTI6IgAqAGVxdWFsaXplciI7TzoxOToiUGhlbFxMYW5nXEVxdWFsaXplciI6MDp7fXM6NzoiACoAbWV0YSI7TjtzOjY1OiIAUGhlbFxMYW5nXENvbGxlY3Rpb25zXFN0cnVjdFxBYnN0cmFjdFBlcnNpc3RlbnRTdHJ1Y3QAa2V5RW5jb2RlciI7TzoxNzoiUGhlbFxTaGFyZWRcTXVuZ2UiOjI6e3M6MjY6IgBQaGVsXFNoYXJlZFxNdW5nZQBtYXBwaW5nIjthOjI2OntzOjE6Ii0iO3M6MToiXyI7czoxOiIuIjtzOjU6Il9ET1RfIjtzOjE6IjoiO3M6NzoiX0NPTE9OXyI7czoxOiIrIjtzOjY6Il9QTFVTXyI7czoxOiI+IjtzOjQ6Il9HVF8iO3M6MToiPCI7czo0OiJfTFRfIjtzOjE6Ij0iO3M6NDoiX0VRXyI7czoxOiJ+IjtzOjc6Il9USUxERV8iO3M6MToiISI7czo2OiJfQkFOR18iO3M6MToiQCI7czo3OiJfQ0lSQ0FfIjtzOjE6IiMiO3M6NzoiX1NIQVJQXyI7czoxOiInIjtzOjEzOiJfU0lOR0xFUVVPVEVfIjtzOjE6IiIiO3M6MTM6Il9ET1VCTEVRVU9URV8iO3M6MToiJSI7czo5OiJfUEVSQ0VOVF8iO3M6MToiXiI7czo3OiJfQ0FSRVRfIjtzOjE6IiYiO3M6MTE6Il9BTVBFUlNBTkRfIjtzOjE6IioiO3M6NjoiX1NUQVJfIjtzOjE6InwiO3M6NToiX0JBUl8iO3M6MToieyI7czo4OiJfTEJSQUNFXyI7czoxOiJ9IjtzOjg6Il9SQlJBQ0VfIjtzOjE6IlsiO3M6ODoiX0xCUkFDS18iO3M6MToiXSI7czo4OiJfUkJSQUNLXyI7czoxOiIvIjtzOjc6Il9TTEFTSF8iO3M6MToiXCI7czo4OiJfQlNMQVNIXyI7czoxOiI/IjtzOjc6Il9RTUFSS18iO3M6MToiJCI7czo4OiJfRE9MTEFSXyI7fXM6Mjg6IgBQaGVsXFNoYXJlZFxNdW5nZQBuc01hcHBpbmciO2E6MTp7czoxOiItIjtzOjE6Il8iO319czoxMzoiACoAa2V5RW5jb2RlciI7czo3OiJleGFtcGxlIjtzOjQ6IgAqAGIiO2k6MTt9';
+
     private const string FAKE_STRUCT_PAYLOAD_WITH_KEY_ENCODER = 'Tzo0ODoiUGhlbFRlc3RcVW5pdFxMYW5nXENvbGxlY3Rpb25zXFN0cnVjdFxGYWtlU3RydWN0Ijo5OntzOjM3OiIAUGhlbFxMYW5nXEFic3RyYWN0VHlwZQBzdGFydExvY2F0aW9uIjtOO3M6MzU6IgBQaGVsXExhbmdcQWJzdHJhY3RUeXBlAGVuZExvY2F0aW9uIjtOO3M6NTg6IgBQaGVsXExhbmdcQ29sbGVjdGlvbnNcTWFwXEFic3RyYWN0UGVyc2lzdGVudE1hcABoYXNoQ2FjaGUiO047czo5OiIAKgBoYXNoZXIiO086MTY6IlBoZWxcTGFuZ1xIYXNoZXIiOjA6e31zOjEyOiIAKgBlcXVhbGl6ZXIiO086MTk6IlBoZWxcTGFuZ1xFcXVhbGl6ZXIiOjA6e31zOjc6IgAqAG1ldGEiO047czo2NToiAFBoZWxcTGFuZ1xDb2xsZWN0aW9uc1xTdHJ1Y3RcQWJzdHJhY3RQZXJzaXN0ZW50U3RydWN0AGtleUVuY29kZXIiO086MTc6IlBoZWxcU2hhcmVkXE11bmdlIjoyOntzOjI2OiIAUGhlbFxTaGFyZWRcTXVuZ2UAbWFwcGluZyI7YToyNjp7czoxOiItIjtzOjE6Il8iO3M6MToiLiI7czo1OiJfRE9UXyI7czoxOiI6IjtzOjc6Il9DT0xPTl8iO3M6MToiKyI7czo2OiJfUExVU18iO3M6MToiPiI7czo0OiJfR1RfIjtzOjE6IjwiO3M6NDoiX0xUXyI7czoxOiI9IjtzOjQ6Il9FUV8iO3M6MToifiI7czo3OiJfVElMREVfIjtzOjE6IiEiO3M6NjoiX0JBTkdfIjtzOjE6IkAiO3M6NzoiX0NJUkNBXyI7czoxOiIjIjtzOjc6Il9TSEFSUF8iO3M6MToiJyI7czoxMzoiX1NJTkdMRVFVT1RFXyI7czoxOiIiIjtzOjEzOiJfRE9VQkxFUVVPVEVfIjtzOjE6IiUiO3M6OToiX1BFUkNFTlRfIjtzOjE6Il4iO3M6NzoiX0NBUkVUXyI7czoxOiImIjtzOjExOiJfQU1QRVJTQU5EXyI7czoxOiIqIjtzOjY6Il9TVEFSXyI7czoxOiJ8IjtzOjU6Il9CQVJfIjtzOjE6InsiO3M6ODoiX0xCUkFDRV8iO3M6MToifSI7czo4OiJfUkJSQUNFXyI7czoxOiJbIjtzOjg6Il9MQlJBQ0tfIjtzOjE6Il0iO3M6ODoiX1JCUkFDS18iO3M6MToiLyI7czo3OiJfU0xBU0hfIjtzOjE6IlwiO3M6ODoiX0JTTEFTSF8iO3M6MToiPyI7czo3OiJfUU1BUktfIjtzOjE6IiQiO3M6ODoiX0RPTExBUl8iO31zOjI4OiIAUGhlbFxTaGFyZWRcTXVuZ2UAbnNNYXBwaW5nIjthOjE6e3M6MToiLSI7czoxOiJfIjt9fXM6NDoiACoAYSI7aToxO3M6NDoiACoAYiI7czoxOiJ4Ijt9';
 
     public function test_put(): void
@@ -353,6 +356,78 @@ final class StructTest extends TestCase
         self::assertSame(1, $s->_1);
         self::assertTrue($s->equals(new NumericFieldStruct(1, 2, 3, 4)));
         self::assertSame($s->hash(), new NumericFieldStruct(1, 2, 3, 4)->hash());
+    }
+
+    public function test_a_field_named_like_a_private_base_property_reads_and_writes_the_field(): void
+    {
+        $k = Keyword::create('keyEncoder');
+        $s = new KeyEncoderFieldStruct('example', 1);
+
+        self::assertSame('example', $s->find($k));
+        self::assertSame('example', $s->keyEncoder);
+        self::assertTrue(isset($s->keyEncoder));
+        self::assertSame('x', $s->put($k, 'x')->find($k));
+        self::assertSame('example', $s->find($k));
+        self::assertEquals([$k, 'example', Keyword::create('b'), 1], $this->toKeyValueList($s));
+        self::assertSame('example', $s->remove(Keyword::create('b'))->find($k));
+        self::assertTrue($s->equals(new KeyEncoderFieldStruct('example', 1)));
+        self::assertFalse($s->equals(new KeyEncoderFieldStruct('other', 1)));
+        self::assertSame($s->hash(), new KeyEncoderFieldStruct('example', 1)->hash());
+        self::assertSame('{"keyEncoder":"x","b":1}', json_encode($s->put($k, 'x')));
+
+        $fields = (array) unserialize(serialize($s->put($k, 'x')));
+        self::assertInstanceOf(MungeInterface::class, $fields["\0" . AbstractPersistentStruct::class . "\0keyEncoder"]);
+        self::assertSame('x', $fields["\0*\0keyEncoder"]);
+    }
+
+    public function test_the_base_class_writes_a_field_named_like_a_private_base_property(): void
+    {
+        $k = Keyword::create('keyEncoder');
+        $s = new class('a', 1) extends AbstractPersistentStruct {
+            protected const array ALLOWED_KEYS = ['keyEncoder', 'b'];
+
+            protected const array MUTABLE_KEYS = ['keyEncoder'];
+
+            public function __construct(
+                protected mixed $keyEncoder,
+                protected mixed $b,
+            ) {
+                parent::__construct();
+            }
+        };
+
+        $copy = $s->put($k, 'x');
+        self::assertSame('x', $copy->find($k));
+        self::assertSame('a', $s->find($k));
+        self::assertSame($s, $s->put($k, 'a'));
+
+        self::assertSame('m', $s->setMutableField('keyEncoder', 'm'));
+        self::assertSame('m', $s->find($k));
+    }
+
+    public function test_private_properties_list_matches_the_base_class(): void
+    {
+        $private = [];
+        foreach (new ReflectionClass(AbstractPersistentStruct::class)->getProperties() as $property) {
+            if ($property->isPrivate() && $property->getDeclaringClass()->getName() === AbstractPersistentStruct::class) {
+                $private[$property->getName()] = true;
+            }
+        }
+
+        self::assertSame($private, new ReflectionClass(AbstractPersistentStruct::class)->getConstant('PRIVATE_PROPERTIES'));
+    }
+
+    public function test_a_struct_with_a_key_encoder_field_serialized_by_an_earlier_version_still_loads(): void
+    {
+        $payload = base64_decode(self::KEY_ENCODER_FIELD_PAYLOAD_FROM_MAIN, true);
+        self::assertIsString($payload);
+
+        $s = unserialize($payload);
+
+        self::assertInstanceOf(KeyEncoderFieldStruct::class, $s);
+        self::assertSame('example', $s->find(Keyword::create('keyEncoder')));
+        self::assertSame('{"keyEncoder":"example","b":1}', json_encode($s));
+        self::assertTrue($s->equals(new KeyEncoderFieldStruct('example', 1)));
     }
 
     private function toKeyValueList(PersistentMapInterface $struct): array

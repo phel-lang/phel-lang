@@ -97,6 +97,7 @@ return RectorConfig::configure()
             __DIR__ . '/tests/php/Unit/Lang/Collections/Struct/MungedFieldStruct.php',
             __DIR__ . '/tests/php/Unit/Lang/Collections/Struct/NumericFieldStruct.php',
             __DIR__ . '/tests/php/Unit/Lang/Collections/Struct/MutableOnlyFieldStruct.php',
+            __DIR__ . '/tests/php/Unit/Lang/Collections/Struct/KeyEncoderFieldStruct.php',
             __DIR__ . '/tests/php/Benchmark/Lang/Collections/Struct/FiveFieldStruct.php',
         ],
         PreferPHPUnitThisCallRector::class,

@@ -219,9 +219,7 @@ final readonly class DefStructSymbol implements SpecialFormAnalyzerInterface
 
     /**
      * Read off the base class, so a member added there is reported here
-     * instead of reaching PHP as a fatal error. A private property of the
-     * base class itself counts too: its methods read fields by name and would
-     * reach that property instead of the field.
+     * instead of reaching PHP as a fatal error.
      *
      * @return array<string, true>
      */
@@ -229,7 +227,7 @@ final readonly class DefStructSymbol implements SpecialFormAnalyzerInterface
     {
         $names = [];
         foreach (new ReflectionClass(AbstractPersistentStruct::class)->getProperties() as $property) {
-            if (!$property->isPrivate() || $property->getDeclaringClass()->getName() === AbstractPersistentStruct::class) {
+            if (!$property->isPrivate()) {
                 $names[$property->getName()] = true;
             }
         }
