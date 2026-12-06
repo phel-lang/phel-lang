@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Phel\Lang\Collections\LazySeq;
 
-use ArrayObject;
 use Countable;
 use Generator;
 use IteratorAggregate;
@@ -21,7 +20,9 @@ use RuntimeException;
 use Throwable;
 use Traversable;
 
+use function array_slice;
 use function count;
+use function intdiv;
 use function is_string;
 use function sprintf;
 
@@ -117,9 +118,14 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
             return null;
         }
 
-        $list = array_values($array);
+        if ($chunkSize < 1) {
+            return self::fromArrayRest($hasher, $equalizer, $array, $chunkSize, $meta);
+        }
 
-        return self::fromSlotsAt($hasher, $equalizer, new ArrayObject($list), count($list), 0, $chunkSize, $meta);
+        $perBlock = ArrayBlock::elementsPerBlock(count($array));
+        $elementsPerBlock = $chunkSize >= $perBlock ? $chunkSize : $chunkSize * intdiv($perBlock + $chunkSize - 1, $chunkSize);
+
+        return self::fromBlockAt($hasher, $equalizer, ArrayBlock::chain($array, $elementsPerBlock), 0, $chunkSize, $meta);
     }
 
     public function isRealized(): bool
@@ -362,40 +368,59 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
     /**
      * @template TValue
      *
-     * @param ArrayObject<int, TValue>                  $slots
+     * @param ArrayBlock<TValue>                        $block
      * @param PersistentMapInterface<mixed, mixed>|null $meta
      *
      * @return ChunkedSeq<TValue>
      */
-    private static function fromSlotsAt(
+    private static function fromBlockAt(
         HasherInterface $hasher,
         EqualizerInterface $equalizer,
-        ArrayObject $slots,
-        int $size,
-        int $offset,
+        ArrayBlock $block,
+        int $index,
         int $chunkSize,
         ?PersistentMapInterface $meta = null,
     ): self {
-        $end = min($offset + $chunkSize, $size);
-        $values = [];
-        for ($i = $offset; $i < $end; ++$i) {
-            $values[] = $slots[$i];
+        [$nextBlock, $nextIndex] = $block->after($index, $chunkSize);
+
+        $thunk = $nextBlock instanceof ArrayBlock
+            ? new MemoizedThunk(
+                static fn(): ChunkedSeq => self::fromBlockAt($hasher, $equalizer, $nextBlock, $nextIndex, $chunkSize),
+            )
+            : null;
+
+        return new self($hasher, $equalizer, new Chunk(array_slice($block->items, $index, $chunkSize)), $thunk, $meta);
+    }
+
+    /**
+     * A chunk size below 1 never reaches the end of the array; this keeps that as it was.
+     *
+     * @template TValue
+     *
+     * @param array<int, TValue>                        $array
+     * @param PersistentMapInterface<mixed, mixed>|null $meta
+     *
+     * @return ChunkedSeq<TValue>|null
+     */
+    private static function fromArrayRest(
+        HasherInterface $hasher,
+        EqualizerInterface $equalizer,
+        array $array,
+        int $chunkSize,
+        ?PersistentMapInterface $meta = null,
+    ): ?self {
+        if ($array === []) {
+            return null;
         }
 
-        $thunk = $end >= $size
+        $remaining = array_slice($array, $chunkSize);
+        $thunk = $remaining === []
             ? null
             : new MemoizedThunk(
-                static fn(): ChunkedSeq => self::fromSlotsAt($hasher, $equalizer, $slots, $size, $end, $chunkSize),
+                static fn(): ?ChunkedSeq => self::fromArrayRest($hasher, $equalizer, $remaining, $chunkSize),
             );
 
-        /** @var ChunkedSeq<TValue> $seq each slot from $offset to $size holds a value until its chunk is built */
-        $seq = new self($hasher, $equalizer, new Chunk($values), $thunk, $meta);
-        // The chunk keeps the values and is built once, so a held tail need not keep these elements alive.
-        for ($i = $offset; $i < $end; ++$i) {
-            unset($slots[$i]);
-        }
-
-        return $seq;
+        return new self($hasher, $equalizer, new Chunk(array_slice($array, 0, $chunkSize)), $thunk, $meta);
     }
 
     /**

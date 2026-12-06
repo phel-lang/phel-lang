@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Phel\Lang\Collections\LazySeq;
 
-use ArrayObject;
 use Closure;
 use Countable;
 use Exception;
@@ -403,10 +402,14 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
             return null;
         }
 
-        $list = array_values($array);
-
         /** @var self<TValue> $result */
-        $result = self::fromSlotsAt($hasher, $equalizer, new ArrayObject($list), count($list), 0, $meta);
+        $result = self::fromBlockAt(
+            $hasher,
+            $equalizer,
+            ArrayBlock::chain($array, ArrayBlock::elementsPerBlock(count($array))),
+            0,
+            $meta,
+        );
 
         return $result;
     }
@@ -730,24 +733,24 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
     /**
      * @template TValue
      *
-     * @param ArrayObject<int, TValue>                  $slots
+     * @param ArrayBlock<TValue>|null                   $block
      * @param PersistentMapInterface<mixed, mixed>|null $meta
      *
      * @return self<TValue>|null
      */
-    private static function fromSlotsAt(
+    private static function fromBlockAt(
         HasherInterface $hasher,
         EqualizerInterface $equalizer,
-        ArrayObject $slots,
-        int $size,
-        int $offset,
+        ?ArrayBlock $block,
+        int $index,
         ?PersistentMapInterface $meta = null,
     ): ?self {
-        if ($offset >= $size) {
+        if (!$block instanceof ArrayBlock) {
             return null;
         }
 
-        $value = $slots[$offset];
+        $value = $block->items[$index];
+        [$nextBlock, $nextIndex] = $block->after($index);
 
         /** @var self<TValue> $result */
         $result = new self(
@@ -760,13 +763,11 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
                 new self(
                     $hasher,
                     $equalizer,
-                    static fn(): ?LazySeq => self::fromSlotsAt($hasher, $equalizer, $slots, $size, $offset + 1),
+                    static fn(): ?LazySeq => self::fromBlockAt($hasher, $equalizer, $nextBlock, $nextIndex),
                 ),
             ),
             $meta,
         );
-        // The node keeps the value and is built once, so a held tail need not keep this element alive.
-        unset($slots[$offset]);
 
         return $result;
     }

@@ -190,8 +190,57 @@ final class ChunkedSeqTest extends TestCase
             fn(array $objects): ?ChunkedSeq => ChunkedSeq::fromArray($this->hasher, $this->equalizer, $objects, $chunkSize),
         );
 
-        $this->assertSame(960, $released);
+        $this->assertSame(768, $released);
         $this->assertInstanceOf(LazySeqInterface::class, $seq);
+    }
+
+    /**
+     * @param positive-int $chunkSize
+     */
+    #[DataProvider('provideChunkSizes')]
+    public function test_from_array_clone_walks_on_its_own(int $chunkSize): void
+    {
+        $first = ChunkedSeq::fromArray($this->hasher, $this->equalizer, [1, 2, 3], $chunkSize);
+        self::assertInstanceOf(ChunkedSeq::class, $first);
+        $firstClone = clone $first;
+        $second = ChunkedSeq::fromArray($this->hasher, $this->equalizer, [1, 2, 3], $chunkSize);
+        self::assertInstanceOf(ChunkedSeq::class, $second);
+        $secondClone = clone $second;
+
+        $this->assertSame([[1, 2, 3], [1, 2, 3]], [$first->toArray(), $firstClone->toArray()]);
+        $this->assertSame([[1, 2, 3], [1, 2, 3]], [$secondClone->toArray(), $second->toArray()]);
+    }
+
+    /**
+     * @param positive-int $chunkSize
+     */
+    #[DataProvider('provideChunkSizes')]
+    public function test_from_array_keeps_a_reference_in_the_chunk(int $chunkSize): void
+    {
+        $array = range(1, 100);
+        $head = &$array[0];
+        $later = &$array[70];
+        $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, $array, $chunkSize);
+        $head = 10;
+        $later = 710;
+
+        $values = $chunkedSeq?->toArray() ?? [];
+        $this->assertSame([10, 710], [$values[0], $values[70]]);
+    }
+
+    public function test_from_array_held_last_chunk_keeps_no_more_than_its_block(): void
+    {
+        $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, range(1, 100_000), 32);
+        for ($step = 0; $step < 99_900; ++$step) {
+            $chunkedSeq = $chunkedSeq?->cdr();
+        }
+
+        gc_collect_cycles();
+        $before = memory_get_usage();
+        unset($chunkedSeq);
+        gc_collect_cycles();
+
+        $this->assertLessThan(65_536, $before - memory_get_usage());
     }
 
     /**
@@ -622,7 +671,7 @@ final class ChunkedSeqTest extends TestCase
     }
 
     /**
-     * Builds a seq over 1,024 objects, drops the array, walks 960 steps and counts the objects freed.
+     * Builds a seq over 1,024 objects, drops the array, walks 960 steps and counts how many of the first 768 are freed: the tail keeps its block of 256.
      *
      * @param callable(list<object>): ?LazySeqInterface $build
      *
@@ -647,7 +696,7 @@ final class ChunkedSeqTest extends TestCase
 
         gc_collect_cycles();
 
-        return [$seq, count(array_filter($refs, static fn(WeakReference $ref): bool => !$ref->get() instanceof stdClass))];
+        return [$seq, count(array_filter(array_slice($refs, 0, 768), static fn(WeakReference $ref): bool => !$ref->get() instanceof stdClass))];
     }
 
     private function largestPeakRisePerStep(?LazySeqInterface $seq): int

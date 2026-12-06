@@ -22,6 +22,7 @@ use PHPUnit\Framework\TestCase;
 use stdClass;
 use WeakReference;
 
+use function array_slice;
 use function count;
 use function iterator_to_array;
 use function sprintf;
@@ -180,10 +181,40 @@ final class LazySeqTest extends TestCase
         }
 
         gc_collect_cycles();
-        $released = count(array_filter($refs, static fn(WeakReference $ref): bool => !$ref->get() instanceof stdClass));
+        $released = count(array_filter(array_slice($refs, 0, 768), static fn(WeakReference $ref): bool => !$ref->get() instanceof stdClass));
 
-        self::assertSame(960, $released);
+        self::assertSame(768, $released);
         self::assertSame($refs[960]->get(), $seq?->first());
+    }
+
+    public function test_from_array_clone_walks_on_its_own_after_the_original(): void
+    {
+        $lazySeq = LazySeq::fromArray($this->hasher, $this->equalizer, [1, 2, 3]);
+        self::assertInstanceOf(LazySeq::class, $lazySeq);
+        $clone = clone $lazySeq;
+
+        self::assertSame([1, 2, 3], $lazySeq->toArray());
+        self::assertSame([1, 2, 3], $clone->toArray());
+    }
+
+    public function test_from_array_clone_walks_on_its_own_before_the_original(): void
+    {
+        $lazySeq = LazySeq::fromArray($this->hasher, $this->equalizer, [1, 2, 3]);
+        self::assertInstanceOf(LazySeq::class, $lazySeq);
+        $clone = clone $lazySeq;
+
+        self::assertSame([1, 2, 3], $clone->toArray());
+        self::assertSame([1, 2, 3], $lazySeq->toArray());
+    }
+
+    public function test_from_array_reads_a_later_element_through_its_reference_until_its_node_is_built(): void
+    {
+        $array = range(1, 100);
+        $value = &$array[70];
+        $lazySeq = LazySeq::fromArray($this->hasher, $this->equalizer, $array);
+        $value = 9;
+
+        self::assertSame(9, $lazySeq?->toArray()[70]);
     }
 
     public function test_from_array_captures_an_element_when_its_node_is_built(): void
