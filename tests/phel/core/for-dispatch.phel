@@ -77,30 +77,55 @@
   (is (thrown? Exception (eval '(for [x :in [1 2] :reduce [acc 0]] (if (odd? x))))) "an if with no branch")
   (is (thrown? Exception (eval '(for [x :in [1 2] :reduce [acc 0]] (let)))) "a let with no bindings"))
 
-;; A `:reduce` body that compiles inline writes to an outer PHP array the way
-;; `dofor` does. A body whose tail needs a closure (`when`, `try`, `loop`)
-;; still runs inside one, which copies the array, as on earlier versions.
-(deftest test-reduce-writes-to-an-outer-php-array
-  (is (= 3 (let [arr (php/array)]
-             (for [x :in [0 1 2] :reduce [acc 0]] (php/apush arr x) (+ acc x))
-             (php/count arr)))
-      "an inline body pushes onto the outer array")
-  (is (= 3 (let [arr (php/array)]
-             (for [x :in [0 1 2] :reduce [acc 0]] (php/aset arr x x) (+ acc x))
-             (php/count arr)))
-      "an inline body sets keys on the outer array")
-  (is (= 0 (let [arr (php/array 1 2 3)]
+;; Each case below runs differently in the caller's frame than in a closure,
+;; so the body keeps the closure and behaves as on earlier versions.
+(def- tracked-refs (atom []))
+
+(defn- track-ref [x]
+  (swap! tracked-refs conj (\WeakReference/create x))
+  x)
+
+(defn- yielding-reduce [counter]
+  (swap! counter inc)
+  (for [x :in [1 2] :reduce [acc 0]] (php/yield x) (+ acc x))
+  :done)
+
+(deftest test-reduce-bodies-that-keep-the-closure
+  (is (= [0 0 0]
+         (let [arr (php/array)]
+           [(do (for [x :in [0 1 2] :reduce [acc 0]] (php/apush arr x) (+ acc x)) (php/count arr))
+            (do (for [x :in [0 1 2] :reduce [acc 0]] (php/aset arr x x) (+ acc x)) (php/count arr))
+            (do (for [x :in [0 1 2] :reduce [acc 0]] (php/apush arr x) (when true (+ acc x))) (php/count arr))]))
+      "writes to an outer PHP array go to the closure's copy")
+  (is (= 3 (let [arr (php/array 1 2 3)]
              (for [x :in [0 1 2] :reduce [acc 0]] (php/aunset arr x) (+ acc x))
              (php/count arr)))
-      "an inline body unsets keys on the outer array")
-  (is (= 0 (let [arr (php/array)]
-             (for [x :in [0 1 2] :reduce [acc 0]] (php/apush arr x) (when true (+ acc x)))
-             (php/count arr)))
-      "a body with a macro tail writes to a copy")
-  (is (= 3 (let [arr (php/array 1 2 3)]
-             (for [x :in [0 1 2] :reduce [acc 0]] (php/aunset arr x) (try (+ acc x) (catch Exception e acc)))
-             (php/count arr)))
-      "a body with a try tail unsets on a copy"))
+      "unsets on an outer PHP array go to the closure's copy")
+  (is (= [11 12] (let [seed 10]
+                   (for [x :in [1 2] :reduce [out []]] (php/= seed (php/+ seed x)) (conj out seed))))
+      "an assignment to a captured local starts from the enclosing value each time")
+  (is (= [1 2] (let [holder (\ArrayObject.)]
+                 (for [x :in [1 2] :reduce [acc 0]]
+                   (let [id x] (.append holder (php/array (php/ref id))) (+ acc id)))
+                 (map (fn [refs] (php/aget refs 0)) (php/iterator_to_array holder false))))
+      "a reference to a body-local binding points at that iteration's binding")
+  (let [counter (atom 0)]
+    (is (= :done (yielding-reduce counter)) "a yield in the body does not turn the enclosing fn into a generator")
+    (is (= 1 @counter) "the enclosing fn ran"))
+  (is (= 0 (let [wm (\WeakMap.)]
+             (for [x :in [1 2 3] :reduce [acc 0]]
+               (let [o (\stdClass.)
+                     n (php/count wm)]
+                 (php/aset wm o true)
+                 (+ acc n)))))
+      "a body-local object does not outlive its iteration"))
+
+(deftest test-reduce-accumulator-is-released-after-each-step
+  (reset! tracked-refs [])
+  (is (= [1 2 3] (for [x :in [1 2 3] :reduce [acc []]] (track-ref (conj acc x)))))
+  (is (= [true true false]
+         (map (fn [r] (nil? (.get r))) @tracked-refs))
+      "only the final accumulator is still alive after the loop"))
 
 (deftest test-result-type
   (is (vector? (for [x :in [1 2]] x)) "the collecting form returns a vector")

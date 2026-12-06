@@ -12,6 +12,12 @@
 (use Phel.Compiler.Domain.Analyzer.Environment.NodeEnvironment)
 (use Phel.Compiler.Infrastructure.GlobalEnvironmentSingleton)
 (use Phel.Lang.Atom)
+(use ArrayObject)
+(use Closure)
+(use ReflectionFunction)
+(use ReflectionMethod)
+(use ReflectionNamedType)
+(use ReflectionUnionType)
 (use Phel.Lang.ReferenceCheck)
 
 ;; Mutable reference cells (`atom`), first-class `Var` handles for global
@@ -325,68 +331,192 @@ Returns the new value after the swap."
                         (let [~binding [~key-sym ~value-sym]] ~rest)))
             (throw (new InvalidArgumentException (str "This verb is not supported in for loop " verb)))))))))
 
-;; `:reduce` stores what the body returns in its cell. Pushing the store into
-;; the tails of `let`, `do` and `if` keeps the body in statement position,
-;; which the emitter compiles inline. A tail that compiles to a closure as a
-;; value (`try`, `loop`, `foreach` or a macro call) keeps the original
-;; expansion, since it needs a closure either way.
-(declare for-reduce-store-body)
+;; `:reduce` stores what the body returns in its cell. When the body is proven
+;; safe, the store moves into the body's tails, through `do` and `if`, so the
+;; emitter keeps the body in the caller's frame instead of building a closure
+;; per element. Anything else keeps the original expansion.
+;;
+;; A closure has its own frame and copies the locals it captures, so the
+;; allowlist below rejects whatever could tell the two apart, as the
+;; compiler's `SpliceableBody` does for `update`: writes to a variable
+;; (`php/=`, `set!`, the `php/aset` family), references (`php/ref`, by-ref
+;; params), `php/yield`, method and interop calls, calls through a local, and
+;; macro calls, whose expansion is not checked. A body-local binding or an
+;; `if` test that may hold a fresh object would outlive the iteration in the
+;; caller's frame, so `let` is not walked and an `if` test must be a local, a
+;; literal, a comparison or a call with a scalar return type. The accumulator
+;; is cleared after the store for the same reason.
 
-(defn- for-reduce-macro-head?
-  "Expand-time helper for `for` `:reduce`: true when `head-sym` resolves to a macro. A head that cannot name a macro, such as `\\Foo.` or `php/aset`, or one that fails to resolve, is not one."
+(def- for-reduce-php-ops
+  (php/array "+" "-" "*" "/" "%" "." "==" "===" "!=" "!==" "<" ">" "<=" ">=" "instanceof" "aget"
+             "abs" "boolval" "ceil" "count" "floatval" "floor" "fmod" "intdiv" "intval"
+             "is_array" "is_bool" "is_float" "is_int" "is_null" "is_numeric" "is_string"
+             "max" "min" "round" "sqrt" "strlen" "strtolower" "strtoupper" "strval"))
+
+(def- for-reduce-php-comparisons
+  (php/array "==" "===" "!=" "!==" "<" ">" "<=" ">=" "instanceof"))
+
+(def- for-reduce-scalar-types
+  (php/array "int" "float" "string" "bool" "true" "false" "null" "void"))
+
+(defn- for-reduce-reflect
+  "Expand-time helper for `for` `:reduce`: the reflection of the global fn `head-sym` names, or nil when it is not a plain fn already defined."
   [head-sym]
   (let [head-name (.getName head-sym)]
     (if (or (php/=== "php" (.getNamespace head-sym))
             (php/str_starts_with head-name "\\")
             (php/str_starts_with head-name ".")
             (php/str_ends_with head-name "."))
-      false
+      nil
       (try
         (let [node (.resolve (GlobalEnvironmentSingleton/getInstance) head-sym (NodeEnvironment/empty))]
-          (and (php/instanceof node GlobalVarNode)
-               (true? (:macro (.getMeta node)))))
-        (catch Throwable _ false)))))
+          (if (and (php/instanceof node GlobalVarNode)
+                   (not (true? (:macro (.getMeta node))))
+                   (not (.isRebindable node)))
+            (let [fn-val (Phel/getDefinition (php/str_replace "-" "_" (.getNamespace node)) (.getName (.getName node)))]
+              (cond
+                (php/instanceof fn-val Closure) (new ReflectionFunction fn-val)
+                (php/is_object fn-val)          (new ReflectionMethod fn-val "__invoke")
+                :else                           nil))
+            nil))
+        (catch Throwable _ nil)))))
 
-(defn- for-reduce-closure-tail?
-  "Expand-time helper for `for` `:reduce`: true when the form led by `head-sym` may compile to a closure in value position."
+(defn- for-reduce-safe-fn?
+  "Expand-time helper for `for` `:reduce`: true when `head-sym` is a global fn that takes no argument by reference."
   [head-sym]
-  (if (symbol? head-sym)
-    (or (= head-sym 'try)
-        (= head-sym 'loop)
-        (= head-sym 'foreach)
-        (for-reduce-macro-head? head-sym))
-    false))
+  (let [reflection (for-reduce-reflect head-sym)]
+    (if reflection
+      (not (php/array_any (.getParameters reflection) (fn [param] (.isPassedByReference param))))
+      false)))
+
+(defn- for-reduce-scalar-fn?
+  "Expand-time helper for `for` `:reduce`: true when `head-sym` is a safe global fn whose declared return type is scalar."
+  [head-sym]
+  (let [reflection (for-reduce-reflect head-sym)
+        type-val   (if reflection (.getReturnType reflection) nil)
+        types      (cond
+                     (php/instanceof type-val ReflectionNamedType) (php/array type-val)
+                     (php/instanceof type-val ReflectionUnionType) (.getTypes type-val)
+                     :else                                         (php/array))]
+    (and (for-reduce-safe-fn? head-sym)
+         (php/> (php/count types) 0)
+         (php/array_all types (fn [t] (and (php/instanceof t ReflectionNamedType)
+                                           (php/in_array (.getName t) for-reduce-scalar-types true)))))))
+
+(defn- for-reduce-php-name
+  "Expand-time helper for `for` `:reduce`: the name of a `php/` symbol, or nil."
+  [head-sym]
+  (if (php/=== "php" (.getNamespace head-sym)) (.getName head-sym) nil))
+
+(defn- for-reduce-plain-value?
+  "Expand-time helper for `for` `:reduce`: true for a literal or a symbol read."
+  [form]
+  (or (nil? form) (php/is_scalar form) (keyword? form) (symbol? form)))
+
+(defn- for-reduce-scalar-test?
+  "Expand-time helper for `for` `:reduce`: true when the `if` test `form` cannot hold a fresh object."
+  [form]
+  (if (list? form)
+    (let [head-sym (first form)]
+      (and (symbol? head-sym)
+           (let [php-name (for-reduce-php-name head-sym)]
+             (if php-name
+               (php/in_array php-name for-reduce-php-comparisons true)
+               (for-reduce-scalar-fn? head-sym)))))
+    (for-reduce-plain-value? form)))
+
+(declare for-reduce-safe?)
+
+(defn- for-reduce-all-safe?
+  "Expand-time helper for `for` `:reduce`: true when every form of `forms` is safe."
+  [locals forms]
+  (let [ok (php/array true)]
+    (foreach [form forms]
+      (when (not (for-reduce-safe? locals form))
+        (php/aset ok 0 false)))
+    (php/aget ok 0)))
+
+(defn- for-reduce-safe-call?
+  "Expand-time helper for `for` `:reduce`: true when the call `form` is safe to run in the caller's frame."
+  [locals form]
+  (let [head-sym (first form)
+        args     (next form)]
+    (cond
+      (keyword? head-sym)                   (for-reduce-all-safe? locals args)
+      (not (symbol? head-sym))              false
+      (= head-sym 'quote)                   true
+      (= head-sym 'fn)                      true
+      (= head-sym 'do)                      (for-reduce-all-safe? locals args)
+      (= head-sym 'if)                      (and (or (php/=== 3 (count form)) (php/=== 4 (count form)))
+                                                 (for-reduce-scalar-test? (second form))
+                                                 (for-reduce-all-safe? locals args))
+      (for-reduce-php-name head-sym)        (and (php/in_array (for-reduce-php-name head-sym) for-reduce-php-ops true)
+                                                 (for-reduce-all-safe? locals args))
+      (.offsetExists locals (str head-sym)) false
+      :else                                 (and (for-reduce-safe-fn? head-sym)
+                                                 (for-reduce-all-safe? locals args)))))
+
+(defn- for-reduce-safe?
+  "Expand-time helper for `for` `:reduce`: true when `form` cannot tell the caller's frame from a closure."
+  [locals form]
+  (cond
+    (list? form)                    (if (nil? (seq form)) true (for-reduce-safe-call? locals form))
+    (or (vector? form) (set? form)) (and (nil? (meta form)) (for-reduce-all-safe? locals form))
+    (map? form)                     (and (nil? (meta form))
+                                         (let [ok (php/array true)]
+                                           (foreach [k v form]
+                                             (when (not (and (for-reduce-safe? locals k) (for-reduce-safe? locals v)))
+                                               (php/aset ok 0 false)))
+                                           (php/aget ok 0)))
+    :else                           (for-reduce-plain-value? form)))
+
+(defn- for-reduce-collect-symbols
+  "Expand-time helper for `for` `:reduce`: records every symbol in `form` in the ArrayObject `names`."
+  [names form]
+  (cond
+    (symbol? form)                               (.offsetSet names (str form) true)
+    (map? form)                                  (foreach [k v form]
+                                                   (for-reduce-collect-symbols names k)
+                                                   (for-reduce-collect-symbols names v))
+    (or (list? form) (vector? form) (set? form)) (foreach [x form]
+                                                   (for-reduce-collect-symbols names x))
+    :else                                        nil)
+  names)
+
+(declare for-reduce-store-body)
 
 (defn- for-reduce-store
-  "Expand-time helper for `for` `:reduce`: stores the value of `form` in slot 0 of `res-sym`, or returns nil when a tail needs the original expansion."
-  [res-sym form]
+  "Expand-time helper for `for` `:reduce`: stores the value of `form` in slot 0 of `res-sym` and clears `acc-sym`, walking `do` and `if` tails."
+  [res-sym acc-sym form]
   (let [head-sym (if (list? form) (first form) nil)]
     (cond
-      (and (= head-sym 'let) (vector? (second form)))
-      (let [tail-forms (for-reduce-store-body res-sym (nthrest form 2))]
-        (if tail-forms `(let ~(second form) ~@tail-forms) nil))
-
       (= head-sym 'do)
-      (let [tail-forms (for-reduce-store-body res-sym (next form))]
-        (if tail-forms `(do ~@tail-forms) nil))
+      `(do ~@(for-reduce-store-body res-sym acc-sym (next form)))
 
       (and (= head-sym 'if) (or (php/=== 3 (count form)) (php/=== 4 (count form))))
-      (let [then-form (for-reduce-store res-sym (first (nthrest form 2)))
-            else-form (for-reduce-store res-sym (first (nthrest form 3)))]
-        (if (and then-form else-form) `(if ~(second form) ~then-form ~else-form) nil))
+      `(if ~(second form)
+         ~(for-reduce-store res-sym acc-sym (first (nthrest form 2)))
+         ~(for-reduce-store res-sym acc-sym (first (nthrest form 3))))
 
-      (for-reduce-closure-tail? head-sym)                                           nil
-      :else                                                                         `(php/aset ~res-sym 0 ~form))))
+      :else
+      `(do (php/aset ~res-sym 0 ~form) (php/= ~acc-sym nil)))))
 
 (defn- for-reduce-store-body
-  "Expand-time helper for `for` `:reduce`: keeps the leading `forms` as statements and stores the last, or returns nil like `for-reduce-store`."
-  [res-sym forms]
+  "Expand-time helper for `for` `:reduce`: keeps the leading `forms` as statements and stores the last."
+  [res-sym acc-sym forms]
   (if (next forms)
-    (let [tail-forms (for-reduce-store-body res-sym (next forms))]
-      (if tail-forms (cons (first forms) tail-forms) nil))
-    (let [store-form (for-reduce-store res-sym (first forms))]
-      (if store-form (list store-form) nil))))
+    (cons (first forms) (for-reduce-store-body res-sym acc-sym (next forms)))
+    (list (for-reduce-store res-sym acc-sym (first forms)))))
 
+(defn- for-reduce-inline?
+  "Expand-time helper for `for` `:reduce`: true when the body may run in the caller's frame. `env` holds the enclosing locals."
+  [env head acc-sym body]
+  (if (symbol? acc-sym)
+    (let [locals (for-reduce-collect-symbols (new ArrayObject) head)]
+      (foreach [k _ env]
+        (.offsetSet locals (str k) true))
+      (for-reduce-all-safe? locals body))
+    false))
 (defmacro for
   "List comprehension. The head of the loop is a vector that contains a
   sequence of bindings modifiers and options. A binding is a sequence of three
@@ -422,10 +552,9 @@ Returns the new value after the swap."
       ;; Same inline-`foreach` reasoning as the collecting branch below.
       (let [[sym _]   (:reduce options)
             loop-body (for-builder
-                       (let [store-forms (for-reduce-store-body res-sym body)]
-                         (if store-forms
-                           `(let [~sym (php/aget ~res-sym 0)] ~@store-forms)
-                           `(php/aset ~res-sym 0 (let [~sym (php/aget ~res-sym 0)] (do ~@body)))))
+                       (if (for-reduce-inline? &env head sym body)
+                         `(let [~sym (php/aget ~res-sym 0)] ~@(for-reduce-store-body res-sym sym body))
+                         `(php/aset ~res-sym 0 (let [~sym (php/aget ~res-sym 0)] (do ~@body))))
                        head 0)]
         `(let [~res-sym (php/array ~(second (:reduce options)))]
            ~loop-body
