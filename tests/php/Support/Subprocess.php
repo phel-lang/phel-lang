@@ -13,8 +13,12 @@ use function fwrite;
 use function implode;
 use function is_array;
 use function is_resource;
+use function max;
+use function microtime;
 use function proc_close;
 use function proc_open;
+use function proc_terminate;
+use function sprintf;
 use function stream_select;
 use function stream_set_blocking;
 use function substr_count;
@@ -28,6 +32,8 @@ use function substr_count;
  */
 final readonly class Subprocess
 {
+    private const int SIGKILL = 9;
+
     private function __construct(
         public int $exitCode,
         public string $stdout,
@@ -40,6 +46,8 @@ final readonly class Subprocess
      * @param array<string, string>|null $env                  null inherits the parent's environment
      * @param int|null                   $closeStdinAfterLines keep stdin open until stdout holds this many lines,
      *                                                         for a server that treats closed stdin as shutdown
+     * @param float                      $timeoutSeconds       past this the child is killed and the run fails, so a hung
+     *                                                         child names its command instead of stalling the CI job
      */
     public static function run(
         array|string $command,
@@ -47,6 +55,7 @@ final readonly class Subprocess
         ?string $stdin = null,
         ?array $env = null,
         ?int $closeStdinAfterLines = null,
+        float $timeoutSeconds = 300.0,
     ): self {
         $descriptors = [1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
         if ($stdin !== null) {
@@ -68,7 +77,20 @@ final readonly class Subprocess
             }
         }
 
-        [$stdout, $stderr] = self::drain($pipes[1], $pipes[2], $openStdin, $closeStdinAfterLines ?? 0);
+        [$stdout, $stderr, $timedOut] = self::drain($pipes[1], $pipes[2], $openStdin, $closeStdinAfterLines ?? 0, microtime(true) + $timeoutSeconds);
+
+        if ($timedOut) {
+            proc_terminate($process, self::SIGKILL);
+            proc_close($process);
+
+            throw new RuntimeException(sprintf(
+                "Timed out after %ss running: %s\n--- stdout ---\n%s\n--- stderr ---\n%s",
+                $timeoutSeconds,
+                is_array($command) ? implode(' ', $command) : $command,
+                $stdout,
+                $stderr,
+            ));
+        }
 
         return new self(proc_close($process), $stdout, $stderr);
     }
@@ -78,21 +100,33 @@ final readonly class Subprocess
      * @param resource      $stderrPipe
      * @param resource|null $openStdin  closed once stdout holds `$closeAfterLines` lines, or at its end
      *
-     * @return array{string, string}
+     * @return array{string, string, bool} stdout, stderr and whether the deadline passed first
      */
-    private static function drain($stdoutPipe, $stderrPipe, $openStdin, int $closeAfterLines): array
+    private static function drain($stdoutPipe, $stderrPipe, $openStdin, int $closeAfterLines, float $deadline): array
     {
         $open = [1 => $stdoutPipe, 2 => $stderrPipe];
         $output = [1 => '', 2 => ''];
+        $timedOut = false;
         foreach ($open as $pipe) {
             stream_set_blocking($pipe, false);
         }
 
         while ($open !== []) {
+            $remaining = $deadline - microtime(true);
+            if ($remaining <= 0) {
+                $timedOut = true;
+                foreach ($open as $pipe) {
+                    fclose($pipe);
+                }
+
+                break;
+            }
+
             $read = $open;
             $write = null;
             $except = null;
-            if (stream_select($read, $write, $except, null) === false) {
+            $seconds = (int) $remaining;
+            if (stream_select($read, $write, $except, $seconds, max(0, (int) (($remaining - $seconds) * 1_000_000))) === false) {
                 break;
             }
 
@@ -118,6 +152,6 @@ final readonly class Subprocess
             fclose($openStdin);
         }
 
-        return [$output[1], $output[2]];
+        return [$output[1], $output[2], $timedOut];
     }
 }
