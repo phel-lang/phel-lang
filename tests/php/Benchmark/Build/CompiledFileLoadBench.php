@@ -73,7 +73,7 @@ final class CompiledFileLoadBench
     }
 
     /**
-     * @Revs(1000)
+     * @Revs(2000)
      *
      * @Iterations(5)
      *
