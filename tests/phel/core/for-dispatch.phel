@@ -114,8 +114,8 @@
     (is (= 1 @counter) "the enclosing fn ran"))
   (is (= 0 (let [wm (\WeakMap.)]
              (for [x :in [1 2 3] :reduce [acc 0]]
-               (let [o (\stdClass.)
-                     n (php/count wm)]
+               (let [n (php/count wm)
+                     o (\stdClass.)]
                  (php/aset wm o true)
                  (+ acc n)))))
       "a body-local object does not outlive its iteration"))
