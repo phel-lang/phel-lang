@@ -57,18 +57,9 @@ final class ExtractorException extends RuntimeException
     }
 
     /**
-     * @param list<string> $suggestions
-     */
-    public static function cannotResolveRequiredNamespace(string $requiredNs, string $requiringNs, array $suggestions = []): self
-    {
-        return new self(self::missingRequiredNamespaceMessage($requiredNs, $requiringNs, $suggestions));
-    }
-
-    /**
-     * Split out of the factory above for the emitted `(ns ... (:require ...))`
-     * code, which has to construct the exception at the throw site itself: one
-     * built in here reports this file and line, and the eval'd-code source map
-     * cannot translate that back to the user's `:require`.
+     * Returns only the message: callers build the exception where they throw
+     * it, since one built in here reports this file and line, and the eval'd-code
+     * source map cannot translate that back to the user's `:require`.
      *
      * @param list<string> $suggestions
      */
