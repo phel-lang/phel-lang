@@ -10,9 +10,7 @@ use Phel\Watch\Domain\FileSystemScannerInterface;
 use Phel\Watch\Transfer\WatchEvent;
 
 use function array_intersect;
-use function escapeshellarg;
 use function file_exists;
-use function implode;
 use function in_array;
 use function preg_match;
 
@@ -56,18 +54,15 @@ final class FswatchWatcher extends AbstractShellWatcher
     /**
      * @param list<string> $paths
      */
-    protected function buildCommand(array $paths): string
+    protected function buildCommand(array $paths): array
     {
-        $args = [];
-        foreach ($paths as $path) {
-            $args[] = escapeshellarg($path);
-        }
-
-        return escapeshellarg($this->binaryPath)
-            . ' -r -0 -L -0 --event-flags '
-            . '--event Created --event Updated --event Removed --event Renamed '
-            . '--include=\'\\.phel$\' --include=\'\\.cljc$\' --exclude=\'.*\' '
-            . implode(' ', $args);
+        return [
+            $this->binaryPath,
+            '-r', '-0', '-L', '-0', '--event-flags',
+            '--event', 'Created', '--event', 'Updated', '--event', 'Removed', '--event', 'Renamed',
+            '--include=\\.phel$', '--include=\\.cljc$', '--exclude=.*',
+            ...$paths,
+        ];
     }
 
     /**
