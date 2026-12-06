@@ -67,7 +67,7 @@ jobs:
           vendor/bin/phpunit \
             --testsuite=unit,integration \
             --coverage-clover=data/clover.xml \
-            --do-not-cache-result
+            --do-not-record-test-run-history
 
       - name: Publish the figure and enforce the floor
         env:
