@@ -125,7 +125,7 @@ MSG;
         $output = $this->createPrinter()->getExceptionString($exception, $codeSnippet);
 
         self::assertStringNotContainsString("\r", str_replace(PHP_EOL, '', $output));
-        self::assertSame(str_replace("\n", PHP_EOL, $expectedOutput), $output);
+        self::assertSame(preg_replace('/\r\n|\n/', PHP_EOL, $expectedOutput), $output);
     }
 
     public function test_user_facing_trace_maps_phel_frames_and_collapses_internal_ones(): void
