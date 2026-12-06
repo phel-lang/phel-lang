@@ -98,7 +98,10 @@ final class Eduction implements IteratorAggregate, EqualsInterface, HashableInte
     {
         $items = $buffer;
         $buffer = [];
-        foreach ($items as $item) {
+        $count = count($items);
+        for ($i = 0; $i < $count; ++$i) {
+            $item = $items[$i];
+            unset($items[$i]);
             yield $item;
         }
     }

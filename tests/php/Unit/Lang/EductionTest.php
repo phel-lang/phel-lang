@@ -7,6 +7,8 @@ namespace PhelTest\Unit\Lang;
 use Phel\Lang\Eduction;
 use Phel\Lang\Reduced;
 use PHPUnit\Framework\TestCase;
+use stdClass;
+use WeakReference;
 
 use function count;
 
@@ -15,14 +17,54 @@ final class EductionTest extends TestCase
     /**
      * Compares the CPU time of two sizes instead of a wall-clock bound, so a
      * loaded machine does not count. 4x the items cost about 4x when the drain
-     * is linear and about 16x when it is quadratic.
+     * is linear and about 16x when it is quadratic. The small size repeats
+     * until it spans 250 ms of CPU time, so a coarse CPU clock (15.6 ms ticks
+     * on Windows) cannot round it to zero, and the large size repeats as often.
      */
     public function test_one_step_that_expands_to_many_items_drains_in_linear_time(): void
     {
-        $small = $this->fastestDrain(25_000);
-        $large = $this->fastestDrain(100_000);
+        $repeats = 0;
+        $start = $this->cpuMicroseconds();
+        do {
+            $this->drain(25_000);
+            ++$repeats;
+            $small = $this->cpuMicroseconds() - $start;
+        } while ($small < 250_000);
+
+        $start = $this->cpuMicroseconds();
+        for ($i = 0; $i < $repeats; ++$i) {
+            $this->drain(100_000);
+        }
+
+        $large = $this->cpuMicroseconds() - $start;
 
         self::assertLessThan(10.0, $large / $small);
+    }
+
+    public function test_a_yielded_item_is_released_while_the_rest_of_its_step_still_drains(): void
+    {
+        $eduction = new Eduction(
+            static fn(callable $rf): callable => static function (mixed ...$args) use ($rf): mixed {
+                if (count($args) < 2) {
+                    return $rf(...$args);
+                }
+
+                $acc = $args[0];
+                for ($i = 0; $i < 3; ++$i) {
+                    $acc = $rf($acc, new stdClass());
+                }
+
+                return $acc;
+            },
+            [1],
+        );
+
+        $items = $eduction->getIterator();
+        $first = WeakReference::create($items->current());
+        $items->next();
+
+        self::assertTrue($items->valid());
+        self::assertNotInstanceOf(stdClass::class, $first->get());
     }
 
     public function test_items_keep_their_order_and_each_step_numbers_its_keys_from_zero(): void
@@ -60,22 +102,14 @@ final class EductionTest extends TestCase
         self::assertSame([[1, 2], [3]], iterator_to_array($eduction, false));
     }
 
-    private function fastestDrain(int $items): float
+    private function drain(int $items): void
     {
-        $fastest = INF;
-        for ($round = 0; $round < 3; ++$round) {
-            $eduction = new Eduction($this->expandTo($items), [1]);
-            $start = $this->cpuMicroseconds();
-            $count = 0;
-            foreach ($eduction as $ignored) {
-                ++$count;
-            }
-
-            $fastest = min($fastest, $this->cpuMicroseconds() - $start);
-            self::assertSame($items, $count);
+        $count = 0;
+        foreach (new Eduction($this->expandTo($items), [1]) as $ignored) {
+            ++$count;
         }
 
-        return (float) max($fastest, 1);
+        self::assertSame($items, $count);
     }
 
     private function cpuMicroseconds(): int
