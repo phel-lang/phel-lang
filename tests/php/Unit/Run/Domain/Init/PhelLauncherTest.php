@@ -8,7 +8,6 @@ use Phel\Run\Domain\Init\PhelLauncher;
 use PHPUnit\Framework\TestCase;
 
 use function escapeshellarg;
-use function str_replace;
 
 use const DIRECTORY_SEPARATOR;
 use const PHP_OS_FAMILY;
@@ -161,7 +160,7 @@ final class PhelLauncherTest extends TestCase
         chmod($bin . '/test', 0755);
 
         try {
-            self::assertSame('php ' . str_replace(DIRECTORY_SEPARATOR, '/', $bin) . '/test', PhelLauncher::fromPharPath($bin . '/test', $bin)->command('/work/app'));
+            self::assertSame('php test', PhelLauncher::fromPharPath($bin . '/test', $bin)->command($bin));
         } finally {
             unlink($bin . '/test');
             rmdir($bin);
