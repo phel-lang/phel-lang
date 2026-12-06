@@ -12,9 +12,11 @@ use Phel\Lang\Collections\Map\PersistentArrayMap;
 use Phel\Lang\Collections\Map\PersistentHashMap;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\SortedMap\PersistentSortedMap;
+use Phel\Lang\Collections\Struct\AbstractPersistentStruct;
 use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
 use Phel\Lang\TypeFactory;
+use Phel\Shared\MungeInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
@@ -314,9 +316,35 @@ final class StructTest extends TestCase
         self::assertSame('x', $s->find(Keyword::create('b')));
         self::assertCount(count(new ReflectionClass($s)->getProperties()), new ReflectionObject($s)->getProperties());
 
-        $copy = $s->put(Keyword::create('a'), 2);
-        self::assertStringNotContainsString('Munge', serialize($copy));
-        self::assertStringNotContainsString('Munge', serialize($s->withMeta(null)));
+    }
+
+    /**
+     * Earlier versions declare the property as a non-null encoder, so a
+     * payload without one would throw a TypeError when they load it.
+     */
+    public function test_serialized_structs_and_their_copies_carry_an_encoder_for_earlier_versions(): void
+    {
+        $s = FakeStruct::fromKVs(Keyword::create('a'), 1, Keyword::create('b'), 'x');
+
+        foreach ([$s, $s->put(Keyword::create('a'), 2), $s->withMeta(Phel::map())] as $struct) {
+            $fields = (array) unserialize(serialize($struct));
+            self::assertInstanceOf(MungeInterface::class, $fields["\0" . AbstractPersistentStruct::class . "\0keyEncoder"]);
+        }
+    }
+
+    public function test_numeric_looking_field_names_iterate_as_keywords(): void
+    {
+        $s = new NumericFieldStruct(1, 2, 3, 4);
+
+        self::assertEquals(
+            [Keyword::create('-1'), 1, Keyword::create('-10'), 2, Keyword::create('-0'), 3, Keyword::create('-007'), 4],
+            $this->toKeyValueList($s),
+        );
+        self::assertSame(2, $s->find(Keyword::create('-10')));
+        self::assertSame(20, $s->put(Keyword::create('-10'), 20)->find(Keyword::create('-10')));
+        self::assertSame(1, $s->_1);
+        self::assertTrue($s->equals(new NumericFieldStruct(1, 2, 3, 4)));
+        self::assertSame($s->hash(), new NumericFieldStruct(1, 2, 3, 4)->hash());
     }
 
     private function toKeyValueList(PersistentMapInterface $struct): array

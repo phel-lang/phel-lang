@@ -41,11 +41,11 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
     protected const array MUTABLE_KEYS = [];
 
     /**
-     * Never read. Payloads serialized before the per-class field table carry
-     * it, and unserializing them must not create a dynamic property. A struct
-     * loaded from one keeps the stale value; its copies drop it.
+     * Never read. Kept, holding one shared encoder, so a serialized struct
+     * keeps the shape earlier versions write and read: an older payload loads
+     * without a dynamic property, and an older runtime can load a newer one.
      */
-    private ?MungeInterface $keyEncoder = null;
+    private MungeInterface $keyEncoder;
 
     public function __construct()
     {
@@ -54,6 +54,7 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
             TypeFactory::getInstance()->getEqualizer(),
             null,
         );
+        $this->keyEncoder = $this->sharedEncoder();
     }
 
     /**
@@ -88,7 +89,6 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
     {
         $newInstance = clone $this;
         $newInstance->meta = $meta;
-        $newInstance->keyEncoder = null;
         return $newInstance;
     }
 
@@ -110,7 +110,6 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
 
         $newInstance = clone $this;
         $newInstance->{$stringKey} = $value;
-        $newInstance->keyEncoder = null;
         return $newInstance;
     }
 
@@ -171,7 +170,7 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
     public function getIterator(): Traversable
     {
         foreach ($this->encodedFields() as $field => $property) {
-            yield Keyword::create($field) => $this->{$property};
+            yield Keyword::create((string) $field) => $this->{$property};
         }
     }
 
@@ -231,22 +230,31 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
 
     private function isField(string $propertyName): bool
     {
-        /** @var array<class-string, array<string, string>> $fieldsByProperty */
+        /** @var array<class-string, array<array-key, array-key>> $fieldsByProperty */
         static $fieldsByProperty = [];
 
         return isset(($fieldsByProperty[static::class] ??= array_flip($this->encodedFields()))[$propertyName]);
     }
 
+    private function sharedEncoder(): Munge
+    {
+        static $encoder = null;
+
+        return $encoder ??= new Munge();
+    }
+
     /**
-     * @return array<string, string> field name => encoded property name
+     * PHP turns a numeric field name such as `-1` into an int key.
+     *
+     * @return array<array-key, string> field name => encoded property name
      */
     private function encodedFields(): array
     {
-        /** @var array<class-string, array<string, string>> $tables */
+        /** @var array<class-string, array<array-key, string>> $tables */
         static $tables = [];
 
         if (!isset($tables[static::class])) {
-            $munge = new Munge();
+            $munge = $this->sharedEncoder();
             $table = [];
             foreach (static::ALLOWED_KEYS as $field) {
                 $table[$field] = $munge->encode($field);
