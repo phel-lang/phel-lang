@@ -48,6 +48,20 @@ final class GithubFormatterTest extends TestCase
         self::assertStringContainsString('file=/project-other/f.phel,', $formatter->format($result));
     }
 
+    public function test_it_prints_a_windows_file_under_the_working_directory_relative_to_it(): void
+    {
+        $formatter = new GithubFormatter('C:\\project');
+        $result = new LintResult([
+            new Diagnostic('phel/a', Diagnostic::SEVERITY_ERROR, 'boom', 'C:\\project\\src\\f.phel', 7, 3, 7, 9),
+            new Diagnostic('phel/a', Diagnostic::SEVERITY_ERROR, 'boom', 'C:\\project-other\\f.phel', 7, 3, 7, 9),
+        ]);
+
+        $out = $formatter->format($result);
+
+        self::assertStringContainsString('file=src/f.phel,', $out);
+        self::assertStringContainsString('file=C%3A\\project-other\\f.phel,', $out);
+    }
+
     public function test_it_maps_warning_severity_to_warning_level(): void
     {
         $formatter = new GithubFormatter();

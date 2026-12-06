@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Phel\Command\Domain\Exceptions;
 
+use Phel\Shared\PathContainment;
+
 use function realpath;
 use function str_starts_with;
 
@@ -57,9 +59,6 @@ final readonly class InternalPathDetector
             $directory = $resolvedDirectory;
         }
 
-        // A PHAR stream path always uses `/`, whatever the host separator is.
-        $normalizedDirectory = rtrim(str_replace('\\', '/', $directory), '/') . '/';
-
-        return str_starts_with(str_replace('\\', '/', $file), $normalizedDirectory);
+        return PathContainment::isUnder($file, $directory);
     }
 }

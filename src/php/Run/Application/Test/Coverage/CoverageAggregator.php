@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Phel\Run\Application\Test\Coverage;
 
 use Phel\Shared\Facade\CommandFacadeInterface;
+use Phel\Shared\PathContainment;
 
 use function array_key_exists;
 use function array_keys;
 use function ksort;
 use function realpath;
 use function sort;
-use function str_starts_with;
 
 /**
  * Turns raw PHP line coverage into per-`.phel`-file coverage by mapping each
@@ -183,7 +183,7 @@ final readonly class CoverageAggregator
     {
         $real = realpath($phelFile);
         $candidate = $real === false ? $phelFile : $real;
-        return array_any($normalizedDirs, static fn(string $dir): bool => str_starts_with($candidate, $dir));
+        return array_any($normalizedDirs, static fn(string $dir): bool => PathContainment::isUnder($candidate, $dir));
     }
 
     /**

@@ -32,6 +32,22 @@ final class InstallDocsPathTest extends TestCase
         );
     }
 
+    public function test_a_windows_vendor_install_names_the_path_from_the_project(): void
+    {
+        self::assertSame(
+            'The full table is in vendor/phel-lang/phel-lang/docs/migration/deprecated-surface.md.',
+            InstallDocsPath::rewrite(self::TEXT, 'C:\\app', 'C:\\app\\vendor\\phel-lang\\phel-lang'),
+        );
+    }
+
+    public function test_a_windows_install_in_a_sibling_directory_is_named_absolutely(): void
+    {
+        self::assertSame(
+            'The full table is in C:\\app-other/docs/migration/deprecated-surface.md.',
+            InstallDocsPath::rewrite(self::TEXT, 'C:\\app', 'C:\\app-other'),
+        );
+    }
+
     public function test_the_phar_keeps_the_path(): void
     {
         self::assertSame(self::TEXT, InstallDocsPath::rewrite(self::TEXT, '/app', 'phar:///usr/bin/phel.phar'));

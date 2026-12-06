@@ -55,4 +55,28 @@ final class MissingRequireReporterTest extends TestCase
         self::assertSame(2, $error->getNestedException()->getStartLocation()?->getLine());
         self::assertNull($error->getNestedException()->getRelatedLocationNote());
     }
+
+    public function test_the_search_note_names_windows_directories_under_the_working_directory_relative_to_it(): void
+    {
+        $cwd = str_replace('/', '\\', (string) getcwd());
+        $file = (string) tempnam(sys_get_temp_dir(), 'phel-missing-ns');
+        file_put_contents($file, "(ns app.util\n  (:require app.helpers :as h))\n");
+
+        try {
+            $error = new MissingRequireReporter(new CompilerFacade())->error(
+                'Cannot find namespace',
+                'app.helpers',
+                $file,
+                [$cwd . '\\src\\phel', $cwd . '-other\\src'],
+            );
+        } finally {
+            unlink($file);
+        }
+
+        self::assertInstanceOf(CompilerException::class, $error);
+        self::assertSame(
+            'searched: src/phel, ' . $cwd . '-other\\src',
+            $error->getNestedException()->getRelatedLocationNote(),
+        );
+    }
 }

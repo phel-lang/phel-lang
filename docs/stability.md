@@ -104,6 +104,7 @@ These Shared and Lang classes are internal despite their namespace:
 - `Phel\Shared\StandardError`
 - `Phel\Shared\EnvVar`
 - `Phel\Shared\FloatFormatter`
+- `Phel\Shared\PathContainment`
 - `Phel\Shared\Exceptions\SourceMappedErrorHandler`
 - `Phel\Lang\RegexDelimiter`
 - `Phel\Lang\Collections\LinkedList\ReleaseAnchorList`

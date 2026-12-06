@@ -15,6 +15,7 @@ use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\Munge;
 use Phel\Shared\Parser\Node\NodeInterface;
 use Phel\Shared\Parser\Node\TriviaNodeInterface;
+use Phel\Shared\PathContainment;
 use RuntimeException;
 use Throwable;
 
@@ -22,10 +23,6 @@ use function file_get_contents;
 use function getcwd;
 use function implode;
 use function is_file;
-use function rtrim;
-use function str_starts_with;
-use function strlen;
-use function substr;
 
 /**
  * Builds the error for a require that resolves to nothing. It points at the
@@ -126,12 +123,10 @@ final readonly class MissingRequireReporter
         }
 
         $cwd = getcwd();
-        $prefix = $cwd === false ? null : rtrim($cwd, '/') . '/';
         $shown = [];
         foreach ($directories as $directory) {
-            $shown[] = $prefix !== null && str_starts_with($directory, $prefix)
-                ? substr($directory, strlen($prefix))
-                : $directory;
+            $relative = $cwd === false ? null : PathContainment::relativeTo($directory, $cwd);
+            $shown[] = $relative === null || $relative === '' ? $directory : $relative;
         }
 
         return 'searched: ' . implode(', ', $shown);

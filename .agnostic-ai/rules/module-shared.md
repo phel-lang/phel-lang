@@ -57,6 +57,7 @@ Leaf contract layer: facade interfaces, constants, cross-module value objects, p
 | `NoColor` | `followOutput()` lets the console's own decoration decision override `NO_COLOR` (set by `ConsoleBootstrap`) |
 | `Lint/LintRuleExplainerInterface` | lets Run's `phel explain` use Lint's catalog (Lint already depends on Run) |
 | `DeprecationResolver` | shared by Api's `SymbolExtractor` and Lint's `discouraged-var`. The compiler's `DeprecatedDefinitionWarner` keeps its own reading on purpose: it warns on any truthy value |
+| `PathContainment` | the one "is this file under this directory" check (`isUnder()`, `relativeTo()`). String only: callers resolve real paths first. `\` is a separator on every OS; Windows also compares case-insensitively and drops `\\?\`. A bare `str_starts_with($file, $root . '/')` misses every Windows path |
 
 ## Subdirectory rules
 

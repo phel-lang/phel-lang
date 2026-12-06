@@ -37,6 +37,7 @@ use Phel\Shared\LoadedSourceLocator;
 use Phel\Shared\NoColor;
 use Phel\Shared\NumericOption;
 use Phel\Shared\OptimizationLevel;
+use Phel\Shared\PathContainment;
 use Phel\Shared\PhelProjectDirectory;
 use Phel\Shared\Process\CpuCountDetector;
 use Phel\Shared\SourceMap\SupersededSourceMaps;
@@ -239,6 +240,7 @@ final readonly class PublicApiSurface
             EnvVar::class,
             FloatFormatter::class,
             NumericOption::class,
+            PathContainment::class,
             SourceMappedErrorHandler::class,
             RegexDelimiter::class,
             ReleaseAnchorList::class,

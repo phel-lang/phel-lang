@@ -7,15 +7,12 @@ namespace Phel\Lint\Application\Formatter;
 use Phel\Lint\Domain\DiagnosticFormatterInterface;
 use Phel\Lint\Transfer\LintResult;
 use Phel\Shared\Api\Diagnostic;
+use Phel\Shared\PathContainment;
 
 use function getcwd;
 use function realpath;
-use function rtrim;
 use function sprintf;
 use function str_replace;
-use function str_starts_with;
-use function strlen;
-use function substr;
 
 /**
  * Emits the GitHub Actions workflow-command annotation format:
@@ -85,9 +82,9 @@ final readonly class GithubFormatter implements DiagnosticFormatterInterface
                 continue;
             }
 
-            $prefix = rtrim($directory, '/') . '/';
-            if (str_starts_with($path, $prefix)) {
-                return substr($path, strlen($prefix));
+            $relative = PathContainment::relativeTo($path, $directory);
+            if ($relative !== null && $relative !== '') {
+                return $relative;
             }
         }
 

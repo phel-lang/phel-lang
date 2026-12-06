@@ -9,6 +9,7 @@ use Phel\Mutate\Domain\MutationPlan;
 use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\Facade\RunFacadeInterface;
 use Phel\Shared\NamespaceInformation;
+use Phel\Shared\PathContainment;
 use Phel\Shared\Process\GitChangedFiles;
 use Phel\Shared\Process\GitUnavailableException;
 use Phel\Shared\ScalarCoercion;
@@ -27,7 +28,6 @@ use function is_file;
 use function realpath;
 use function sort;
 use function str_contains;
-use function str_starts_with;
 
 /**
  * Turns the options into what the run needs: which `.phel` files to
@@ -107,7 +107,7 @@ final readonly class MutationPlanner
         $namespaces = [];
         foreach ($infos as $info) {
             foreach ($testRoots as $root) {
-                if (str_starts_with($info->getFile(), $root . '/')) {
+                if (PathContainment::isUnder($info->getFile(), $root)) {
                     $namespaces[] = $info->getNamespace();
                     break;
                 }
