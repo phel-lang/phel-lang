@@ -160,7 +160,7 @@
                 (let [sliced (php/array_slice xs 1)]
                   (if (php/empty sliced)
                     nil
-                    (if (php/array_is_list xs) (Phel/vector sliced) sliced)))
+                    (if (php/array_is_list xs) (Phel/vector sliced) (php/array_values sliced))))
                 (if (php/instanceof xs PersistentHashSetInterface)
                   (next-of-set xs)
                   (if (php/instanceof xs PersistentMapInterface)
@@ -200,11 +200,13 @@ A lazily consumed source with no indexed access of its own (an `eduction` pipeli
    :example "(first [1 2 3]) ; => 1"}
   (fn [xs]
     (if (php/instanceof xs FirstInterface)         (.first xs)
-        (if (php/instanceof xs PersistentMapInterface) (first-map-entry xs)
-            (if (php/is_string xs)                      (first-of-string xs)
-                (if (php/instanceof xs PersistentHashSetInterface) (first-of-set xs)
-                    (if (php/instanceof xs Traversable) (Seq/first xs)
-                        (php/aget xs 0))))))))
+        (if (php/is_array xs)                          (let [k (php/array_key_first xs)]
+                                                         (if (php/=== k nil) nil (php/aget xs k)))
+            (if (php/instanceof xs PersistentMapInterface) (first-map-entry xs)
+                (if (php/is_string xs)                      (first-of-string xs)
+                    (if (php/instanceof xs PersistentHashSetInterface) (first-of-set xs)
+                        (if (php/instanceof xs Traversable) (Seq/first xs)
+                            (php/aget xs 0)))))))))
 
 (def concat1
   {:private true
