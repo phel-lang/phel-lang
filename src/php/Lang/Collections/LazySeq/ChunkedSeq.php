@@ -117,18 +117,7 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
             return null;
         }
 
-        $chunkValues = array_slice($array, 0, $chunkSize);
-        $chunk = new Chunk($chunkValues);
-
-        $remaining = array_slice($array, $chunkSize);
-
-        $thunk = $remaining === []
-            ? null
-            : new MemoizedThunk(
-                static fn(): ?ChunkedSeq => self::fromArray($hasher, $equalizer, $remaining, $chunkSize),
-            );
-
-        return new self($hasher, $equalizer, $chunk, $thunk, $meta);
+        return self::fromArrayAt($hasher, $equalizer, $array, 0, $chunkSize, $meta);
     }
 
     public function isRealized(): bool
@@ -366,6 +355,34 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
     public function equals(mixed $other): bool
     {
         return SequentialEquality::equals($this, $other, $this->equalizer);
+    }
+
+    /**
+     * @template TValue
+     *
+     * @param array<int, TValue>                        $array
+     * @param PersistentMapInterface<mixed, mixed>|null $meta
+     *
+     * @return ChunkedSeq<TValue>
+     */
+    private static function fromArrayAt(
+        HasherInterface $hasher,
+        EqualizerInterface $equalizer,
+        array $array,
+        int $offset,
+        int $chunkSize,
+        ?PersistentMapInterface $meta = null,
+    ): self {
+        $chunk = new Chunk(array_slice($array, $offset, $chunkSize));
+        $next = $offset + $chunkSize;
+
+        $thunk = $next >= count($array)
+            ? null
+            : new MemoizedThunk(
+                static fn(): ChunkedSeq => self::fromArrayAt($hasher, $equalizer, $array, $next, $chunkSize),
+            );
+
+        return new self($hasher, $equalizer, $chunk, $thunk, $meta);
     }
 
     /**

@@ -402,20 +402,8 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
             return null;
         }
 
-        $first = array_shift($array);
-
         /** @var self<TValue> $result */
-        $result = new self(
-            $hasher,
-            $equalizer,
-            static fn(): Cons => new Cons(
-                $hasher,
-                $equalizer,
-                $first,
-                new self($hasher, $equalizer, static fn(): ?LazySeq => self::fromArray($hasher, $equalizer, $array)),
-            ),
-            $meta,
-        );
+        $result = self::fromListAt($hasher, $equalizer, array_is_list($array) ? $array : array_values($array), 0, $meta);
 
         return $result;
     }
@@ -734,6 +722,45 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
     public function equals(mixed $other): bool
     {
         return SequentialEquality::equals($this, $other, $this->equalizer);
+    }
+
+    /**
+     * @template TValue
+     *
+     * @param list<TValue>                              $list
+     * @param PersistentMapInterface<mixed, mixed>|null $meta
+     *
+     * @return self<TValue>|null
+     */
+    private static function fromListAt(
+        HasherInterface $hasher,
+        EqualizerInterface $equalizer,
+        array $list,
+        int $offset,
+        ?PersistentMapInterface $meta = null,
+    ): ?self {
+        if ($offset >= count($list)) {
+            return null;
+        }
+
+        /** @var self<TValue> $result */
+        $result = new self(
+            $hasher,
+            $equalizer,
+            static fn(): Cons => new Cons(
+                $hasher,
+                $equalizer,
+                $list[$offset],
+                new self(
+                    $hasher,
+                    $equalizer,
+                    static fn(): ?LazySeq => self::fromListAt($hasher, $equalizer, $list, $offset + 1),
+                ),
+            ),
+            $meta,
+        );
+
+        return $result;
     }
 
     /**

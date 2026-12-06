@@ -14,6 +14,8 @@ use PhelTest\Unit\Lang\Collections\SimpleEqualizer;
 use PHPUnit\Framework\TestCase;
 
 use function array_slice;
+use function count;
+use function sprintf;
 
 final class ChunkedSeqTest extends TestCase
 {
@@ -166,6 +168,67 @@ final class ChunkedSeqTest extends TestCase
         }
 
         $this->assertSame($array, $result);
+    }
+
+    public function test_from_array_reads_an_array_with_gaps_by_position(): void
+    {
+        $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, [5 => 'a', 2 => 'b', 9 => 'c', 100 => 'd', 3 => 'e'], 2);
+
+        $this->assertSame(['a', 'b', 'c', 'd', 'e'], $chunkedSeq->toArray());
+        $this->assertSame('c', $chunkedSeq->cdr()?->cdr()?->first());
+    }
+
+    public function test_from_array_keeps_the_chunk_sizes_and_meta_on_the_head(): void
+    {
+        $meta = TypeFactory::getInstance()->persistentMapFromKVs('a', 1);
+        $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, range(1, 7), 3, $meta);
+
+        $chunkedSeq->toArray();
+
+        $chunks = [];
+        $nextChunk = null;
+        for ($seq = $chunkedSeq; $seq instanceof ChunkedSeq; $seq = $step[1]) {
+            $step = $seq->realizedStep();
+            self::assertIsArray($step);
+            $chunks[] = $step[0];
+            $nextChunk ??= $step[1];
+        }
+
+        $this->assertSame([[1, 2, 3], [4, 5, 6], [7]], $chunks);
+        $this->assertSame($meta, $chunkedSeq->getMeta());
+        $this->assertInstanceOf(ChunkedSeq::class, $nextChunk);
+        $this->assertNull($nextChunk->getMeta());
+    }
+
+    public function test_from_array_builds_no_chunk_before_it_is_read(): void
+    {
+        $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, range(1, 6), 3);
+
+        $this->assertSame([[1, 2, 3], false], $chunkedSeq->realizedStep());
+
+        $lastOfChunk = $chunkedSeq->cdr()?->cdr();
+        $this->assertInstanceOf(ChunkedSeq::class, $lastOfChunk);
+        $this->assertSame(3, $lastOfChunk->first());
+        $this->assertSame([[3], false], $lastOfChunk->realizedStep());
+
+        $this->assertSame(4, $lastOfChunk->cdr()?->first());
+        $this->assertInstanceOf(ChunkedSeq::class, $chunkedSeq->realizedStep()[1] ?? null);
+    }
+
+    /**
+     * A chunk that copies the rest of the array costs four times more in a seq four times longer. One-element chunks
+     * make every step build one. The fastest median of short segments ignores the pauses of a loaded runner.
+     */
+    public function test_from_array_step_cost_does_not_grow_with_length(): void
+    {
+        $short = PHP_INT_MAX;
+        $long = PHP_INT_MAX;
+        for ($round = 0; $round < 3; ++$round) {
+            $short = min($short, $this->medianSegmentTime(10_000));
+            $long = min($long, $this->medianSegmentTime(40_000));
+        }
+
+        $this->assertLessThan(3 * $short, $long, sprintf('500 steps took %d ns at 10,000, %d ns at 40,000', $short, $long));
     }
 
     public function test_empty_array_returns_null(): void
@@ -509,5 +572,25 @@ final class ChunkedSeqTest extends TestCase
         }
 
         $this->assertSame(99_999, $conses[99_999]->first());
+    }
+
+    private function medianSegmentTime(int $size): int
+    {
+        $segments = [];
+        $seq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, range(1, $size), 1);
+        $steps = 0;
+        $start = hrtime(true);
+        while ($seq !== null) {
+            $seq = $seq->cdr();
+            if (++$steps % 500 === 0) {
+                $now = hrtime(true);
+                $segments[] = $now - $start;
+                $start = $now;
+            }
+        }
+
+        sort($segments);
+
+        return $segments[intdiv(count($segments), 2)];
     }
 }

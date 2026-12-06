@@ -19,6 +19,7 @@ use PhelTest\Unit\Lang\Collections\ModuloHasher;
 use PhelTest\Unit\Lang\Collections\SimpleEqualizer;
 use PHPUnit\Framework\TestCase;
 
+use function count;
 use function iterator_to_array;
 use function sprintf;
 
@@ -124,6 +125,54 @@ final class LazySeqTest extends TestCase
 
         $this->assertSame(1, $lazySeq->first());
         $this->assertSame([1, 2, 3, 4, 5], $lazySeq->toArray());
+    }
+
+    public function test_from_array_reads_a_non_list_array_by_position(): void
+    {
+        $lazySeq = LazySeq::fromArray($this->hasher, $this->equalizer, ['x' => 1, 7 => 2, 'y' => 3, 0 => 4]);
+
+        self::assertSame([1, 2, 3, 4], $lazySeq->toArray());
+        self::assertSame(2, $lazySeq->cdr()?->first());
+    }
+
+    public function test_from_array_ends_with_an_empty_seq_before_null(): void
+    {
+        $last = LazySeq::fromArray($this->hasher, $this->equalizer, [1])?->cdr();
+
+        self::assertInstanceOf(LazySeq::class, $last);
+        self::assertNull($last->first());
+        self::assertNull($last->cdr());
+    }
+
+    public function test_from_array_realizes_no_node_before_it_is_read(): void
+    {
+        $meta = TypeFactory::getInstance()->persistentMapFromKVs('k', 'v');
+        $lazySeq = LazySeq::fromArray($this->hasher, $this->equalizer, [1, 2, 3], $meta);
+
+        self::assertFalse($lazySeq->isRealized());
+        self::assertSame(1, $lazySeq->first());
+
+        $rest = $lazySeq->cdr();
+        self::assertInstanceOf(LazySeq::class, $rest);
+        self::assertFalse($rest->isRealized());
+        self::assertSame($meta, $lazySeq->getMeta());
+        self::assertNull($rest->getMeta());
+    }
+
+    /**
+     * A step that copies the rest of the array costs four times more in a seq four times longer. The fastest median of
+     * short segments ignores the pauses of a loaded runner, which a total time does not.
+     */
+    public function test_from_array_step_cost_does_not_grow_with_length(): void
+    {
+        $short = PHP_INT_MAX;
+        $long = PHP_INT_MAX;
+        for ($round = 0; $round < 3; ++$round) {
+            $short = min($short, $this->medianSegmentTime(10_000));
+            $long = min($long, $this->medianSegmentTime(40_000));
+        }
+
+        self::assertLessThan(3 * $short, $long, sprintf('500 steps took %d ns at 10,000, %d ns at 40,000', $short, $long));
     }
 
     public function test_creates_from_empty_array(): void
@@ -715,5 +764,25 @@ final class LazySeqTest extends TestCase
 
         self::assertSame([], $lazySeq->toArray());
         self::assertNull($lazySeq->first());
+    }
+
+    private function medianSegmentTime(int $size): int
+    {
+        $segments = [];
+        $seq = LazySeq::fromArray($this->hasher, $this->equalizer, range(1, $size));
+        $steps = 0;
+        $start = hrtime(true);
+        while ($seq !== null) {
+            $seq = $seq->cdr();
+            if (++$steps % 500 === 0) {
+                $now = hrtime(true);
+                $segments[] = $now - $start;
+                $start = $now;
+            }
+        }
+
+        sort($segments);
+
+        return $segments[intdiv(count($segments), 2)];
     }
 }
