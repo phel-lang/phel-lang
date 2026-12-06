@@ -12,8 +12,6 @@ use Phel\Lang\TypeInterface;
 use Phel\Lint\Application\LoadedFormsReader;
 use Phel\Lint\Application\SourceReader;
 use Phel\Shared\Printer\Printer;
-use PHPUnit\Framework\Attributes\PreserveGlobalState;
-use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
 use function array_map;
@@ -43,8 +41,6 @@ final class LoadedFormsReaderTest extends TestCase
         $this->removeDir($this->dir);
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_reads_nested_loads_into_the_same_namespace(): void
     {
         $this->write('app.phel', "(ns app)\n(load \"app/one\")");
@@ -57,8 +53,6 @@ final class LoadedFormsReaderTest extends TestCase
         );
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_returns_null_when_a_loaded_file_switches_namespace(): void
     {
         $this->write('app.phel', "(ns app)\n(load \"app/one\")");
@@ -67,8 +61,6 @@ final class LoadedFormsReaderTest extends TestCase
         self::assertNull($this->readLoaded('app.phel'));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_ignores_loads_after_the_file_switches_namespace(): void
     {
         $this->write('app.phel', "(ns app)\n(load \"app/one\")\n(in-ns other)\n(load \"app/nowhere\")");
@@ -77,8 +69,6 @@ final class LoadedFormsReaderTest extends TestCase
         self::assertSame(['(def one 1)'], $this->printed($this->readLoaded('app.phel')));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_follows_a_load_inside_a_set_literal(): void
     {
         $this->write('app.phel', "(ns app)\n#{(load \"app/one\")}");
@@ -87,8 +77,6 @@ final class LoadedFormsReaderTest extends TestCase
         self::assertSame(['(def one 1)'], $this->printed($this->readLoaded('app.phel')));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_returns_null_when_a_loaded_file_switches_namespace_by_string(): void
     {
         $this->write('app.phel', "(ns app)\n(load \"app/one\")");
@@ -97,8 +85,6 @@ final class LoadedFormsReaderTest extends TestCase
         self::assertNull($this->readLoaded('app.phel'));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_ignores_quoted_and_qualified_load_forms(): void
     {
         $this->write('app.phel', "(ns app)\n'(load \"app/nowhere\")\n(other/load \"app/nowhere\")");
@@ -106,8 +92,6 @@ final class LoadedFormsReaderTest extends TestCase
         self::assertSame([], $this->readLoaded('app.phel'));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_prefers_the_bare_path_next_to_the_caller_as_the_runtime_does(): void
     {
         mkdir($this->dir . '/app/app');
@@ -118,8 +102,6 @@ final class LoadedFormsReaderTest extends TestCase
         self::assertSame(['(def bare 1)'], $this->printed($this->readLoaded('app/main.phel')));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_returns_null_for_a_computed_load_path(): void
     {
         $this->write('app.phel', "(ns app)\n(load (str \"app/\" \"one\"))");
@@ -127,8 +109,6 @@ final class LoadedFormsReaderTest extends TestCase
         self::assertNull($this->readLoaded('app.phel'));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_returns_null_for_a_missing_load_target(): void
     {
         $this->write('app.phel', "(ns app)\n(load \"app/nowhere\")");
@@ -136,8 +116,6 @@ final class LoadedFormsReaderTest extends TestCase
         self::assertNull($this->readLoaded('app.phel'));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_returns_nothing_for_a_file_without_namespace(): void
     {
         $this->write('script.phel', '(load "app/nowhere")');

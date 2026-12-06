@@ -8,8 +8,6 @@ use Phel\Lint\Application\Rule\UnknownClassRule;
 use Phel\Shared\Api\Diagnostic;
 use Phel\Shared\Exceptions\Hint\ClassNotFoundHint;
 use Phel\Shared\LintRuleCodes;
-use PHPUnit\Framework\Attributes\PreserveGlobalState;
-use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 
 use function array_map;
 
@@ -33,8 +31,6 @@ final class UnknownClassRuleTest extends RuleTestCase
         self::assertCount(1, $diagnostics);
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_a_java_class_call_with_its_phel_replacement(): void
     {
         $diagnostics = $this->rule()->apply($this->buildAnalysis("(ns app)\n(Integer/parseInt \"3\")\n"));
@@ -48,8 +44,6 @@ final class UnknownClassRuleTest extends RuleTestCase
         self::assertSame(2, $diagnostics[0]->startLine);
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_any_class_that_cannot_be_autoloaded(): void
     {
         $diagnostics = $this->rule()->apply($this->buildAnalysis("(ns app)\n(Foo.Bar/baz 1)\n(\\Missing/thing)\n"));
@@ -60,8 +54,6 @@ final class UnknownClassRuleTest extends RuleTestCase
         );
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_resolves_use_aliases_and_skips_loadable_classes(): void
     {
         $source = <<<'PHEL'
@@ -76,8 +68,6 @@ final class UnknownClassRuleTest extends RuleTestCase
         self::assertSame([], $this->rule()->apply($this->buildAnalysis($source)));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_skips_phel_namespaces_declared_classes_and_quoted_forms(): void
     {
         $source = <<<'PHEL'
@@ -93,8 +83,6 @@ final class UnknownClassRuleTest extends RuleTestCase
         self::assertSame([], $this->rule()->apply($this->buildAnalysis($source)));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_a_fully_qualified_class_with_lowercase_namespace_segments(): void
     {
         $diagnostics = $this->rule()->apply($this->buildAnalysis("(ns app)\n(\\vendor\\pkg\\Missing/run)\n(vendor.pkg/run)\n"));
@@ -110,8 +98,6 @@ final class UnknownClassRuleTest extends RuleTestCase
      * compiles `(MyApp.Util/run)` as a PHP static call, so the warning is
      * what the runtime would say.
      */
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_skips_a_required_namespace_that_starts_with_an_uppercase_letter(): void
     {
         $source = <<<'PHEL'
@@ -127,8 +113,6 @@ final class UnknownClassRuleTest extends RuleTestCase
      * The reader expands a syntax quote into `(quote Integer/parseInt)`, so a
      * macro template is quoted data the walker already skips.
      */
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_skips_a_class_call_inside_a_syntax_quote(): void
     {
         $source = <<<'PHEL'
@@ -139,8 +123,6 @@ final class UnknownClassRuleTest extends RuleTestCase
         self::assertSame([], $this->rule()->apply($this->buildAnalysis($source)));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_resolves_a_top_level_use_in_a_file_opened_with_in_ns(): void
     {
         $source = <<<'PHEL'
