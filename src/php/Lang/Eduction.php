@@ -8,7 +8,6 @@ use Generator;
 use IteratorAggregate;
 use Phel\Lang\Collections\SequentialEquality;
 
-use function array_shift;
 use function count;
 
 /**
@@ -97,8 +96,10 @@ final class Eduction implements IteratorAggregate, EqualsInterface, HashableInte
      */
     private function drain(array &$buffer): Generator
     {
-        while ($buffer !== []) {
-            yield array_shift($buffer);
+        $items = $buffer;
+        $buffer = [];
+        foreach ($items as $item) {
+            yield $item;
         }
     }
 }

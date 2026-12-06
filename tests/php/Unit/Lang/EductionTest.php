@@ -1,0 +1,152 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PhelTest\Unit\Lang;
+
+use Phel\Lang\Eduction;
+use Phel\Lang\Reduced;
+use PHPUnit\Framework\TestCase;
+
+use function count;
+
+final class EductionTest extends TestCase
+{
+    public function test_one_step_that_expands_to_many_items_drains_in_linear_time(): void
+    {
+        $eduction = new Eduction(self::expandTo(50_000), [1]);
+
+        $start = hrtime(true);
+        $count = 0;
+        foreach ($eduction as $ignored) {
+            ++$count;
+        }
+
+        $seconds = (hrtime(true) - $start) / 1e9;
+
+        self::assertSame(50_000, $count);
+        self::assertLessThan(1.0, $seconds);
+    }
+
+    public function test_items_keep_their_order_and_each_step_numbers_its_keys_from_zero(): void
+    {
+        $eduction = new Eduction(self::expandTo(2), ['a', 'b']);
+
+        $pairs = [];
+        foreach ($eduction as $key => $value) {
+            $pairs[] = [$key, $value];
+        }
+
+        self::assertSame([[0, 'a1'], [1, 'a2'], [0, 'b1'], [1, 'b2']], $pairs);
+    }
+
+    public function test_reduced_stops_reading_the_source_after_yielding_what_the_step_buffered(): void
+    {
+        $read = [];
+        $source = (static function () use (&$read): iterable {
+            foreach (['a', 'b', 'c'] as $x) {
+                $read[] = $x;
+                yield $x;
+            }
+        })();
+
+        $eduction = new Eduction(self::compose(self::expandTo(2), self::takeItems(3)), $source);
+
+        self::assertSame(['a1', 'a2', 'b1'], iterator_to_array($eduction, false));
+        self::assertSame(['a', 'b'], $read);
+    }
+
+    public function test_completion_step_items_are_yielded_last(): void
+    {
+        $eduction = new Eduction(self::pairUp(), [1, 2, 3]);
+
+        self::assertSame([[1, 2], [3]], iterator_to_array($eduction, false));
+    }
+
+    /**
+     * @return callable(callable): callable
+     */
+    private static function expandTo(int $n): callable
+    {
+        return static fn(callable $rf): callable => static function (mixed ...$args) use ($rf, $n): mixed {
+            if (count($args) < 2) {
+                return $rf(...$args);
+            }
+
+            $acc = $args[0];
+            for ($i = 1; $i <= $n; ++$i) {
+                $acc = $rf($acc, $args[1] . $i);
+                if ($acc instanceof Reduced) {
+                    return $acc;
+                }
+            }
+
+            return $acc;
+        };
+    }
+
+    /**
+     * @return callable(callable): callable
+     */
+    private static function takeItems(int $n): callable
+    {
+        return static function (callable $rf) use ($n): callable {
+            $left = $n;
+
+            return static function (mixed ...$args) use ($rf, &$left): mixed {
+                if (count($args) < 2) {
+                    return $rf(...$args);
+                }
+
+                $acc = $rf($args[0], $args[1]);
+                --$left;
+
+                return $left <= 0 ? new Reduced($acc) : $acc;
+            };
+        };
+    }
+
+    /**
+     * @return callable(callable): callable
+     */
+    private static function pairUp(): callable
+    {
+        return static function (callable $rf): callable {
+            $pending = [];
+
+            return static function (mixed ...$args) use ($rf, &$pending): mixed {
+                if ($args === []) {
+                    return $rf();
+                }
+
+                if (count($args) === 1) {
+                    $acc = $args[0];
+                    if ($pending !== []) {
+                        $acc = $rf($acc, $pending);
+                        $pending = [];
+                    }
+
+                    return $rf($acc);
+                }
+
+                $pending[] = $args[1];
+                if (count($pending) < 2) {
+                    return $args[0];
+                }
+
+                $pair = $pending;
+                $pending = [];
+
+                return $rf($args[0], $pair);
+            };
+        };
+    }
+
+    /**
+     * @return callable(callable): callable
+     */
+    private static function compose(callable $outer, callable $inner): callable
+    {
+        return static fn(callable $rf): callable => $outer($inner($rf));
+    }
+}
