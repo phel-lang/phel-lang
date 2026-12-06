@@ -23,6 +23,17 @@ runs in workers. The async concurrency tests check the order in which tasks
 start and end, not the wall clock, so they run in the same pass.
 `composer test-core:serial` keeps the one-process path.
 
+Tests tagged `^:slow` build collections of hundreds of thousands of elements to
+guard release and stack-depth limits. They run in the normal suites, but under
+coverage they cost minutes, so the Phel mutation job passes
+`phel mutate --exclude=slow`. The 14 tagged tests took 247 s of a 540 s xdebug
+baseline in Docker (December 2026, #4113). Tag a new test only when it is that
+heavy under coverage, since the mutation job then never runs it against a mutant.
+
+The job collects coverage with pcov. On PHP 8.6 the only Xdebug is the 3.6
+preview, and its per-test coverage made the baseline about 3x slower than pcov
+with the same test-to-line map (#4113).
+
 ## Where the time goes
 
 - **`unit` is already fast** (~1 ms/test). Leave it alone.
