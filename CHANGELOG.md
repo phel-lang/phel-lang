@@ -113,7 +113,7 @@ PHP API:
 - A warm `phel run` or `phel test` skips rescanning source directories, and a file without `ns` no longer forces a full reread (about 2x faster). (#3699 #3629)
 - `case` with keyword statement arms dispatches about 6.5x faster. Literal arms still match big numbers and keywords read from cached data by value, at about 5% extra cost in keyword dispatch. (#3884)
 - Built code reuses core function values, and repeated arithmetic operands and methods on caught exceptions skip redundant type checks: a `for` that filters integers with `even?` takes about 9.5% less time. (#3885)
-- `for` with `:reduce` runs its body without building a closure per element: summing 2000 ints is about 4x faster, and `into` onto a list takes about 10% less time. (#4076)
+- `for` with `:reduce` runs its body without a closure per element unless the body's last form is a macro call, `try` or `loop`: `into` onto a list takes about 28% less time in the CI benchmark, and a local run on a loaded machine summed 2000 ints about 4x faster. Such an inline body now writes to an outer PHP array the way `dofor` does, so `(php/apush arr x)` in the body is visible after the loop; a body that still needs the closure writes to a copy, as before. (#4076)
 
 ### Fixed
 

@@ -328,9 +328,8 @@ Returns the new value after the swap."
 ;; `:reduce` stores what the body returns in its cell. Pushing the store into
 ;; the tails of `let`, `do` and `if` keeps the body in statement position,
 ;; which the emitter compiles inline. A tail that compiles to a closure as a
-;; value (`try`, `loop`, `foreach` or a macro call) gets the original
-;; expansion instead: binding such a tail to the cell measured about 10% slower
-;; than the original expansion, which needs one closure as well.
+;; value (`try`, `loop`, `foreach` or a macro call) keeps the original
+;; expansion, since it needs a closure either way.
 (declare for-reduce-store-body)
 
 (defn- for-reduce-macro-head?
