@@ -44,14 +44,15 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
 
     /**
      * Set while a seq built by {@see self::fromGenerator()} has not pulled its
-     * first chunk: the generator, or for a `withMeta` copy the seq that holds
-     * it, so the generator is read once. `true` while that pull runs. If the
-     * pull threw, a text naming the error, for the `RuntimeException` every
-     * later read throws: the error itself would tie the seq to its trace.
+     * first chunk: the generator, or the anchor that holds it, or for a
+     * `withMeta` copy the seq that holds it, so the generator is read once.
+     * `true` while that pull runs. If the pull threw, a text naming the error,
+     * for the `RuntimeException` every later read throws: the error itself
+     * would tie the seq to its trace.
      *
-     * @var ChunkedSeq<T>|Generator<int, T>|string|true|null
+     * @var ChunkedSeq<T>|Generator<int, T>|GeneratorReleaseAnchor|string|true|null
      */
-    private Generator|self|string|true|null $pending = null;
+    private Generator|self|GeneratorReleaseAnchor|string|true|null $pending = null;
 
     private int $pendingChunkSize = 0;
 
@@ -92,6 +93,9 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
         $seq = new self($hasher, $equalizer, $empty, null, $meta);
         $seq->pending = $generator;
         $seq->pendingChunkSize = $chunkSize;
+        if (--GeneratorReleaseAnchor::$untilAnchor === 0) {
+            $seq->pending = GeneratorReleaseAnchor::hold($generator);
+        }
 
         return $seq;
     }
@@ -467,6 +471,15 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
             $this->pending = null;
             $this->chunk = $pending->chunk;
             $this->thunk = $pending->thunk;
+
+            return;
+        }
+
+        if ($pending instanceof GeneratorReleaseAnchor) {
+            /** @var Generator<int, T> $generator the anchor holds the generator this seq was built from */
+            $generator = $pending->disarm();
+            $this->pending = $generator;
+            $this->start();
 
             return;
         }

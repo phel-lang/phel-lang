@@ -9,6 +9,7 @@ use Phel\Api\ApiFacade;
 use Phel\Balance\BalanceFacade;
 use Phel\Fiber\FiberFacade;
 use Phel\Lang\Collections\LazySeq\ChunkedSeq;
+use Phel\Lang\Collections\LazySeq\GeneratorReleaseAnchor;
 use Phel\Lang\Collections\LazySeq\LazySeq;
 use Phel\Lang\Collections\LazySeq\MemoizedThunk;
 use Phel\Lang\Collections\LinkedList\PersistentList;
@@ -243,6 +244,7 @@ final readonly class PublicApiSurface
             RegexDelimiter::class,
             ReleaseAnchorList::class,
             ReleaseErrors::class,
+            GeneratorReleaseAnchor::class,
         ], true);
     }
 
