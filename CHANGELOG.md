@@ -134,6 +134,7 @@ Language:
 - At `-O2`, a function nested in a `defn` that calls the `defn` by name in tail position no longer turns that call into a loop over its own arguments, which never ended. (#3959)
 - A multi-arity `fn`, or a `reify`, `defstruct` or `defenum` method, inside a `defn` that calls the `defn` by name now calls the `defn`, not itself; and a call to `a` from inside `(defn a.b ...)` calls `a`. (#3983)
 - `(:require [phel.core :refer [inc]])`, and a `:refer` from a namespace that maps to `phel.core` such as `clojure.set`, compiles again instead of failing with `PHEL013`. A name `phel.core` does not define still fails. (#3992)
+- A function parameter named like an outer local of known type no longer takes that type: `(let [o [1 2]] ((fn [o] (count o)) (php/array 1 2 3)))` returns 3. A parameter with its own tag keeps it. (#4102)
 
 Collections and values:
 
