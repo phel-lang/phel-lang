@@ -128,6 +128,19 @@ final class CacheClearerTest extends TestCase
         self::assertFalse(is_link($this->root . '/tmp'));
     }
 
+    public function test_a_symlinked_directory_inside_the_tree_loses_the_link_and_keeps_its_target(): void
+    {
+        mkdir($this->root . '/elsewhere');
+        file_put_contents($this->root . '/elsewhere/keep.txt', 'mine');
+        symlink($this->root . '/elsewhere', $this->root . '/tmp/escape');
+
+        new CacheClearer($this->root . '/tmp', $this->root . '/cache', $this->root . '/opcache')->clearAll();
+
+        self::assertFileExists($this->root . '/elsewhere/keep.txt');
+        self::assertFalse(is_link($this->root . '/tmp/escape'));
+        self::assertDirectoryDoesNotExist($this->root . '/tmp');
+    }
+
     public function test_a_directory_reached_through_a_symlinked_parent_is_still_cleared(): void
     {
         // A link above the configured dir is part of the path the user chose

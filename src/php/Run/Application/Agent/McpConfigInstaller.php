@@ -16,6 +16,7 @@ use stdClass;
 
 use function array_map;
 use function basename;
+use function clearstatcache;
 use function dirname;
 use function file_exists;
 use function file_get_contents;
@@ -361,7 +362,8 @@ final readonly class McpConfigInstaller
      */
     private static function assertReplaceable(string $path): void
     {
-        if (is_link($path) && !file_exists($path)) {
+        clearstatcache(true, $path);
+        if (is_link($path) && (!file_exists($path) || realpath($path) === false)) {
             throw new UnsupportedMcpConfigException('it is a symlink to a missing file');
         }
 

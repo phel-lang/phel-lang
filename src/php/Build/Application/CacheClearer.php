@@ -10,6 +10,7 @@ use Phel\Shared\PathContainment;
 use Phel\Shared\Performance\OpcacheFileCache;
 use Phel\Shared\Performance\OpcacheFileCachePruner;
 use Phel\Shared\ProjectRootResolver;
+use Phel\Shared\SymbolicLink;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
@@ -119,7 +120,7 @@ final readonly class CacheClearer
         // A configured dir that is a symlink loses the link only: following it
         // would empty whatever it points at, maybe another user's files.
         if (is_link($dir)) {
-            return @unlink($dir);
+            return SymbolicLink::remove($dir);
         }
 
         if (!is_dir($dir)) {
@@ -136,9 +137,10 @@ final readonly class CacheClearer
                 continue;
             }
 
-            // A symlinked directory is yielded but never descended into, so it
-            // has to be unlinked: rmdir cannot remove a link.
-            if ($file->isDir() && !$file->isLink()) {
+            // A symlinked directory is yielded but never descended into.
+            if ($file->isLink()) {
+                SymbolicLink::remove($file->getPathname());
+            } elseif ($file->isDir()) {
                 @rmdir($file->getPathname());
             } else {
                 FileCache::delete($file->getPathname());
