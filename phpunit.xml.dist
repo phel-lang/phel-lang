@@ -11,6 +11,7 @@
          stopOnFailure="false"
          failOnDeprecation="true"
          failOnPhpunitDeprecation="true"
+         displayDetailsOnPhpunitDeprecations="true"
          failOnWarning="true"
          failOnRisky="true"
          failOnEmptyTestSuite="true"

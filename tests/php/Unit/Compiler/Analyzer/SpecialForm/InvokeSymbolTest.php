@@ -202,10 +202,11 @@ final class InvokeSymbolTest extends TestCase
 
             $list = Phel::list([Symbol::createForNamespace('user', 'rebindable-' . $flag), '1arg', '2arg']);
 
-            new InvokeSymbol($this->analyzer)->analyze($list, NodeEnvironment::empty());
-        }
+            $node = new InvokeSymbol($this->analyzer)->analyze($list, NodeEnvironment::empty());
 
-        $this->expectNotToPerformAssertions();
+            self::assertInstanceOf(CallNode::class, $node);
+            self::assertCount(2, $node->getArguments());
+        }
     }
 
     public function test_variadic_fn_accepts_any_count_above_min_arity(): void
@@ -217,9 +218,10 @@ final class InvokeSymbolTest extends TestCase
             '3arg',
         ]);
 
-        new InvokeSymbol($this->analyzer)->analyze($list, NodeEnvironment::empty());
+        $node = new InvokeSymbol($this->analyzer)->analyze($list, NodeEnvironment::empty());
 
-        $this->expectNotToPerformAssertions();
+        self::assertInstanceOf(CallNode::class, $node);
+        self::assertCount(3, $node->getArguments());
     }
 
     public function test_variadic_function_error_message(): void

@@ -832,7 +832,7 @@ final class GlobalEnvironmentTest extends TestCase
         $env->addPhpClass('app', Symbol::create('point'));
         $env->addPhpClass('app', Symbol::create('point'));
 
-        $this->expectNotToPerformAssertions();
+        self::assertEquals([Symbol::create('point')], $env->getPhpClasses('app'));
     }
 
     public function test_names_differing_only_in_case_live_in_different_namespaces(): void
@@ -841,7 +841,8 @@ final class GlobalEnvironmentTest extends TestCase
         $env->addPhpClass('app.a', Symbol::create('point'));
         $env->addPhpClass('app.b', Symbol::create('Point'));
 
-        $this->expectNotToPerformAssertions();
+        self::assertEquals([Symbol::create('point')], $env->getPhpClasses('app.a'));
+        self::assertEquals([Symbol::create('Point')], $env->getPhpClasses('app.b'));
     }
 
     public function test_a_name_differing_only_in_case_cannot_claim_the_same_php_class(): void
@@ -889,6 +890,6 @@ final class GlobalEnvironmentTest extends TestCase
         $env->clearPhpClasses('app');
         $env->addPhpClass('app', Symbol::create('Point'));
 
-        $this->expectNotToPerformAssertions();
+        self::assertEquals([Symbol::create('Point')], $env->getPhpClasses('app'));
     }
 }
