@@ -113,6 +113,7 @@ PHP API:
 - A warm `phel run` or `phel test` skips rescanning source directories, and a file without `ns` no longer forces a full reread (about 2x faster). (#3699 #3629)
 - `case` with keyword statement arms dispatches about 6.5x faster. Literal arms still match big numbers and keywords read from cached data by value, at about 5% extra cost in keyword dispatch. (#3884)
 - Built code reuses core function values, and repeated arithmetic operands and methods on caught exceptions skip redundant type checks: a `for` that filters integers with `even?` takes about 9.5% less time. (#3885)
+- `reduce` and `reduce-kv` keep their accumulator without a method call per element, so `(reduce + 0 v)` and `transduce` over 32 ints take about 20% less time. `run!` and `into` with a transducer gain too. (#4083)
 
 ### Fixed
 
