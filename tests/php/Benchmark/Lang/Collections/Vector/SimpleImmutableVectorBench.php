@@ -29,7 +29,7 @@ final class SimpleImmutableVectorBench
      *
      * @ParamProviders("provideSizes")
      *
-     * @Revs(1000)
+     * @Revs(5000)
      *
      * @Iterations(10)
      */
@@ -43,7 +43,7 @@ final class SimpleImmutableVectorBench
      *
      * @ParamProviders("provideSizes")
      *
-     * @Revs(1000)
+     * @Revs(10000)
      *
      * @Iterations(10)
      */
@@ -57,7 +57,7 @@ final class SimpleImmutableVectorBench
      *
      * @ParamProviders("provideSizes")
      *
-     * @Revs(1000)
+     * @Revs(20000)
      *
      * @Iterations(10)
      */
@@ -71,7 +71,7 @@ final class SimpleImmutableVectorBench
      *
      * @ParamProviders("provideSizes")
      *
-     * @Revs(1000)
+     * @Revs(25000)
      *
      * @Iterations(10)
      */
