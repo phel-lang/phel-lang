@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Phel\Lang\Collections\LinkedList;
 
+use Closure;
 use Fiber;
+use NoDiscard;
+use Phel\Lang\AbstractType;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\ReleaseErrors;
 use Phel\Lang\EqualizerInterface;
@@ -12,7 +15,9 @@ use Phel\Lang\HasherInterface;
 use SplDoublyLinkedList;
 use Throwable;
 
+use function array_last;
 use function array_pop;
+use function explode;
 use function gc_status;
 use function register_shutdown_function;
 use function spl_object_id;
@@ -27,7 +32,8 @@ use function spl_object_id;
  *   256 KB of C stack: a fiber with a smaller `fiber.stack_size` can crash.
  * - A list freed while the cycle collector runs, or freed later after it survived
  *   one, recurses through about 2048 cells plus one level per 1024 cells of length,
- *   so it can need more stack: 1,000,000 cells freed inside a fiber passed at 512 KB.
+ *   so it can need more stack: freeing 1,000,000 such cells inside a fiber passed at
+ *   a 384 KB `fiber.stack_size` and crashed at 320 KB.
  * - Once PHP's shutdown starts, tails are kept, never freed: memory stays held
  *   until the process exits.
  * - A tail left by a fiber dropped mid-release is freed by the next release or the
@@ -60,7 +66,6 @@ final class ReleaseAnchorList extends PersistentList
      *
      * @var list<PersistentListInterface<mixed>>
      */
-    // @phpstan-ignore property.onlyWritten (only held, so the tails stay alive until exit)
     private static array $kept = [];
 
     /** False, or who drains the graveyard: true outside a fiber, else the fiber's id. */
@@ -79,12 +84,15 @@ final class ReleaseAnchorList extends PersistentList
     // After the inherited `rest`: PHP frees properties in declaration order, so `rest` stops at the anchor this holds.
     /**
      * The next anchor below, once a collection ran this destructor. PHP `==` and `<=>` skip
-     * what an SPL list holds, so a collected list still compares equal to a fresh one;
-     * `clone`, `var_dump` and `serialize` show it. Phel `=`, `hash` and `count` never read it.
+     * what an `SplDoublyLinkedList` holds, so a collected list still compares equal to a fresh
+     * one. That is undocumented PHP behavior (`ArrayObject` and `SplObjectStorage` do compare
+     * contents): `test_a_list_that_survived_a_collection_still_finds_its_key_in_sorted_collections`
+     * fails if it changes.
+     * `var_dump`, `print_r` and `serialize` leave it out, `unserialize` resets it and
+     * `clone` copies it. Phel `=`, `hash` and `count` never read it.
      *
      * @var SplDoublyLinkedList<self<mixed>>|null
      */
-    // @phpstan-ignore property.onlyWritten (only held, so the engine frees the tail anchor by anchor)
     private ?SplDoublyLinkedList $nextAnchor = null;
 
     public function __destruct()
@@ -129,6 +137,54 @@ final class ReleaseAnchorList extends PersistentList
         if ($error instanceof Throwable) {
             throw $error;
         }
+    }
+
+    /**
+     * Writes the payload a list had before this property existed, so an older Phel reads it.
+     *
+     * @return array<string, mixed>
+     */
+    public function __serialize(): array
+    {
+        return $this->propertiesWithoutLink();
+    }
+
+    /**
+     * A restored anchor's destructor is armed again: it must compare like a fresh anchor.
+     *
+     * @param array<string, mixed> $data
+     */
+    public function __unserialize(array $data): void
+    {
+        foreach ($data as $key => $value) {
+            // A private property is keyed "\0Class\0name" and only its class may set it.
+            $parts = explode("\0", $key);
+            $name = array_last($parts);
+            if ($name === 'nextAnchor') {
+                continue;
+            }
+
+            $scope = match ($parts[1] ?? null) {
+                AbstractType::class => AbstractType::class,
+                PersistentList::class => PersistentList::class,
+                default => self::class,
+            };
+            Closure::bind(function () use ($name, $value): void {
+                $this->{$name} = $value;
+            }, $this, $scope)?->__invoke();
+        }
+
+        $this->nextAnchor = self::noLink();
+    }
+
+    /**
+     * The link reaches the same tail as `rest`, so dumping both would walk it twice per anchor.
+     *
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        return $this->propertiesWithoutLink();
     }
 
     /**
@@ -178,12 +234,24 @@ final class ReleaseAnchorList extends PersistentList
     /**
      * @psalm-suppress MethodSignatureMismatch the one subclass `@final` on PersistentList allows
      */
+    #[NoDiscard('the result is a new instance, the receiver is unchanged')]
     public function withMeta(?PersistentMapInterface $meta): static
     {
         $copy = parent::withMeta($meta);
         $copy->nextAnchor = self::noLink();
 
         return $copy;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function propertiesWithoutLink(): array
+    {
+        $properties = (array) $this;
+        unset($properties["\0" . self::class . "\0nextAnchor"]);
+
+        return $properties;
     }
 
     /**

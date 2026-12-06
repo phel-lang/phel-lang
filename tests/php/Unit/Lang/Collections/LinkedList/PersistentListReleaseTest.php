@@ -636,6 +636,93 @@ final class PersistentListReleaseTest extends TestCase
         self::assertSame("map v 1\nset true 1\nphp 0 true\ntwice true\nserialized true true 2048\n", $process->stdout);
     }
 
+    public function test_a_list_serialized_before_the_anchor_link_restores_as_a_sorted_map_key(): void
+    {
+        // `serialize(\Phel::list(range(1, 1024)))` on main at fe2e62734, gzip and base64.
+        $payload = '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nSX7qLNkH3WW7KPOkn3UWbKPOkv2UWfJPuos2UedJfuos2QfdZbso86SfdRZso86S/ZRZ8k+6izZR50l+6izZB91luyjzpJ91FmyjzpL9lFnyT7qLNlHnSX7qLNkH3WW7KPOkn3UWbKPOkv2UWfJPuos2UedJfuos2QfdZbso86SfdRZso86S/ZRZ8k+apTso0bJPmqU7KNGyT5qlOyjRsk+apTso0bJPmqU7KNGyT5qlOyjRsk+apTso0bJPmqU7KNGyT5qlOyjRsk+apTso0bJPmqU7KNGyT5qlOyjRsk+apTso0bJPmqU7KNGyT5qlOyjRsk+apTso0bJPmqU7KNGyT5qlOyjRsk+apTso0bJPmqU7KNGyT5qlOyjRsk+apTso0bJPmqU7KNGyT5qlOyjRsk+apTso0bJPmqU7KNGyT5qlOyjRsk+apTso0bJPmqU7KNGyT5qlOyjRsk+apTso0bJPmqU7KNGyT5qlOyjRsk+apTso0bJPmqU7KNGyT5qlOyjRsk+apTso0bJPmqU7KNGyT5qlOyjRsk+apTso0bJPmqU7KNGyT5qlOyjRsk+apTso0bJPmqU7KNGyT5qlOyjRsk+apTso0bJPmqU7KNGyT5qlOyjRsk+apTso0bJPmqU7KNGyT5qluyjZsk+apbso2bJPmqW7KNmyT5qluyjZsk+apbso2bJPmqW7KNmyT5qluyjZsk+apbso2bJPmqW7KNmyT5qluyjZsk+apbso2bJPmqW7KNmyT5qluyjZsk+apbso2bJPmqW7KNmyT5qluyjZsk+apbso2bJPmqW7KNmyT5qluyjZsk+apbso2bJPmqW7KNmyT5qluyjZsk+apbso2bJPmqW7KNmyT5qluyjZsk+apbso2bJPmqW7KNmyT5qluyjZsk+apbso2bJPmqW7KNmyT5qluyjZsk+apbso2bJPmqW7KNmyT5qluyjZsk+apbso2bJPmqW7KNmyT5qluyjZsk+apbso2bJPmqW7KNmyT5qluyjZsk+apbso2bJPmqW7KNmyT5qluyjZsk+apbso2bJPmqW7KNmyT5qluyjZsk+apbso2bJPmqW7KNmyT5qluyjZsk+apbso2bJPmqV7KNWyT5qleyjVsk+apXso1bJPmqV7KNWyT5qleyjVsk+apXso1bJPmqV7KNWyT5qleyjVsk+apXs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';
+        $process = Subprocess::run([PHP_BINARY, '-r', <<<'PHP'
+            require $argv[1];
+            final class Saved
+            {
+                public static $list;
+            }
+            final class Reader
+            {
+                public $self;
+                public $list;
+                public function __destruct()
+                {
+                    Saved::$list = $this->list;
+                }
+            }
+            set_error_handler(static function (int $level, string $message): bool {
+                echo "warning: {$message}\n";
+                return true;
+            });
+            $old = gzdecode(base64_decode($argv[2]));
+            $restored = unserialize($old);
+            $fresh = \Phel::list(range(1, 1024));
+            $map = \Phel::sortedMap($restored, 'v');
+            echo 'restored ', var_export($restored == $fresh, true), ' ', $map->find($fresh), ' ', count($map->put($fresh, 'w')), "\n";
+            $reader = new Reader();
+            $reader->self = $reader;
+            $reader->list = \Phel::list(range(1, 3072));
+            $reader = null;
+            gc_collect_cycles();
+            echo 'written ', var_export(serialize($fresh) === $old, true), ' ', var_export(serialize(Saved::$list) === serialize(\Phel::list(range(1, 3072))), true), "\n";
+            PHP, $this->autoloadPath(), $payload]);
+
+        self::assertSame(0, $process->exitCode, $process->stderr);
+        self::assertSame("restored true v 1\nwritten true true\n", $process->stdout);
+    }
+
+    public function test_dumping_a_list_that_survived_a_collection_inspects_each_element_once(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-d', 'memory_limit=-1', '-r', <<<'PHP'
+            require $argv[1];
+            final class Saved
+            {
+                public static $list;
+            }
+            final class Reader
+            {
+                public $self;
+                public $list;
+                public function __destruct()
+                {
+                    Saved::$list = $this->list;
+                }
+            }
+            final class Last
+            {
+                public static int $inspected = 0;
+                public function __debugInfo(): array
+                {
+                    ++self::$inspected;
+                    return [];
+                }
+            }
+            $values = range(1, 3071);
+            $values[] = new Last();
+            $reader = new Reader();
+            $reader->self = $reader;
+            $reader->list = \Phel::list($values);
+            $values = null;
+            $reader = null;
+            gc_collect_cycles();
+            ob_start();
+            var_dump(Saved::$list);
+            ob_end_clean();
+            echo 'var_dump ', Last::$inspected, "\n";
+            Last::$inspected = 0;
+            print_r(Saved::$list, true);
+            echo 'print_r ', Last::$inspected, "\n";
+            PHP, $this->autoloadPath()]);
+
+        self::assertSame(0, $process->exitCode, $process->stderr);
+        self::assertSame("var_dump 1\nprint_r 1\n", $process->stdout);
+    }
+
     public function test_a_million_cell_list_in_a_garbage_cycle_through_its_own_element_is_freed(): void
     {
         $process = Subprocess::run([PHP_BINARY, '-d', 'memory_limit=-1', '-r', <<<'PHP'
