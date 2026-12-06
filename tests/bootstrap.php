@@ -72,6 +72,25 @@ foreach (['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE'] as $gitVariable) {
 })();
 
 (static function (): void {
+    // A class's setUpBeforeClass, and every test in a child process, runs
+    // before PerTestGacelaCacheExtension sets this, so Gacela would write its
+    // cache under the project dir the test bootstraps, inside the repo.
+    $cacheDir = getenv('GACELA_CACHE_DIR');
+    if ($cacheDir !== false && $cacheDir !== '') {
+        return;
+    }
+
+    $cacheDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'phel-phpunit-gacela-cache';
+    if (!is_dir($cacheDir)) {
+        @mkdir($cacheDir, 0o777, true);
+    }
+
+    putenv('GACELA_CACHE_DIR=' . $cacheDir);
+    $_ENV['GACELA_CACHE_DIR'] = $cacheDir;
+    $_SERVER['GACELA_CACHE_DIR'] = $cacheDir;
+})();
+
+(static function (): void {
     $repoRoot = \dirname(__DIR__);
 
     // Build artefacts a previously killed integration test may have left
