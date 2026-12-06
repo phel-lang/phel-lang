@@ -498,7 +498,7 @@ final class LazySeqReleaseTest extends TestCase
     public function test_an_anchored_seq_whose_first_pull_fails_names_that_error_on_later_reads(): void
     {
         $pulls = new ArrayObject();
-        new ReflectionProperty(ChunkedSeq::class, 'untilAnchor')->setValue(null, 1);
+        GeneratorReleaseAnchor::$untilAnchor = 1;
         $seq = ChunkedSeq::fromGenerator($this->hasher, $this->equalizer, (static function () use ($pulls): Generator {
             $pulls[] = 'pull';
             if (count($pulls) > 0) {

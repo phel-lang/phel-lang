@@ -29,11 +29,13 @@ use function spl_object_id;
  *   least every 95 levels. A loop that builds other generator seqs between two
  *   levels gets them at random, so the bound is statistical, not hard. A release
  *   recurses through the top run plus the longest run below it: with 0 to 400
- *   other builds per level, the worst measured was 1,379 levels over 200,000
- *   levels and 1,536 over 2,000,000. The shallowest crash measured in a fiber
- *   with the default 2 MB `fiber.stack_size` was 4,393 levels (a `map` whose
- *   function closes over the seq), so 2 MB and 1 MB fibers are safe; 512 KB
- *   holds only plain `take` and `drop` nests, and 256 KB does not.
+ *   other builds per level, the worst measured was 1,519 levels over 200,000
+ *   levels and 1,804 over 2,000,000 (longest single run 1,128). The shallowest
+ *   crashes measured were 4,393 levels in a 2 MB fiber and about 2,240 in a 1 MB
+ *   fiber (a `map` whose function closes over the seq), so the default 2 MB and
+ *   1 MB fibers are safe, with a margin of 1.24 times at 1 MB; 512 KB holds only
+ *   plain `take` and `drop` nests, and 256 KB does not when other seqs are built
+ *   between levels.
  * - A read seq keeps its generator in a thunk, not here, so a deep nest of read
  *   seqs still frees recursively. Reading one that deep hits PHP's stack limit
  *   first.
@@ -42,8 +44,10 @@ use function spl_object_id;
  *   a garbage cycle has spent anchors after a collection and frees recursively,
  *   as before this class.
  * - Once the shutdown functions are done, generators are kept until the process
- *   ends. A shutdown function that registers another postpones that mark, so
- *   seqs released in either are still freed as they go.
+ *   ends. The mark that decides it waits while seqs are still built or released,
+ *   so seqs released in a shutdown function that another one registered are freed
+ *   as they go. A chain of shutdown functions whose first ones build no seq can
+ *   still end the wait early: seqs released in a later one are then kept.
  * - An error thrown by a destructor during a drain that building an anchor ran
  *   waits for the next release, possibly in another fiber, and is lost if the
  *   process ends before one.
@@ -57,6 +61,12 @@ use function spl_object_id;
  */
 final class GeneratorReleaseAnchor
 {
+    /**
+     * Generator seqs still to build before the next one that gets an anchor. Here, not
+     * on `ChunkedSeq`, so the first build loads this class, not a later hot loop.
+     */
+    public static int $untilAnchor = 1;
+
     /** @var list<Generator<mixed, mixed>> */
     private static array $graveyard = [];
 
@@ -107,10 +117,12 @@ final class GeneratorReleaseAnchor
         self::$graveyard[] = $generator;
         unset($generator);
         $this->generator = null;
-        if (self::isDrainingHere()) {
+        $fiber = Fiber::getCurrent();
+        if ($fiber instanceof Fiber ? self::$fiberDraining === spl_object_id($fiber) : self::$mainDraining) {
             return;
         }
 
+        unset($fiber);
         $error = self::drain();
         if (self::$deferredError instanceof Throwable) {
             $error = $error instanceof Throwable ? ReleaseErrors::chain(self::$deferredError, $error) : self::$deferredError;
@@ -136,6 +148,11 @@ final class GeneratorReleaseAnchor
         }
 
         self::$activeSinceMark = true;
+        // How many builds until the next anchor: 32 to 95, from the top bits of a
+        // full-period generator. A fixed period could lock onto a loop that builds
+        // that many seqs per nesting level and never anchor its nest.
+        self::$gapState = (self::$gapState * 1103515245 + 12345) & 0x7FFFFFFF;
+        self::$untilAnchor = 32 + (self::$gapState >> 25);
 
         // Generators kept during a collection or left by a dropped fiber wait for a drain.
         // Its errors wait for the next release, so they never cost this build its seq.
@@ -165,18 +182,6 @@ final class GeneratorReleaseAnchor
         $this->generator = null;
 
         return $generator;
-    }
-
-    /**
-     * How many generator seqs to build before the next anchor: 32 to 95, picked by
-     * the top bits of a full-period generator. A fixed period could lock onto a loop
-     * that builds that many seqs per nesting level and never anchor its nest.
-     */
-    public static function nextGap(): int
-    {
-        self::$gapState = (self::$gapState * 1103515245 + 12345) & 0x7FFFFFFF;
-
-        return 32 + (self::$gapState >> 25);
     }
 
     /**

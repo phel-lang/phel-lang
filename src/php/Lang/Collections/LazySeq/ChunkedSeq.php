@@ -57,12 +57,6 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
     private int $pendingChunkSize = 0;
 
     /**
-     * Generator seqs still to build before the next one that gets a release anchor.
-     * The first gets one, so the anchor class loads then, not in a later hot loop.
-     */
-    private static int $untilAnchor = 1;
-
-    /**
      * @param Chunk<T>                                  $chunk The current chunk of realized values
      * @param MemoizedThunk|null                        $thunk A memoized thunk that produces the rest of the sequence
      * @param PersistentMapInterface<mixed, mixed>|null $meta  Metadata for this sequence
@@ -99,8 +93,7 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
         $seq = new self($hasher, $equalizer, $empty, null, $meta);
         $seq->pending = $generator;
         $seq->pendingChunkSize = $chunkSize;
-        if (--self::$untilAnchor === 0) {
-            self::$untilAnchor = GeneratorReleaseAnchor::nextGap();
+        if (--GeneratorReleaseAnchor::$untilAnchor === 0) {
             $seq->pending = GeneratorReleaseAnchor::hold($generator);
         }
 

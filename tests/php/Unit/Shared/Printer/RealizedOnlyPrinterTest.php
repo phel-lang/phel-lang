@@ -89,7 +89,7 @@ final class RealizedOnlyPrinterTest extends TestCase
     public function test_an_unread_anchored_chunked_seq_prints_without_running_its_generator(): void
     {
         $calls = 0;
-        new ReflectionProperty(ChunkedSeq::class, 'untilAnchor')->setValue(null, 1);
+        GeneratorReleaseAnchor::$untilAnchor = 1;
         $seq = ChunkedSeq::fromGenerator($this->types()->getHasher(), $this->types()->getEqualizer(), $this->failingAt(100, $calls));
         $this->assertInstanceOf(GeneratorReleaseAnchor::class, new ReflectionProperty(ChunkedSeq::class, 'pending')->getValue($seq));
 
