@@ -12,20 +12,17 @@ use function count;
 
 final class EductionTest extends TestCase
 {
+    /**
+     * Compares the CPU time of two sizes instead of a wall-clock bound, so a
+     * loaded machine does not count. 4x the items cost about 4x when the drain
+     * is linear and about 16x when it is quadratic.
+     */
     public function test_one_step_that_expands_to_many_items_drains_in_linear_time(): void
     {
-        $eduction = new Eduction($this->expandTo(50_000), [1]);
+        $small = $this->fastestDrain(25_000);
+        $large = $this->fastestDrain(100_000);
 
-        $start = hrtime(true);
-        $count = 0;
-        foreach ($eduction as $ignored) {
-            ++$count;
-        }
-
-        $seconds = (hrtime(true) - $start) / 1e9;
-
-        self::assertSame(50_000, $count);
-        self::assertLessThan(1.0, $seconds);
+        self::assertLessThan(10.0, $large / $small);
     }
 
     public function test_items_keep_their_order_and_each_step_numbers_its_keys_from_zero(): void
@@ -61,6 +58,32 @@ final class EductionTest extends TestCase
         $eduction = new Eduction($this->pairUp(), [1, 2, 3]);
 
         self::assertSame([[1, 2], [3]], iterator_to_array($eduction, false));
+    }
+
+    private function fastestDrain(int $items): float
+    {
+        $fastest = INF;
+        for ($round = 0; $round < 3; ++$round) {
+            $eduction = new Eduction($this->expandTo($items), [1]);
+            $start = $this->cpuMicroseconds();
+            $count = 0;
+            foreach ($eduction as $ignored) {
+                ++$count;
+            }
+
+            $fastest = min($fastest, $this->cpuMicroseconds() - $start);
+            self::assertSame($items, $count);
+        }
+
+        return (float) max($fastest, 1);
+    }
+
+    private function cpuMicroseconds(): int
+    {
+        $usage = getrusage();
+        self::assertIsArray($usage);
+
+        return $usage['ru_utime.tv_sec'] * 1_000_000 + $usage['ru_utime.tv_usec'];
     }
 
     /**
