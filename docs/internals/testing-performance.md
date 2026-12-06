@@ -19,8 +19,8 @@ psalm/phpstan result caches; `composer test-all:fresh` clears them first.
 `test-core` wall-clock swings with the compiled-PHP cache: a cold first run after
 a checkout pays the full compile. That compile is most of the cost, and workers
 split it: cold, serial takes ~49 s and `--parallel=auto` ~9 s. So `test-core`
-runs in workers, then runs the three `^:timing-sensitive` tests alone, since they
-assert concurrency by wall clock and would race the other workers.
+runs in workers. The async concurrency tests check the order in which tasks
+start and end, not the wall clock, so they run in the same pass.
 `composer test-core:serial` keeps the one-process path.
 
 ## Where the time goes
