@@ -168,3 +168,42 @@
     (is (= [[4 :d] [3 :c] [2 :b]] (rsubseq sm > 1)) "rsubseq > descends to the boundary exclusively")
     (is (= [[3 :c] [2 :b]] (rsubseq sm >= 2 < 4)) "rsubseq with two boundaries returns the range in reverse"))
   (is (= [2 1] (rsubseq (sorted-set 1 2 3 4 5) < 3)) "rsubseq on a sorted set"))
+
+;; ---- collection keys (#4111) ----
+
+(deftest test-sorted-map-finds-equal-list-key-after-hash
+  (let [a (list 1 2 3) b (list 1 2 3)]
+    (hash a)
+    (let [m (sorted-map a :v)]
+      (is (= :v (get m b)) "an equal list finds the hashed key")
+      (is (= 1 (count (assoc m b :w))) "an equal list replaces the hashed key"))))
+
+(deftest test-sorted-map-finds-equal-vector-key-after-hash
+  (let [a [1 2 3] b (conj [1 2] 3)]
+    (hash a)
+    (is (= :v (get (sorted-map a :v) b)) "an equal vector finds the hashed key")))
+
+(deftest test-sorted-set-finds-equal-list-key-after-hash
+  (let [a (list 1 2 3) b (list 1 2 3)]
+    (hash a)
+    (let [s (sorted-set a)]
+      (is (contains? s b) "an equal list is a member")
+      (is (= 1 (count (conj s b))) "an equal list is not added twice"))))
+
+(deftest test-sorted-set-treats-equal-vector-and-list-as-one
+  (is (= 1 (count (sorted-set [1 2 3] '(1 2 3)))) "an equal vector and list are one key"))
+
+(deftest test-sorted-collection-element-sorts-after-other-elements
+  (is (= [[1] [[5]]] (vec (sorted-set [[5]] [1]))) "a collection element sorts after a number")
+  (is (= [[:a] [[5]]] (vec (sorted-set [[5]] [:a]))) "a collection element sorts after a keyword")
+  (is (= 2 (count (sorted-set ["[5]"] [[5]]))) "a string does not equal a collection element"))
+
+(defn- sorted-key-order [ks]
+  (vec (keys (into (sorted-map) (map (fn [k] [k true]) ks)))))
+
+(deftest test-sorted-collection-keys-order-like-compare
+  (let [flat   [[1 2 3] '(1 2) [2] [] '(1 3) (map inc [1 1])]
+        nested [[[1 2] 3] [[1 2]] [[1] 3] '([1 3]) []]]
+    (is (= (vec (sort compare flat)) (sorted-key-order flat)) "flat keys order as compare does")
+    (is (= (vec (sort compare nested)) (sorted-key-order nested)) "nested keys order as compare does")
+    (is (= [[] '(1 2) [1 2 3] '(1 3) [2]] (vec (apply sorted-set (take 5 flat)))) "a shorter prefix sorts first")))
