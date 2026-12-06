@@ -268,9 +268,9 @@ final class StaticTypeCheckerTest extends TestCase
             RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($entries as $entry) {
-            $entry->isDir() && !$entry->isLink() ? rmdir($entry->getPathname()) : unlink($entry->getPathname());
+            $entry->isDir() && !$entry->isLink() ? @rmdir($entry->getPathname()) : @unlink($entry->getPathname());
         }
 
-        rmdir($dir);
+        @rmdir($dir);
     }
 }

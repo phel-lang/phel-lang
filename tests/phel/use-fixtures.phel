@@ -23,7 +23,8 @@
 
 (deftest test-each-fixture-runs-around-test-body
   (swap! events conj :body-1)
-  (is true "sanity check — body runs"))
+  (is (= [:each-before :body-1] (take-last 2 @events))
+      ":each fixture opened right before the body"))
 
 (deftest test-fixtures-wrap-a-nested-run-in-order
   (reset! phel-test.fixtures.use-fixtures-tests/events [])
@@ -60,8 +61,6 @@
                      (swap! events conj :each-after))]
     (use-fixtures :each)
     (is (= @events @events) "clearing fixtures does not throw")
-    ;; Re-register so subsequent tests in this namespace keep their
-    ;; fixture behaviour. This test only proves that the zero-arg form
-    ;; is accepted; asserting that it actually stopped the fixture from
-    ;; running would require an extra test round-trip.
+    ;; Re-register so a test that runs after this one is still wrapped.
+    ;; This test only proves that the zero-arg form is accepted.
     (use-fixtures :each restore-fn)))
