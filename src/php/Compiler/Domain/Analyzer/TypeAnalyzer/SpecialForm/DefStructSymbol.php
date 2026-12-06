@@ -77,12 +77,14 @@ final readonly class DefStructSymbol implements SpecialFormAnalyzerInterface
 
         [$params, $interfaces] = TypeTagGuard::whileDeclaring($structSymbol, function () use ($structParams, $rest3, $env): array {
             $params = $this->params($structParams);
+            $methodEnv = $env->withMergedLocals($params);
+            foreach ($params as $field) {
+                if (LocalBindingName::canMatchGeneratedName($field)) {
+                    $methodEnv = $methodEnv->withShadowedLocal($field, LocalBindingName::shadow($field));
+                }
+            }
 
-            return [$params, $this->implementationsAnalyzer->analyze(
-                $rest3,
-                $env->withMergedLocals($params),
-                'defstruct',
-            )];
+            return [$params, $this->implementationsAnalyzer->analyze($rest3, $methodEnv, 'defstruct')];
         });
         $this->analyzer->addPhpClass($this->analyzer->getNamespace(), $structSymbol);
         $this->rejectMethodsTheBaseDeclares($interfaces);

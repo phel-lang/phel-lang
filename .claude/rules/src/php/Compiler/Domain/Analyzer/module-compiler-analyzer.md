@@ -41,6 +41,8 @@ Bare `__FILE__` / `__DIR__` become `Ast/SourcePathNode`, not string literals. Ke
 
 `TypeAnalyzer/SpecialForm/LocalBindingName` keeps parameters and local shadows in `let`/`loop`, `foreach` and `catch` apart from emitter scratch prefixes (`__truthy`, `__or`, `__phel`). Rebinding keeps parameter metadata.
 
+Every compiler `Symbol::gen` prefix ends in `_`, and the number after it comes from one shared counter, so two compiler-generated names never collide. A user local that keeps its own PHP name (`fn` parameter, named `fn` self name, `defstruct` field in a method) gets a generated one when its munged name ends in `_<digits>` (`canMatchGeneratedName`), so it never equals a generated name. Skip that check and a temp such as `target_3` overwrites a parameter `target-3`. A `^:by-ref` parameter keeps its name, since the rebinding `let` would copy it.
+
 `TrySymbol` gives a catch binding an inferred `object` type only after body analysis, and only when `LocalVarReferences::mayBeMutated()` proves it read-only. Argument or reference escapes, unknown callees or nodes, collection metadata and PHP caller-scope writers keep runtime dispatch. The walk includes nested fns; source symbol metadata stays untouched.
 
 ## Sequential destructuring

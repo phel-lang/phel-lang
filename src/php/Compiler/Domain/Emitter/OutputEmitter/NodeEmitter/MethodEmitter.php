@@ -34,8 +34,11 @@ final readonly class MethodEmitter
      * @param string|null $fallbackReturnType declared when the fn carries no
      *                                        return type of its own, for a
      *                                        method overriding a typed parent
+     * @param bool        $readsStructFields  the captured locals are the struct's
+     *                                        fields, read from properties named
+     *                                        as the fields, not as their locals
      */
-    public function emit(string $methodName, FnNode $node, ?string $fallbackReturnType = null): void
+    public function emit(string $methodName, FnNode $node, ?string $fallbackReturnType = null, bool $readsStructFields = false): void
     {
         $returnType = $this->returnTypeSuffix($node);
         if ($returnType === '' && $fallbackReturnType !== null) {
@@ -46,7 +49,7 @@ final readonly class MethodEmitter
         $this->emitMethodParameterList($node);
         $this->outputEmitter->emitLine(')' . $returnType . ' {', $node->getStartSourceLocation());
         $this->outputEmitter->increaseIndentLevel();
-        $this->emitMethodParametersExtraction($node);
+        $this->emitMethodParametersExtraction($node, $readsStructFields);
         $this->emitSelfNameBinding($node);
         $this->emitMethodVariadicParameters($node);
         $this->emitBodyWithConstantScope($node);
@@ -297,13 +300,14 @@ final readonly class MethodEmitter
         $this->emitParameters($node);
     }
 
-    private function emitMethodParametersExtraction(FnNode $node): void
+    private function emitMethodParametersExtraction(FnNode $node, bool $readsStructFields): void
     {
         foreach ($node->getUses() as $use) {
             $varName = $this->munge($this->closureHelper->normalizeUse($use, $node->getEnv()));
+            $propertyName = $readsStructFields ? $this->munge($use) : $varName;
 
             $this->outputEmitter->emitLine(
-                '$' . $varName . ' = $this->' . $varName . ';',
+                '$' . $varName . ' = $this->' . $propertyName . ';',
                 $node->getStartSourceLocation(),
             );
         }

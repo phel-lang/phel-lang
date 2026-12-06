@@ -1,0 +1,9 @@
+--PHEL--
+(fn [target_1] (.format (\DateTime. "2020-01-01") "Y") target_1)
+--PHP--
+(function($__phel_1) {
+  $target_1_2 = $__phel_1;
+  $target_3 = (new \DateTime("2020-01-01"));
+  $target_3->format("Y");
+  return $target_1_2;
+});

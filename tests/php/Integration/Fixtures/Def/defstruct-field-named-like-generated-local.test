@@ -1,0 +1,24 @@
+--PHEL--
+(defstruct* point [x_4] \Countable (count [this] (let [x (php/+ x_4 1)] (php/+ x x_4))))
+--PHP--
+if (!class_exists('user\point')) {
+final class point extends \Phel\Lang\Collections\Struct\AbstractPersistentStruct implements \Countable {
+
+  protected const array ALLOWED_KEYS = ['x_4'];
+
+  protected $x_4;
+
+  public function __construct($x_4, $meta = null) {
+    parent::__construct();
+    $this->x_4 = $x_4;
+    $this->meta = $meta;
+  }
+
+  public function count(): int {
+    $x_4_1 = $this->x_4;
+    $this_2 = $this;
+    $x_3 = ($x_4_1 + 1);
+    return ($x_3 + $x_4_1);
+  }
+}
+}

@@ -1,0 +1,10 @@
+--PHEL--
+(fn [& xs_1] (let [xs 5] [xs xs_1]))
+--PHP--
+(function(...$__phel_1): \Phel\Lang\Collections\Vector\PersistentVectorInterface {
+  $__phel_1 = \Phel::vector($__phel_1);
+  $xs_1_2 = $__phel_1;
+  /** @var int $xs_3 */
+  $xs_3 = 5;
+  return \Phel::vector([$xs_3, $xs_1_2]);
+});

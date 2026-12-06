@@ -197,9 +197,12 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
         // the outer fn from within its own body. Drop the self-binding so we
         // don't emit a colliding `use (&$name)` / `$name = $this;`.
         $effectiveName = $this->resolveEffectiveName($name, $fnSymbolTuple->params());
+        $selfVariable = $effectiveName instanceof Symbol && LocalBindingName::canMatchGeneratedName($effectiveName)
+            ? LocalBindingName::shadow($effectiveName)
+            : $effectiveName;
 
         $declaredReturnType = $this->extractReturnType($paramVector);
-        $body = $this->analyzeBody($fnSymbolTuple, $recurFrame, $env, $declaredReturnType === 'void', $effectiveName);
+        $body = $this->analyzeBody($fnSymbolTuple, $recurFrame, $env, $declaredReturnType === 'void', $effectiveName, $selfVariable);
         if ($declaredReturnType !== null) {
             $tailType = TagCompatibility::tailLiteralType($body);
             // A `void` call answers nil, so a nil tail (an empty body included)
@@ -280,7 +283,7 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
             $fnSymbolTuple->isVariadic(),
             $recurFrame->isActive(),
             $list->getStartLocation(),
-            $effectiveName,
+            $selfVariable,
             $returnType,
             $paramVector,
         );
@@ -419,6 +422,7 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
         NodeEnvironmentInterface $env,
         bool $isVoid,
         ?Symbol $name = null,
+        ?Symbol $selfVariable = null,
     ): AbstractNode {
         $listBody = $fnSymbolTuple->parentListBody();
 
@@ -451,6 +455,10 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
         }
 
         $withLocals = $env->withMergedLocals($locals);
+        if ($name instanceof Symbol && $selfVariable instanceof Symbol && $selfVariable !== $name) {
+            $withLocals = $withLocals->withShadowedLocal($name, $selfVariable);
+        }
+
         $bodyEnv = ($isVoid ? $withLocals->withStatementContext() : $withLocals->withReturnContext())
             ->withAddedRecurFrame($recurFrame)
             // The deferral applies only to this fn's own return type; nested

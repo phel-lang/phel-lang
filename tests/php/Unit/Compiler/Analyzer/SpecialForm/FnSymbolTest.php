@@ -134,12 +134,12 @@ final class FnSymbolTest extends TestCase
     public static function providerVarNamesMustStartWithLetterOrUnderscore(): Generator
     {
         yield 'Start with a letter' => [
-            'param-1',
+            'param-a',
             false,
         ];
 
         yield 'Start with an underscore' => [
-            '_param-2',
+            '_param-b',
             false,
         ];
 
@@ -207,32 +207,32 @@ final class FnSymbolTest extends TestCase
 
     public static function providerGetParams(): Generator
     {
-        yield '(fn [& param-1])' => [
+        yield '(fn [& param-a])' => [
             Phel::list([
                 Symbol::create(Symbol::NAME_FN),
                 Phel::vector([
                     Symbol::create('&'),
-                    Symbol::create('param-1'),
+                    Symbol::create('param-a'),
                 ]),
             ]),
             [
-                Symbol::create('param-1'),
+                Symbol::create('param-a'),
             ],
         ];
 
-        yield '(fn [param-1 param-2 param-3])' => [
+        yield '(fn [param-a param-b param-c])' => [
             Phel::list([
                 Symbol::create(Symbol::NAME_FN),
                 Phel::vector([
-                    Symbol::create('param-1'),
-                    Symbol::create('param-2'),
-                    Symbol::create('param-3'),
+                    Symbol::create('param-a'),
+                    Symbol::create('param-b'),
+                    Symbol::create('param-c'),
                 ]),
             ]),
             [
-                Symbol::create('param-1'),
-                Symbol::create('param-2'),
-                Symbol::create('param-3'),
+                Symbol::create('param-a'),
+                Symbol::create('param-b'),
+                Symbol::create('param-c'),
             ],
         ];
     }

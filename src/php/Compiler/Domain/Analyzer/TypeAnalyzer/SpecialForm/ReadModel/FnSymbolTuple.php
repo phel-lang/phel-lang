@@ -16,6 +16,7 @@ use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
 use Phel\Shared\Exceptions\ErrorCode;
 use Phel\Shared\Munge;
+use Phel\Shared\TagResolver;
 
 use function array_slice;
 use function count;
@@ -181,7 +182,12 @@ final class FnSymbolTuple
         $restIndex = $this->isVariadic ? count($this->params) - 1 : null;
         foreach ($this->params as $i => $param) {
             $phpName = $munge->encode($param->getName());
-            if (isset($taken[$phpName]) || in_array($phpName, self::SUPERGLOBALS, true) || LocalBindingName::isReserved($param, $phpName)) {
+            if (
+                isset($taken[$phpName])
+                || in_array($phpName, self::SUPERGLOBALS, true)
+                || LocalBindingName::isReserved($param, $phpName)
+                || (LocalBindingName::canMatchGeneratedName($param, $phpName) && !$this->isByRef($param))
+            ) {
                 $fresh = Symbol::gen()->copyLocationFrom($param)->withMeta($param->getMeta());
                 $this->params[$i] = $fresh;
                 if ($i === $restIndex) {
@@ -192,14 +198,35 @@ final class FnSymbolTuple
                     continue;
                 }
 
-                $this->lets[] = $param;
-                $this->lets[] = $fresh;
+                $this->lets[] = $this->withoutRecurPromotableTag($param);
+                $this->lets[] = $this->withoutRecurPromotableTag($fresh);
 
                 continue;
             }
 
             $taken[$phpName] = true;
         }
+    }
+
+    /**
+     * The rebinding copies the value, so a by-reference param keeps its name.
+     */
+    private function isByRef(Symbol $param): bool
+    {
+        return $param->getMeta()?->find(Keyword::create('by-ref')) === true;
+    }
+
+    /**
+     * As for the param itself (`FnSymbol::analyzeBody`): `recur` can rebind an
+     * `int` or `float` param to a promoted value.
+     */
+    private function withoutRecurPromotableTag(Symbol $param): Symbol
+    {
+        if (!in_array(TagResolver::fromMeta($param->getMeta()), ['int', 'float'], true)) {
+            return $param;
+        }
+
+        return $param->withMeta($param->getMeta()?->remove(Keyword::create('tag')));
     }
 
     private function buildParamsByState(mixed $param): void

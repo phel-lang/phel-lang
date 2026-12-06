@@ -1,0 +1,11 @@
+--PHEL--
+(fn f_1 [n] (let [f (php/+ n 100)] (if (php/=== n 0) f (f_1 (php/- n 1)))))
+--PHP--
+(function() {
+  $f_1_1 = function($n) use(&$f_1_1) {
+    $f_2 = ($n + 100);
+    return ((($n === 0)) ? $f_2 : ($f_1_1)(($n - 1)));
+
+  };
+  return $f_1_1;
+})();

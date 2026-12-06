@@ -20,3 +20,11 @@
     (aset counter "n" 5)
     (reset-counter! counter)
     (is (= 0 (aget counter "n")) "aset under ^:by-ref mutates caller")))
+
+(defn- paint-overlay-2! [^:by-ref parts_1 msg]
+  (php/array_push parts_1 msg))
+
+(deftest test-by-ref-param-named-like-a-generated-local-propagates-mutation
+  (let [parts (php-indexed-array)]
+    (paint-overlay-2! parts "hello")
+    (is (= 1 (php/count parts)) "a by-ref param ending in _<digits> keeps writing to the caller")))

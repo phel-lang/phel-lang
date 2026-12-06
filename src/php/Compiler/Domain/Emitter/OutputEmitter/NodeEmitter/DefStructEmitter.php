@@ -309,7 +309,7 @@ final readonly class DefStructEmitter implements NodeEmitterInterface
                 $this->outputEmitter->emitLine();
                 $this->emitDocBlock($method->getName()->getMeta(), $node->getStartSourceLocation());
                 $this->emitAttributes($method->getName()->getMeta(), $node->getStartSourceLocation());
-                $this->methodEmitter->emit($method->getName()->getName(), $method->getFnNode());
+                $this->methodEmitter->emit($method->getName()->getName(), $method->getFnNode(), readsStructFields: true);
             }
         }
     }

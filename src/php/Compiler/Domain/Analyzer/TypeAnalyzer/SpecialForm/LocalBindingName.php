@@ -7,6 +7,7 @@ namespace Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm;
 use Phel\Lang\Symbol;
 use Phel\Shared\Munge;
 
+use function ctype_digit;
 use function preg_match;
 use function str_starts_with;
 
@@ -31,6 +32,20 @@ final class LocalBindingName
         return str_starts_with($name, '__truthy')
             || str_starts_with($name, '__or')
             || str_starts_with($name, '__phel');
+    }
+
+    /**
+     * Every generated PHP local ends in `_` and a number from one shared
+     * counter, so a user local spelled that way after munging could be one.
+     */
+    public static function canMatchGeneratedName(Symbol $symbol, ?string $phpName = null): bool
+    {
+        $name = $symbol->getName();
+        if (!ctype_digit($name[-1] ?? '') || $symbol->isGenerated()) {
+            return false;
+        }
+
+        return preg_match('/_[0-9]+$/', $phpName ?? new Munge()->encode($name)) === 1;
     }
 
     public static function shadow(Symbol $symbol): Symbol
