@@ -174,12 +174,20 @@ is no key function to call.
 
 On the JVM, a lazy seq over a vector or `range` is chunked: realizing one element
 realizes its whole chunk of 32. `(take 2 (map f (vec (range 9))))` calls `f`
-nine times in Clojure. Phel does not follow Clojure's chunk boundaries. `map`,
-`filter`, `concat`, `distinct` and `reductions` realize one element at a time,
-so the same form calls `f` twice
-([#4007](https://github.com/phel-lang/phel-lang/issues/4007)). Others, such as
+nine times in Clojure. Phel does not follow Clojure's chunk boundaries. `map`
+over one or more collections, `filter`, `concat`, `distinct` and `reductions`
+realize one element at a time, so the same form calls `f` twice
+([#4007](https://github.com/phel-lang/phel-lang/issues/4007),
+[#4058](https://github.com/phel-lang/phel-lang/issues/4058)). Others, such as
 `keep`, `mapcat`, `take-while` and `partition-by`, realize in small batches and
 may call their function a few elements ahead.
+
+`map` over several collections advances them in order at each step and stops
+at the first that ends, without advancing the ones after it. Clojure's two- and
+three-collection `map` calls `seq` on every collection first, so an error in a
+later collection's next element is raised there and not in Phel:
+`(map vector [1] s)`, where reading the second element of `s` throws, throws in
+Clojure and gives `([1 1])` in Phel.
 
 Clojure does not promise a count, and neither does Phel: a later release may
 realize more or fewer elements. Code that needs a side effect to run a set
@@ -187,7 +195,7 @@ number of times should use `doseq`, `run!` or `dotimes` instead of a lazy seq.
 
 ### A generator-backed seq that threw does not call its function again
 
-Clojure builds `map` and `filter` on `lazy-seq`, whose body runs again on the next read after it threw, so reading the seq again calls the function again. Phel's `map`, `filter`, `concat`, `keep`, `partition` and the other seqs built on a PHP generator cannot: the generator is closed after a throw. The first read throws the error. Every later read throws a `RuntimeException` whose message names that error's class and message, without calling the function. So a function that fails once gives values on the second read in Clojure and an error on every read in Phel. The later reads do not carry the original error: keeping it would tie the seq to the error's stack trace, which leaks the seq and crashed PHP when a long one was freed. A `lazy-seq` body that threw runs again on the next read, as in Clojure ([#4057](https://github.com/phel-lang/phel-lang/issues/4057)).
+Clojure builds `map` and `filter` on `lazy-seq`, whose body runs again on the next read after it threw, so reading the seq again calls the function again. Phel's `map`, `filter`, `concat`, `keep`, `partition` and the other seqs built on a PHP generator cannot: the generator is closed after a throw. The first read throws the error. Every later read throws a `RuntimeException` whose message names that error's class and message, without calling the function. So a function that fails once gives values on the second read in Clojure and an error on every read in Phel. The later reads do not carry the original error: keeping it would tie the seq to the error's stack trace, which leaks the seq and crashed PHP when a long one was freed. A `lazy-seq` body that threw runs again on the next read, as in Clojure ([#4057](https://github.com/phel-lang/phel-lang/issues/4057)). `lazy-cat` wraps each argument in `lazy-seq`, but the `concat` around them is generator-backed, so an argument that threw is not run again: the seq throws on every later read ([#4058](https://github.com/phel-lang/phel-lang/issues/4058)).
 
 ## 7. Metadata on results
 
