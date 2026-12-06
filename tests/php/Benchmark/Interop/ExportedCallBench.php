@@ -76,7 +76,7 @@ final class ExportedCallBench
     /**
      * The same function without the wrapper: the floor the ratio is against.
      *
-     * @Revs(1000)
+     * @Revs(2000)
      *
      * @Iterations(10)
      */

@@ -207,11 +207,6 @@ final class Seq
     }
 
     /**
-     * @param callable(int, mixed):mixed $f
-     *
-     * @return Generator<int, mixed>
-     */
-    /**
      * @param callable(mixed, mixed):mixed $f
      *
      * @return Generator<int, mixed>
@@ -229,6 +224,11 @@ final class Seq
         return TransformGenerator::flatten($iterable);
     }
 
+    /**
+     * @param callable(int, mixed):mixed $f
+     *
+     * @return Generator<int, mixed>
+     */
     public static function mapIndexed(callable $f, mixed $iterable): Generator
     {
         return TransformGenerator::mapIndexed($f, $iterable);

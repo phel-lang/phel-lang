@@ -6,6 +6,7 @@ namespace PhelTest\Support;
 
 use function is_dir;
 use function is_link;
+use function register_shutdown_function;
 use function rmdir;
 use function scandir;
 use function unlink;
@@ -22,6 +23,18 @@ trait RemoveDirTrait
 {
     private function removeDir(string $dir): void
     {
+        self::removeDirTree($dir);
+    }
+
+    // A build cache defers its index save to shutdown, which recreates the dir.
+    private function removeDirNowAndAtShutdown(string $dir): void
+    {
+        self::removeDirTree($dir);
+        register_shutdown_function(static fn() => self::removeDirTree($dir));
+    }
+
+    private static function removeDirTree(string $dir): void
+    {
         if (!is_dir($dir)) {
             return;
         }
@@ -37,7 +50,7 @@ trait RemoveDirTrait
 
             $path = $dir . '/' . $entry;
             if (is_dir($path) && !is_link($path)) {
-                $this->removeDir($path);
+                self::removeDirTree($path);
             } else {
                 @unlink($path);
             }

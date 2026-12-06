@@ -24,6 +24,8 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\Console\Output\BufferedOutput;
 
+use const PHP_EOL;
+
 final class CommandExceptionWriterTest extends TestCase
 {
     public function test_writes_the_shared_runtime_error_report(): void
@@ -37,7 +39,7 @@ final class CommandExceptionWriterTest extends TestCase
 
         self::assertSame(
             "boom\n  at /proj/src/main.phel:3\n#0 /proj/src/main.phel:6 : (app\\main\\level3 1)\n",
-            $output->fetch(),
+            str_replace(PHP_EOL, "\n", $output->fetch()),
         );
     }
 

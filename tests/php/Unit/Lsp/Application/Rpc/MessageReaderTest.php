@@ -14,6 +14,8 @@ use function fwrite;
 use function rewind;
 use function stream_socket_pair;
 
+use const PHP_OS_FAMILY;
+use const STREAM_PF_INET;
 use const STREAM_PF_UNIX;
 use const STREAM_SOCK_STREAM;
 
@@ -214,7 +216,7 @@ final class MessageReaderTest extends TestCase
      */
     private function socketPair(): array
     {
-        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+        $pair = stream_socket_pair(PHP_OS_FAMILY === 'Windows' ? STREAM_PF_INET : STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
         self::assertNotFalse($pair);
 
         return [$pair[0], $pair[1]];

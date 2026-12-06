@@ -16,6 +16,7 @@ use Phel\Mcp\Domain\Process\ProcessOutcome;
 use Phel\Mcp\Domain\Tool\CancellationToken;
 use Phel\Mcp\Domain\Tool\InvalidToolArgumentException;
 use Phel\Mcp\Domain\Tool\ToolArguments;
+use PhelTest\Support\Paths;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -93,7 +94,7 @@ final class ChildCommandToolsTest extends TestCase
         self::assertNotEmpty($files);
         foreach ($files as $file) {
             self::assertStringEndsWith('.phel', $file);
-            self::assertStringContainsString('/src/phel/core/', $file);
+            self::assertStringContainsString(Paths::native('/src/phel/core/'), $file);
         }
     }
 
@@ -101,7 +102,8 @@ final class ChildCommandToolsTest extends TestCase
     {
         $directory = 'build/mcp-symlink-' . bin2hex(random_bytes(4));
         mkdir($directory, 0o755, true);
-        $outside = tempnam(sys_get_temp_dir(), 'phel-outside-') . '.phel';
+        $outsideTemp = tempnam(sys_get_temp_dir(), 'phel-outside-');
+        $outside = $outsideTemp . '.phel';
         file_put_contents($outside, '(ns outside)');
         symlink($outside, $directory . '/link.phel');
         file_put_contents($directory . '/inside.phel', '(ns inside)');
@@ -114,9 +116,10 @@ final class ChildCommandToolsTest extends TestCase
             unlink($directory . '/inside.phel');
             rmdir($directory);
             unlink($outside);
+            unlink($outsideTemp);
         }
 
-        self::assertSame([realpath('build') . '/' . basename($directory) . '/inside.phel'], array_slice($runner->calls[0]['arguments'], 3));
+        self::assertSame([Paths::native(realpath('build') . '/' . basename($directory) . '/inside.phel')], array_slice($runner->calls[0]['arguments'], 3));
     }
 
     #[DataProvider('pathsOutsideTheProject')]

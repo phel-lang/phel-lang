@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhelTest\Benchmark\Build;
 
+use FilesystemIterator;
 use LogicException;
 use Phel;
 use Phel\Build\Application\CachedNamespaceExtractor;
@@ -21,8 +22,13 @@ use PhpBench\Benchmark\Metadata\Annotations\BeforeMethods;
 use PhpBench\Benchmark\Metadata\Annotations\Iterations;
 use PhpBench\Benchmark\Metadata\Annotations\Revs;
 use PhpBench\Benchmark\Metadata\Annotations\Warmup;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
 
+use function max;
 use function sprintf;
+use function time;
+use function time_sleep_until;
 
 /**
  * Isolates the directory-scan namespace-extraction path over a synthetic
@@ -86,6 +92,7 @@ final class ScanIndexBench
 
         clearstatcache();
         $this->phelSourceDirectories = [$projectRoot . 'src'];
+        $this->waitUntilOlderThanThisSecond($projectRoot . 'src');
 
         // Prime the persisted index once so the warm subjects read it back.
         $cache = new PhpScanIndexCache($this->scanIndexFile);
@@ -142,6 +149,27 @@ final class ScanIndexBench
     {
         $cache = new PhpScanIndexCache($this->scanIndexFile);
         $this->makeExtractor($cache)->getNamespacesFromDirectories($this->phelSourceDirectories);
+    }
+
+    /**
+     * The index never trusts a file or directory stamped in the second the
+     * scan starts, and a checkout that just finished leaves `src/` that fresh.
+     */
+    private function waitUntilOlderThanThisSecond(string $root): void
+    {
+        $newest = (int) filemtime($root);
+        $entries = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::SELF_FIRST,
+        );
+        foreach ($entries as $entry) {
+            $newest = max($newest, $entry->getMTime());
+        }
+
+        // A stamp in the future is not waited for: the priming assertion reports it.
+        if ($newest === time()) {
+            time_sleep_until($newest + 1);
+        }
     }
 
     /**

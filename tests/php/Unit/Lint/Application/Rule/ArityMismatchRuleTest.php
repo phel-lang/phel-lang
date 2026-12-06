@@ -10,13 +10,9 @@ use Phel\Shared\Api\Diagnostic;
 use Phel\Shared\Exceptions\ErrorCode;
 use Phel\Shared\LintRuleCodes;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\PreserveGlobalState;
-use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 
 final class ArityMismatchRuleTest extends RuleTestCase
 {
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_wrong_arity_for_same_file_defn(): void
     {
         $rule = new ArityMismatchRule();
@@ -39,8 +35,6 @@ PHEL;
      * The analyzer reports the call too; the rule's own check must not add a
      * second diagnostic for it (#3655).
      */
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_reports_a_wrong_arity_call_once(): void
     {
         $rule = new ArityMismatchRule();
@@ -78,8 +72,6 @@ PHEL;
         self::assertSame($analyzer->message, $diagnostics[0]->message);
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_allows_variadic_arity(): void
     {
         $rule = new ArityMismatchRule();
@@ -95,8 +87,6 @@ PHEL;
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_correct_arity(): void
     {
         $rule = new ArityMismatchRule();
@@ -112,8 +102,6 @@ PHEL;
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_a_php_method_sharing_a_local_fn_name(): void
     {
         $rule = new ArityMismatchRule();
@@ -129,8 +117,6 @@ PHEL;
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_a_static_php_method_sharing_a_local_fn_name(): void
     {
         $rule = new ArityMismatchRule();
@@ -146,8 +132,6 @@ PHEL;
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_threaded_calls_whose_first_argument_is_spliced(): void
     {
         $rule = new ArityMismatchRule();
@@ -163,8 +147,6 @@ PHEL;
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_still_flags_a_wrong_arity_argument_inside_a_threaded_call(): void
     {
         $rule = new ArityMismatchRule();
@@ -180,8 +162,6 @@ PHEL;
         self::assertCount(1, $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_treat_quote_and_syntax_quote_as_a_call_to_a_local_quote_fn(): void
     {
         $rule = new ArityMismatchRule();
@@ -200,8 +180,6 @@ PHEL;
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_a_quoted_list_headed_by_a_local_fn(): void
     {
         $rule = new ArityMismatchRule();
@@ -218,8 +196,6 @@ PHEL;
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_still_flags_a_wrong_arity_call_unquoted_inside_a_syntax_quote(): void
     {
         $rule = new ArityMismatchRule();
@@ -235,8 +211,6 @@ PHEL;
         self::assertCount(1, $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_still_checks_a_local_fn_named_like_a_pattern_macro(): void
     {
         $rule = new ArityMismatchRule();
@@ -253,8 +227,6 @@ PHEL;
     }
 
     #[DataProvider('providerLiteralHeadCallWithWrongArity')]
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_a_literal_head_called_with_a_wrong_number_of_arguments(string $call, string $message): void
     {
         $rule = new ArityMismatchRule();
@@ -288,8 +260,6 @@ PHEL;
     }
 
     #[DataProvider('providerLiteralHeadCallWithAcceptedArity')]
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_allows_a_literal_head_called_with_an_accepted_number_of_arguments(string $source): void
     {
         $rule = new ArityMismatchRule();

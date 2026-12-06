@@ -7,6 +7,10 @@ namespace PhelTest\Unit\Run\Infrastructure\Command;
 use Phel\Run\Infrastructure\Command\WatchRerunCommandBuilder;
 use PHPUnit\Framework\TestCase;
 
+use function array_map;
+use function escapeshellarg;
+use function implode;
+
 final class WatchRerunCommandBuilderTest extends TestCase
 {
     public function test_strips_the_watch_flag_and_keeps_every_other_argument(): void
@@ -17,7 +21,7 @@ final class WatchRerunCommandBuilderTest extends TestCase
         );
 
         self::assertSame(
-            "'/usr/bin/php' '/project/bin/phel' 'test' '--filter=my-test' 'tests/foo.phel'",
+            implode(' ', array_map(escapeshellarg(...), ['/usr/bin/php', '/project/bin/phel', 'test', '--filter=my-test', 'tests/foo.phel'])),
             $command,
         );
     }
@@ -30,7 +34,7 @@ final class WatchRerunCommandBuilderTest extends TestCase
         );
 
         self::assertStringNotContainsString('relative/phel', $command);
-        self::assertStringContainsString("'/absolute/bin/phel'", $command);
+        self::assertStringContainsString(escapeshellarg('/absolute/bin/phel'), $command);
     }
 
     public function test_escapes_shell_metacharacters_in_arguments(): void
@@ -40,6 +44,6 @@ final class WatchRerunCommandBuilderTest extends TestCase
             '/project/bin/phel',
         );
 
-        self::assertStringContainsString("'--filter=a b; rm -rf /'", $command);
+        self::assertStringContainsString(escapeshellarg('--filter=a b; rm -rf /'), $command);
     }
 }
