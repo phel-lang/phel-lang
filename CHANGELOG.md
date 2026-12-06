@@ -163,7 +163,7 @@ Commands and tests:
 - `phel balance --fix` refuses a prefix missing its form. `phel doc`, the API reference and REPL completion name `phel.http-client` with its dash and link the right guides, `phel doc --ns=core` searches `phel.core` again, `--ns` takes the short name of any bundled namespace (`string` for `phel.string`), a search finds a project function by its bare name (`phel doc add --ns=app.calc` finds `app.calc/add`), and every command's help shows `phel ...` usage. (#3817 #3645 #3656 #3563 #3577 #3931)
 - Test output: `thrown-with-msg?` accepts a regex, an exception outside `is` counts as an error, parallel and serial JUnit match, machine output keeps status on stderr, and mutation workers no longer hang. (#3813 #3537 #3627 #3642 #3525 #3526 #3696)
 - `phel test`, `phel bench` and `phel mutate` without paths fail with the file and its error when a file in the test directories has an `ns` form that does not compile, also under `--ns` or `--changed`. (#3992)
-- `phel test` with no path finds the tests in the test directories on Windows. It used to stop with `Cannot find any tests`. (#4078)
+- `phel test` with no path finds the tests in the test directories on Windows. (#4078)
 
 Editors and diagnostics:
 
