@@ -3,7 +3,11 @@
 WORKFLOW_INPUT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 function _check_workflow_inputs() {
-    python3 - "$WORKFLOW_INPUT_ROOT" "$1" <<'PY'
+    _check_workflow_inputs_in "$WORKFLOW_INPUT_ROOT" "$1"
+}
+
+function _check_workflow_inputs_in() {
+    python3 - "$1" "$2" <<'PY'
 from contextlib import contextmanager
 import os
 from pathlib import Path
@@ -83,7 +87,7 @@ def expected(key, inputs):
     values = dict(cases[key][2])
     values.update({name: value for name, value in inputs.items() if value})
     if key == 'phel':
-        return ['mutate', values['paths'], '--parallel=auto', '--min-msi=' + values['min-msi'], '--min-covered-msi=84', '--reporter=json', '-o', 'data/mutation-phel.json']
+        return ['mutate', values['paths'], '--parallel=auto', '--min-msi=' + values['min-msi'], '--min-covered-msi=84', '--format=json', '-o', 'data/mutation-phel.json']
     if key == 'infection':
         return ['-d', 'memory_limit=2G', 'vendor/bin/infection', '--threads=max', '--no-progress', '--no-interaction', '--skip-initial-tests', '--coverage=data/coverage-xml', '--min-msi=' + values['min-msi'], '--min-covered-msi=80']
     if key == 'coverage':
@@ -106,6 +110,12 @@ if mode == 'static':
                     break
                 block.append(following)
             assert not re.search(r'\$\{\{[^}]*\binputs\.', '\n'.join(block)), str(file) + ': inputs interpolated into run'
+            # Without `shell: bash` a step runs as `bash -e {0}`: no pipefail, so `| tee` hides the exit code.
+            script = '\n'.join(block)
+            bare = re.sub(r"'[^'\n]*'|\"[^\"\n]*\"", '', script)
+            if re.search(r'\|\s*tee\b', bare) and 'pipefail' not in script:
+                step = next(i for i in range(index, -1, -1) if re.match(r'^\s*- ', lines[i]) and len(lines[i]) - len(lines[i].lstrip()) < indent)
+                assert any(re.match(r'^\s*shell:\s*bash\s*$', line) for line in lines[step:index]), str(file) + ':' + str(index + 1) + ': pipes into tee without pipefail'
 elif mode == 'defaults':
     for key in cases:
         for inputs in [{}, {name: '' for name in cases[key][2]}]:
@@ -165,6 +175,31 @@ function test_ordinary_arguments_and_paths_with_spaces_are_preserved() {
     local output status=0
     output=$(_check_workflow_inputs ordinary 2>&1) || status=$?
     assert_equals 0 "$status" "$output"
+}
+
+function _workflow_tee_fixture() {
+    local directory=$1 shell_line=$2
+    mkdir -p "$directory/.github/workflows"
+    {
+        printf 'jobs:\n  job:\n    steps:\n      - name: Report\n'
+        if [ -n "$shell_line" ]; then
+            printf '        %s\n' "$shell_line"
+        fi
+        printf '        run: |\n          ./bin/phel mutate --min-msi=80 | tee data/log\n'
+    } > "$directory/.github/workflows/fixture.yml"
+}
+
+function test_a_pipe_into_tee_needs_pipefail() {
+    local directory output status=0 fixed_status=0
+    directory=$(mktemp -d)
+    _workflow_tee_fixture "$directory" ''
+    output=$(_check_workflow_inputs_in "$directory" static 2>&1) || status=$?
+    _workflow_tee_fixture "$directory" 'shell: bash'
+    _check_workflow_inputs_in "$directory" static > /dev/null 2>&1 || fixed_status=$?
+    rm -r "$directory"
+    assert_not_equals 0 "$status"
+    assert_contains 'pipes into tee without pipefail' "$output"
+    assert_equals 0 "$fixed_status"
 }
 
 function test_no_action_or_workflow_interpolates_inputs_into_run() {
