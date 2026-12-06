@@ -17,12 +17,12 @@ use PhpBench\Benchmark\Metadata\Annotations\Revs;
  * `TransientVector` operation micro-benchmarks.
  *
  * Transients are mutable: `append` / `update` modify `$this->vector`
- * in place and then return it. With `@Revs(1000)` that means:
+ * in place and then return it. Across the revolutions that means:
  *   - `bench_append` measures the amortised per-append cost of 1000
  *     sequential appends starting from the initial size, so the
  *     per-call number already includes the cost of crossing HAMT
  *     depth boundaries (size grows 16→1016 in the 'small' variant).
- *   - `bench_update` writes 1000× to a fixed slot — length stays
+ *   - `bench_update` writes to a fixed slot every revolution, length stays
  *     constant, so the measurement is stable across revolutions.
  *   - `bench_count` / `bench_get` are read-only — no caveat.
  *
@@ -70,7 +70,7 @@ final class TransientVectorBench
      *
      * @ParamProviders("provideSizes")
      *
-     * @Revs(1000)
+     * @Revs(10000)
      *
      * @Iterations(10)
      */
