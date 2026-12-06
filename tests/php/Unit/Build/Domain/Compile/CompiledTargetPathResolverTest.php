@@ -7,6 +7,7 @@ namespace PhelTest\Unit\Build\Domain\Compile;
 use Phel\Build\Domain\Compile\CompiledTargetPathResolver;
 use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\NamespaceInformation;
+use PhelTest\Support\Paths;
 use PHPUnit\Framework\TestCase;
 
 use function str_replace;
@@ -16,8 +17,8 @@ final class CompiledTargetPathResolverTest extends TestCase
     public function test_a_primary_is_placed_by_its_namespace(): void
     {
         self::assertSame(
-            'app/main.php',
-            $this->resolver()->resolve(new NamespaceInformation('/p/src/main.phel', 'app.main', [], true), ['/p/src']),
+            Paths::native('app/main.php'),
+            $this->resolver()->resolve(new NamespaceInformation(Paths::native('/p/src/main.phel'), 'app.main', [], true), [Paths::native('/p/src')]),
         );
     }
 
@@ -26,11 +27,11 @@ final class CompiledTargetPathResolverTest extends TestCase
         // `(load "main_extra")` in src/main.phel: the built primary is out/app/main.php
         // and probes `__DIR__ . '/main_extra.php'`.
         self::assertSame(
-            'app/main_extra.php',
+            Paths::native('app/main_extra.php'),
             $this->resolver()->resolve(
-                new NamespaceInformation('/p/src/main_extra.phel', 'app.main', [], false),
-                ['/p/src'],
-                '/p/src/main.phel',
+                new NamespaceInformation(Paths::native('/p/src/main_extra.phel'), 'app.main', [], false),
+                [Paths::native('/p/src')],
+                Paths::native('/p/src/main.phel'),
             ),
         );
     }
@@ -39,11 +40,11 @@ final class CompiledTargetPathResolverTest extends TestCase
     {
         // phel-sql: src/sql.phel is `phel.sql` and loads "sql/util".
         self::assertSame(
-            'phel/sql/util.php',
+            Paths::native('phel/sql/util.php'),
             $this->resolver()->resolve(
-                new NamespaceInformation('/p/src/sql/util.phel', 'phel.sql', [], false),
-                ['/p/src'],
-                '/p/src/sql.phel',
+                new NamespaceInformation(Paths::native('/p/src/sql/util.phel'), 'phel.sql', [], false),
+                [Paths::native('/p/src')],
+                Paths::native('/p/src/sql.phel'),
             ),
         );
     }
@@ -51,11 +52,11 @@ final class CompiledTargetPathResolverTest extends TestCase
     public function test_a_nested_layout_secondary_keeps_its_place(): void
     {
         self::assertSame(
-            'phel/core/util.php',
+            Paths::native('phel/core/util.php'),
             $this->resolver()->resolve(
-                new NamespaceInformation('/p/src/phel/core/util.phel', 'phel.core', [], false),
-                ['/p/src'],
-                '/p/src/phel/core.phel',
+                new NamespaceInformation(Paths::native('/p/src/phel/core/util.phel'), 'phel.core', [], false),
+                [Paths::native('/p/src')],
+                Paths::native('/p/src/phel/core.phel'),
             ),
         );
     }
@@ -63,11 +64,11 @@ final class CompiledTargetPathResolverTest extends TestCase
     public function test_a_secondary_outside_its_primary_directory_falls_back_to_its_source_path(): void
     {
         self::assertSame(
-            'shared/extra.php',
+            Paths::native('shared/extra.php'),
             $this->resolver()->resolve(
-                new NamespaceInformation('/p/src/shared/extra.phel', 'app.main', [], false),
-                ['/p/src'],
-                '/p/src/app/main.phel',
+                new NamespaceInformation(Paths::native('/p/src/shared/extra.phel'), 'app.main', [], false),
+                [Paths::native('/p/src')],
+                Paths::native('/p/src/app/main.phel'),
             ),
         );
     }
@@ -76,7 +77,7 @@ final class CompiledTargetPathResolverTest extends TestCase
     {
         self::assertSame(
             'main_extra.php',
-            $this->resolver()->resolve(new NamespaceInformation('/p/src/main_extra.phel', 'app.main', [], false), ['/p/src']),
+            $this->resolver()->resolve(new NamespaceInformation(Paths::native('/p/src/main_extra.phel'), 'app.main', [], false), [Paths::native('/p/src')]),
         );
     }
 

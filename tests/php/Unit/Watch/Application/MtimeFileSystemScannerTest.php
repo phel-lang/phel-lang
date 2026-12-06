@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Watch\Application;
 
 use Phel\Watch\Application\MtimeFileSystemScanner;
+use PhelTest\Support\Paths;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
 
@@ -22,7 +23,7 @@ final class MtimeFileSystemScannerTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->root = sys_get_temp_dir() . '/phel-scanner-' . uniqid();
+        $this->root = Paths::native(sys_get_temp_dir() . '/phel-scanner-' . uniqid());
         mkdir($this->root . '/sub', 0o777, true);
     }
 
@@ -51,8 +52,8 @@ final class MtimeFileSystemScannerTest extends TestCase
         $snapshot = $scanner->snapshot([$this->root]);
 
         self::assertCount(2, $snapshot);
-        self::assertArrayHasKey($this->root . '/a.phel', $snapshot);
-        self::assertArrayHasKey($this->root . '/sub/b.phel', $snapshot);
+        self::assertArrayHasKey(Paths::native($this->root . '/a.phel'), $snapshot);
+        self::assertArrayHasKey(Paths::native($this->root . '/sub/b.phel'), $snapshot);
     }
 
     public function test_picks_up_cljc_as_well_as_phel(): void
@@ -63,8 +64,8 @@ final class MtimeFileSystemScannerTest extends TestCase
         $scanner = new MtimeFileSystemScanner();
         $snapshot = $scanner->snapshot([$this->root]);
 
-        self::assertArrayHasKey($this->root . '/a.phel', $snapshot);
-        self::assertArrayHasKey($this->root . '/b.cljc', $snapshot);
+        self::assertArrayHasKey(Paths::native($this->root . '/a.phel'), $snapshot);
+        self::assertArrayHasKey(Paths::native($this->root . '/b.cljc'), $snapshot);
     }
 
     public function test_accepts_single_file_paths(): void
@@ -88,7 +89,7 @@ final class MtimeFileSystemScannerTest extends TestCase
 
     public function test_snapshot_includes_mtime_and_size(): void
     {
-        $path = $this->root . '/sized.phel';
+        $path = Paths::native($this->root . '/sized.phel');
         file_put_contents($path, '123456');
         touch($path, 1_700_000_000);
         clearstatcache();

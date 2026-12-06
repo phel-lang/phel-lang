@@ -8,6 +8,7 @@ use Gacela\Framework\Bootstrap\GacelaConfig;
 use Gacela\Framework\Gacela;
 use Phel\Build\BuildConfig;
 use Phel\Config\PhelConfig;
+use PhelTest\Support\Paths;
 use PHPUnit\Framework\TestCase;
 
 final class BuildConfigTest extends TestCase
@@ -69,7 +70,7 @@ final class BuildConfigTest extends TestCase
 
         $config = new BuildConfig();
 
-        self::assertStringEndsWith('/cache', $config->getCacheDir());
+        self::assertStringEndsWith(Paths::native('/cache'), $config->getCacheDir());
         self::assertNotSame('cache', $config->getCacheDir());
     }
 

@@ -7,6 +7,7 @@ namespace PhelTest\Unit\Lang\Generators;
 use InvalidArgumentException;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 use Phel\Lang\Generators\FileGenerator;
+use PhelTest\Support\Paths;
 use PHPUnit\Framework\TestCase;
 
 use function sys_get_temp_dir;
@@ -100,7 +101,7 @@ final class FileGeneratorTest extends TestCase
 
     public function test_file_seq_lists_each_real_file_once_through_a_symlink_cycle(): void
     {
-        $root = realpath(sys_get_temp_dir()) . '/phel-file-seq-cycle-' . uniqid();
+        $root = Paths::native(realpath(sys_get_temp_dir()) . '/phel-file-seq-cycle-' . uniqid());
         mkdir($root . '/sub', 0777, true);
         file_put_contents($root . '/a.txt', 'a');
         file_put_contents($root . '/sub/b.txt', 'b');
@@ -110,7 +111,7 @@ final class FileGeneratorTest extends TestCase
             $paths = iterator_to_array(FileGenerator::fileSeq($root), false);
             sort($paths);
 
-            self::assertSame([$root . '/a.txt', $root . '/sub', $root . '/sub/b.txt'], $paths);
+            self::assertSame(array_map(Paths::native(...), [$root . '/a.txt', $root . '/sub', $root . '/sub/b.txt']), $paths);
         } finally {
             unlink($root . '/sub/up');
             unlink($root . '/sub/b.txt');
@@ -122,17 +123,17 @@ final class FileGeneratorTest extends TestCase
 
     public function test_file_seq_follows_a_symlink_to_a_directory_outside_the_tree(): void
     {
-        $root = realpath(sys_get_temp_dir()) . '/phel-file-seq-link-' . uniqid();
+        $root = Paths::native(realpath(sys_get_temp_dir()) . '/phel-file-seq-link-' . uniqid());
         mkdir($root . '/tree', 0777, true);
         mkdir($root . '/elsewhere');
         file_put_contents($root . '/elsewhere/c.txt', 'c');
         symlink($root . '/elsewhere', $root . '/tree/link');
 
         try {
-            $paths = iterator_to_array(FileGenerator::fileSeq($root . '/tree'), false);
+            $paths = iterator_to_array(FileGenerator::fileSeq(Paths::native($root . '/tree')), false);
             sort($paths);
 
-            self::assertSame([$root . '/tree/link', $root . '/tree/link/c.txt'], $paths);
+            self::assertSame(array_map(Paths::native(...), [$root . '/tree/link', $root . '/tree/link/c.txt']), $paths);
         } finally {
             unlink($root . '/tree/link');
             unlink($root . '/elsewhere/c.txt');

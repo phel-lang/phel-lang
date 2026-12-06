@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Api\Application;
 
 use Phel\Api\Application\PhelFileIterator;
+use PhelTest\Support\Paths;
 use PHPUnit\Framework\TestCase;
 
 use function sprintf;
@@ -23,7 +24,7 @@ final class PhelFileIteratorTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->root = sys_get_temp_dir() . '/phel-file-iterator-' . uniqid();
+        $this->root = Paths::native(sys_get_temp_dir() . '/phel-file-iterator-' . uniqid());
 
         foreach (['src', 'out/src', 'vendor/phel-lang/src', 'nested/deep'] as $dir) {
             mkdir($this->root . '/' . $dir, 0777, true);
@@ -62,7 +63,7 @@ final class PhelFileIteratorTest extends TestCase
 
     public function test_an_excluded_subtree_is_skipped(): void
     {
-        $files = $this->relativeFiles([$this->root . '/out/']);
+        $files = $this->relativeFiles([Paths::native($this->root . '/out/')]);
 
         self::assertNotContains('/out/src/app.phel', $files);
         self::assertContains('/src/app.phel', $files, 'the real source survives');
@@ -75,7 +76,7 @@ final class PhelFileIteratorTest extends TestCase
 
     public function test_several_subtrees_can_be_excluded(): void
     {
-        $files = $this->relativeFiles([$this->root . '/out/', $this->root . '/nested/']);
+        $files = $this->relativeFiles([Paths::native($this->root . '/out/'), Paths::native($this->root . '/nested/')]);
 
         self::assertSame(['/src/app.phel', '/vendor/phel-lang/src/core.phel'], $files);
     }
@@ -84,7 +85,7 @@ final class PhelFileIteratorTest extends TestCase
     {
         self::assertSame(
             $this->relativeFiles([]),
-            $this->relativeFiles([$this->root . '/no-such-dir/']),
+            $this->relativeFiles([Paths::native($this->root . '/no-such-dir/')]),
         );
     }
 
@@ -93,7 +94,7 @@ final class PhelFileIteratorTest extends TestCase
         mkdir($this->root . '/output', 0777, true);
         file_put_contents($this->root . '/output/keep.phel', '(ns x)');
 
-        $files = $this->relativeFiles([$this->root . '/out/']);
+        $files = $this->relativeFiles([Paths::native($this->root . '/out/')]);
 
         self::assertContains('/output/keep.phel', $files, 'out/ must not swallow output/');
         self::assertNotContains('/out/src/app.phel', $files);
@@ -108,7 +109,7 @@ final class PhelFileIteratorTest extends TestCase
     {
         $files = [];
         foreach (PhelFileIterator::iterate($this->root, $excluded) as $file) {
-            $files[] = str_replace($this->root, '', $file);
+            $files[] = Paths::slashes(str_replace($this->root, '', $file));
         }
 
         sort($files);

@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Filesystem\Application;
 
 use Phel\Shared\PhelProjectDirectory;
+use PhelTest\Support\Paths;
 use PHPUnit\Framework\TestCase;
+
+use const PHP_OS_FAMILY;
 
 final class PhelProjectDirectoryTest extends TestCase
 {
@@ -13,7 +16,7 @@ final class PhelProjectDirectoryTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->projectRoot = sys_get_temp_dir() . '/phel-proj-' . uniqid('', true);
+        $this->projectRoot = Paths::native(sys_get_temp_dir() . '/phel-proj-' . uniqid('', true));
         mkdir($this->projectRoot);
         putenv(PhelProjectDirectory::DIR_ENV);
     }
@@ -28,7 +31,7 @@ final class PhelProjectDirectoryTest extends TestCase
     {
         $dir = PhelProjectDirectory::ensure($this->projectRoot);
 
-        self::assertSame($this->projectRoot . '/' . PhelProjectDirectory::DIRECTORY_NAME, $dir);
+        self::assertSame(Paths::native($this->projectRoot . '/' . PhelProjectDirectory::DIRECTORY_NAME), $dir);
         self::assertDirectoryExists($dir);
 
         self::assertSame(
@@ -64,11 +67,15 @@ final class PhelProjectDirectoryTest extends TestCase
     {
         $dir = PhelProjectDirectory::ensure($this->projectRoot . '/');
 
-        self::assertSame($this->projectRoot . '/' . PhelProjectDirectory::DIRECTORY_NAME, $dir);
+        self::assertSame(Paths::native($this->projectRoot . '/' . PhelProjectDirectory::DIRECTORY_NAME), $dir);
     }
 
     public function test_best_effort_returns_path_when_directory_cannot_be_created(): void
     {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('chmod 0555 does not stop mkdir on Windows');
+        }
+
         $unwritable = sys_get_temp_dir() . '/phel-unwritable-' . uniqid('', true);
         mkdir($unwritable, 0o555);
 
@@ -106,7 +113,7 @@ final class PhelProjectDirectoryTest extends TestCase
     {
         $dir = PhelProjectDirectory::path($this->projectRoot, 'cache', 'state');
 
-        self::assertSame($this->projectRoot . '/state/cache', $dir);
+        self::assertSame(Paths::native($this->projectRoot . '/state/cache'), $dir);
     }
 
     public function test_env_wins_over_configured_dir(): void
@@ -127,14 +134,14 @@ final class PhelProjectDirectoryTest extends TestCase
 
     public function test_resolve_rewrites_phel_prefixed_config_paths(): void
     {
-        putenv(PhelProjectDirectory::DIR_ENV . '=/foo');
+        putenv(PhelProjectDirectory::DIR_ENV . '=' . Paths::native('/foo'));
 
         try {
-            self::assertSame('/foo/cache', PhelProjectDirectory::resolve($this->projectRoot, '.phel/cache'));
-            self::assertSame('/foo', PhelProjectDirectory::resolve($this->projectRoot, '.phel'));
+            self::assertSame(Paths::native('/foo/cache'), PhelProjectDirectory::resolve($this->projectRoot, '.phel/cache'));
+            self::assertSame(Paths::native('/foo'), PhelProjectDirectory::resolve($this->projectRoot, '.phel'));
             self::assertSame('/etc/phel-cache', PhelProjectDirectory::resolve($this->projectRoot, '/etc/phel-cache'));
             self::assertSame(
-                $this->projectRoot . '/custom-cache',
+                Paths::native($this->projectRoot . '/custom-cache'),
                 PhelProjectDirectory::resolve($this->projectRoot, 'custom-cache'),
             );
         } finally {
