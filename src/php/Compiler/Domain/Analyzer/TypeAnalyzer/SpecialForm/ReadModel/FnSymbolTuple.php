@@ -215,7 +215,7 @@ final class FnSymbolTuple
             } elseif (UnderscoreLocal::isUnderscore($param)) {
                 $this->params[] = UnderscoreLocal::freshFor($param);
             } else {
-                $this->params[] = $param;
+                $this->params[] = self::declaration($param);
             }
         } else {
             $tempSym = Symbol::gen()->copyLocationFrom($param);
@@ -223,6 +223,15 @@ final class FnSymbolTuple
             $this->lets[] = $param;
             $this->lets[] = $tempSym;
         }
+    }
+
+    /**
+     * A copy owned by this declaration: inferred types are keyed by symbol
+     * object, and a macro can place one symbol in several binding positions.
+     */
+    private static function declaration(Symbol $param): Symbol
+    {
+        return $param->withMeta($param->getMeta());
     }
 
     private function isSymWithName(mixed $x, string $name): bool
@@ -239,7 +248,7 @@ final class FnSymbolTuple
         if ($param instanceof Symbol && UnderscoreLocal::isUnderscore($param)) {
             $this->params[] = UnderscoreLocal::freshFor($param);
         } elseif ($param instanceof Symbol) {
-            $this->params[] = $param;
+            $this->params[] = self::declaration($param);
         } else {
             $tempSym = Symbol::gen()->copyLocationFrom($this->parentList);
             $this->params[] = $tempSym;

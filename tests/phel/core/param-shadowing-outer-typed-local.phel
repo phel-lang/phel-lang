@@ -41,3 +41,13 @@
 (deftest test-closure-without-rebinding-keeps-the-outer-type
   (let [v [1 2]]
     (is (= 2 ((fn [] (count v)))))))
+
+(deftest test-variadic-param-tag-types-each-argument-not-the-rest-vector
+  (let [xs []]
+    (is (= 2 ((fn [& ^string xs] (count xs)) "a" "b")))))
+
+(defmacro- counter-for [x body]
+  (list 'let [x [1 2]] (list 'fn [x] body)))
+
+(deftest test-param-sharing-a-symbol-with-an-outer-local-in-a-macro-stays-untyped
+  (is (= 3 ((counter-for o (count o)) (php-indexed-array 1 2 3)))))

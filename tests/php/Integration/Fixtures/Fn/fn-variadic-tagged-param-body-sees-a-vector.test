@@ -1,0 +1,8 @@
+--PHEL--
+(fn [& ^string xs]
+  (count xs))
+--PHP--
+(function(string ...$xs): int {
+  $xs = \Phel::vector($xs);
+  return ($xs->count());
+});
