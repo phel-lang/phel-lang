@@ -85,6 +85,9 @@
   (swap! tracked-refs conj (\WeakReference/create x))
   x)
 
+(defn- tracked-alive []
+  (vec (map (fn [r] (not (nil? (.get r)))) @tracked-refs)))
+
 (defn- yielding-reduce [counter]
   (swap! counter inc)
   (for [x :in [1 2] :reduce [acc 0]] (php/yield x) (+ acc x))
@@ -118,16 +121,57 @@
                      o (\stdClass.)]
                  (php/aset wm o true)
                  (+ acc n)))))
-      "a body-local object does not outlive its iteration"))
+      "a body-local object does not outlive its iteration")
+  (is (= 3 (let [arr (php/array 1 2 3)]
+             (for [x :in [0 1] :reduce [acc 0]] (pop arr) (+ acc x))
+             (php/count arr)))
+      "an inlined call such as pop writes to the closure's copy"))
+
+(declare hold-later)
+
+(defn- held-after-reduce []
+  (for [x :in [1 2 3] :reduce [acc 0]] (hold-later x) (+ acc x)))
+
+(def- later-holder (new "PhelTest\\Fixtures\\Interop\\ByRefTarget"))
+
+(def- hold-later (\Closure/fromCallable (php/array later-holder "hold")))
+
+(deftest test-reduce-fn-defined-later-keeps-the-closure
+  (is (= 6 (held-after-reduce)) "the result")
+  (is (= [1 2 3] (vec (.heldValues later-holder)))
+      "a reference kept by a fn defined after the loop points at that iteration's binding"))
 
 (defn- accumulators-alive-after-reduce []
   (reset! tracked-refs [])
   (for [x :in [1 2 3] :reduce [acc []]] (track-ref (conj acc x)))
-  (vec (map (fn [r] (not (nil? (.get r)))) @tracked-refs)))
+  (tracked-alive))
 
 (deftest test-reduce-accumulator-is-released-after-each-step
   (is (= [false false true] (accumulators-alive-after-reduce))
       "only the result outlives its step in the enclosing frame"))
+
+(defn- fresh-tracked []
+  (track-ref (\stdClass.)))
+
+(defn- alive-after-not []
+  (reset! tracked-refs [])
+  (for [x :in [1 2 3] :reduce [acc 0]] (not (fresh-tracked)) (+ acc x))
+  (tracked-alive))
+
+(defn- alive-after-equals []
+  (reset! tracked-refs [])
+  (for [x :in [1 2 3] :reduce [acc 0]] (= (fresh-tracked) 1) (+ acc x))
+  (tracked-alive))
+
+(defn- alive-after-if-test []
+  (reset! tracked-refs [])
+  (for [x :in [1 2 3] :reduce [acc 0]] (if (fresh-tracked) (+ acc x) acc))
+  (tracked-alive))
+
+(deftest test-reduce-call-results-do-not-outlive-their-step
+  (is (= [false false false] (alive-after-not)) "an object passed to not")
+  (is (= [false false false] (alive-after-equals)) "an object compared with =")
+  (is (= [false false false] (alive-after-if-test)) "an object used as an if test"))
 
 (deftest test-result-type
   (is (vector? (for [x :in [1 2]] x)) "the collecting form returns a vector")
