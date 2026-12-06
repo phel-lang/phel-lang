@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Mutate\Application;
 
+use Phel\Mutate\Domain\Exception\WorkerFailedException;
 use Phel\Shared\Process\WorkerFrame;
 use RuntimeException;
 
@@ -268,7 +269,7 @@ final class MutantWorker
         }
 
         if (preg_match(sprintf('/^[0-9a-f]{%d}\n/', $headerSize - 1), $this->readBuffer) !== 1) {
-            throw new RuntimeException(
+            throw new WorkerFailedException(
                 'The mutation worker wrote output that is not a frame: ' . substr($this->readBuffer, 0, 200),
             );
         }

@@ -19,6 +19,7 @@ use function stream_get_contents;
 use const E_ALL;
 use const E_USER_DEPRECATED;
 use const E_USER_WARNING;
+use const PHP_EOL;
 
 final class ErrorNoticeTest extends TestCase
 {
@@ -42,7 +43,7 @@ final class ErrorNoticeTest extends TestCase
             ErrorNotice::raise('a deprecation', E_USER_DEPRECATED);
         });
 
-        self::assertSame("deprecated: a deprecation\n", $this->written());
+        self::assertSame('deprecated: a deprecation' . PHP_EOL, $this->written());
     }
 
     public function test_writes_one_line_for_a_warning(): void
@@ -51,7 +52,7 @@ final class ErrorNoticeTest extends TestCase
             ErrorNotice::raise('a collision', E_USER_WARNING);
         });
 
-        self::assertSame("warning: a collision\n", $this->written());
+        self::assertSame('warning: a collision' . PHP_EOL, $this->written());
     }
 
     public function test_never_names_the_phel_file_that_raised_it(): void

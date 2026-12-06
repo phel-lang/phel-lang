@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Phel\Run\Domain\Test;
 
 use Phel\Shared\NamespaceInformation;
+use Phel\Shared\PathContainment;
 
 use function array_key_exists;
 use function array_keys;
 use function array_shift;
 use function realpath;
-use function str_starts_with;
 
 /**
  * Which test namespaces a set of changed namespaces can affect: the changed
@@ -23,6 +23,10 @@ use function str_starts_with;
  */
 final readonly class AffectedTestNamespaces
 {
+    public function __construct(
+        private PathContainment $paths = new PathContainment(),
+    ) {}
+
     /**
      * @param list<NamespaceInformation> $infos             every namespace of the run, as scanned
      * @param list<string>               $changedNamespaces the namespaces of the changed files
@@ -70,7 +74,7 @@ final readonly class AffectedTestNamespaces
             }
 
             foreach ($roots as $root) {
-                if (str_starts_with($this->normalize($info->getFile()), $root . '/')) {
+                if ($this->paths->isUnder($this->normalize($info->getFile()), $root)) {
                     $selected[$info->getNamespace()] = true;
                     break;
                 }

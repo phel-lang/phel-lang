@@ -6,13 +6,9 @@ namespace PhelTest\Unit\Lint\Application\Rule;
 
 use Phel\Lint\Application\Rule\DuplicateDefRule;
 use Phel\Shared\LintRuleCodes;
-use PHPUnit\Framework\Attributes\PreserveGlobalState;
-use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 
 final class DuplicateDefRuleTest extends RuleTestCase
 {
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_a_symbol_defined_twice(): void
     {
         $rule = new DuplicateDefRule();
@@ -26,8 +22,6 @@ final class DuplicateDefRuleTest extends RuleTestCase
         self::assertSame(3, $diagnostics[0]->startLine);
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_a_forward_declaration_followed_by_its_definition(): void
     {
         $rule = new DuplicateDefRule();
@@ -38,8 +32,6 @@ final class DuplicateDefRuleTest extends RuleTestCase
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_private_definitions(): void
     {
         $rule = new DuplicateDefRule();
@@ -48,8 +40,6 @@ final class DuplicateDefRuleTest extends RuleTestCase
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_a_private_definition_repeated(): void
     {
         $rule = new DuplicateDefRule();
@@ -58,8 +48,6 @@ final class DuplicateDefRuleTest extends RuleTestCase
         self::assertCount(1, $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_the_same_name_across_different_def_flavours(): void
     {
         $rule = new DuplicateDefRule();
@@ -68,8 +56,6 @@ final class DuplicateDefRuleTest extends RuleTestCase
         self::assertCount(1, $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_defonce_which_tolerates_re_evaluation(): void
     {
         $rule = new DuplicateDefRule();
@@ -78,8 +64,6 @@ final class DuplicateDefRuleTest extends RuleTestCase
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_a_local_shadowing_a_global_name(): void
     {
         $rule = new DuplicateDefRule();

@@ -21,7 +21,7 @@ use function unlink;
 
 final class TempDirPolicyTest extends TestCase
 {
-    private string $dir;
+    private string $dir = '';
 
     protected function setUp(): void
     {
@@ -35,7 +35,9 @@ final class TempDirPolicyTest extends TestCase
 
     protected function tearDown(): void
     {
-        @rmdir($this->dir);
+        if ($this->dir !== '') {
+            @rmdir($this->dir);
+        }
     }
 
     /**

@@ -12,6 +12,7 @@ use Phel\Shared\Facade\BuildFacadeInterface;
 use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\NamespaceInformation;
 use Phel\Shared\Parser\ReadModel\CodeSnippet;
+use Phel\Shared\PathContainment;
 use PHPUnit\Framework\TestCase;
 
 final class NamespaceCollectorTest extends TestCase
@@ -125,7 +126,7 @@ final class NamespaceCollectorTest extends TestCase
             ))
             ->willReturn([]);
 
-        new NamespaceCollector($buildFacade, $commandFacade)->getDependenciesFromPaths([]);
+        new NamespaceCollector($buildFacade, $commandFacade, new PathContainment(windows: true))->getDependenciesFromPaths([]);
 
         self::assertSame(['phel-test.core.list-test', 'phel.json'], $seeds);
     }

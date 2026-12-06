@@ -117,8 +117,10 @@ final class MapBindingDeconstructor implements BindingDeconstructorInterface
         }
 
         foreach ($normalBindings as [$key, $bindTo]) {
-            /** @var bool|float|int|string|TypeInterface|null $key */
-            /** @var bool|float|int|string|TypeInterface|null $bindTo */
+            /**
+             * @var bool|float|int|string|TypeInterface|null $key
+             * @var bool|float|int|string|TypeInterface|null $bindTo
+             */
             $this->bindingIteration($bindings, $binding, $key, $bindTo);
         }
     }
