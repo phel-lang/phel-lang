@@ -100,12 +100,46 @@ def indent_of(line):
 def block_end(lines, start, indent):
     return next((i for i in range(start + 1, len(lines)) if lines[i].strip() and indent_of(lines[i]) <= indent), len(lines))
 
+def without_yaml_comment(value):
+    quote = None
+    for i, char in enumerate(value):
+        if quote:
+            quote = None if char == quote else quote
+        elif char in '\'"':
+            quote = char
+        elif char == '#' and (i == 0 or value[i - 1].isspace()):
+            return value[:i].rstrip()
+    return value.rstrip()
+
 def shell_in(lines):
-    return next((match[1] for match in (re.match(r'^\s*(?:- )?shell:\s*(.*)$', line) for line in lines) if match), None)
+    return next((without_yaml_comment(match[1]) for match in (re.match(r'^\s*(?:- )?shell:\s*(.*)$', line) for line in lines) if match), None)
 
 def runs_with_pipefail(shell):
     # GitHub runs a bare `shell: bash` as `bash -eo pipefail {0}`; with no shell at all, as `bash -e {0}`.
-    return shell is not None and (re.match(r'^bash\s*(#.*)?$', shell) or re.match(r'^bash\b.*\bpipefail\b', shell))
+    return shell is not None and (shell == 'bash' or re.match(r'^bash\b.*\bpipefail\b', shell))
+
+def shell_command(shell, path):
+    if shell is None:
+        return ['bash', '-e', path]
+    if shell == 'bash':
+        return ['bash', '--noprofile', '--norc', '-eo', 'pipefail', path]
+    return [path if part == '{0}' else part for part in shell.split()]
+
+def unquoted(value):
+    if len(value) >= 2 and value[0] == value[-1] == '"':
+        return value[1:-1].replace('\\"', '"').replace('\\\\', '\\')
+    if len(value) >= 2 and value[0] == value[-1] == "'":
+        return value[1:-1].replace("''", "'")
+    return value
+
+def logical_lines(script):
+    joined = []
+    for text in script:
+        if joined and re.search(r'(\||\\|&&)\s*$', joined[-1]):
+            joined[-1] = joined[-1].rstrip().removesuffix('\\') + ' ' + text.strip()
+        else:
+            joined.append(text)
+    return joined
 
 def defaults_shell(lines, parent, child_indent, end):
     for i in range(parent + 1, end):
@@ -141,18 +175,39 @@ if mode == 'static':
             if not match:
                 continue
             indent = len(match[1])
+            key_indent = indent + (2 if match[2] else 0)
             block = [match[3]]
             for following in lines[index + 1:]:
-                if following.strip() and len(following) - len(following.lstrip()) <= indent:
+                if following.strip() and indent_of(following) <= key_indent:
                     break
                 block.append(following)
             assert not re.search(r'\$\{\{[^}]*\binputs\.', '\n'.join(block)), str(file) + ': inputs interpolated into run'
-            script = block[1:] if block[0] in ['|', '|-', '>', '>-'] else block
+            script = block[1:] if block[0] in ['|', '|-', '>', '>-'] else [unquoted(block[0].strip())] + block[1:]
+            script = logical_lines(script)
             tee = next((i for i, text in enumerate(script) if re.search(r'\|\s*tee\b', re.sub(r"'[^'\n]*'|\"[^\"\n]*\"", '', text))), None)
             if tee is None or any(re.match(r'^\s*set\s+(-[a-z]+\s+)*-[a-z]*o\s+pipefail\b', text) for text in script[:tee]):
                 continue
             step = index if match[2] else next(i for i in range(index, -1, -1) if re.match(r'^\s*- ', lines[i]) and indent_of(lines[i]) < indent)
             assert runs_with_pipefail(effective_shell(lines, step, indent_of(lines[step]))), str(file) + ':' + str(index + 1) + ': pipes into tee without pipefail'
+elif mode == 'floor':
+    # Runs the mutation step as GitHub would, under its configured shell, with a `phel` that fails.
+    file, name, inputs, defaults = cases['phel']
+    script, step_env = selected_step(file, name)
+    lines = (root / file).read_text().splitlines()
+    step = next(i for i, line in enumerate(lines) if line.strip() == '- name: ' + name)
+    shell = effective_shell(lines, step, indent_of(lines[step]))
+    with disposable_directory() as directory:
+        fixture = Path(directory)
+        (fixture / 'bin').mkdir()
+        (fixture / 'bin' / 'phel').write_text('#!/usr/bin/env bash\necho "MSI: 1.0%"\nexit 1\n')
+        (fixture / 'bin' / 'phel').chmod(0o755)
+        (fixture / 'step.sh').write_text(render(script, {}, defaults))
+        env = dict(os.environ, **defaults)
+        env.update({key: render(value, {}, defaults) for key, value in step_env.items()})
+        result = subprocess.run(shell_command(shell, str(fixture / 'step.sh')), cwd=fixture, env=env, capture_output=True, text=True)
+        assert result.returncode != 0, file + ': the mutation step exits 0 when phel mutate fails'
+    print('floor: a failing phel mutate fails the step')
+    sys.exit(0)
 elif mode == 'defaults':
     for key in cases:
         for inputs in [{}, {name: '' for name in cases[key][2]}]:
@@ -278,6 +333,60 @@ function test_pipefail_after_the_tee_does_not_count() {
 
 function test_set_pipefail_before_the_tee_passes() {
     assert_equals 0 "$(_tee_step '        run: |' '          set -euo pipefail' '          ./bin/phel mutate | tee data/log')"
+}
+
+function test_shell_bash_without_pipefail_and_a_pipefail_comment_fails() {
+    assert_equals 1 "$(_tee_step '        shell: bash -e {0} # no pipefail' '        run: ./bin/phel mutate | tee data/log')"
+}
+
+function test_a_tee_on_the_next_line_of_a_pipeline_fails() {
+    assert_equals 1 "$(_tee_step '        run: |' '          ./bin/phel mutate |' '            tee data/log')"
+}
+
+function test_a_tee_after_a_line_continuation_fails() {
+    assert_equals 1 "$(_tee_step '        run: |' '          ./bin/phel mutate \' '            | tee data/log')"
+}
+
+function test_a_quoted_one_line_run_fails() {
+    assert_equals 1 "$(_tee_step '        run: "false | tee /dev/null"')"
+}
+
+function _input_check_status() {
+    local directory status=0
+    directory=$(mktemp -d)
+    mkdir -p "$directory/.github/workflows"
+    printf '%s\n' "$@" > "$directory/.github/workflows/fixture.yml"
+    _check_workflow_inputs_in "$directory" static > "$directory/output" 2>&1 || status=$?
+    if [ "$status" -ne 0 ] && ! grep -q 'inputs interpolated into run' "$directory/output"; then
+        cat "$directory/output" >&2
+        status=99
+    fi
+    rm -r "$directory"
+    echo "$status"
+}
+
+function test_an_input_in_env_after_a_dash_run_passes() {
+    assert_equals 0 "$(_input_check_status 'jobs:' '  job:' '    steps:' '      - run: echo "$VALUE"' '        env:' '          VALUE: ${{ inputs.value }}')"
+}
+
+function test_an_input_inside_a_dash_run_fails() {
+    assert_equals 1 "$(_input_check_status 'jobs:' '  job:' '    steps:' '      - run: echo "${{ inputs.value }}"' '        env:' '          VALUE: x')"
+}
+
+function test_the_mutation_step_fails_when_phel_mutate_fails() {
+    local output status=0
+    output=$(_check_workflow_inputs floor 2>&1) || status=$?
+    assert_equals 0 "$status" "$output"
+}
+
+function test_the_floor_check_catches_a_mutation_step_without_pipefail() {
+    local directory status=0
+    directory=$(mktemp -d)
+    mkdir -p "$directory/.github/workflows"
+    grep -v '^        shell: bash$' "$WORKFLOW_INPUT_ROOT/.github/workflows/mutation-phel.yml" > "$directory/.github/workflows/mutation-phel.yml"
+    _check_workflow_inputs_in "$directory" floor > /dev/null 2>&1 || status=$?
+    rm -r "$directory"
+    assert_not_equals 0 "$status"
 }
 
 function test_no_action_or_workflow_interpolates_inputs_into_run() {
