@@ -17,9 +17,9 @@ use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\TypeFactory;
 use PhelTest\Unit\Lang\Collections\ModuloHasher;
 use PhelTest\Unit\Lang\Collections\SimpleEqualizer;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-use function count;
 use function iterator_to_array;
 use function sprintf;
 
@@ -159,20 +159,39 @@ final class LazySeqTest extends TestCase
         self::assertNull($rest->getMeta());
     }
 
-    /**
-     * A step that copies the rest of the array costs four times more in a seq four times longer. The fastest median of
-     * short segments ignores the pauses of a loaded runner, which a total time does not.
-     */
-    public function test_from_array_step_cost_does_not_grow_with_length(): void
+    public function test_from_array_captures_an_element_when_its_node_is_built(): void
     {
-        $short = PHP_INT_MAX;
-        $long = PHP_INT_MAX;
-        for ($round = 0; $round < 3; ++$round) {
-            $short = min($short, $this->medianSegmentTime(10_000));
-            $long = min($long, $this->medianSegmentTime(40_000));
-        }
+        $array = [1, 2, 3];
+        $head = &$array[0];
+        $lazySeq = LazySeq::fromArray($this->hasher, $this->equalizer, $array);
+        $head = 99;
 
-        self::assertLessThan(3 * $short, $long, sprintf('500 steps took %d ns at 10,000, %d ns at 40,000', $short, $long));
+        self::assertSame([1, 2, 3], $lazySeq?->toArray());
+    }
+
+    /**
+     * A step that copies the rest of a 100,000-element array allocates about 2 MB. A shared buffer that grows can add 64 KB to one step.
+     *
+     * @param array<int, int> $array
+     */
+    #[DataProvider('provideLongArrays')]
+    public function test_from_array_step_copies_no_array(array $array): void
+    {
+        $seq = LazySeq::fromArray($this->hasher, $this->equalizer, $array);
+
+        self::assertLessThan(262_144, $this->largestPeakRisePerStep($seq));
+    }
+
+    /**
+     * @return iterable<string, array{array<int, int>}>
+     */
+    public static function provideLongArrays(): iterable
+    {
+        yield 'list' => [range(1, 100_000)];
+
+        $withHole = range(1, 100_000);
+        unset($withHole[0]);
+        yield 'hole' => [$withHole];
     }
 
     public function test_creates_from_empty_array(): void
@@ -766,23 +785,18 @@ final class LazySeqTest extends TestCase
         self::assertNull($lazySeq->first());
     }
 
-    private function medianSegmentTime(int $size): int
+    private function largestPeakRisePerStep(?LazySeqInterface $seq): int
     {
-        $segments = [];
-        $seq = LazySeq::fromArray($this->hasher, $this->equalizer, range(1, $size));
-        $steps = 0;
-        $start = hrtime(true);
-        while ($seq !== null) {
+        // The first step loads classes, which allocates on its own.
+        $seq = $seq?->cdr();
+        $largest = 0;
+        for ($step = 0; $step < 200 && $seq instanceof LazySeqInterface; ++$step) {
+            $before = memory_get_usage();
+            memory_reset_peak_usage();
             $seq = $seq->cdr();
-            if (++$steps % 500 === 0) {
-                $now = hrtime(true);
-                $segments[] = $now - $start;
-                $start = $now;
-            }
+            $largest = max($largest, memory_get_peak_usage() - $before);
         }
 
-        sort($segments);
-
-        return $segments[intdiv(count($segments), 2)];
+        return $largest;
     }
 }

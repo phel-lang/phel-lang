@@ -743,6 +743,8 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
             return null;
         }
 
+        $value = $list[$offset];
+
         /** @var self<TValue> $result */
         $result = new self(
             $hasher,
@@ -750,7 +752,7 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
             static fn(): Cons => new Cons(
                 $hasher,
                 $equalizer,
-                $list[$offset],
+                $value,
                 new self(
                     $hasher,
                     $equalizer,

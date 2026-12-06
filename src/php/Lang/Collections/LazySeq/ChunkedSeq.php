@@ -117,7 +117,7 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
             return null;
         }
 
-        return self::fromArrayAt($hasher, $equalizer, $array, 0, $chunkSize, $meta);
+        return self::fromArrayAt($hasher, $equalizer, array_is_list($array) ? $array : array_slice($array, 0), 0, $chunkSize, $meta);
     }
 
     public function isRealized(): bool

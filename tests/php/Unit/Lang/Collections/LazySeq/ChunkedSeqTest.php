@@ -11,11 +11,10 @@ use Phel\Lang\Collections\LazySeq\LazySeqInterface;
 use Phel\Lang\TypeFactory;
 use PhelTest\Unit\Lang\Collections\ModuloHasher;
 use PhelTest\Unit\Lang\Collections\SimpleEqualizer;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use function array_slice;
-use function count;
-use function sprintf;
 
 final class ChunkedSeqTest extends TestCase
 {
@@ -216,19 +215,29 @@ final class ChunkedSeqTest extends TestCase
     }
 
     /**
-     * A chunk that copies the rest of the array costs four times more in a seq four times longer. One-element chunks
-     * make every step build one. The fastest median of short segments ignores the pauses of a loaded runner.
+     * A chunk that copies the rest of a 100,000-element array allocates about 2 MB. A shared buffer that grows can add 64 KB to one step.
+     *
+     * @param array<int, int> $array
      */
-    public function test_from_array_step_cost_does_not_grow_with_length(): void
+    #[DataProvider('provideLongArrays')]
+    public function test_from_array_chunk_copies_no_rest_of_the_array(array $array, int $chunkSize): void
     {
-        $short = PHP_INT_MAX;
-        $long = PHP_INT_MAX;
-        for ($round = 0; $round < 3; ++$round) {
-            $short = min($short, $this->medianSegmentTime(10_000));
-            $long = min($long, $this->medianSegmentTime(40_000));
-        }
+        $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, $array, $chunkSize);
 
-        $this->assertLessThan(3 * $short, $long, sprintf('500 steps took %d ns at 10,000, %d ns at 40,000', $short, $long));
+        $this->assertLessThan(262_144, $this->largestPeakRisePerStep($chunkedSeq));
+    }
+
+    /**
+     * @return iterable<string, array{array<int, int>, int}>
+     */
+    public static function provideLongArrays(): iterable
+    {
+        yield 'chunk size 1' => [range(1, 100_000), 1];
+        yield 'chunk size 32' => [range(1, 100_000), 32];
+
+        $withHole = range(1, 100_000);
+        unset($withHole[0]);
+        yield 'hole, chunk size 1' => [$withHole, 1];
     }
 
     public function test_empty_array_returns_null(): void
@@ -574,23 +583,18 @@ final class ChunkedSeqTest extends TestCase
         $this->assertSame(99_999, $conses[99_999]->first());
     }
 
-    private function medianSegmentTime(int $size): int
+    private function largestPeakRisePerStep(?LazySeqInterface $seq): int
     {
-        $segments = [];
-        $seq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, range(1, $size), 1);
-        $steps = 0;
-        $start = hrtime(true);
-        while ($seq !== null) {
+        // The first step loads classes, which allocates on its own.
+        $seq = $seq?->cdr();
+        $largest = 0;
+        for ($step = 0; $step < 200 && $seq instanceof LazySeqInterface; ++$step) {
+            $before = memory_get_usage();
+            memory_reset_peak_usage();
             $seq = $seq->cdr();
-            if (++$steps % 500 === 0) {
-                $now = hrtime(true);
-                $segments[] = $now - $start;
-                $start = $now;
-            }
+            $largest = max($largest, memory_get_peak_usage() - $before);
         }
 
-        sort($segments);
-
-        return $segments[intdiv(count($segments), 2)];
+        return $largest;
     }
 }
