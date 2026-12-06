@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Phel\Build\Domain\Compile;
 
+use Phel\Shared\PathContainment;
+
 /**
  * In-memory hand-off of compiled `(in-ns ...)` secondaries from the build-time
  * `(load ...)` evaluation to the {@see SecondaryFileHarvester}.
@@ -23,13 +25,17 @@ final class CompiledSecondaryStore
     /** @var array<string, string> source path => compiled PHP (with preamble) */
     private array $compiledBySource = [];
 
+    public function __construct(
+        private readonly PathContainment $paths = new PathContainment(),
+    ) {}
+
     public function put(string $sourcePath, string $phpCode): void
     {
-        $this->compiledBySource[$sourcePath] = $phpCode;
+        $this->compiledBySource[$this->paths->comparable($sourcePath)] = $phpCode;
     }
 
     public function get(string $sourcePath): ?string
     {
-        return $this->compiledBySource[$sourcePath] ?? null;
+        return $this->compiledBySource[$this->paths->comparable($sourcePath)] ?? null;
     }
 }

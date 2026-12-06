@@ -73,6 +73,16 @@ final class PhpScanIndexCacheTest extends TestCase
         self::assertNull(new PhpScanIndexCache($this->cacheFile)->get($this->liveDir));
     }
 
+    public function test_an_index_saved_before_windows_paths_compared_with_one_separator_is_not_reused(): void
+    {
+        file_put_contents($this->cacheFile, '<?php return ' . var_export([
+            'version' => '1.2',
+            'entries' => [$this->liveDir => $this->serializedEntry($this->liveDir, $this->liveFile)],
+        ], true) . ';');
+
+        self::assertNull(new PhpScanIndexCache($this->cacheFile)->get($this->liveDir));
+    }
+
     /**
      * `clear()` is no barrier against a process that is still running: its
      * next flush writes back what it holds in memory, as the in-place write
@@ -171,7 +181,7 @@ final class PhpScanIndexCacheTest extends TestCase
     private function writeCacheFile(array $entries): void
     {
         $payload = [
-            'version' => '1.2',
+            'version' => '1.3',
             'entries' => $entries,
         ];
 
