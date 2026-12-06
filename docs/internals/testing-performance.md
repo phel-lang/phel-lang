@@ -39,13 +39,14 @@ assert concurrency by wall clock and would race the other workers.
   cleared before each test so temporary and source directories cannot leak.
   `composer test-integration:serial` keeps the single-process path for debugging.
 - **Paratest schedules whole classes.** The slowest class sets the floor.
-  Measured on this machine under load (December 2026), the two slowest were
-  `ApiDaemonCommandTest` (110 s) and `McpCommandTest` (84 s). They are now
-  split into `ApiDaemonProjectNamespaceParityTest`, `ApiDaemonPhelNamespaceParityTest`
+  On an 8-core Apple M3 loaded by other jobs (December 2026, two paratest
+  JUnit runs in #4099), the two slowest were `ApiDaemonCommandTest` (110 s)
+  and `McpCommandTest` (84 s). They are now split into
+  `ApiDaemonProjectNamespaceParityTest`, `ApiDaemonPhelNamespaceParityTest`
   and `McpProtocolTest`, `McpDeadlinesAndSignalsTest`, `McpProjectToolsTest`,
   none above 53 s even at a higher load. The floor is now `BuildCommandTest`
-  (85 s in the first run, 207 s in the second). `BenchAbCommandTest` took 19 s
-  to 22 s. `--functional` (per-method)
+  (85 s and 207 s in the two runs). `BenchAbCommandTest` took 19 s to 22 s.
+  `--functional` (per-method)
   and fewer processes were both measured slower (208 s and 187 s before the
   cache change), because the cost is CPU-bound compiling, not scheduling.
 - **`test-core --parallel` reuses per-worker state.** Workers are long-lived and
