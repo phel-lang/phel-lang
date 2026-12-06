@@ -236,6 +236,53 @@ final class StructTest extends TestCase
         $s->meta;
     }
 
+    public function test_munged_field_names_map_to_their_properties(): void
+    {
+        $s = new MungedFieldStruct(1, 2, 3);
+
+        self::assertSame(1, $s->my_field);
+        self::assertSame(2, $s->ok_QMARK_);
+        self::assertSame(3, $s->__phel_this);
+        self::assertSame(3, $s->find(Keyword::create('this')));
+        self::assertEquals(
+            [Keyword::create('my-field'), 1, Keyword::create('ok?'), 2, Keyword::create('this'), 3],
+            $this->toKeyValueList($s),
+        );
+
+        $updated = $s->put(Keyword::create('my-field'), 10);
+        self::assertSame(10, $updated->find(Keyword::create('my-field')));
+        self::assertSame(1, $s->my_field);
+    }
+
+    public function test_unmunged_name_is_not_a_property(): void
+    {
+        $s = new MungedFieldStruct(1, 2, 3);
+
+        self::assertFalse(isset($s->{'my-field'}));
+        $this->expectException(Error::class);
+
+        $s->{'ok?'};
+    }
+
+    public function test_set_mutable_field_writes_the_munged_property(): void
+    {
+        $s = new MungedFieldStruct(1, 2, 3);
+
+        self::assertSame(5, $s->setMutableField('ok?', 5));
+        self::assertSame(5, $s->ok_QMARK_);
+    }
+
+    public function test_two_struct_classes_keep_their_own_fields(): void
+    {
+        $munged = new MungedFieldStruct(1, 2, 3);
+        $fake = FakeStruct::fromKVs(Keyword::create('a'), 1, Keyword::create('b'), 2);
+
+        self::assertSame(1, $munged->my_field);
+        self::assertSame(1, $fake->a);
+        self::assertFalse(isset($fake->my_field));
+        self::assertFalse(isset($munged->a));
+    }
+
     private function toKeyValueList(PersistentMapInterface $struct): array
     {
         $result = [];

@@ -94,6 +94,8 @@ return RectorConfig::configure()
         PrivatizeFinalClassPropertyRector::class => [
             __DIR__ . '/tests/php/Unit/Printer/TypePrinter/StubStruct.php',
             __DIR__ . '/tests/php/Unit/Lang/Collections/Struct/FakeStruct.php',
+            __DIR__ . '/tests/php/Unit/Lang/Collections/Struct/MungedFieldStruct.php',
+            __DIR__ . '/tests/php/Benchmark/Lang/Collections/Struct/FiveFieldStruct.php',
         ],
         PreferPHPUnitThisCallRector::class,
         // Rector 2.5 rule that treats `@return self<T>|null` as redundant with a

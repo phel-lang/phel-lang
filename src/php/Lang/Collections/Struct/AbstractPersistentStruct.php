@@ -16,7 +16,6 @@ use Phel\Lang\Keyword;
 use Phel\Lang\NamedInterface;
 use Phel\Lang\TypeFactory;
 use Phel\Shared\Munge;
-use Phel\Shared\MungeInterface;
 
 use Traversable;
 
@@ -40,8 +39,6 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
      */
     protected const array MUTABLE_KEYS = [];
 
-    private MungeInterface $keyEncoder;
-
     public function __construct()
     {
         parent::__construct(
@@ -49,7 +46,6 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
             TypeFactory::getInstance()->getEqualizer(),
             null,
         );
-        $this->keyEncoder = new Munge();
     }
 
     /**
@@ -164,8 +160,8 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
 
     public function getIterator(): Traversable
     {
-        foreach (static::ALLOWED_KEYS as $key) {
-            yield Keyword::create($key) => $this->{$this->keyEncoder->encode($key)};
+        foreach ($this->encodedFields() as $field => $property) {
+            yield Keyword::create($field) => $this->{$property};
         }
     }
 
@@ -195,7 +191,7 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
             throw new InvalidArgumentException(sprintf('Field %s of %s is not mutable', $field, static::class));
         }
 
-        $this->{$this->keyEncoder->encode($field)} = $value;
+        $this->{$this->encodedFields()[$field]} = $value;
         $this->forgetHash();
 
         return $value;
@@ -214,8 +210,9 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
 
     protected function validateKey(Keyword $key): string
     {
-        if (in_array($key->getName(), static::ALLOWED_KEYS)) {
-            return $this->keyEncoder->encode($key->getName());
+        $property = $this->encodedFields()[$key->getName()] ?? null;
+        if ($property !== null) {
+            return $property;
         }
 
         $structName = static::class;
@@ -224,7 +221,31 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
 
     private function isField(string $propertyName): bool
     {
-        return array_any(static::ALLOWED_KEYS, fn(string $key): bool => $this->keyEncoder->encode($key) === $propertyName);
+        /** @var array<class-string, array<string, string>> $fieldsByProperty */
+        static $fieldsByProperty = [];
+
+        return isset(($fieldsByProperty[static::class] ??= array_flip($this->encodedFields()))[$propertyName]);
+    }
+
+    /**
+     * @return array<string, string> field name => encoded property name
+     */
+    private function encodedFields(): array
+    {
+        /** @var array<class-string, array<string, string>> $tables */
+        static $tables = [];
+
+        if (!isset($tables[static::class])) {
+            $munge = new Munge();
+            $table = [];
+            foreach (static::ALLOWED_KEYS as $field) {
+                $table[$field] = $munge->encode($field);
+            }
+
+            $tables[static::class] = $table;
+        }
+
+        return $tables[static::class];
     }
 
     /**
@@ -263,7 +284,7 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
             }
 
             $kvs[] = $entryKey;
-            $kvs[] = $this->{$this->keyEncoder->encode($allowedKey)};
+            $kvs[] = $this->{$this->encodedFields()[$allowedKey]};
         }
 
         return TypeFactory::getInstance()->persistentMapFromArray($kvs);
