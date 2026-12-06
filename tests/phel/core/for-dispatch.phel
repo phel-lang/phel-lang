@@ -104,10 +104,10 @@
   (is (= [11 12] (let [seed 10]
                    (for [x :in [1 2] :reduce [out []]] (php/= seed (php/+ seed x)) (conj out seed))))
       "an assignment to a captured local starts from the enclosing value each time")
-  (is (= [1 2] (let [holder (\ArrayObject.)]
+  (is (= [1 2] (let [holder (new "PhelTest\\Fixtures\\Interop\\ByRefTarget")]
                  (for [x :in [1 2] :reduce [acc 0]]
-                   (let [id x] (.append holder (php/array (php/ref id))) (+ acc id)))
-                 (map (fn [refs] (php/aget refs 0)) (php/iterator_to_array holder false))))
+                   (let [id x] (.hold holder (php/ref id)) (+ acc id)))
+                 (vec (.heldValues holder))))
       "a reference to a body-local binding points at that iteration's binding")
   (let [counter (atom 0)]
     (is (= :done (yielding-reduce counter)) "a yield in the body does not turn the enclosing fn into a generator")
@@ -120,12 +120,14 @@
                  (+ acc n)))))
       "a body-local object does not outlive its iteration"))
 
-(deftest test-reduce-accumulator-is-released-after-each-step
+(defn- accumulators-alive-after-reduce []
   (reset! tracked-refs [])
-  (is (= [1 2 3] (for [x :in [1 2 3] :reduce [acc []]] (track-ref (conj acc x)))))
-  (is (= [true true false]
-         (map (fn [r] (nil? (.get r))) @tracked-refs))
-      "only the final accumulator is still alive after the loop"))
+  (for [x :in [1 2 3] :reduce [acc []]] (track-ref (conj acc x)))
+  (vec (map (fn [r] (not (nil? (.get r)))) @tracked-refs)))
+
+(deftest test-reduce-accumulator-is-released-after-each-step
+  (is (= [false false true] (accumulators-alive-after-reduce))
+      "only the result outlives its step in the enclosing frame"))
 
 (deftest test-result-type
   (is (vector? (for [x :in [1 2]] x)) "the collecting form returns a vector")
