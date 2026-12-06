@@ -135,7 +135,7 @@ def unquoted(value):
 def logical_lines(script):
     joined = []
     for text in script:
-        if joined and re.search(r'(\||\\|&&)\s*$', joined[-1]):
+        if joined and re.search(r'(\|&?|\\|&&)\s*$', joined[-1]):
             joined[-1] = joined[-1].rstrip().removesuffix('\\') + ' ' + text.strip()
         else:
             joined.append(text)
@@ -184,7 +184,7 @@ if mode == 'static':
             assert not re.search(r'\$\{\{[^}]*\binputs\.', '\n'.join(block)), str(file) + ': inputs interpolated into run'
             script = block[1:] if block[0] in ['|', '|-', '>', '>-'] else [unquoted(block[0].strip())] + block[1:]
             script = logical_lines(script)
-            tee = next((i for i, text in enumerate(script) if re.search(r'\|\s*tee\b', re.sub(r"'[^'\n]*'|\"[^\"\n]*\"", '', text))), None)
+            tee = next((i for i, text in enumerate(script) if re.search(r'\|&?\s*tee\b', re.sub(r"'[^'\n]*'|\"[^\"\n]*\"", '', text))), None)
             if tee is None or any(re.match(r'^\s*set\s+(-[a-z]+\s+)*-[a-z]*o\s+pipefail\b', text) for text in script[:tee]):
                 continue
             step = index if match[2] else next(i for i in range(index, -1, -1) if re.match(r'^\s*- ', lines[i]) and indent_of(lines[i]) < indent)
@@ -347,6 +347,14 @@ function test_a_tee_after_a_line_continuation_fails() {
     assert_equals 1 "$(_tee_step '        run: |' '          ./bin/phel mutate \' '            | tee data/log')"
 }
 
+function test_a_pipe_of_both_streams_into_tee_fails() {
+    assert_equals 1 "$(_tee_step '        run: false |& tee /dev/null')"
+}
+
+function test_a_tee_after_a_trailing_pipe_of_both_streams_fails() {
+    assert_equals 1 "$(_tee_step '        run: |' '          false |&' '            tee /dev/null')"
+}
+
 function test_a_quoted_one_line_run_fails() {
     assert_equals 1 "$(_tee_step '        run: "false | tee /dev/null"')"
 }
@@ -380,13 +388,15 @@ function test_the_mutation_step_fails_when_phel_mutate_fails() {
 }
 
 function test_the_floor_check_catches_a_mutation_step_without_pipefail() {
-    local directory status=0
+    local directory output status=0
     directory=$(mktemp -d)
     mkdir -p "$directory/.github/workflows"
-    grep -v '^        shell: bash$' "$WORKFLOW_INPUT_ROOT/.github/workflows/mutation-phel.yml" > "$directory/.github/workflows/mutation-phel.yml"
-    _check_workflow_inputs_in "$directory" floor > /dev/null 2>&1 || status=$?
+    printf '%s\n' 'jobs:' '  mutate:' '    steps:' '      - name: Run phel mutate' '        run: |' \
+        '          ./bin/phel mutate src/phel/core | tee mutation.log' > "$directory/.github/workflows/mutation-phel.yml"
+    output=$(_check_workflow_inputs_in "$directory" floor 2>&1) || status=$?
     rm -r "$directory"
     assert_not_equals 0 "$status"
+    assert_contains 'the mutation step exits 0 when phel mutate fails' "$output"
 }
 
 function test_no_action_or_workflow_interpolates_inputs_into_run() {
