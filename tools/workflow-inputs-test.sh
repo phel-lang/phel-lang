@@ -111,8 +111,12 @@ def without_yaml_comment(value):
             return value[:i].rstrip()
     return value.rstrip()
 
-def shell_in(lines):
-    return next((without_yaml_comment(match[1]) for match in (re.match(r'^\s*(?:- )?shell:\s*(.*)$', line) for line in lines) if match), None)
+def shell_in(lines, key_indent):
+    for line in lines:
+        match = re.match(r'^(\s*)(- )?shell:\s*(.*)$', line)
+        if match and len(match[1]) + (2 if match[2] else 0) == key_indent:
+            return without_yaml_comment(match[3])
+    return None
 
 def runs_with_pipefail(shell):
     # GitHub runs a bare `shell: bash` as `bash -eo pipefail {0}`; with no shell at all, as `bash -e {0}`.
@@ -144,11 +148,11 @@ def logical_lines(script):
 def defaults_shell(lines, parent, child_indent, end):
     for i in range(parent + 1, end):
         if indent_of(lines[i]) == child_indent and lines[i].strip() == 'defaults:':
-            return shell_in(lines[i + 1:block_end(lines, i, child_indent)])
+            return shell_in(lines[i + 1:block_end(lines, i, child_indent)], child_indent + 4)
     return None
 
 def effective_shell(lines, step, step_indent):
-    shell = shell_in(lines[step:block_end(lines, step, step_indent)])
+    shell = shell_in(lines[step:block_end(lines, step, step_indent)], step_indent + 2)
     if shell is not None:
         return shell
     ancestors, limit = [], step_indent
@@ -355,6 +359,10 @@ function test_a_tee_after_a_trailing_pipe_of_both_streams_fails() {
     assert_equals 1 "$(_tee_step '        run: |' '          false |&' '            tee /dev/null')"
 }
 
+function test_shell_bash_under_env_does_not_count() {
+    assert_equals 1 "$(_tee_step '        env:' '          shell: bash' '        run: ./bin/phel mutate | tee data/log')"
+}
+
 function test_a_quoted_one_line_run_fails() {
     assert_equals 1 "$(_tee_step '        run: "false | tee /dev/null"')"
 }
@@ -392,6 +400,18 @@ function test_the_floor_check_catches_a_mutation_step_without_pipefail() {
     directory=$(mktemp -d)
     mkdir -p "$directory/.github/workflows"
     printf '%s\n' 'jobs:' '  mutate:' '    steps:' '      - name: Run phel mutate' '        run: |' \
+        '          ./bin/phel mutate src/phel/core | tee mutation.log' > "$directory/.github/workflows/mutation-phel.yml"
+    output=$(_check_workflow_inputs_in "$directory" floor 2>&1) || status=$?
+    rm -r "$directory"
+    assert_not_equals 0 "$status"
+    assert_contains 'the mutation step exits 0 when phel mutate fails' "$output"
+}
+
+function test_the_floor_check_ignores_shell_bash_under_env() {
+    local directory output status=0
+    directory=$(mktemp -d)
+    mkdir -p "$directory/.github/workflows"
+    printf '%s\n' 'jobs:' '  mutate:' '    steps:' '      - name: Run phel mutate' '        env:' '          shell: bash' '        run: |' \
         '          ./bin/phel mutate src/phel/core | tee mutation.log' > "$directory/.github/workflows/mutation-phel.yml"
     output=$(_check_workflow_inputs_in "$directory" floor 2>&1) || status=$?
     rm -r "$directory"
