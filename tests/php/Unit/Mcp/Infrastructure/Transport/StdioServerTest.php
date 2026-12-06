@@ -49,6 +49,8 @@ final class StdioServerTest extends TestCase
 
     public function test_echo_while_serving_never_reaches_the_protocol_stream(): void
     {
+        $this->expectOutputString('');
+
         $lines = $this->serve('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{' . self::META . ',"name":"echo","arguments":{"text":"x","shout":true}}}' . "\n");
 
         self::assertCount(1, $lines);
