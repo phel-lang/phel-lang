@@ -41,7 +41,8 @@ function test_unrelated_changes_are_not_affected() {
 function test_slow_job_inputs_are_affected() {
     local file
     for file in composer.json composer.lock src/php/Console/Foo.php src/php/Command/Bar/Baz.php \
-        .github/workflows/tests.yml .github/actions/setup-phel/action.yml tools/slow-jobs-affected.sh tools/shard-files.sh; do
+        .github/workflows/tests.yml .github/actions/setup-phel/action.yml tools/slow-jobs-affected.sh tools/shard-files.sh \
+        tools/junit-file-seconds.sh tools/integration-shard-seconds.tsv; do
         commit_files "$file"
         assert_equals 'affected=true' "$(affected)" "$file"
     done

@@ -30,13 +30,14 @@ function shard() {
 }
 
 function assert_shards_cover() {
-    local root="$1" pattern="$2" weight="$3" all total index shards
+    local root="$1" pattern="$2" all total index shards
+    shift 2
     all=$(cd "$SHARD_ROOT" && find "$root" -type f -name "$pattern" | LC_ALL=C sort)
 
     for total in 1 2 3 4 5 6; do
         shards=''
         for ((index = 1; index <= total; index++)); do
-            shards+="$(shard "$index" "$total" "$root" "$pattern" "$weight")"$'\n'
+            shards+="$(shard "$index" "$total" "$root" "$pattern" "$@")"$'\n'
         done
         assert_equals "$all" "$(LC_ALL=C sort <<< "${shards%$'\n'}")" "$root, total $total"
     done
@@ -47,15 +48,17 @@ function test_benchmark_shards_are_disjoint_and_cover_every_benchmark_file() {
 }
 
 function test_integration_shards_are_disjoint_and_cover_every_integration_test_file() {
-    assert_shards_cover tests/php/Integration '*Test.php' 'public function test|#\[Test\]'
+    assert_shards_cover tests/php/Integration '*Test.php' 'public function test|#\[Test\]' \
+        tools/integration-shard-seconds.tsv 0.3
 }
 
 function test_integration_shards_hold_exactly_the_files_phpunit_runs_for_the_suite() {
     local suite shards='' index
     suite=$(cd "$SHARD_ROOT" && vendor/bin/phpunit --testsuite=integration --list-test-files \
         | sed -n "s#^ - $SHARD_ROOT/##p" | LC_ALL=C sort)
-    for index in 1 2 3; do
-        shards+="$(shard "$index" 3 tests/php/Integration '*Test.php' 'public function test|#\[Test\]')"$'\n'
+    for index in 1 2 3 4; do
+        shards+="$(shard "$index" 4 tests/php/Integration '*Test.php' 'public function test|#\[Test\]' \
+            tools/integration-shard-seconds.tsv 0.3)"$'\n'
     done
 
     assert_not_empty "$suite"
@@ -75,9 +78,22 @@ function test_files_go_to_the_lightest_shard_by_weight() {
         "$(bash "$SHARD_SCRIPT" 2 2 "$SHARD_FIXTURE" '*Bench.php' 'public function bench')"
 }
 
+function test_listed_seconds_override_the_scaled_match_count() {
+    write_file ABench.php 5
+    write_file BBench.php 3
+    write_file CBench.php 2
+    printf '# measured\n4\t%s\n' "$SHARD_FIXTURE/CBench.php" > "$SHARD_FIXTURE/seconds.tsv"
+
+    assert_equals "$SHARD_FIXTURE/CBench.php" \
+        "$(bash "$SHARD_SCRIPT" 1 2 "$SHARD_FIXTURE" '*Bench.php' 'public function bench' "$SHARD_FIXTURE/seconds.tsv" 0.5)"
+    assert_equals "$SHARD_FIXTURE/ABench.php"$'\n'"$SHARD_FIXTURE/BBench.php" \
+        "$(bash "$SHARD_SCRIPT" 2 2 "$SHARD_FIXTURE" '*Bench.php' 'public function bench' "$SHARD_FIXTURE/seconds.tsv" 0.5)"
+}
+
 function test_bad_arguments_are_rejected() {
     local args status
-    for args in '0 4' '5 4' '1' 'a 2' '1 0' '1 2 tests/php/Benchmark' '1 2 no/such/dir x y'; do
+    for args in '0 4' '5 4' '1' 'a 2' '1 0' '1 2 tests/php/Benchmark' '1 2 no/such/dir x y' \
+        '1 2 tests x y no/such/file 1' '1 2 tests x y tools/integration-shard-seconds.tsv many'; do
         status=0
         # shellcheck disable=SC2086
         shard $args >/dev/null 2>&1 || status=$?
