@@ -112,7 +112,7 @@ PHP API:
 
 - A warm `phel run` or `phel test` skips rescanning source directories, and a file without `ns` no longer forces a full reread (about 2x faster). (#3699 #3629)
 - `case` with keyword statement arms dispatches about 6.5x faster. Literal arms still match big numbers and keywords read from cached data by value, at about 5% extra cost in keyword dispatch. (#3884)
-- Built code reuses core function values, and repeated arithmetic operands and methods on caught exceptions skip redundant type checks: a `for` that filters integers with `even?` takes about 9.5% less time. (#3885)
+- Built code reuses core function values, and repeated arithmetic operands and methods on caught exceptions or on a local bound to `(new SomeClass ...)` skip redundant type checks: a `for` that filters integers with `even?` takes about 9.5% less time. A `new` local keeps the runtime check when its scope could replace it: `php/ref`, passing it to a PHP or unknown function, or evaluated collection metadata. (#3885 #4095)
 
 ### Fixed
 
@@ -134,6 +134,7 @@ Language:
 - At `-O2`, a function nested in a `defn` that calls the `defn` by name in tail position no longer turns that call into a loop over its own arguments, which never ended. (#3959)
 - A multi-arity `fn`, or a `reify`, `defstruct` or `defenum` method, inside a `defn` that calls the `defn` by name now calls the `defn`, not itself; and a call to `a` from inside `(defn a.b ...)` calls `a`. (#3983)
 - `(:require [phel.core :refer [inc]])`, and a `:refer` from a namespace that maps to `phel.core` such as `clojure.set`, compiles again instead of failing with `PHEL013`. A name `phel.core` does not define still fails. (#3992)
+- A function parameter named like an outer local of known type no longer takes that type: `(let [o [1 2]] ((fn [o] (count o)) (php/array 1 2 3)))` returns 3, also when a macro reuses one symbol for both. A parameter with its own tag keeps it. A tag on a rest parameter types each argument, so `((fn [& ^string xs] (count xs)) "a" "b")` returns 2. (#4102)
 
 Collections and values:
 

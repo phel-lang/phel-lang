@@ -10,6 +10,8 @@ use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Lang\Symbol;
 use PHPUnit\Framework\TestCase;
 
+use function array_map;
+
 final class NodeEnvironmentTest extends TestCase
 {
     public function test_empty_has_no_locals(): void
@@ -128,6 +130,32 @@ final class NodeEnvironmentTest extends TestCase
         self::assertTrue($env->hasLocal(Symbol::create('b')));
         self::assertTrue($env->hasLocal(Symbol::create('c')));
         self::assertCount(3, $env->getLocals());
+    }
+
+    public function test_with_merged_locals_holds_the_innermost_binding_of_a_name(): void
+    {
+        $outer = Symbol::create('b');
+        $inner = Symbol::create('b');
+
+        $env = NodeEnvironment::empty()
+            ->withLocals([Symbol::create('a'), $outer])
+            ->withMergedLocals([$inner]);
+
+        self::assertSame(['a', 'b'], array_map(static fn(Symbol $local): string => $local->getName(), $env->getLocals()));
+        self::assertSame($inner, $env->getLocals()[1]);
+    }
+
+    public function test_with_local_and_shadow_holds_the_innermost_binding_of_a_name(): void
+    {
+        $outer = Symbol::create('b');
+        $inner = Symbol::create('b');
+
+        $env = NodeEnvironment::empty()
+            ->withLocals([Symbol::create('a'), $outer])
+            ->withLocalAndShadow($inner, Symbol::create('b_1'));
+
+        self::assertCount(2, $env->getLocals());
+        self::assertSame($inner, $env->getLocals()[1]);
     }
 
     public function test_with_context_returns_same_instance_when_unchanged(): void

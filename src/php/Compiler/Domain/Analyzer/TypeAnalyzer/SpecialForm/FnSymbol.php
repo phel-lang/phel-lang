@@ -42,6 +42,8 @@ use function strtolower;
  */
 final readonly class FnSymbol implements SpecialFormAnalyzerInterface
 {
+    private const string ROOTED_VECTOR = '\\' . PersistentVectorInterface::class;
+
     private FnPrePostConditionRewriter $prePostRewriter;
 
     public function __construct(
@@ -428,9 +430,14 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
         );
 
         $locals = [];
-        foreach ($fnSymbolTuple->params() as $param) {
+        $params = $fnSymbolTuple->params();
+        $restIndex = $fnSymbolTuple->isVariadic() ? count($params) - 1 : null;
+        foreach ($params as $i => $param) {
             $tag = TagResolver::fromMeta($param->getMeta());
-            if (in_array($tag, ['int', 'float'], true)) {
+            if ($i === $restIndex && $tag !== null) {
+                // The tag types each rest argument; the body sees them as one vector.
+                $param = $param->withMeta($param->getMeta()?->put(Keyword::create('tag'), Symbol::create(self::ROOTED_VECTOR)));
+            } elseif (in_array($tag, ['int', 'float'], true)) {
                 // Parameter types hold at entry; recur can rebind a promoted value.
                 $param = $param->withMeta($param->getMeta()?->remove(Keyword::create('tag')));
             }

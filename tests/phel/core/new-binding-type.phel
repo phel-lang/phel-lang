@@ -1,0 +1,55 @@
+(ns phel-test.core.new-binding-type
+  (:require phel.test :refer [deftest is]))
+
+(deftest test-method-call-on-a-local-bound-to-new
+  (let [acc (new Phel.Lang.Volatile 1)]
+    (is (= 1 (.deref acc)))))
+
+(deftest test-parameter-shadowing-a-new-binding-holds-a-class-name
+  (let [o    (new DateTime)
+        date ((fn [o] (.createFromFormat o "Y-m-d" "2026-01-02")) "DateTime")]
+    (is (= "2026-01-02" (.format date "Y-m-d")))))
+
+(deftest test-new-binding-rebound-through-php-ref-dispatches-at-runtime
+  (let [o (new DateTime)]
+    (php/sscanf "DateTime" "%s" (php/ref o))
+    (is (= "2026-01-02" (.format (.createFromFormat o "Y-m-d" "2026-01-02") "Y-m-d")))))
+
+(deftest test-loop-new-binding-rebound-through-php-ref-dispatches-at-runtime
+  (is (= "2026-01-02"
+         (loop [o (new DateTime) i 0]
+           (if (< i 1)
+             (do (php/sscanf "DateTime" "%s" (php/ref o)) (recur o (inc i)))
+             (.format (.createFromFormat o "Y-m-d" "2026-01-02") "Y-m-d"))))))
+
+(deftest test-new-binding-overwritten-by-a-php-function-without-php-ref-dispatches-at-runtime
+  (let [o (new DateTime)]
+    (php/sscanf "DateTime" "%s" o)
+    (is (= "2026-01-02" (.format (.createFromFormat o "Y-m-d" "2026-01-02") "Y-m-d")))))
+
+(deftest test-new-binding-assigned-with-php-assign-dispatches-at-runtime
+  (let [o (new DateTime)]
+    (php/= o "DateTime")
+    (is (= "2026-01-02" (.format (.createFromFormat o "Y-m-d" "2026-01-02") "Y-m-d")))))
+
+(deftest test-new-binding-rebound-through-php-ref-in-vector-metadata-dispatches-at-runtime
+  (let [o (new DateTime)
+        v ^{:k (php/sscanf "DateTime" "%s" (php/ref o))} [1]]
+    (is (= [1] v))
+    (is (= "2026-01-02" (.format (.createFromFormat o "Y-m-d" "2026-01-02") "Y-m-d")))))
+
+(defmacro- new-then-shadowing-param []
+  (let [o-sym 'o]
+    (list 'let [o-sym '(new DateTime)] (list (list 'fn [o-sym] (list '.getLastErrors o-sym)) "DateTime"))))
+
+(deftest test-param-sharing-a-symbol-with-a-new-binding-in-a-macro-dispatches-at-runtime
+  (is (= false (new-then-shadowing-param))))
+
+(defmacro- read-current [it]
+  (.current it))
+
+(defmacro- let-passing-iterator []
+  (list 'let [] (list 'read-current (new NoRewindIterator (new ArrayIterator (php-indexed-array 1 2))))))
+
+(deftest test-let-keeps-the-position-of-an-iterator-a-macro-passes-on
+  (is (= 1 (let-passing-iterator))))

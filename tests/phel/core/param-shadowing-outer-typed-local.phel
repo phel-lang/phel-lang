@@ -1,0 +1,53 @@
+(ns phel-test.core.param-shadowing-outer-typed-local
+  (:require phel.test :refer [deftest is]))
+
+(deftest test-fn-param-does-not-inherit-the-outer-vector-type
+  (let [o [1 2]]
+    (is (= 3 ((fn [o] (count o)) (php-indexed-array 1 2 3))))))
+
+(deftest test-multi-arity-fn-params-do-not-inherit-the-outer-type
+  (let [o [1 2]
+        f (fn ([o] (count o)) ([p o] (+ p (count o))))]
+    (is (= 3 (f (php-indexed-array 1 2 3))))
+    (is (= 13 (f 10 (php-indexed-array 1 2 3))))))
+
+(deftest test-defn-inside-let-param-does-not-inherit-the-outer-type
+  (let [o [1 2]]
+    (defn- count-param [o] (count o))
+    (is (= 3 (count-param (php-indexed-array 1 2 3))))))
+
+(deftest test-letfn-param-does-not-inherit-the-outer-type
+  (let [o [1 2]]
+    (letfn [(count-param [o] (count o))]
+      (is (= 3 (count-param (php-indexed-array 1 2 3)))))))
+
+(deftest test-fn-passed-to-map-does-not-inherit-the-outer-type
+  (let [o [1 2]]
+    (is (= [3 1] (vec (map (fn [o] (count o)) [(php-indexed-array 1 2 3) (php-indexed-array 4)]))))))
+
+(deftest test-param-used-after-an-inner-let-does-not-inherit-the-outer-type
+  (let [o [1 2]]
+    (is (= 3 ((fn [o] (let [n 1] (+ n (count o) -1))) (php-indexed-array 1 2 3))))))
+
+(deftest test-param-with-its-own-tag-keeps-it
+  (let [o [1 2]]
+    (is (= 3 ((fn [^string o] (count o)) "abc")))))
+
+(deftest test-fn-param-does-not-inherit-the-outer-class-tag
+  (let [^\DateTime o (new \DateTime)
+        date         ((fn [o] (.createFromFormat o "Y-m-d" "2026-01-02")) "DateTime")]
+    (is (= "2026-01-02" (.format date "Y-m-d")))))
+
+(deftest test-closure-without-rebinding-keeps-the-outer-type
+  (let [v [1 2]]
+    (is (= 2 ((fn [] (count v)))))))
+
+(deftest test-variadic-param-tag-types-each-argument-not-the-rest-vector
+  (let [xs []]
+    (is (= 2 ((fn [& ^string xs] (count xs)) "a" "b")))))
+
+(defmacro- counter-for [x body]
+  (list 'let [x [1 2]] (list 'fn [x] body)))
+
+(deftest test-param-sharing-a-symbol-with-an-outer-local-in-a-macro-stays-untyped
+  (is (= 3 ((counter-for o (count o)) (php-indexed-array 1 2 3)))))
