@@ -100,7 +100,7 @@ final class PhelLauncherTest extends TestCase
     public function test_a_phar_installed_on_the_path_runs_by_its_name(): void
     {
         if (PHP_OS_FAMILY === 'Windows') {
-            self::markTestSkipped('Windows decides that a file is executable by its extension, so a PHAR named phel never is');
+            self::markTestSkipped('is_executable() on Windows is true only for a Windows executable image, so the planted phel file never is');
         }
 
         $bin = sys_get_temp_dir() . '/phel-launcher-bin-' . bin2hex(random_bytes(4));
@@ -125,7 +125,7 @@ final class PhelLauncherTest extends TestCase
     public function test_an_empty_path_entry_is_the_current_directory(): void
     {
         if (PHP_OS_FAMILY === 'Windows') {
-            self::markTestSkipped('Windows decides that a file is executable by its extension, so a PHAR named phel never is');
+            self::markTestSkipped('is_executable() on Windows is true only for a Windows executable image, so the planted phel file never is');
         }
 
         $root = sys_get_temp_dir() . '/phel-launcher-empty-' . bin2hex(random_bytes(4));
@@ -171,7 +171,7 @@ final class PhelLauncherTest extends TestCase
     public function test_an_earlier_path_entry_with_the_same_name_shadows_the_phar(): void
     {
         if (PHP_OS_FAMILY === 'Windows') {
-            self::markTestSkipped('Windows decides that a file is executable by its extension, so a PHAR named phel never is');
+            self::markTestSkipped('is_executable() on Windows is true only for a Windows executable image, so the planted phel file never is');
         }
 
         $root = sys_get_temp_dir() . '/phel-launcher-shadow-' . bin2hex(random_bytes(4));
@@ -200,7 +200,7 @@ final class PhelLauncherTest extends TestCase
 
     public function test_a_project_reached_through_a_symlink_names_the_phar_relative_to_it(): void
     {
-        $real = sys_get_temp_dir() . '/phel-launcher-' . bin2hex(random_bytes(4));
+        $real = realpath(sys_get_temp_dir()) . '/phel-launcher-' . bin2hex(random_bytes(4));
         $link = $real . '-link';
         mkdir($real . '/tools', 0755, true);
         touch($real . '/tools/phel.phar');

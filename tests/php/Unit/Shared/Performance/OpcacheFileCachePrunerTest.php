@@ -52,7 +52,7 @@ final class OpcacheFileCachePrunerTest extends TestCase
     public function test_prunes_a_subtree_whose_system_id_is_not_the_current_one(): void
     {
         if (PHP_OS_FAMILY === 'Windows') {
-            self::markTestSkipped('the OPcache file cache layout planted here is the POSIX one; Phel turns the file cache on only through pcntl_exec, which Windows lacks');
+            self::markTestSkipped('the POSIX OPcache file cache layout planted here holds a colon, which a Windows directory name cannot');
         }
 
         $this->plantBin(self::CURRENT_ID, '/opt/app/bin/phel');
@@ -85,7 +85,7 @@ final class OpcacheFileCachePrunerTest extends TestCase
     public function test_prunes_a_bin_whose_source_file_is_gone(): void
     {
         if (PHP_OS_FAMILY === 'Windows') {
-            self::markTestSkipped('the OPcache file cache layout planted here is the POSIX one; Phel turns the file cache on only through pcntl_exec, which Windows lacks');
+            self::markTestSkipped('the POSIX OPcache file cache layout planted here holds a colon, which a Windows directory name cannot');
         }
 
         $sourceRoot = $this->root . '/tmp';

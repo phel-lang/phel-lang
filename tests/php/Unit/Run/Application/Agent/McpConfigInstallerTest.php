@@ -90,6 +90,7 @@ final class McpConfigInstallerTest extends TestCase
 
         self::assertTrue(is_link($this->projectRoot . '/.mcp.json'));
         self::assertStringContainsString('"phel"', (string) file_get_contents($real));
+        // chmod on Windows only toggles read-only, so fileperms reports 0666 there.
         if (PHP_OS_FAMILY !== 'Windows') {
             self::assertSame(0o600, fileperms($real) & 0o777);
         }

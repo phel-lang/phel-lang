@@ -61,7 +61,7 @@ final class OpcacheFileCacheTest extends TestCase
     public function test_detects_the_system_id_of_a_phar_entry(): void
     {
         if (PHP_OS_FAMILY === 'Windows') {
-            self::markTestSkipped('the OPcache file cache layout planted here is the POSIX one; Phel turns the file cache on only through pcntl_exec, which Windows lacks');
+            self::markTestSkipped('the POSIX OPcache file cache layout planted here holds a colon, which a Windows directory name cannot');
         }
 
         // A `phar:///x` source path contributes its own `phar:` segment, so the
@@ -85,7 +85,7 @@ final class OpcacheFileCacheTest extends TestCase
     public function test_foreign_entries_keep_the_current_id_and_its_phar_sibling(): void
     {
         if (PHP_OS_FAMILY === 'Windows') {
-            self::markTestSkipped('the OPcache file cache layout planted here is the POSIX one; Phel turns the file cache on only through pcntl_exec, which Windows lacks');
+            self::markTestSkipped('the POSIX OPcache file cache layout planted here holds a colon, which a Windows directory name cannot');
         }
 
         $this->plantBin(self::CURRENT_ID, '/opt/app/bin/phel');
