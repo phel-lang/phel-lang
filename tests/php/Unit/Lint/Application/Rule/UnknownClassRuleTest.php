@@ -46,10 +46,10 @@ final class UnknownClassRuleTest extends RuleTestCase
 
     public function test_it_flags_any_class_that_cannot_be_autoloaded(): void
     {
-        $diagnostics = $this->rule()->apply($this->buildAnalysis("(ns app)\n(Foo.Bar/baz 1)\n(\\Missing/thing)\n"));
+        $diagnostics = $this->rule()->apply($this->buildAnalysis("(ns app)\n(Lint.Probe.Unknown/baz 1)\n(\\LintProbeMissing/thing)\n"));
 
         self::assertSame(
-            ["Class 'Foo\\Bar' in 'Foo.Bar/baz' cannot be autoloaded.", "Class 'Missing' in '\\Missing/thing' cannot be autoloaded."],
+            ["Class 'Lint\\Probe\\Unknown' in 'Lint.Probe.Unknown/baz' cannot be autoloaded.", "Class 'LintProbeMissing' in '\\LintProbeMissing/thing' cannot be autoloaded."],
             $this->messages($diagnostics),
         );
     }
@@ -85,10 +85,10 @@ final class UnknownClassRuleTest extends RuleTestCase
 
     public function test_it_flags_a_fully_qualified_class_with_lowercase_namespace_segments(): void
     {
-        $diagnostics = $this->rule()->apply($this->buildAnalysis("(ns app)\n(\\vendor\\pkg\\Missing/run)\n(vendor.pkg/run)\n"));
+        $diagnostics = $this->rule()->apply($this->buildAnalysis("(ns app)\n(\\lintprobe\\pkg\\Missing/run)\n(lintprobe.pkg/run)\n"));
 
         self::assertSame(
-            ["Class 'vendor\\pkg\\Missing' in '\\vendor\\pkg\\Missing/run' cannot be autoloaded."],
+            ["Class 'lintprobe\\pkg\\Missing' in '\\lintprobe\\pkg\\Missing/run' cannot be autoloaded."],
             $this->messages($diagnostics),
         );
     }
