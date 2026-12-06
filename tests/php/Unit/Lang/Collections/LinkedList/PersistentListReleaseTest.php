@@ -10,11 +10,13 @@ use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Equalizer;
 use Phel\Lang\Hasher;
 use PhelTest\Support\Subprocess;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
 use function dirname;
+use function explode;
 use function range;
 
 // A recursive release kills the process, so each case runs in its own.
@@ -326,6 +328,258 @@ final class PersistentListReleaseTest extends TestCase
 
         self::assertSame(0, $process->exitCode, $process->stderr);
         self::assertSame('freed', $process->stdout);
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function holderIndexes(): iterable
+    {
+        yield 'past the first anchor' => [2000];
+        yield 'in the middle' => [150_000];
+        yield 'the last element' => [299_999];
+    }
+
+    #[DataProvider('holderIndexes')]
+    public function test_a_long_list_in_a_garbage_cycle_through_its_own_element_is_freed_by_the_first_collection(int $holderIndex): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-d', 'memory_limit=-1', '-r', <<<'PHP'
+            require $argv[1];
+            final class Holder
+            {
+                public $list;
+            }
+            $warm = \Phel::list(range(1, 2000));
+            $warm = null;
+            gc_collect_cycles();
+            $start = memory_get_usage();
+            $holder = new Holder();
+            $values = range(1, 300000);
+            $values[(int) $argv[2]] = $holder;
+            $holder->list = \Phel::list($values);
+            $holder = null;
+            $values = null;
+            gc_collect_cycles();
+            echo intdiv(memory_get_usage() - $start, 1024 * 1024), "\n";
+            gc_collect_cycles();
+            $next = \Phel::list(range(1, 2000));
+            $next = null;
+            gc_collect_cycles();
+            echo 'end';
+            PHP, $this->autoloadPath(), (string) $holderIndex]);
+
+        self::assertSame(0, $process->exitCode, $process->stderr);
+        [$heldMb, $end] = explode("\n", $process->stdout);
+        self::assertLessThan(5, (int) $heldMb, 'MB still held after the first collection');
+        self::assertSame('end', $end);
+    }
+
+    public function test_a_long_list_in_a_garbage_cycle_is_freed_after_a_collection_emptied_the_root_buffer(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-d', 'memory_limit=-1', '-r', <<<'PHP'
+            require $argv[1];
+            final class Holder
+            {
+                public $list;
+            }
+            final class Counted
+            {
+                public static int $destructed = 0;
+                public function __destruct()
+                {
+                    ++self::$destructed;
+                }
+            }
+            $values = range(1, 300000);
+            for ($i = 295000; $i < 300000; ++$i) {
+                $values[$i] = new Counted();
+            }
+            $holder = new Holder();
+            $values[2000] = $holder;
+            $holder->list = \Phel::list($values);
+            $values = null;
+            gc_collect_cycles();
+            $holder = null;
+            gc_collect_cycles();
+            echo 'destructed ', Counted::$destructed, "\n";
+            $next = \Phel::list(range(1, 2000));
+            $next = null;
+            gc_collect_cycles();
+            echo 'end';
+            PHP, $this->autoloadPath()]);
+
+        self::assertSame(0, $process->exitCode, $process->stderr);
+        self::assertSame("destructed 5000\nend", $process->stdout);
+    }
+
+    public function test_a_long_list_a_destructor_saves_during_a_collection_is_read_whole_and_freed_later(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-d', 'memory_limit=-1', '-r', <<<'PHP'
+            require $argv[1];
+            final class Saved
+            {
+                public static $list;
+            }
+            final class Reader
+            {
+                public $list;
+                public function __destruct()
+                {
+                    echo 'read ', iterator_count($this->list->getIterator()), "\n";
+                    Saved::$list = $this->list;
+                }
+            }
+            $warm = \Phel::list(range(1, 2000));
+            $warm = null;
+            gc_collect_cycles();
+            $start = memory_get_usage();
+            $reader = new Reader();
+            $values = range(1, 300000);
+            $values[2000] = $reader;
+            $reader->list = \Phel::list($values);
+            $reader = null;
+            $values = null;
+            gc_collect_cycles();
+            Saved::$list = null;
+            $next = \Phel::list(range(1, 2000));
+            $next = null;
+            gc_collect_cycles();
+            echo intdiv(memory_get_usage() - $start, 1024 * 1024);
+            PHP, $this->autoloadPath()]);
+
+        self::assertSame(0, $process->exitCode, $process->stderr);
+        [$read, $heldMb] = explode("\n", $process->stdout);
+        self::assertSame('read 300000', $read);
+        self::assertLessThan(5, (int) $heldMb, 'MB still held after the saved list is freed');
+    }
+
+    public function test_a_long_list_saved_during_a_collection_is_freed_by_refcount_later(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-d', 'memory_limit=-1', '-r', <<<'PHP'
+            require $argv[1];
+            final class Saved
+            {
+                public static $list;
+            }
+            final class Reader
+            {
+                public $self;
+                public $list;
+                public function __destruct()
+                {
+                    Saved::$list = $this->list;
+                }
+            }
+            $warm = \Phel::list(range(1, 2000));
+            $warm = null;
+            gc_collect_cycles();
+            $start = memory_get_usage();
+            $reader = new Reader();
+            $reader->self = $reader;
+            $reader->list = \Phel::list(range(1, 300000));
+            $reader = null;
+            gc_collect_cycles();
+            echo count(Saved::$list), "\n";
+            Saved::$list = null;
+            echo intdiv(memory_get_usage() - $start, 1024 * 1024);
+            PHP, $this->autoloadPath()]);
+
+        self::assertSame(0, $process->exitCode, $process->stderr);
+        [$count, $heldMb] = explode("\n", $process->stdout);
+        self::assertSame('300000', $count);
+        self::assertLessThan(5, (int) $heldMb, 'MB still held after the saved list is dropped');
+    }
+
+    public function test_a_long_list_dropped_by_a_destructor_the_collector_runs_is_freed(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-d', 'memory_limit=-1', '-r', <<<'PHP'
+            require $argv[1];
+            final class Builder
+            {
+                public $self;
+                public function __destruct()
+                {
+                    $list = \Phel::list(range(1, 300000));
+                    echo count($list), "\n";
+                    $list = null;
+                }
+            }
+            $warm = \Phel::list(range(1, 2000));
+            $warm = null;
+            gc_collect_cycles();
+            $start = memory_get_usage();
+            $builder = new Builder();
+            $builder->self = $builder;
+            $builder = null;
+            gc_collect_cycles();
+            echo intdiv(memory_get_usage() - $start, 1024 * 1024);
+            PHP, $this->autoloadPath()]);
+
+        self::assertSame(0, $process->exitCode, $process->stderr);
+        [$count, $heldMb] = explode("\n", $process->stdout);
+        self::assertSame('300000', $count);
+        self::assertLessThan(5, (int) $heldMb, 'MB still held after the collection');
+    }
+
+    public function test_a_list_that_survived_a_collection_keeps_its_equality_and_hash(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-r', <<<'PHP'
+            require $argv[1];
+            final class Saved
+            {
+                public static $list;
+            }
+            final class Reader
+            {
+                public $list;
+                public function __destruct()
+                {
+                    Saved::$list = $this->list;
+                }
+            }
+            $reader = new Reader();
+            $values = range(1, 5000);
+            $values[2000] = $reader;
+            $reader->list = \Phel::list($values);
+            $reader = null;
+            $values = null;
+            gc_collect_cycles();
+            $copy = \Phel::list(iterator_to_array(Saved::$list->getIterator(), false));
+            $equalizer = new \Phel\Lang\Equalizer();
+            $hasher = new \Phel\Lang\Hasher();
+            var_export([$equalizer->equals(Saved::$list, $copy), $equalizer->equals($copy, Saved::$list), $hasher->hash(Saved::$list) === $hasher->hash($copy)]);
+            PHP, $this->autoloadPath()]);
+
+        self::assertSame(0, $process->exitCode, $process->stderr);
+        self::assertSame(var_export([true, true, true], true), $process->stdout);
+    }
+
+    public function test_a_million_cell_list_in_a_garbage_cycle_through_its_own_element_is_freed(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-d', 'memory_limit=-1', '-r', <<<'PHP'
+            require $argv[1];
+            final class Holder
+            {
+                public $list;
+            }
+            $collect = static function (): void {
+                $holder = new Holder();
+                $values = range(1, 1000000);
+                $values[2000] = $holder;
+                $holder->list = \Phel::list($values);
+                $holder = null;
+                $values = null;
+                gc_collect_cycles();
+            };
+            $collect();
+            echo "freed\n";
+            $fiber = new Fiber($collect);
+            $fiber->start();
+            echo $fiber->isTerminated() ? 'freed in a fiber' : 'fiber still running';
+            PHP, $this->autoloadPath()]);
+
+        self::assertSame(0, $process->exitCode, $process->stderr);
+        self::assertSame("freed\nfreed in a fiber", $process->stdout);
     }
 
     public function test_errors_sharing_a_cause_or_wrapping_the_first_keep_a_finite_chain(): void
