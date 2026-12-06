@@ -343,6 +343,34 @@ final class BindingTypeInferrerTest extends TestCase
         self::assertNull($this->tagOf($disagreeing->getSymbol()));
     }
 
+    public function test_a_name_passed_to_php_ref_keeps_only_a_user_written_tag(): void
+    {
+        $inferred = $this->letBinding('o', $this->newOf(Symbol::create('\\ArrayObject')));
+        $written = new BindingNode(
+            $this->env,
+            Symbol::create('p')->withMeta(Phel::map(Keyword::create('tag'), Symbol::create('object'))),
+            Symbol::gen('p_'),
+            $this->newOf(Symbol::create('\\ArrayObject')),
+        );
+        $other = $this->letBinding('q', $this->newOf(Symbol::create('\\ArrayObject')));
+
+        new BindingTypeInferrer()->graftLetBindings([$inferred, $written, $other], '', ['o' => true, 'p' => true]);
+
+        self::assertNull($this->tagOf($inferred->getSymbol()));
+        self::assertSame('object', $this->tagOf($written->getSymbol()));
+        self::assertSame('\\ArrayObject', $this->tagOf($other->getSymbol()));
+    }
+
+    public function test_a_loop_name_passed_to_php_ref_stays_untagged(): void
+    {
+        $binding = $this->letBinding('o', $this->newOf(Symbol::create('\\ArrayObject')));
+        $body = new LiteralNode($this->env, null);
+
+        new BindingTypeInferrer()->graftLoopBindings([$binding], $body, '', ['o' => true]);
+
+        self::assertNull($this->tagOf($binding->getSymbol()));
+    }
+
     private function newOf(Symbol $class): PhpNewNode
     {
         return new PhpNewNode($this->env, new PhpClassNameNode($this->env, $class), []);

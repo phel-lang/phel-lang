@@ -1,7 +1,6 @@
 --PHEL--
 (let [x 1 o (new \ArrayObject)] (.offsetSet o 0 (php/ref x)))
 --PHP--
-/** @var int $x_1 */
 $x_1 = 1;
 /** @var \ArrayObject $o_2 */
 $o_2 = (new \ArrayObject());

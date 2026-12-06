@@ -94,7 +94,7 @@ final readonly class LetSymbol implements SpecialFormAnalyzerInterface
         // inlines whole bindings, never rewrites a surviving binding's init,
         // so a tag it would have produced afterwards is the same tag, and a
         // tag grafted onto a binding the simplifier then removes goes with it.
-        $this->bindingTypeInferrer->graftLetBindings($bindings, $env->getBoundTo());
+        $this->bindingTypeInferrer->graftLetBindings($bindings, $env->getBoundTo(), PhpRefNames::in($list));
 
         $locals = [];
         foreach ($bindings as $binding) {

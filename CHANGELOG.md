@@ -112,7 +112,7 @@ PHP API:
 
 - A warm `phel run` or `phel test` skips rescanning source directories, and a file without `ns` no longer forces a full reread (about 2x faster). (#3699 #3629)
 - `case` with keyword statement arms dispatches about 6.5x faster. Literal arms still match big numbers and keywords read from cached data by value, at about 5% extra cost in keyword dispatch. (#3884)
-- Built code reuses core function values, and repeated arithmetic operands and methods on caught exceptions or on a local bound to `(new SomeClass ...)` skip redundant type checks: a `for` that filters integers with `even?` takes about 9.5% less time. (#3885 #4095)
+- Built code reuses core function values, and repeated arithmetic operands and methods on caught exceptions or on a local bound to `(new SomeClass ...)` skip redundant type checks: a `for` that filters integers with `even?` takes about 9.5% less time. A local written in its scope as `(php/ref x)` keeps the runtime check; one a PHP function overwrites through a by-reference parameter without `php/ref`, or through a `php/ref` a macro adds, keeps the class. (#3885 #4095)
 
 ### Fixed
 

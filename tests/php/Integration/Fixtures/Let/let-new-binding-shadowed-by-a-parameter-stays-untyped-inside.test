@@ -1,0 +1,12 @@
+--PHEL--
+(fn [cls]
+  (let [o (new Phel.Lang.Volatile 1)]
+    ((fn [o] (.deref o)) cls)))
+--PHP--
+(function($cls) {
+  /** @var \Phel\Lang\Volatile $o_1 */
+  $o_1 = (new \Phel\Lang\Volatile(1));
+  return ((function($o) {
+    return (is_string($o) ? $o::deref() : $o->deref());
+  }))($cls);
+});

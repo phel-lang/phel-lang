@@ -1,0 +1,23 @@
+(ns phel-test.core.new-binding-type
+  (:require phel.test :refer [deftest is]))
+
+(deftest test-method-call-on-a-local-bound-to-new
+  (let [acc (new Phel.Lang.Volatile 1)]
+    (is (= 1 (.deref acc)))))
+
+(deftest test-parameter-shadowing-a-new-binding-holds-a-class-name
+  (let [o    (new DateTime)
+        date ((fn [o] (.createFromFormat o "Y-m-d" "2026-01-02")) "DateTime")]
+    (is (= "2026-01-02" (.format date "Y-m-d")))))
+
+(deftest test-new-binding-rebound-through-php-ref-dispatches-at-runtime
+  (let [o (new DateTime)]
+    (php/sscanf "DateTime" "%s" (php/ref o))
+    (is (= "2026-01-02" (.format (.createFromFormat o "Y-m-d" "2026-01-02") "Y-m-d")))))
+
+(deftest test-loop-new-binding-rebound-through-php-ref-dispatches-at-runtime
+  (is (= "2026-01-02"
+         (loop [o (new DateTime) i 0]
+           (if (< i 1)
+             (do (php/sscanf "DateTime" "%s" (php/ref o)) (recur o (inc i)))
+             (.format (.createFromFormat o "Y-m-d" "2026-01-02") "Y-m-d"))))))

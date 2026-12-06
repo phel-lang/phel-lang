@@ -192,13 +192,19 @@ final class BindingTypeInferrer
      * {@see self::graftLoopBindings}, whose bindings need the `recur` fixpoint
      * and so cannot be typed until the body exists.
      *
-     * @param list<BindingNode> $bindings
+     * A name in `$refNames` is passed to `php/ref` in the binding's scope, so
+     * PHP may replace its value with one of any type: it keeps only a tag the
+     * user wrote.
+     *
+     * @param list<BindingNode>   $bindings
+     * @param array<string, true> $refNames
      */
-    public function graftLetBindings(array $bindings, string $boundTo = ''): void
+    public function graftLetBindings(array $bindings, string $boundTo = '', array $refNames = []): void
     {
         [$this->selfNamespace, $this->selfName] = $this->splitBoundTo($boundTo);
         foreach ($bindings as $binding) {
-            $this->graftBinding($binding, $this->typeOf($binding->getInitExpr()));
+            $inferred = isset($refNames[$binding->getSymbol()->getName()]) ? null : $this->typeOf($binding->getInitExpr());
+            $this->graftBinding($binding, $inferred);
         }
     }
 
@@ -213,9 +219,10 @@ final class BindingTypeInferrer
      * there. The copied symbol replaces the binding's symbol for emission; an
      * environment fact publishes the type to already-built local references.
      *
-     * @param list<BindingNode> $bindings
+     * @param list<BindingNode>   $bindings
+     * @param array<string, true> $refNames as {@see self::graftLetBindings}
      */
-    public function graftLoopBindings(array $bindings, AbstractNode $body, string $boundTo = ''): void
+    public function graftLoopBindings(array $bindings, AbstractNode $body, string $boundTo = '', array $refNames = []): void
     {
         [$this->selfNamespace, $this->selfName] = $this->splitBoundTo($boundTo);
 
@@ -225,7 +232,8 @@ final class BindingTypeInferrer
         // bindings — the fixpoint order the return-type inferrer also relies on.
         $seeded = [];
         foreach ($bindings as $binding) {
-            $type = $this->declaredTag($binding->getSymbol()) ?? $this->typeOf($binding->getInitExpr());
+            $type = $this->declaredTag($binding->getSymbol())
+                ?? (isset($refNames[$binding->getSymbol()->getName()]) ? null : $this->typeOf($binding->getInitExpr()));
             if ($type !== null) {
                 $seeded[$binding->getShadow()->getName()] = $type;
             }
