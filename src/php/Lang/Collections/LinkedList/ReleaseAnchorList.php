@@ -4,20 +4,18 @@ declare(strict_types=1);
 
 namespace Phel\Lang\Collections\LinkedList;
 
-use Closure;
 use Fiber;
 use NoDiscard;
-use Phel\Lang\AbstractType;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\ReleaseErrors;
 use Phel\Lang\EqualizerInterface;
 use Phel\Lang\HasherInterface;
 use SplDoublyLinkedList;
 use Throwable;
+use WeakMap;
+use WeakReference;
 
-use function array_last;
 use function array_pop;
-use function explode;
 use function gc_status;
 use function register_shutdown_function;
 use function spl_object_id;
@@ -66,6 +64,7 @@ final class ReleaseAnchorList extends PersistentList
      *
      * @var list<PersistentListInterface<mixed>>
      */
+    // @phpstan-ignore property.onlyWritten (only held, so the tails stay alive until exit)
     private static array $kept = [];
 
     /** False, or who drains the graveyard: true outside a fiber, else the fiber's id. */
@@ -81,6 +80,14 @@ final class ReleaseAnchorList extends PersistentList
     /** @var SplDoublyLinkedList<self<mixed>>|null */
     private static ?SplDoublyLinkedList $noLink = null;
 
+    /**
+     * The anchor below a plain tail, so heads sharing one tail walk it once. Weak both ways:
+     * a strong reference from here would keep the collector's garbage alive.
+     *
+     * @var WeakMap<object, false|WeakReference<object>>|null
+     */
+    private static ?WeakMap $anchorBelow = null;
+
     // After the inherited `rest`: PHP frees properties in declaration order, so `rest` stops at the anchor this holds.
     /**
      * The next anchor below, once a collection ran this destructor. PHP `==` and `<=>` skip
@@ -93,6 +100,7 @@ final class ReleaseAnchorList extends PersistentList
      *
      * @var SplDoublyLinkedList<self<mixed>>|null
      */
+    // @phpstan-ignore property.onlyWritten (only held, so the engine frees the tail anchor by anchor)
     private ?SplDoublyLinkedList $nextAnchor = null;
 
     public function __destruct()
@@ -107,11 +115,7 @@ final class ReleaseAnchorList extends PersistentList
         // During a collection another destructor in the same garbage can still read or save
         // the list, so leave it whole. This destructor is now spent: link the next anchor below.
         if (gc_status()['running']) {
-            $cell = $this->rest();
-            while ($cell instanceof PersistentList && !$cell instanceof self) {
-                $cell = $cell->rest();
-            }
-
+            $cell = $this->anchorBelow($this->rest());
             if ($cell instanceof self) {
                 /** @var SplDoublyLinkedList<self<mixed>> $link */
                 $link = new SplDoublyLinkedList();
@@ -151,29 +155,10 @@ final class ReleaseAnchorList extends PersistentList
 
     /**
      * A restored anchor's destructor is armed again: it must compare like a fresh anchor.
-     *
-     * @param array<string, mixed> $data
+     * Not `__unserialize`: that runs after an element's own wakeup, which may read the list.
      */
-    public function __unserialize(array $data): void
+    public function __wakeup(): void
     {
-        foreach ($data as $key => $value) {
-            // A private property is keyed "\0Class\0name" and only its class may set it.
-            $parts = explode("\0", $key);
-            $name = array_last($parts);
-            if ($name === 'nextAnchor') {
-                continue;
-            }
-
-            $scope = match ($parts[1] ?? null) {
-                AbstractType::class => AbstractType::class,
-                PersistentList::class => PersistentList::class,
-                default => self::class,
-            };
-            Closure::bind(function () use ($name, $value): void {
-                $this->{$name} = $value;
-            }, $this, $scope)?->__invoke();
-        }
-
         $this->nextAnchor = self::noLink();
     }
 
@@ -252,6 +237,35 @@ final class ReleaseAnchorList extends PersistentList
         unset($properties["\0" . self::class . "\0nextAnchor"]);
 
         return $properties;
+    }
+
+    /**
+     * @param PersistentListInterface<mixed> $tail
+     *
+     * @return self<mixed>|null
+     */
+    private function anchorBelow(PersistentListInterface $tail): ?self
+    {
+        if ($tail instanceof self || !$tail instanceof PersistentList) {
+            return $tail instanceof self ? $tail : null;
+        }
+
+        $known = self::$anchorBelow ??= new WeakMap();
+        $found = $known[$tail] ?? null;
+        if ($found !== null) {
+            $anchor = $found === false ? null : $found->get();
+
+            return $anchor instanceof self ? $anchor : null;
+        }
+
+        $cell = $tail->rest();
+        while ($cell instanceof PersistentList && !$cell instanceof self) {
+            $cell = $cell->rest();
+        }
+
+        $known[$tail] = $cell instanceof self ? WeakReference::create($cell) : false;
+
+        return $cell instanceof self ? $cell : null;
     }
 
     /**
