@@ -90,6 +90,7 @@ final class DuplicateFieldReportTest extends AbstractCompilerRuntimeTestCase
         yield 'hasher' => ['hasher'];
         yield 'equalizer' => ['equalizer'];
         yield 'meta' => ['meta'];
+        yield 'keyEncoder' => ['keyEncoder'];
     }
 
     private function report(string $phelCode): string

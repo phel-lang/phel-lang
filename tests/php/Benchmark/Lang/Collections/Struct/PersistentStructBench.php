@@ -10,7 +10,7 @@ use PhpBench\Benchmark\Metadata\Annotations\Iterations;
 use PhpBench\Benchmark\Metadata\Annotations\Revs;
 
 /**
- * Both subjects read the last field, so a per-key scan runs to the end.
+ * Every keyed subject uses the last field, so a per-key scan runs to the end.
  *
  * @BeforeMethods("setUp")
  */

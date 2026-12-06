@@ -313,6 +313,10 @@ final class StructTest extends TestCase
         self::assertSame(1, $s->find(Keyword::create('a')));
         self::assertSame('x', $s->find(Keyword::create('b')));
         self::assertCount(count(new ReflectionClass($s)->getProperties()), new ReflectionObject($s)->getProperties());
+
+        $copy = $s->put(Keyword::create('a'), 2);
+        self::assertStringNotContainsString('Munge', serialize($copy));
+        self::assertStringNotContainsString('Munge', serialize($s->withMeta(null)));
     }
 
     private function toKeyValueList(PersistentMapInterface $struct): array

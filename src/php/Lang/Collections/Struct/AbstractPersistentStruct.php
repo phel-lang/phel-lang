@@ -41,8 +41,9 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
     protected const array MUTABLE_KEYS = [];
 
     /**
-     * Never set. Payloads serialized before the per-class field table carry
-     * it, and unserializing them must not create a dynamic property.
+     * Never read. Payloads serialized before the per-class field table carry
+     * it, and unserializing them must not create a dynamic property. A struct
+     * loaded from one keeps the stale value; its copies drop it.
      */
     private ?MungeInterface $keyEncoder = null;
 
@@ -87,6 +88,7 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
     {
         $newInstance = clone $this;
         $newInstance->meta = $meta;
+        $newInstance->keyEncoder = null;
         return $newInstance;
     }
 
@@ -108,6 +110,7 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
 
         $newInstance = clone $this;
         $newInstance->{$stringKey} = $value;
+        $newInstance->keyEncoder = null;
         return $newInstance;
     }
 
