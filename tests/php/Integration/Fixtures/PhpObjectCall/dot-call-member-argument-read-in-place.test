@@ -1,0 +1,7 @@
+--PHEL--
+(fn [x o]
+  (.m x (.-prop o) \Rec/$sprop))
+--PHP--
+(function($x, $o) {
+  return (is_string($x) ? $x::m(($o->prop), (\Rec::$sprop)) : $x->m(($o->prop), (\Rec::$sprop)));
+});

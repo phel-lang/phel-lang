@@ -1,0 +1,10 @@
+--PHEL--
+(fn [x y]
+  (.m x y (php/preg_match "/a/" "a" (php/ref y))))
+--PHP--
+(function($x, $y) {
+  return (function() use($x,&$y) {
+    $target_1 = $x;
+    return (($__phel_guard_2 = $y) || true) && (($__phel_guard_3 = preg_match("/a/", "a", $y)) || true) && is_string($target_1) ? $target_1::m($__phel_guard_2, $__phel_guard_3) : $target_1->m($__phel_guard_2, $__phel_guard_3);
+  })();
+});

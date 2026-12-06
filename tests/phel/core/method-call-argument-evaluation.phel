@@ -63,3 +63,80 @@
 (deftest test-argument-rebinding-the-receiver-keeps-the-original-receiver
   (let [obj (set-entry-while-rebinding (new \ArrayObject))]
     (is (= 1 (.offsetGet obj "d")))))
+
+(def- target-class "PhelTest\\Fixtures\\Interop\\MethodCallArgumentTarget")
+
+(defn- collect-before-rebind [obj y]
+  (.collect obj y (php/preg_match "/a/" "a" (php/ref y))))
+
+(deftest test-local-argument-is-read-before-a-later-argument-rebinds-it
+  (let [result (collect-before-rebind (new target-class) "orig")]
+    (is (= "orig" (aget result 0)))
+    (is (= 1 (aget result 1)))))
+
+(defn- sort-property [obj holder]
+  (.sortInPlace obj (.-items holder)))
+
+(deftest test-property-argument-binds-to-a-by-reference-parameter
+  (let [holder (new target-class)]
+    (set! (.-items holder) (php-indexed-array 3 1 2))
+    (sort-property (new target-class) holder)
+    (is (= [1 2 3] (vec (.-items holder))))))
+
+(defn- sort-static-property [obj]
+  (.sortInPlace obj PhelTest.Fixtures.Interop.MethodCallArgumentTarget/$shared))
+
+(deftest test-static-property-argument-binds-to-a-by-reference-parameter
+  (set! PhelTest.Fixtures.Interop.MethodCallArgumentTarget/shared (php-indexed-array 3 1 2))
+  (sort-static-property (new target-class))
+  (is (= [1 2 3] (vec PhelTest.Fixtures.Interop.MethodCallArgumentTarget/$shared))))
+
+(defn- call-untyped [obj note]
+  (try
+    (.missingMethod obj (note :arg 1))
+    (catch \Error _ :failed)))
+
+(defn- call-typed [^PhelTest.Fixtures.Interop.MethodCallArgumentTarget obj note]
+  (try
+    (.missingMethod obj (note :arg 1))
+    (catch \Error _ :failed)))
+
+(deftest test-failing-call-on-an-untyped-receiver-runs-its-arguments-first
+  (let [{:log log :note note} (logger)]
+    (is (= :failed (call-untyped (new target-class) note)))
+    (is (= [:arg] @log) "the runtime dispatch evaluates the arguments before PHP resolves the method")))
+
+(deftest test-failing-call-on-a-typed-receiver-runs-no-argument
+  (let [{:log log :note note} (logger)]
+    (is (= :failed (call-typed (new target-class) note)))
+    (is (= [] @log))))
+
+(defn- destructs-before-next-statement [obj]
+  (.collect obj (new PhelTest.Fixtures.Interop.DestructorLog "g"))
+  (php/count PhelTest.Fixtures.Interop.DestructorLog/$events))
+
+(deftest test-argument-is-released-when-the-call-statement-ends
+  (set! PhelTest.Fixtures.Interop.DestructorLog/events (php-indexed-array))
+  (is (= 1 (destructs-before-next-statement (new target-class)))))
+
+(defn- collect-before-sort [obj y]
+  (.collect obj y (php/sort y)))
+
+(deftest test-local-argument-is-read-before-a-php-function-rewrites-it
+  (let [result (collect-before-sort (new target-class) (php-indexed-array 3 1 2))]
+    (is (= [3 1 2] (vec (aget result 0))))
+    (is (true? (aget result 1)))))
+
+(defn- collect-before-receiver-rewrite [obj]
+  (.collect obj (php/preg_match "/a/" "a" obj)))
+
+(deftest test-receiver-is-read-before-an-argument-rewrites-it
+  (is (= [1] (vec (collect-before-receiver-rewrite (new target-class))))))
+
+(defn- collect-property-then-change-it [obj holder]
+  (.collect obj (.-items holder) (do (set! (.-items holder) (php-indexed-array 9)) 0)))
+
+(deftest test-property-argument-is-read-before-a-later-argument-changes-it
+  (let [holder (new target-class)]
+    (set! (.-items holder) (php-indexed-array 3 1 2))
+    (is (= [3 1 2] (vec (aget (collect-property-then-change-it (new target-class) holder) 0))))))
