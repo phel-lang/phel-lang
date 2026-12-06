@@ -6,23 +6,31 @@ namespace PhelTest\Support;
 
 use RuntimeException;
 
+use function array_values;
 use function fclose;
 use function feof;
 use function fread;
+use function function_exists;
 use function fwrite;
+use function hrtime;
 use function implode;
+use function intdiv;
 use function is_array;
 use function is_resource;
-use function max;
-use function microtime;
+use function posix_kill;
 use function proc_close;
+use function proc_get_status;
 use function proc_open;
 use function proc_terminate;
 use function sprintf;
 use function stream_select;
 use function stream_set_blocking;
+use function substr;
 use function substr_count;
 use function usleep;
+
+use const PHP_BINARY;
+use const PHP_OS_FAMILY;
 
 /**
  * Runs a child process and reads stdout and stderr together.
@@ -34,6 +42,9 @@ use function usleep;
 final readonly class Subprocess
 {
     private const int SIGKILL = 9;
+
+    /** Puts the child in a process group of its own, so a timeout can stop what it started too. */
+    private const string GROUP_LEADER = 'posix_setpgid(0, 0); pcntl_exec("/bin/sh", ["-c", "exec \"\$@\"", "sh", ...array_slice($argv, 1)]);';
 
     private function __construct(
         public int $exitCode,
@@ -47,8 +58,8 @@ final readonly class Subprocess
      * @param array<string, string>|null $env                  null inherits the parent's environment
      * @param int|null                   $closeStdinAfterLines keep stdin open until stdout holds this many lines,
      *                                                         for a server that treats closed stdin as shutdown
-     * @param float                      $timeoutSeconds       past this the child is killed and the run fails, so a hung
-     *                                                         child names its command instead of stalling the CI job
+     * @param float                      $timeoutSeconds       from launch to exit; past it the child and what it started are
+     *                                                         killed and the run fails, naming its command and output
      */
     public static function run(
         array|string $command,
@@ -58,79 +69,68 @@ final readonly class Subprocess
         ?int $closeStdinAfterLines = null,
         float $timeoutSeconds = 300.0,
     ): self {
+        $deadline = hrtime(true) + (int) ($timeoutSeconds * 1e9);
         $descriptors = [1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
         if ($stdin !== null) {
             $descriptors[0] = ['pipe', 'r'];
         }
 
-        $process = proc_open($command, $descriptors, $pipes, $cwd, $env);
+        $ownGroup = self::canLeadAGroup();
+        $launched = $ownGroup ? [PHP_BINARY, '-r', self::GROUP_LEADER, '--', ...(is_array($command) ? $command : ['/bin/sh', '-c', $command])] : $command;
+        $process = proc_open($launched, $descriptors, $pipes, $cwd, $env);
         if (!is_resource($process)) {
-            throw new RuntimeException('proc_open failed for: ' . (is_array($command) ? implode(' ', $command) : $command));
+            throw new RuntimeException('proc_open failed for: ' . self::describe($command));
         }
 
-        $openStdin = null;
-        if ($stdin !== null) {
-            fwrite($pipes[0], $stdin);
-            if ($closeStdinAfterLines === null) {
-                fclose($pipes[0]);
-            } else {
-                $openStdin = $pipes[0];
-            }
-        }
-
-        [$stdout, $stderr, $timedOut] = self::drain($pipes[1], $pipes[2], $openStdin, $closeStdinAfterLines ?? 0, microtime(true) + $timeoutSeconds);
-
-        if ($timedOut) {
-            proc_terminate($process, self::SIGKILL);
-            proc_close($process);
-
-            throw new RuntimeException(sprintf(
-                "Timed out after %ss running: %s\n--- stdout ---\n%s\n--- stderr ---\n%s",
-                $timeoutSeconds,
-                is_array($command) ? implode(' ', $command) : $command,
-                $stdout,
-                $stderr,
-            ));
-        }
-
-        return new self(proc_close($process), $stdout, $stderr);
-    }
-
-    /**
-     * @param resource      $stdoutPipe
-     * @param resource      $stderrPipe
-     * @param resource|null $openStdin  closed once stdout holds `$closeAfterLines` lines, or at its end
-     *
-     * @return array{string, string, bool} stdout, stderr and whether the deadline passed first
-     */
-    private static function drain($stdoutPipe, $stderrPipe, $openStdin, int $closeAfterLines, float $deadline): array
-    {
-        $open = [1 => $stdoutPipe, 2 => $stderrPipe];
         $output = [1 => '', 2 => ''];
-        $timedOut = false;
+        $open = [1 => $pipes[1], 2 => $pipes[2]];
         foreach ($open as $pipe) {
             stream_set_blocking($pipe, false);
         }
 
-        while ($open !== []) {
-            $remaining = $deadline - microtime(true);
-            if ($remaining <= 0) {
-                $timedOut = true;
-                foreach ($open as $pipe) {
-                    fclose($pipe);
-                }
+        $stdinPipe = $pipes[0] ?? null;
+        $pending = $stdin ?? '';
+        if (is_resource($stdinPipe)) {
+            stream_set_blocking($stdinPipe, false);
+        }
 
+        $exitStatus = null;
+        while (true) {
+            $remaining = $deadline - hrtime(true);
+            if ($remaining <= 0) {
                 break;
             }
 
-            $read = $open;
-            $write = null;
-            $except = null;
-            $seconds = (int) $remaining;
-            if (stream_select($read, $write, $except, $seconds, max(0, (int) (($remaining - $seconds) * 1_000_000))) === false) {
+            if (is_resource($stdinPipe) && $pending === '' && ($closeStdinAfterLines === null || substr_count($output[1], "\n") >= $closeStdinAfterLines || !isset($open[1]))) {
+                fclose($stdinPipe);
+                $stdinPipe = null;
+            }
+
+            if ($open === []) {
+                $status = proc_get_status($process);
+                if (!$status['running']) {
+                    $exitStatus = $status;
+                    break;
+                }
+
                 usleep(10_000);
 
                 continue;
+            }
+
+            $read = array_values($open);
+            $write = is_resource($stdinPipe) && $pending !== '' ? [$stdinPipe] : null;
+            $except = null;
+            $microseconds = intdiv($remaining, 1000);
+            if (stream_select($read, $write, $except, intdiv($microseconds, 1_000_000), $microseconds % 1_000_000) === false) {
+                usleep(10_000);
+
+                continue;
+            }
+
+            if ($write !== null && $write !== []) {
+                $written = @fwrite($stdinPipe, $pending);
+                $pending = $written === false ? '' : substr($pending, $written);
             }
 
             foreach ($open as $fd => $pipe) {
@@ -144,17 +144,62 @@ final readonly class Subprocess
                     unset($open[$fd]);
                 }
             }
+        }
 
-            if (is_resource($openStdin) && (substr_count($output[1], "\n") >= $closeAfterLines || !isset($open[1]))) {
-                fclose($openStdin);
-                $openStdin = null;
+        if (is_resource($stdinPipe)) {
+            fclose($stdinPipe);
+        }
+
+        if ($exitStatus === null) {
+            foreach ($open as $pipe) {
+                fclose($pipe);
             }
+
+            self::kill($process, $ownGroup);
+            proc_close($process);
+
+            throw new RuntimeException(sprintf(
+                "Timed out after %ss running: %s\n--- stdout ---\n%s\n--- stderr ---\n%s",
+                $timeoutSeconds,
+                self::describe($command),
+                $output[1],
+                $output[2],
+            ));
         }
 
-        if (is_resource($openStdin)) {
-            fclose($openStdin);
+        $exitCode = proc_close($process);
+        if ($exitStatus['signaled']) {
+            $exitCode = $exitStatus['termsig'];
+        } elseif ($exitCode === -1) {
+            $exitCode = $exitStatus['exitcode'];
         }
 
-        return [$output[1], $output[2], $timedOut];
+        return new self($exitCode, $output[1], $output[2]);
+    }
+
+    private static function canLeadAGroup(): bool
+    {
+        return PHP_OS_FAMILY !== 'Windows' && function_exists('posix_setpgid') && function_exists('pcntl_exec');
+    }
+
+    /**
+     * @param resource $process
+     */
+    private static function kill($process, bool $ownGroup): void
+    {
+        $pid = proc_get_status($process)['pid'];
+        if ($ownGroup) {
+            posix_kill(-$pid, self::SIGKILL);
+        }
+
+        proc_terminate($process, self::SIGKILL);
+    }
+
+    /**
+     * @param list<string>|string $command
+     */
+    private static function describe(array|string $command): string
+    {
+        return is_array($command) ? implode(' ', $command) : $command;
     }
 }

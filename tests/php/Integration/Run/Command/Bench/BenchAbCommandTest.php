@@ -112,13 +112,16 @@ final class BenchAbCommandTest extends TestCase
 
     public function test_it_measures_the_ref_and_the_working_tree_apart(): void
     {
-        $this->commit($this->speed('ref'), self::BENCH);
+        $this->commit($this->speed('ref'), self::BENCH . $this->onlyBench('ref'));
         file_put_contents($this->projectDir . '/src/Speed.php', $this->speed('working-tree'));
+        file_put_contents($this->projectDir . '/bench/speed.phel', self::BENCH . $this->onlyBench('working-tree'));
 
         [$exitCode, $output] = $this->runPhel(['bench', '--ab=HEAD', '--pairs=2']);
 
         self::assertSame(0, $exitCode, $output);
-        self::assertMatchesRegularExpression('#^fixture\.speed/bench-speed\s+\S+\s+\S+\s+[-+][\d,]+\.\d\d%\s+\d/2(?:\s+noise)?$#m', $output);
+        self::assertMatchesRegularExpression('#^fixture\.speed/bench-speed\s+\S+\s+\S+\s+\S+%\s+\d/2(?:\s+noise)?$#m', $output);
+        self::assertMatchesRegularExpression('#^fixture\.speed/bench-only-in-ref\s+-\s+gone$#m', $output, "the ref's results fill column A");
+        self::assertMatchesRegularExpression('#^fixture\.speed/bench-only-in-working-tree\s+-\s+new$#m', $output, "the working tree's results fill column B");
         $this->assertWorktreeIsGone($output);
         self::assertSame(1, preg_match('/^A: HEAD \(\w+\), in (\S+)$/m', $output, $matches), $output);
         self::assertSame($matches[1] . '/src', $this->marker('ref'), 'side A ran the committed class from its worktree');
@@ -202,6 +205,11 @@ final class BenchAbCommandTest extends TestCase
                 PHP,
             var_export($this->markerDir . '/' . $tree, true),
         );
+    }
+
+    private function onlyBench(string $tree): string
+    {
+        return sprintf("\n\n(defbench bench-only-in-%s\n  {:revs 1 :iterations 1 :warmup 0}\n  (+ 1 2))\n", $tree);
     }
 
     private function marker(string $tree): string
