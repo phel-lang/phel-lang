@@ -50,6 +50,18 @@ function test_integration_shards_are_disjoint_and_cover_every_integration_test_f
     assert_shards_cover tests/php/Integration '*Test.php' 'public function test|#\[Test\]'
 }
 
+function test_integration_shards_hold_exactly_the_files_phpunit_runs_for_the_suite() {
+    local suite shards='' index
+    suite=$(cd "$SHARD_ROOT" && vendor/bin/phpunit --testsuite=integration --list-test-files \
+        | sed -n "s#^ - $SHARD_ROOT/##p" | LC_ALL=C sort)
+    for index in 1 2 3; do
+        shards+="$(shard "$index" 3 tests/php/Integration '*Test.php' 'public function test|#\[Test\]')"$'\n'
+    done
+
+    assert_not_empty "$suite"
+    assert_equals "$suite" "$(LC_ALL=C sort <<< "${shards%$'\n'}")"
+}
+
 function test_files_go_to_the_lightest_shard_by_weight() {
     write_file ABench.php 5
     write_file BBench.php 3

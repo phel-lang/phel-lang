@@ -344,6 +344,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: changes
     if: needs.changes.outputs.slow == 'true'
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       # `infection/infection` requires `symfony/console ^6.4 || ^7.4 || ^8.0`
@@ -409,8 +410,13 @@ jobs:
         env:
           INTEGRATION_SCRIPT: ${{ matrix.integration }}
         run: |
-          integration_files=()
+          integration_args=()
           if [[ -f "$RUNNER_TEMP/integration-files" ]]; then
-            mapfile -t integration_files < "$RUNNER_TEMP/integration-files"
+            mapfile -t integration_args < "$RUNNER_TEMP/integration-files"
+            integration_args+=(--log-junit "$RUNNER_TEMP/integration-junit.xml")
           fi
-          composer run-script "$INTEGRATION_SCRIPT" -- "${integration_files[@]}"
+          composer run-script "$INTEGRATION_SCRIPT" -- "${integration_args[@]}"
+
+      - name: Show the seconds each integration test file took
+        if: ${{ !cancelled() && matrix.shards > 1 }}
+        run: bash tools/junit-file-seconds.sh "$RUNNER_TEMP/integration-junit.xml" "$GITHUB_WORKSPACE"
