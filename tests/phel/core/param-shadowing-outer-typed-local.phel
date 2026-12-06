@@ -63,3 +63,7 @@
 
 (deftest test-tagged-rest-param-with-a-superglobal-name-counts-its-arguments
   (is (= 2 ((fn [& ^string _GET] (count _GET)) "a" "b"))))
+
+(deftest test-numeric-tag-on-a-rest-param-does-not-type-the-rest-vector
+  (let [xs []]
+    (is (= true ((fn [& ^int xs] (empty? xs)))))))

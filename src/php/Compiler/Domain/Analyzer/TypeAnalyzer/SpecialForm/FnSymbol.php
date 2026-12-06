@@ -238,9 +238,11 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
         }
 
         $declaredTypes = [];
-        foreach ($fnSymbolTuple->params() as $param) {
+        $params = $fnSymbolTuple->params();
+        $restIndex = $fnSymbolTuple->isVariadic() ? count($params) - 1 : null;
+        foreach ($params as $i => $param) {
             $tag = TagResolver::fromMeta($param->getMeta());
-            if (in_array($tag, ['int', 'float'], true)) {
+            if ($i !== $restIndex && in_array($tag, ['int', 'float'], true)) {
                 $declaredTypes[$param->getName()] = $tag;
             }
         }

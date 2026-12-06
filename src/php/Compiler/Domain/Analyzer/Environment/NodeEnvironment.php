@@ -104,6 +104,11 @@ final class NodeEnvironment implements NodeEnvironmentInterface
         return $this->locals;
     }
 
+    public function findLocal(string $name): ?Symbol
+    {
+        return $this->localsByName[$name] ?? null;
+    }
+
     public function hasLocal(Symbol $x): bool
     {
         // A namespace-qualified symbol never names a local: locals are

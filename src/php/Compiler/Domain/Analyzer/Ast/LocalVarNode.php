@@ -19,6 +19,7 @@ final class LocalVarNode extends AbstractNode
         NodeEnvironmentInterface $env,
         private readonly Symbol $name,
         ?SourceLocation $sourceLocation = null,
+        private readonly ?Symbol $declaration = null,
     ) {
         parent::__construct($env, $sourceLocation);
     }
@@ -53,8 +54,19 @@ final class LocalVarNode extends AbstractNode
             return $ownTag;
         }
 
-        // The declaration in scope wins over a fact published on this symbol
-        // object: a macro can reuse one symbol for an outer binding and a read.
+        // A macro can reuse one symbol object for an outer binding and this
+        // read, so a fact published on the read symbol may belong to another
+        // binding: the declaration it was resolved to decides.
+        if ($this->declaration instanceof Symbol) {
+            return $this->tagOf($this->declaration->getMeta())
+                ?? $this->getEnv()->inferredTypeOf($this->declaration);
+        }
+
+        $publishedType = $this->getEnv()->inferredTypeOf($this->name);
+        if ($publishedType !== null) {
+            return $publishedType;
+        }
+
         $name = $this->name->getName();
         foreach ($this->getEnv()->getLocals() as $local) {
             if ($local->getName() === $name) {
@@ -63,7 +75,7 @@ final class LocalVarNode extends AbstractNode
             }
         }
 
-        return $this->getEnv()->inferredTypeOf($this->name);
+        return null;
     }
 
     /**
