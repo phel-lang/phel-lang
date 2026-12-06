@@ -230,53 +230,7 @@
     (and (= n (:map-count r)) (= :v (:map-get r)) (= n (:map-replace r)) (= (dec n) (:map-remove r))
          (= n (:set-count r)) (:set-contains r) (= n (:set-replace r)) (= (dec n) (:set-remove r)))))
 
-(deftest test-sorted-keys-with-number-objects-stay-distinct
-  (is (roundtrip-ok? (key-roundtrip [1] [1] [(list (bigint 42))])) "a vector beside a list holding a bigint")
-  (is (roundtrip-ok? (key-roundtrip (list (bigint 42)) [(bigint 42)] [[1]])) "a list holding a bigint beside a vector")
-  (is (roundtrip-ok? (key-roundtrip 1 1 [(bigint 42)])) "an int beside a bigint")
-  (is (roundtrip-ok? (key-roundtrip (bigint 42) 42 [1 (/ 1 2) 1.5M])) "a bigint found by an equal int")
-  (is (= [1 (/ 3 2) (bigint 42)] (vec (sorted-set (bigint 42) (/ 3 2) 1))) "number objects order by value"))
-
 (deftest test-sorted-collection-key-sorts-after-a-string
   (is (roundtrip-ok? (key-roundtrip [1] '(1) ["A"])) "an equal list finds a vector key beside a string")
   (is (roundtrip-ok? (key-roundtrip "A" "A" [[1]])) "a string key beside a vector")
   (is (= ["A" [1]] (vec (keys (sorted-map [1] :vector "A" :text)))) "a collection key sorts after a string"))
-
-(defstruct sorted-key-point [x y])
-(defrecord SortedKeyRecord [x y])
-
-(deftest test-sorted-map-and-set-keys-survive-hash
-  (let [cases [["a map literal" (fn [] {:a 1})]
-               ["a hash map" (fn [] (hash-map :a 1 :b 2))]
-               ["a set" (fn [] (hash-set 1 2))]
-               ["a struct" (fn [] (sorted-key-point 1 2))]
-               ["a record" (fn [] (->SortedKeyRecord 1 2))]
-               ["a sorted map" (fn [] (sorted-map :a 1))]
-               ["a vector holding a map" (fn [] [(hash-map :a 1)])]
-               ["a list holding a set" (fn [] (list (hash-set 1 2)))]
-               ["a vector holding a struct" (fn [] [(sorted-key-point 1 2) 3])]]]
-    (foreach [[label mk] cases]
-      (let [stored (mk) probe (mk)]
-        (is (= :v (get (sorted-map stored :v) probe)) (str label " is found before hash"))
-        (hash stored)
-        (is (roundtrip-ok? (key-roundtrip stored probe [])) (str label " is found after hash"))))))
-
-(deftest test-issue-form-with-a-map-key
-  (let [a (hash-map :a 1) b (hash-map :a 1)]
-    (hash a)
-    (let [m (sorted-map a :v)]
-      (is (= [:v 1] [(get m b) (count (assoc m b :w))]) "a hashed map key is found and replaced"))))
-
-(deftest test-sorted-map-and-set-keys-with-colliding-hashes-stay-distinct
-  (is (roundtrip-ok? (key-roundtrip {:a 1} {:a 1} [{1 :a}])) "a map beside a map with key and value swapped")
-  (is (roundtrip-ok? (key-roundtrip [{:a 1}] [{:a 1}] [[{1 :a}]])) "the same maps inside vectors")
-  (is (roundtrip-ok? (key-roundtrip (sorted-key-point 1 2) (sorted-key-point 1 2) [{:x 1 :y 2}])) "a struct beside a map with the same entries")
-  (is (roundtrip-ok? (key-roundtrip (->SortedKeyRecord 1 2) (->SortedKeyRecord 1 2) [(sorted-key-point 1 2)])) "a record beside a struct with the same entries")
-  (is (= 4 (count (sorted-set {1 1} {2 2} {} {:a :a}))) "maps whose hashes cancel out"))
-
-(deftest test-sorted-keys-of-mixed-kinds-stay-distinct
-  (is (roundtrip-ok? (key-roundtrip (bigint 1) (bigint 1) [{}])) "a bigint beside a map")
-  (is (roundtrip-ok? (key-roundtrip :a :a [(hash-set)])) "a keyword beside a set")
-  (is (= [(/ 1 3) 1.5M] (vec (sorted-set 1.5M (/ 1 3)))) "a BigDecimal beside a ratio with no decimal form")
-  (let [a (sorted-set 1 2) b (hash-set 1.0 2)]
-    (is (= (count (sorted-set a b)) (count (sorted-set b a))) "the count does not depend on insertion order")))

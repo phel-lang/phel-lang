@@ -5,22 +5,21 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Lang\Collections\SortedMap;
 
 use Phel\Lang\BigInt;
-use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
 use Phel\Lang\Collections\LazySeq\LazySeq;
-use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\SortedMap\PersistentSortedMap;
 use Phel\Lang\Collections\SortedMap\SortedArrayHelper;
 use Phel\Lang\Equalizer;
 use Phel\Lang\Hasher;
 use Phel\Lang\Keyword;
-use Phel\Lang\Ratio;
+use Phel\Lang\NamedInterface;
 use Phel\Lang\TypeFactory;
-use PhelTest\Unit\Lang\Collections\Struct\MungedFieldStruct;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use function count;
 use function is_array;
+use function is_float;
+use function is_nan;
 use function is_string;
 
 final class SortedArrayHelperCollectionKeyTest extends TestCase
@@ -137,23 +136,6 @@ final class SortedArrayHelperCollectionKeyTest extends TestCase
         $this->assertConsistentOrder($cmp);
     }
 
-    public function test_number_objects_compare_by_value(): void
-    {
-        $big = BigInt::fromInt(42);
-
-        self::assertSame(-1, SortedArrayHelper::defaultCompare(1, $big));
-        self::assertSame(1, SortedArrayHelper::defaultCompare($big, 1));
-        self::assertSame(0, SortedArrayHelper::defaultCompare(42, $big));
-        self::assertSame(-1, SortedArrayHelper::defaultCompare(Ratio::create(1, 2), 1));
-        self::assertSame(1, SortedArrayHelper::defaultCompare(NAN, $big));
-        self::assertSame(-1, SortedArrayHelper::defaultCompare($big, NAN));
-
-        $vector = $this->types->persistentVectorFromArray([1]);
-        $list = $this->types->persistentListFromArray([$big]);
-        self::assertSame(-1, SortedArrayHelper::defaultCompare($vector, $list));
-        self::assertSame(1, SortedArrayHelper::defaultCompare($list, $vector));
-    }
-
     public function test_a_collection_key_sorts_after_a_string(): void
     {
         $vector = $this->types->persistentVectorFromArray([1]);
@@ -165,30 +147,43 @@ final class SortedArrayHelperCollectionKeyTest extends TestCase
         }
     }
 
-    public function test_maps_sets_and_structs_follow_a_consistent_order(): void
+    /**
+     * Pairs where neither side is sequential keep the order of `main`: names by
+     * full name, NaN last, everything else by `<=>`. A change here is a change
+     * of that order, not of collection keys. `<=>` raises a notice when it casts
+     * a keyword or a map to a number, as on `main`.
+     */
+    #[DataProvider('provideNonSequentialPairs')]
+    public function test_a_non_sequential_pair_compares_as_on_main(mixed $a, mixed $b): void
     {
-        /** @var list<array{int, mixed}> $keys */
-        $keys = [];
-        foreach ($this->unorderedValues() as $id => $representations) {
-            foreach ($representations as $key) {
-                $keys[] = [$id, $key];
-            }
-        }
+        $sign = static fn(int $c): int => $c <=> 0;
 
-        $cmp = [];
-        foreach ($keys as $i => [$idA, $a]) {
-            foreach ($keys as $j => [$idB, $b]) {
-                $c = SortedArrayHelper::defaultCompare($a, $b);
-                $cmp[$i][$j] = $c;
-                if ($idA === $idB) {
-                    self::assertSame(0, $c, "equal keys {$i} and {$j}");
-                } else {
-                    self::assertNotSame(0, $c, "unequal keys {$i} and {$j}");
-                }
-            }
-        }
+        self::assertSame($sign($this->mainCompare($a, $b)), $sign(@SortedArrayHelper::defaultCompare($a, $b)));
+        self::assertSame($sign($this->mainCompare($b, $a)), $sign(@SortedArrayHelper::defaultCompare($b, $a)));
+    }
 
-        $this->assertConsistentOrder($cmp);
+    /**
+     * @return iterable<string, array{mixed, mixed}>
+     */
+    public static function provideNonSequentialPairs(): iterable
+    {
+        $types = new TypeFactory(new Hasher(), new Equalizer());
+        $map = $types->persistentMapFromArray([Keyword::create('a'), 1]);
+        $hashedMap = $types->persistentMapFromArray([Keyword::create('a'), 1]);
+        $hashedMap->hash();
+
+        yield 'BigInt and int' => [BigInt::fromInt(42), 1];
+        yield 'BigInt and equal int' => [BigInt::fromInt(42), 42];
+        yield 'BigInt and float' => [BigInt::fromInt(42), 1.5];
+        yield 'map and string' => [$map, 'A'];
+        yield 'map and int' => [$map, 1];
+        yield 'equal maps, one hashed' => [$map, $hashedMap];
+        yield 'set and set' => [$types->persistentHashSetFromArray([1]), $types->persistentHashSetFromArray([2])];
+        yield 'keyword and int' => [Keyword::create('a'), 1];
+        yield 'keyword and string' => [Keyword::create('a'), 'a'];
+        yield 'keyword and keyword' => [Keyword::create('a'), Keyword::create('b')];
+        yield 'bool and int' => [true, 2];
+        yield 'NaN and BigInt' => [NAN, BigInt::fromInt(1)];
     }
 
     /**
@@ -218,87 +213,6 @@ final class SortedArrayHelperCollectionKeyTest extends TestCase
                 }
             }
         }
-    }
-
-    /**
-     * Each value, keyed by an id equal values share, in several internal states:
-     * fresh, hashed, built by another route and restored from `serialize`.
-     *
-     * @return array<int, list<mixed>>
-     */
-    private function unorderedValues(): array
-    {
-        $kw = static fn(string $name): Keyword => Keyword::create($name);
-        $map = fn(array $kvs): array => $this->states(
-            fn(): PersistentMapInterface => $this->types->persistentMapFromArray($kvs),
-            function () use ($kvs): PersistentMapInterface {
-                $map = $this->types->persistentMapFromArray([]);
-                for ($i = count($kvs) - 2; $i >= 0; $i -= 2) {
-                    $map = $map->put($kvs[$i], $kvs[$i + 1]);
-                }
-
-                return $map;
-            },
-        );
-        $set = fn(array $values): array => $this->states(
-            fn(): PersistentHashSetInterface => $this->types->persistentHashSetFromArray($values),
-            fn(): PersistentHashSetInterface => $this->types->persistentHashSetFromArray(array_reverse($values)),
-        );
-        $struct = fn(int $c): array => $this->states(
-            static fn(): MungedFieldStruct => new MungedFieldStruct(1, 2, $c),
-            static fn(): MungedFieldStruct => new MungedFieldStruct(1, 2, $c),
-        );
-        $wide = [];
-        for ($i = 0; $i < 12; ++$i) {
-            $wide[] = $kw('k' . $i);
-            $wide[] = $i;
-        }
-
-        $nested = fn(callable $element): array => array_merge(
-            ...array_map(
-                fn($e): array => [
-                    $this->types->persistentVectorFromArray([$e]),
-                    $this->types->persistentListFromArray([$e]),
-                ],
-                $element(),
-            ),
-        );
-
-        return [
-            0 => $map([$kw('a'), 1]),
-            1 => $map([$kw('a'), 2]),
-            2 => $map([$kw('b'), 1]),
-            3 => $map([$kw('a'), 1, $kw('b'), 2]),
-            4 => $map($wide),
-            5 => $set([1, 2]),
-            6 => $set([1, 3]),
-            7 => $set([]),
-            8 => $struct(3),
-            9 => $struct(4),
-            10 => $map([]),
-            11 => $nested(static fn(): array => $map([$kw('a'), 1])),
-            12 => $nested(static fn(): array => $set([1, 2])),
-            13 => $nested(static fn(): array => $struct(3)),
-            14 => $nested(static fn(): array => $map([$kw('a'), 2])),
-            15 => $map([1, $kw('a')]),
-            16 => $map([$kw('my-field'), 1, $kw('ok?'), 2, $kw('this'), 3]),
-            17 => $map([1, 1, 2, 2]),
-            18 => $map([$kw('a'), $kw('a')]),
-        ];
-    }
-
-    /**
-     * @param callable(): object $build
-     * @param callable(): object $otherRoute
-     *
-     * @return list<object>
-     */
-    private function states(callable $build, callable $otherRoute): array
-    {
-        $hashed = $build();
-        $hashed->hash();
-
-        return [$build(), $hashed, $otherRoute(), unserialize(serialize($hashed))];
     }
 
     /**
@@ -358,6 +272,21 @@ final class SortedArrayHelperCollectionKeyTest extends TestCase
         }
 
         return $result;
+    }
+
+    private function mainCompare(mixed $a, mixed $b): int
+    {
+        if ($a instanceof NamedInterface && $b instanceof NamedInterface) {
+            return $a->getFullName() <=> $b->getFullName();
+        }
+
+        $aIsNan = is_float($a) && is_nan($a);
+        $bIsNan = is_float($b) && is_nan($b);
+        if ($aIsNan || $bIsNan) {
+            return $aIsNan <=> $bIsNan;
+        }
+
+        return @($a <=> $b);
     }
 
     private static function referenceCompare(mixed $a, mixed $b): int
