@@ -198,14 +198,22 @@ jobs:
   # phpbench.json (currently +/- 25%).
   #
   # Both runs happen on the same runner, back to back, because comparing numbers
-  # from two different machines measures the machines.
-  bench-tests:
-    name: Bench tests
+  # from two different machines measures the machines. The suite is split by
+  # file into shards (tools/benchmark-shard.sh), and each shard measures base
+  # and head of its own files on its own runner.
+  bench-shards:
+    name: Bench shard ${{ matrix.shard }} of ${{ strategy.job-total }}
     runs-on: ubuntu-latest
     # The nightly run would compare the last commit to its parent, which the
     # push to main already did.
     if: github.event_name != 'schedule'
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [ 1, 2, 3, 4 ]
+    outputs:
+      affected: ${{ steps.scope.outputs.affected }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -234,11 +242,18 @@ jobs:
             exit 0
           fi
 
-          result=$(bash tools/benchmark-affected.sh "$BASE_SHA" "$HEAD_SHA")
-          echo "$result" >> "$GITHUB_OUTPUT"
-          if [[ "$result" == 'affected=false' ]]; then
-            echo 'Benchmark comparison skipped: this pull request changes no file that can move a benchmark (see tools/benchmark-affected.sh).' >> "$GITHUB_STEP_SUMMARY"
-          fi
+          bash tools/benchmark-affected.sh "$BASE_SHA" "$HEAD_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: List the benchmark files of this shard
+        if: steps.scope.outputs.affected == 'true'
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARD_TOTAL: ${{ strategy.job-total }}
+        run: |
+          bash tools/benchmark-shard.sh "$SHARD" "$SHARD_TOTAL" > "$RUNNER_TEMP/benchmark-files"
+          cat "$RUNNER_TEMP/benchmark-files"
+          # phpbench given no path runs the whole suite, so an empty shard must fail.
+          test -s "$RUNNER_TEMP/benchmark-files"
 
       - uses: ./.github/actions/setup-phel
         if: steps.scope.outputs.affected == 'true'
@@ -255,7 +270,8 @@ jobs:
           # likewise the PR's, so what gets compared is this change, not
           # dependency drift.
           git checkout --quiet "$HEAD_SHA" -- tests/php/Benchmark phpbench.json
-          vendor/bin/phpbench run --iterations=5 --warmup=2 --tag=baseline --store --progress=none --report=aggregate
+          mapfile -t benchmark_files < "$RUNNER_TEMP/benchmark-files"
+          vendor/bin/phpbench run --iterations=5 --warmup=2 --tag=baseline --store --progress=none --report=aggregate "${benchmark_files[@]}"
 
       # The iteration count is raised because a shared runner is not a
       # benchmarking machine. The tolerance itself lives in `phpbench.json`
@@ -278,10 +294,35 @@ jobs:
         if: steps.scope.outputs.affected == 'true'
         run: |
           git checkout --quiet --force "$HEAD_SHA"
+          mapfile -t benchmark_files < "$RUNNER_TEMP/benchmark-files"
           vendor/bin/phpbench run \
             --iterations=5 --warmup=2 \
             --ref=baseline \
-            --report=aggregate
+            --report=aggregate \
+            "${benchmark_files[@]}"
+
+  # Keeps the `Bench tests` check name: it fails unless every shard passed, or
+  # every shard was skipped (nightly).
+  bench-tests:
+    name: Bench tests
+    runs-on: ubuntu-latest
+    needs: bench-shards
+    if: ${{ !cancelled() }}
+    timeout-minutes: 5
+    steps:
+      - name: Check that every benchmark shard passed
+        env:
+          SHARDS_RESULT: ${{ needs.bench-shards.result }}
+          AFFECTED: ${{ needs.bench-shards.outputs.affected }}
+        run: |
+          if [[ "$AFFECTED" == false ]]; then
+            echo 'Benchmark comparison skipped: this pull request changes no file that can move a benchmark (see tools/benchmark-affected.sh).' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          if [[ "$SHARDS_RESULT" != success && "$SHARDS_RESULT" != skipped ]]; then
+            echo "The benchmark shards ended with: $SHARDS_RESULT" >&2
+            exit 1
+          fi
 
   bash-tests:
     name: Bash tests

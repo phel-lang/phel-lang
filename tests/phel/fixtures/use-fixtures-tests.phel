@@ -1,0 +1,28 @@
+(ns phel-test.fixtures.use-fixtures-tests
+  (:require phel.test :refer [deftest is use-fixtures]))
+
+;; Fixture namespace consumed by `tests/phel/use-fixtures.phel`. Its
+;; fixtures record into `events`, so a nested run shows the order in which
+;; the :once and :each fixtures wrap the two tests.
+
+(def events (atom []))
+
+(use-fixtures :once
+              (fn [t]
+                (swap! events conj :once-before)
+                (t)
+                (swap! events conj :once-after)))
+
+(use-fixtures :each
+              (fn [t]
+                (swap! events conj :each-before)
+                (t)
+                (swap! events conj :each-after)))
+
+(deftest body-a
+  (swap! events conj :body-a)
+  (is true))
+
+(deftest body-b
+  (swap! events conj :body-b)
+  (is true))
