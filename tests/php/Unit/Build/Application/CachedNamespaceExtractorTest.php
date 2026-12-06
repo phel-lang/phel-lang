@@ -28,7 +28,7 @@ final class CachedNamespaceExtractorTest extends TestCase
 
     protected function tearDown(): void
     {
-        $this->removeDir($this->dir);
+        $this->removeDirNowAndAtShutdown($this->dir);
     }
 
     public function test_primary_ns_file_is_returned_before_its_in_ns_siblings_regardless_of_scan_order(): void

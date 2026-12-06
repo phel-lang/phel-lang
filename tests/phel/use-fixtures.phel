@@ -1,16 +1,16 @@
 (ns phel-test.use-fixtures
-  (:require phel.test :refer [deftest is use-fixtures]))
+  (:require phel.test :refer [deftest is use-fixtures])
+  (:require phel-test.fixtures.run-harness :as h)
+  (:require phel-test.fixtures.use-fixtures-tests))
 
-;; Behaviour coverage for `use-fixtures`. The fixtures registered below
-;; wrap tests in this namespace, so we observe their effect by recording
-;; events into atoms and asserting the recorded sequence.
+;; Behaviour coverage for `use-fixtures`. The fixture order is observed by a
+;; nested run of `phel-test.fixtures.use-fixtures-tests`, whose fixtures
+;; record events into an atom, so no test reads state another test left.
 
 (def events (atom []))
-(def once-run-count (atom 0))
 
 (use-fixtures :once
               (fn [t]
-                (swap! once-run-count inc)
                 (swap! events conj :once-before)
                 (t)
                 (swap! events conj :once-after)))
@@ -25,19 +25,20 @@
   (swap! events conj :body-1)
   (is true "sanity check — body runs"))
 
-(deftest test-observed-event-trace-from-prior-test
-  (let [trace @events]
-    ;; By the time this second test runs, the :once fixture has fired
-    ;; exactly once (at the start of the namespace), and the :each
-    ;; fixture has fired once around the first test. This test's own
-    ;; :each-before has also been recorded.
+(deftest test-fixtures-wrap-a-nested-run-in-order
+  (reset! phel-test.fixtures.use-fixtures-tests/events [])
+  (h/snapshot-run 'phel-test.fixtures.use-fixtures-tests {:reporters []})
+  (let [trace @phel-test.fixtures.use-fixtures-tests/events]
     (is (= :once-before (first trace))
         ":once fixture opened before any tests")
-    (is (= 1 @once-run-count)
+    (is (= 1 (count (filter #(= :once-before %) trace)))
         ":once fixture fires exactly once per namespace")
-    (is (= [:each-before :body-1 :each-after :each-before]
-           (take 5 (drop 1 trace)))
-        ":each fixture wrapped the first test and opened around this one")))
+    (is (= [:once-before
+            :each-before :body-a :each-after
+            :each-before :body-b :each-after
+            :once-after]
+           trace)
+        ":each fixture wraps every test inside the :once fixture")))
 
 (deftest test-use-fixtures-rejects-non-function-arg
   (is (thrown? InvalidArgumentException

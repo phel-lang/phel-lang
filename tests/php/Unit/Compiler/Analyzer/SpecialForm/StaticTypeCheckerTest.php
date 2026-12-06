@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Compiler\Analyzer\SpecialForm;
 
+use FilesystemIterator;
 use Phel;
 use Phel\Build\BuildFacade;
 use Phel\Compiler\CompilerFacade;
@@ -11,20 +12,35 @@ use Phel\Compiler\Infrastructure\GlobalEnvironmentSingleton;
 use Phel\Lang\Symbol;
 use Phel\Shared\CompileOptions;
 use PHPUnit\Framework\TestCase;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
 
 final class StaticTypeCheckerTest extends TestCase
 {
+    private static string $projectDir;
+
     private CompilerFacade $compilerFacade;
 
     public static function setUpBeforeClass(): void
     {
-        Phel::bootstrap(__DIR__);
+        self::$projectDir = sys_get_temp_dir() . '/phel-static-type-checker-' . uniqid();
+        mkdir(self::$projectDir);
+        Phel::bootstrap(self::$projectDir);
         Symbol::resetGen();
         GlobalEnvironmentSingleton::initializeNew();
         new BuildFacade()->compileFile(
             __DIR__ . '/../../../../../../src/phel/core.phel',
-            tempnam(sys_get_temp_dir(), 'phel-core'),
+            self::$projectDir . '/core.php',
         );
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        Phel::bootstrap(__DIR__);
+        $projectDir = self::$projectDir;
+        self::removeProjectDir($projectDir);
+        // The build cache saves its index at shutdown, which recreates the dir.
+        register_shutdown_function(static fn() => self::removeProjectDir($projectDir));
     }
 
     protected function setUp(): void
@@ -239,5 +255,22 @@ final class StaticTypeCheckerTest extends TestCase
         } finally {
             BuildFacade::disableBuildMode();
         }
+    }
+
+    private static function removeProjectDir(string $dir): void
+    {
+        if (!is_dir($dir)) {
+            return;
+        }
+
+        $entries = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::CHILD_FIRST,
+        );
+        foreach ($entries as $entry) {
+            $entry->isDir() && !$entry->isLink() ? rmdir($entry->getPathname()) : unlink($entry->getPathname());
+        }
+
+        rmdir($dir);
     }
 }

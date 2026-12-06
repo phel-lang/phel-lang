@@ -6,6 +6,7 @@ namespace PhelTest\Support;
 
 use function is_dir;
 use function is_link;
+use function register_shutdown_function;
 use function rmdir;
 use function scandir;
 use function unlink;
@@ -44,5 +45,12 @@ trait RemoveDirTrait
         }
 
         @rmdir($dir);
+    }
+
+    // A build cache defers its index save to shutdown, which recreates the dir.
+    private function removeDirNowAndAtShutdown(string $dir): void
+    {
+        $this->removeDir($dir);
+        register_shutdown_function(fn() => $this->removeDir($dir));
     }
 }
