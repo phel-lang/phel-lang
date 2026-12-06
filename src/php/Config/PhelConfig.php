@@ -118,8 +118,8 @@ final readonly class PhelConfig implements JsonSerializable
     ) {
         $this->tempDir = $tempDir === null
             ? self::defaultTempDir()
-            : $this->withoutTrailingSeparator($tempDir);
-        $this->cacheDir = $this->withoutTrailingSeparator($cacheDir);
+            : rtrim($tempDir, '/' . DIRECTORY_SEPARATOR);
+        $this->cacheDir = rtrim($cacheDir, '/' . DIRECTORY_SEPARATOR);
     }
 
     /**
@@ -706,20 +706,6 @@ final readonly class PhelConfig implements JsonSerializable
             self::STRIP_SYMBOL_META => $this->stripSymbolMeta,
             self::CACHE_ENV_VARS => $this->cacheEnvVars,
         ];
-    }
-
-    /**
-     * Users write `/` on every OS. On Windows `\` also counts, and a root (`C:/`, `\`) keeps its separator.
-     */
-    private function withoutTrailingSeparator(string $dir): string
-    {
-        if (DIRECTORY_SEPARATOR === '/') {
-            return rtrim($dir, '/');
-        }
-
-        $trimmed = rtrim($dir, '/\\');
-
-        return $trimmed === '' || preg_match('/^[A-Za-z]:$/', $trimmed) === 1 ? $dir : $trimmed;
     }
 
     /**

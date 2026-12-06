@@ -43,6 +43,15 @@ final class ExcludePatternsTest extends TestCase
         self::assertFalse($patterns->matches('/other/src/gen/table_data.phel'));
     }
 
+    public function test_a_path_found_from_the_current_directory_matches_a_relative_pattern(): void
+    {
+        self::assertTrue(new ExcludePatterns(['src/gen/*'], '/proj', windows: false)->matches('./src/gen/x.phel'));
+        self::assertTrue(new ExcludePatterns(['src/gen/*'], '/proj', windows: false)->matches('././src/gen/x.phel'));
+        self::assertTrue(new ExcludePatterns(['src/gen/*'], 'C:\\proj', windows: true)->matches('.\\src\\gen\\x.phel'));
+        self::assertFalse(new ExcludePatterns(['src/gen/*'], '/proj', windows: false)->matches('.\\src\\gen\\x.phel'));
+        self::assertFalse(new ExcludePatterns(['src/gen/*'], '/proj', windows: false)->matches('./src/app/x.phel'));
+    }
+
     public function test_on_posix_a_backslash_is_a_file_name_character(): void
     {
         $patterns = new ExcludePatterns(['src/gen/*'], '/proj', windows: false);

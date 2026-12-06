@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Compiler\Config;
 
+use Phel\Build\Infrastructure\Cache\CacheDirectory;
 use Phel\Config\PhelBuildConfig;
 use Phel\Config\PhelConfig;
 use Phel\Config\PhelExportConfig;
 use Phel\Config\ProjectLayout;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use function function_exists;
@@ -470,15 +472,28 @@ final class PhelConfigTest extends TestCase
         self::assertSame('x\\y', new PhelConfig()->withTempDir('x\\y\\')->getTempDir());
     }
 
-    public function test_on_windows_a_root_keeps_its_separator(): void
+    /**
+     * A child joined to a root stays on the drive: a kept separator would make `\\eval`, a network path.
+     */
+    #[DataProvider('provideWindowsRoots')]
+    public function test_on_windows_a_child_of_a_root_stays_on_the_drive(string $root, string $eval, string $compiled): void
     {
         if (DIRECTORY_SEPARATOR !== '\\') {
             self::markTestSkipped('Drive roots exist only on Windows.');
         }
 
-        self::assertSame('C:/', new PhelConfig(cacheDir: 'C:/')->getCacheDir());
-        self::assertSame('C:\\', new PhelConfig()->withTempDir('C:\\')->getTempDir());
-        self::assertSame('/', new PhelConfig(cacheDir: '/')->getCacheDir());
+        $config = new PhelConfig(cacheDir: $root)->withTempDir($root);
+
+        self::assertSame($eval, $config->getTempDir() . DIRECTORY_SEPARATOR . 'eval');
+        self::assertSame($compiled, new CacheDirectory($config->getCacheDir())->compiledDir());
+    }
+
+    public static function provideWindowsRoots(): iterable
+    {
+        yield 'slash' => ['/', '\\eval', '/compiled'];
+        yield 'backslash' => ['\\', '\\eval', '/compiled'];
+        yield 'drive with backslash' => ['C:\\', 'C:\\eval', 'C:/compiled'];
+        yield 'drive with slash' => ['C:/', 'C:\\eval', 'C:/compiled'];
     }
 
     public function test_on_posix_a_trailing_backslash_is_a_file_name_character(): void

@@ -9,6 +9,7 @@ use Phel\Shared\PathContainment;
 use function fnmatch;
 use function getcwd;
 use function is_string;
+use function preg_replace;
 use function str_replace;
 
 use const FNM_NOESCAPE;
@@ -20,7 +21,8 @@ use const FNM_NOESCAPE;
  * working directory, so `src/gen/*` skips a generated tree whether `phel
  * format` was given `src` or an absolute path. `*` spans directories, as it
  * does for `phel lint`'s exclude, so `src/*_data.phel` reaches any depth.
- * On Windows both separators match: pattern and path compare with `/`.
+ * A leading `./`, as in a path found from `.`, is dropped for the relative
+ * match. On Windows both separators match: pattern and path compare with `/`.
  *
  * @internal
  */
@@ -52,7 +54,8 @@ final readonly class ExcludePatterns
         }
 
         $asFound = $this->withSlashes($path);
-        $relative = new PathContainment($this->windows)->relativeTo($path, $this->workingDirectory) ?? $asFound;
+        $relative = new PathContainment($this->windows)->relativeTo($path, $this->workingDirectory)
+            ?? $this->withoutLeadingDotSegments($asFound);
         foreach ($this->patterns as $pattern) {
             if ($pattern === '') {
                 continue;
@@ -65,6 +68,11 @@ final readonly class ExcludePatterns
         }
 
         return false;
+    }
+
+    private function withoutLeadingDotSegments(string $path): string
+    {
+        return preg_replace('#^(?:\./+)+#', '', $path) ?? $path;
     }
 
     private function withSlashes(string $path): string
