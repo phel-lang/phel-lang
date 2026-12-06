@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Api\Application;
 
 use Phel\Api\Application\PhelFileIterator;
+use Phel\Shared\PathContainment;
 use PhelTest\Support\Paths;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
@@ -99,15 +100,27 @@ final class PhelFileIteratorTest extends TestCase
         self::assertNotContains('/out/src/app.phel', $files);
     }
 
+    public function test_windows_skips_a_subtree_written_with_backslashes_but_not_its_sibling(): void
+    {
+        mkdir($this->root . '/output', 0777, true);
+        file_put_contents($this->root . '/output/keep.phel', '(ns x)');
+
+        $files = $this->relativeFiles([$this->root . '\\out\\'], new PathContainment(windows: true));
+
+        self::assertNotContains('/out/src/app.phel', $files);
+        self::assertContains('/output/keep.phel', $files);
+        self::assertContains('/src/app.phel', $files);
+    }
+
     /**
      * @param list<string> $excluded
      *
      * @return list<string>
      */
-    private function relativeFiles(array $excluded): array
+    private function relativeFiles(array $excluded, PathContainment $paths = new PathContainment()): array
     {
         $files = [];
-        foreach (PhelFileIterator::iterate($this->root, $excluded) as $file) {
+        foreach (PhelFileIterator::iterate($this->root, $excluded, $paths) as $file) {
             $files[] = Paths::slashes(str_replace($this->root, '', $file));
         }
 

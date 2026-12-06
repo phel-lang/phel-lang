@@ -57,6 +57,14 @@ final readonly class PathContainment
         return substr($path, strlen($root) + 1);
     }
 
+    /**
+     * One spelling per place, so a caller can normalise each path once and compare many times.
+     */
+    public function comparable(string $path): string
+    {
+        return $this->windows ? strtolower($this->normalize($path)) : $path;
+    }
+
     private function normalize(string $path): string
     {
         if (!$this->windows) {

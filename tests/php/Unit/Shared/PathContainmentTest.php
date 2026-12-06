@@ -87,4 +87,17 @@ final class PathContainmentTest extends TestCase
             self::assertNull($paths->relativeTo($path, $directory));
         }
     }
+
+    public function test_windows_gives_one_comparable_spelling_to_a_path_however_it_is_written(): void
+    {
+        $paths = new PathContainment(windows: true);
+
+        self::assertSame('c:/repo/build/out/', $paths->comparable('C:\\repo/Build\\out\\'));
+        self::assertSame('c:/repo/x', $paths->comparable('\\\\?\\C:\\repo\\x'));
+    }
+
+    public function test_posix_compares_a_path_as_written(): void
+    {
+        self::assertSame('/Repo/a\\b.phel', new PathContainment(windows: false)->comparable('/Repo/a\\b.phel'));
+    }
 }
