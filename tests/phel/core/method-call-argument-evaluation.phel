@@ -1,0 +1,65 @@
+(ns phel-test.core.method-call-argument-evaluation
+  (:require phel.test :refer [deftest is]))
+
+(defn- logger []
+  (let [log (volatile! [])]
+    {:log log
+     :note (fn [tag value] (vswap! log conj tag) value)}))
+
+(defn- set-entry [obj note]
+  (.offsetSet obj (note :key "a") (note :value 1)))
+
+(deftest test-instance-call-arguments-run-once-in-order
+  (let [{:log log :note note} (logger)
+        obj                   (new \ArrayObject)]
+    (set-entry obj note)
+    (is (= [:key :value] @log))
+    (is (= 1 (.offsetGet obj "a")))))
+
+(defn- parse-date [cls note]
+  (.createFromFormat cls (note :format "Y-m-d") (note :date "2026-01-02")))
+
+(deftest test-static-call-arguments-run-once-in-order
+  (let [{:log log :note note} (logger)
+        date                  (parse-date "DateTimeImmutable" note)]
+    (is (= [:format :date] @log))
+    (is (= "2026-01-02" (.format date "Y-m-d")))))
+
+(defn- set-entry-with-local [obj note k]
+  (.offsetSet obj k (note :value 2)))
+
+(deftest test-arguments-beside-a-local-run-once
+  (let [{:log log :note note} (logger)
+        obj                   (new \ArrayObject)]
+    (set-entry-with-local obj note "b")
+    (is (= [:value] @log))
+    (is (= 2 (.offsetGet obj "b")))))
+
+(defn- set-entry-on-computed [make note]
+  (.offsetSet (make) (note :key "c") (note :value 3)))
+
+(deftest test-computed-receiver-runs-before-its-arguments
+  (let [{:log log :note note} (logger)
+        obj                   (new \ArrayObject)]
+    (set-entry-on-computed (fn [] (note :receiver obj)) note)
+    (is (= [:receiver :key :value] @log))
+    (is (= 3 (.offsetGet obj "c")))))
+
+(defn- set-entry-at-count [obj note]
+  (.offsetSet obj (.count (note :count obj)) (note :value 4)))
+
+(deftest test-nested-method-call-argument-runs-once
+  (let [{:log log :note note} (logger)
+        obj                   (new \ArrayObject)]
+    (set-entry-at-count obj note)
+    (is (= [:count :value] @log))
+    (is (= 4 (.offsetGet obj 0)))))
+
+(defn- set-entry-while-rebinding [obj]
+  (let [original obj]
+    (.offsetSet obj "d" (php/preg_match "/a/" "a" (php/ref obj)))
+    original))
+
+(deftest test-argument-rebinding-the-receiver-keeps-the-original-receiver
+  (let [obj (set-entry-while-rebinding (new \ArrayObject))]
+    (is (= 1 (.offsetGet obj "d")))))
