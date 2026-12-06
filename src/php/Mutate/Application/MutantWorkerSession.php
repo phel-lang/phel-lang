@@ -209,12 +209,12 @@ final class MutantWorkerSession
 
         $options = ':reporters []';
         if ($this->excludeTags !== []) {
-            $keywords = [];
+            $tags = [];
             foreach ($this->excludeTags as $tag) {
-                $keywords[] = sprintf('(keyword %s)', json_encode($tag, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+                $tags[] = json_encode($tag, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
             }
 
-            $options .= sprintf(' :exclude [%s]', implode(' ', $keywords));
+            $options .= sprintf(' :exclude [%s]', implode(' ', $tags));
         }
 
         if ($onlyTests !== null) {
@@ -229,7 +229,7 @@ final class MutantWorkerSession
         $code = sprintf(
             '(do (phel.test/run-tests {%s} %s) '
             . '(phel.json/encode {"passed" (phel.test/successful?) '
-            . '"total" (get (get (phel.test/get-stats) :counts) :total)}))',
+            . '"total" (phel.core/get (phel.core/get (phel.test/get-stats) :counts) :total)}))',
             $options,
             implode(' ', $namespaces),
         );

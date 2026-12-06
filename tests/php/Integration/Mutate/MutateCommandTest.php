@@ -228,6 +228,40 @@ final class MutateCommandTest extends TestCase
         self::assertStringContainsString('Survived: 1', $output);
     }
 
+    public function test_an_excluded_tag_works_in_a_namespace_that_defines_its_own_keyword(): void
+    {
+        $this->writeSource(
+            "(ns app.calc\n  (:refer-clojure :exclude [keyword]))\n\n"
+            . "(defn keyword [a b]\n  [a b])\n\n(defn add [a b]\n  (+ a b))\n",
+        );
+        $this->writeTests(
+            "(ns app.calc-test\n  (:require phel.test :refer [deftest is])\n  (:require app.calc :as calc))\n\n"
+            . "(deftest add-of-zeros\n  (is (= 0 (calc/add 0 0))))\n\n"
+            . "(deftest ^:slow add-catches-the-mutant\n  (is (= 3 (calc/add 1 2))))\n",
+        );
+
+        [$exitCode, $output] = $this->runPhelMutate(['--exclude=slow', '--only=arith']);
+
+        self::assertSame(0, $exitCode, $output);
+        self::assertStringContainsString('Survived: 1', $output);
+    }
+
+    public function test_a_baseline_where_every_test_is_excluded_refuses_to_mutate(): void
+    {
+        $this->writeSource("(ns app.calc)\n\n(defn add [a b]\n  (+ a b))\n");
+        $this->writeTests(
+            "(ns app.calc-test\n  (:require phel.test :refer [deftest is])\n  (:require app.calc :as calc))\n\n"
+            . "(deftest ^:slow add-works\n  (is (= 3 (calc/add 1 2))))\n",
+        );
+
+        [$exitCode, $output] = $this->runPhelMutate(['--exclude=slow']);
+
+        self::assertSame(1, $exitCode, $output);
+        self::assertStringContainsString('No test ran in the unmutated suite', $output);
+        self::assertStringContainsString('excluded tags: slow', $output);
+        self::assertStringNotContainsString('Survived:', $output);
+    }
+
     public function test_a_mutant_that_never_terminates_is_a_timeout_not_a_hang(): void
     {
         // `(> n 0)` mutated to `(>= n 0)` still terminates; the arithmetic

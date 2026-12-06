@@ -18,6 +18,7 @@ use function array_key_exists;
 use function array_key_first;
 use function array_shift;
 use function count;
+use function implode;
 use function is_array;
 use function is_string;
 use function max;
@@ -354,6 +355,14 @@ final class MutationRunner
                 'The unmutated test suite is not green (%d assertion(s) ran); fix it before mutating.',
                 ScalarCoercion::toInt($baseline['total'] ?? null),
             ));
+        }
+
+        if (ScalarCoercion::toInt($baseline['total'] ?? null) === 0) {
+            throw new BaselineFailedException(
+                'No test ran in the unmutated suite, so no mutant could be caught'
+                . ($this->excludeTags === [] ? '' : sprintf(' (excluded tags: %s)', implode(', ', $this->excludeTags)))
+                . '.',
+            );
         }
 
         if ($index === 0) {
