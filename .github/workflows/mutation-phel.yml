@@ -65,13 +65,14 @@ jobs:
           XDEBUG_MODE: coverage
           MUTATION_PATHS: ${{ github.event.inputs.paths || 'src/phel/core' }}
           MUTATION_MIN_MSI: ${{ github.event.inputs.min-msi || env.MIN_MSI }}
+        shell: bash
         run: |
           mkdir -p data
           ./bin/phel mutate "$MUTATION_PATHS" \
             --parallel=auto \
             --min-msi="$MUTATION_MIN_MSI" \
             --min-covered-msi="$MIN_COVERED_MSI" \
-            --reporter=json \
+            --format=json \
             -o data/mutation-phel.json | tee data/mutation-phel.log
 
       - name: Publish the mutation summary
@@ -94,7 +95,7 @@ jobs:
 
       - name: Upload the full report
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutation-phel-report
           path: |
