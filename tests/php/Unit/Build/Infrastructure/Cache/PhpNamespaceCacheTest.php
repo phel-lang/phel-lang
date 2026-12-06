@@ -6,16 +6,14 @@ namespace PhelTest\Unit\Build\Infrastructure\Cache;
 
 use Phel\Build\Domain\Cache\NamespaceCacheEntry;
 use Phel\Build\Infrastructure\Cache\PhpNamespaceCache;
+use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
 
 use function clearstatcache;
-use function file_exists;
 use function file_put_contents;
 use function fileinode;
 use function glob;
-use function is_dir;
 use function mkdir;
-use function rmdir;
 use function sys_get_temp_dir;
 use function uniqid;
 use function unlink;
@@ -23,6 +21,8 @@ use function var_export;
 
 final class PhpNamespaceCacheTest extends TestCase
 {
+    use RemoveDirTrait;
+
     private string $cacheFile = '';
 
     private string $tmpDir = '';
@@ -36,15 +36,7 @@ final class PhpNamespaceCacheTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach ([$this->cacheFile, $this->cacheFile . '.lock'] as $file) {
-            if (file_exists($file)) {
-                unlink($file);
-            }
-        }
-
-        if (is_dir($this->tmpDir)) {
-            rmdir($this->tmpDir);
-        }
+        $this->removeDirNowAndAtShutdown($this->tmpDir);
     }
 
     public function test_get_returns_null_when_cache_missing(): void
