@@ -11,6 +11,7 @@ use Phel\Build\Domain\Extractor\TopologicalNamespaceSorter;
 use Phel\Build\Infrastructure\Cache\NullNamespaceCache;
 use Phel\Build\Infrastructure\Cache\PhpNamespaceCache;
 use Phel\Shared\NamespaceInformation;
+use PhelTest\Support\Paths;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
 
@@ -28,7 +29,7 @@ final class CachedNamespaceExtractorTest extends TestCase
 
     protected function tearDown(): void
     {
-        $this->removeDir($this->dir);
+        $this->removeDirNowAndAtShutdown($this->dir);
     }
 
     public function test_primary_ns_file_is_returned_before_its_in_ns_siblings_regardless_of_scan_order(): void
@@ -147,7 +148,7 @@ final class CachedNamespaceExtractorTest extends TestCase
         $extractor->getNamespacesFromDirectories([$this->dir]);
 
         self::assertSame(
-            [realpath($this->dir) . '/visible.phel'],
+            [Paths::native(realpath($this->dir) . '/visible.phel')],
             $seenPaths,
             'Only the visible.phel must be scanned; vendor/.git/node_modules pruned.',
         );

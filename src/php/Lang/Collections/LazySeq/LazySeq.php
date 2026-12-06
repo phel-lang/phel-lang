@@ -402,20 +402,8 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
             return null;
         }
 
-        $first = array_shift($array);
-
         /** @var self<TValue> $result */
-        $result = new self(
-            $hasher,
-            $equalizer,
-            static fn(): Cons => new Cons(
-                $hasher,
-                $equalizer,
-                $first,
-                new self($hasher, $equalizer, static fn(): ?LazySeq => self::fromArray($hasher, $equalizer, $array)),
-            ),
-            $meta,
-        );
+        $result = self::fromBlock($hasher, $equalizer, ArrayBlock::of($array, LazySeqConfig::CHUNK_SIZE), $meta);
 
         return $result;
     }
@@ -734,6 +722,47 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
     public function equals(mixed $other): bool
     {
         return SequentialEquality::equals($this, $other, $this->equalizer);
+    }
+
+    /**
+     * @template TValue
+     *
+     * @param ArrayBlock<TValue>|null                   $block
+     * @param PersistentMapInterface<mixed, mixed>|null $meta
+     *
+     * @return self<TValue>|null
+     */
+    private static function fromBlock(
+        HasherInterface $hasher,
+        EqualizerInterface $equalizer,
+        ?ArrayBlock $block,
+        ?PersistentMapInterface $meta = null,
+    ): ?self {
+        if (!$block instanceof ArrayBlock) {
+            return null;
+        }
+
+        $value = $block->items[0];
+        $nextBlock = $block->drop(1);
+
+        /** @var self<TValue> $result */
+        $result = new self(
+            $hasher,
+            $equalizer,
+            static fn(): Cons => new Cons(
+                $hasher,
+                $equalizer,
+                $value,
+                new self(
+                    $hasher,
+                    $equalizer,
+                    static fn(): ?LazySeq => self::fromBlock($hasher, $equalizer, $nextBlock),
+                ),
+            ),
+            $meta,
+        );
+
+        return $result;
     }
 
     /**

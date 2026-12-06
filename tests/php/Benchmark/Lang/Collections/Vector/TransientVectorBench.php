@@ -17,12 +17,12 @@ use PhpBench\Benchmark\Metadata\Annotations\Revs;
  * `TransientVector` operation micro-benchmarks.
  *
  * Transients are mutable: `append` / `update` modify `$this->vector`
- * in place and then return it. With `@Revs(1000)` that means:
+ * in place and then return it. Across the revolutions that means:
  *   - `bench_append` measures the amortised per-append cost of 1000
  *     sequential appends starting from the initial size, so the
  *     per-call number already includes the cost of crossing HAMT
  *     depth boundaries (size grows 16→1016 in the 'small' variant).
- *   - `bench_update` writes 1000× to a fixed slot — length stays
+ *   - `bench_update` writes to a fixed slot every revolution, length stays
  *     constant, so the measurement is stable across revolutions.
  *   - `bench_count` / `bench_get` are read-only — no caveat.
  *
@@ -41,17 +41,14 @@ final class TransientVectorBench
     private int $updateIndex = 0;
 
     /**
-     * Absolute rather than relative, because this subject is the least
-     * comparable one in the suite: it appends 1000 times from the starting
-     * size, so `boundary` crosses the HAMT depth boundary while the structure
-     * grows, and the per-call figure lands under a microsecond. At that scale
-     * the relative gate compares two numbers whose difference is smaller than
-     * the drift between the baseline half of the CI job and the head half,
-     * which made it report a 2x regression against code it had not touched
-     * three runs running (#3312).
-     *
-     * 2 microseconds is roughly five times the slowest set on a quiet machine,
-     * so it still catches a real regression while ignoring the noise.
+     * The least comparable subject in the suite: it appends 1000 times from
+     * the starting size, so `boundary` crosses the HAMT depth boundary while
+     * the structure grows, and the per-call figure lands under a microsecond.
+     * More revolutions would measure a bigger vector, so the iteration stays
+     * short. At that scale the drift between the baseline half of the CI job
+     * and the head half reported a 2x regression against code it had not
+     * touched three runs running (#3312), so the budget is wider than the
+     * default 25%.
      *
      * @BeforeMethods("setUpVector")
      *
@@ -61,7 +58,7 @@ final class TransientVectorBench
      *
      * @Iterations(10)
      *
-     * @Assert("mode(variant.time.avg) < 2 microseconds")
+     * @Assert("mode(variant.time.avg) <= mode(baseline.time.avg) +/- 150%")
      */
     public function bench_append(): void
     {
@@ -73,7 +70,7 @@ final class TransientVectorBench
      *
      * @ParamProviders("provideSizes")
      *
-     * @Revs(1000)
+     * @Revs(10000)
      *
      * @Iterations(10)
      */
@@ -87,7 +84,7 @@ final class TransientVectorBench
      *
      * @ParamProviders("provideSizes")
      *
-     * @Revs(1000)
+     * @Revs(10000)
      *
      * @Iterations(10)
      */
@@ -101,7 +98,7 @@ final class TransientVectorBench
      *
      * @ParamProviders("provideSizes")
      *
-     * @Revs(1000)
+     * @Revs(25000)
      *
      * @Iterations(10)
      */

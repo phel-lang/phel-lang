@@ -10,6 +10,8 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\ConsoleOutput;
 
+use const PHP_EOL;
+
 final class InvocationErrorTest extends TestCase
 {
     public function test_it_writes_the_message_to_stderr_and_returns_exit_2(): void
@@ -21,7 +23,7 @@ final class InvocationErrorTest extends TestCase
         $exitCode = InvocationError::report($output, 'Unknown format: xml. Known: text, json.');
 
         self::assertSame(Command::INVALID, $exitCode);
-        self::assertSame("Unknown format: xml. Known: text, json.\n", $stderr->fetch());
+        self::assertSame('Unknown format: xml. Known: text, json.' . PHP_EOL, $stderr->fetch());
     }
 
     public function test_an_output_without_stderr_gets_the_message_itself(): void
@@ -30,6 +32,6 @@ final class InvocationErrorTest extends TestCase
 
         InvocationError::report($output, 'Path not found: missing.phel');
 
-        self::assertSame("Path not found: missing.phel\n", $output->fetch());
+        self::assertSame('Path not found: missing.phel' . PHP_EOL, $output->fetch());
     }
 }

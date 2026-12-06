@@ -44,7 +44,7 @@ final readonly class ExpressionContextRebuilder
 
         return match (true) {
             $node instanceof CallNode => new CallNode($env, $node->getFn(), $node->getArguments(), $loc),
-            $node instanceof LocalVarNode => new LocalVarNode($env, $node->getName(), $loc),
+            $node instanceof LocalVarNode => new LocalVarNode($env, $node->getName(), $loc, $node->getDeclaration()),
             $node instanceof LiteralNode => new LiteralNode($env, $node->getValue(), $loc),
             $node instanceof VectorNode => new VectorNode($env, $node->getArgs(), $loc, $node->getMeta()),
             $node instanceof MapNode => new MapNode($env, $node->getKeyValues(), $loc, $node->getLiteralMeta()),

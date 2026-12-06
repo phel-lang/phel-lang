@@ -6,6 +6,7 @@ namespace PhelTest\Unit\Run\Application;
 
 use Phel\Run\Application\ReplHistoryPathResolver;
 use Phel\Shared\PhelProjectDirectory;
+use PhelTest\Support\Paths;
 use PHPUnit\Framework\TestCase;
 
 final class ReplHistoryPathResolverTest extends TestCase
@@ -14,7 +15,7 @@ final class ReplHistoryPathResolverTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->projectRoot = sys_get_temp_dir() . '/phel-repl-' . uniqid('', true);
+        $this->projectRoot = Paths::native(sys_get_temp_dir() . '/phel-repl-' . uniqid('', true));
         mkdir($this->projectRoot);
     }
 
@@ -30,7 +31,7 @@ final class ReplHistoryPathResolverTest extends TestCase
         $path = $resolver->resolve();
 
         self::assertSame(
-            $this->projectRoot . '/' . PhelProjectDirectory::DIRECTORY_NAME . '/' . ReplHistoryPathResolver::FILENAME,
+            Paths::native($this->projectRoot . '/' . PhelProjectDirectory::DIRECTORY_NAME . '/' . ReplHistoryPathResolver::FILENAME),
             $path,
         );
         self::assertDirectoryExists($this->projectRoot . '/' . PhelProjectDirectory::DIRECTORY_NAME);
@@ -50,7 +51,7 @@ final class ReplHistoryPathResolverTest extends TestCase
     public function test_keeps_an_existing_history_file_untouched(): void
     {
         $phelDir = PhelProjectDirectory::ensure($this->projectRoot);
-        $newPath = $phelDir . '/' . ReplHistoryPathResolver::FILENAME;
+        $newPath = Paths::native($phelDir . '/' . ReplHistoryPathResolver::FILENAME);
         file_put_contents($newPath, "kept\n");
 
         $resolved = new ReplHistoryPathResolver($this->projectRoot)->resolve();

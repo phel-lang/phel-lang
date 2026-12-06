@@ -18,8 +18,9 @@ use PhpBench\Benchmark\Metadata\Annotations\Revs;
  * Every subject is pure (operations return a new map rather than
  * mutating `$this->map`), so setUp runs once per iteration via
  * `@BeforeMethods` and the hot loop measures only the operation under
- * test. 1000 revolutions per iteration amortise `microtime` overhead
- * on nanosecond-scale lookups; 10 iterations give a usable median.
+ * test. Each subject runs enough revolutions for an iteration to last at
+ * least a millisecond, which amortises `microtime` overhead on
+ * nanosecond-scale lookups; 10 iterations give a usable median.
  *
  * Uses the real `Hasher` / `Equalizer`, not test doubles, so a
  * regression in either propagates visibly into map throughput here.
@@ -55,7 +56,7 @@ final class PersistentHashMapBench
      *
      * @ParamProviders("provideSizes")
      *
-     * @Revs(1000)
+     * @Revs(10000)
      *
      * @Iterations(10)
      */
@@ -69,7 +70,7 @@ final class PersistentHashMapBench
      *
      * @ParamProviders("provideSizes")
      *
-     * @Revs(1000)
+     * @Revs(4000)
      *
      * @Iterations(10)
      */
@@ -83,7 +84,7 @@ final class PersistentHashMapBench
      *
      * @ParamProviders("provideSizes")
      *
-     * @Revs(1000)
+     * @Revs(2000)
      *
      * @Iterations(10)
      */
@@ -97,7 +98,7 @@ final class PersistentHashMapBench
      *
      * @ParamProviders("provideSizes")
      *
-     * @Revs(1000)
+     * @Revs(25000)
      *
      * @Iterations(10)
      */
@@ -116,7 +117,7 @@ final class PersistentHashMapBench
      *
      * @ParamProviders("provideSizes")
      *
-     * @Revs(1000)
+     * @Revs(10000)
      *
      * @Iterations(10)
      */

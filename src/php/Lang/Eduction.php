@@ -93,12 +93,51 @@ final class Eduction implements IteratorAggregate, EqualsInterface, HashableInte
     }
 
     /**
+     * A transducer may keep the reducing function and call it while the
+     * iterator is paused, so the buffer is checked again after each batch.
+     * One item, the common case, is shifted off in place; a batch is detached
+     * so the drain stays linear. Keys count up across batches as they did
+     * with one shift loop; the first single item skips the counter, which
+     * keeps the one-item-per-input case as cheap as before.
+     *
      * @param list<mixed> $buffer
      */
     private function drain(array &$buffer): Generator
     {
-        while ($buffer !== []) {
+        $key = 0;
+        if (count($buffer) === 1) {
             yield array_shift($buffer);
+            $key = 1;
         }
+
+        while ($buffer !== []) {
+            if (count($buffer) === 1) {
+                yield $key++ => array_shift($buffer);
+            } else {
+                $key = yield from $this->drainBatch($buffer, $key);
+            }
+        }
+    }
+
+    /**
+     * Each slot is unset before its value is yielded, so a consumed item is
+     * freed while the rest of the batch drains.
+     *
+     * @param list<mixed> $buffer
+     *
+     * @return Generator<int, mixed, mixed, int>
+     */
+    private function drainBatch(array &$buffer, int $key): Generator
+    {
+        $items = $buffer;
+        $buffer = [];
+        $count = count($items);
+        for ($i = 0; $i < $count; ++$i) {
+            $item = $items[$i];
+            unset($items[$i]);
+            yield $key++ => $item;
+        }
+
+        return $key;
     }
 }

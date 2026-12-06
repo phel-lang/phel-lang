@@ -199,8 +199,7 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
      * `TypeError` at runtime (numbers, strings, booleans, `nil`). Keywords,
      * symbols and persistent maps/sets/vectors stay callable and are handled
      * at runtime.
-     */
-    /**
+     *
      * @param PersistentListInterface<mixed> $list
      */
     private function rejectNonCallableLiteral(AbstractNode $f, PersistentListInterface $list): void
@@ -472,8 +471,7 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
      * innermost binding of that name, carrying its metadata. This
      * mirrors Clojure's `&env` shape enough to support patterns like
      * `(contains? &env 'x)`, `(keys &env)`, and `(:ns &env)`.
-     */
-    /**
+     *
      * @return PersistentMapInterface<mixed, mixed>
      */
     private function buildEnvMap(NodeEnvironmentInterface $env): PersistentMapInterface

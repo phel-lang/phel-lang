@@ -32,7 +32,7 @@ final class DependencyTrackerTest extends TestCase
             $tracker->save();
         }
 
-        $this->removeDir($this->cacheDir);
+        $this->removeDirNowAndAtShutdown($this->cacheDir);
     }
 
     public function test_fifty_namespaces_write_the_graph_once_at_flush(): void
