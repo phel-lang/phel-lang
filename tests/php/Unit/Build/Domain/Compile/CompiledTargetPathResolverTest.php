@@ -7,8 +7,10 @@ namespace PhelTest\Unit\Build\Domain\Compile;
 use Phel\Build\Domain\Compile\CompiledTargetPathResolver;
 use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\NamespaceInformation;
+use Phel\Shared\PathContainment;
 use PhelTest\Support\Paths;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 use function str_replace;
 
@@ -81,13 +83,59 @@ final class CompiledTargetPathResolverTest extends TestCase
         );
     }
 
-    private function resolver(): CompiledTargetPathResolver
+    public function test_windows_places_a_secondary_under_a_source_directory_joined_with_slashes(): void
+    {
+        self::assertSame(
+            'acme/lib/util.php',
+            $this->resolver(windows: true)->resolve(
+                new NamespaceInformation('C:\\p\\vendor\\acme\\lib\\src\\acme\\lib\\util.phel', 'acme.lib', [], false),
+                ['C:\\p/vendor/acme/lib/src'],
+            ),
+        );
+    }
+
+    public function test_windows_places_a_secondary_next_to_a_primary_written_with_mixed_separators(): void
+    {
+        self::assertSame(
+            'app/main_extra.php',
+            $this->resolver(windows: true)->resolve(
+                new NamespaceInformation('c:\\P\\src\\main_extra.phel', 'app.main', [], false),
+                ['C:/p/src'],
+                'C:\\p\\src/main.phel',
+            ),
+        );
+    }
+
+    public function test_windows_does_not_place_a_secondary_under_a_sibling_with_the_same_start(): void
+    {
+        $this->expectException(RuntimeException::class);
+
+        $this->resolver(windows: true)->resolve(
+            new NamespaceInformation('C:\\p\\output\\extra.phel', 'app.main', [], false),
+            ['C:/p/out'],
+        );
+    }
+
+    public function test_posix_keeps_a_backslash_in_a_secondary_file_name(): void
+    {
+        self::assertSame(
+            'a\\b.php',
+            $this->resolver(windows: false)->resolve(
+                new NamespaceInformation('/p/src/a\\b.phel', 'app.main', [], false),
+                ['/p/src'],
+            ),
+        );
+    }
+
+    private function resolver(?bool $windows = null): CompiledTargetPathResolver
     {
         $compilerFacade = $this->createStub(CompilerFacadeInterface::class);
         $compilerFacade->method('encodeNs')->willReturnCallback(
             static fn(string $ns): string => str_replace(['.', '-'], ['\\', '_'], $ns),
         );
 
-        return new CompiledTargetPathResolver($compilerFacade);
+        return $windows === null
+            ? new CompiledTargetPathResolver($compilerFacade)
+            : new CompiledTargetPathResolver($compilerFacade, new PathContainment($windows));
     }
 }
