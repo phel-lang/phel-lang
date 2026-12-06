@@ -91,7 +91,6 @@ MSG;
         yield 'lf' => ["(do\n  (foo unknown)\n  (bar))"];
         yield 'crlf' => ["(do\r\n  (foo unknown)\r\n  (bar))"];
         yield 'mixed' => ["(do\r\n  (foo unknown)\n  (bar))"];
-        yield 'lone cr' => ["(do\r  (foo unknown)\r  (bar))"];
     }
 
     #[DataProvider('provideMultiLineSnippetEndings')]
@@ -126,6 +125,30 @@ MSG;
 
         self::assertStringNotContainsString("\r", str_replace(PHP_EOL, '', $output));
         self::assertSame(preg_replace('/\r\n|\n/', PHP_EOL, $expectedOutput), $output);
+    }
+
+    public function test_a_lone_carriage_return_inside_a_string_stays_in_its_row(): void
+    {
+        $file = 'example-file.phel';
+
+        $codeSnippet = new CodeSnippet(
+            startLocation: new SourceLocation($file, line: 1, column: 0),
+            endLocation: new SourceLocation($file, line: 1, column: 20),
+            code: "(foo \"a\rb\" unknown)",
+        );
+
+        $type = $this->createStub(AbstractType::class);
+        $type->method('getStartLocation')->willReturn(new SourceLocation($file, line: 1, column: 12));
+        $type->method('getEndLocation')->willReturn(new SourceLocation($file, line: 1, column: 19));
+
+        $exception = AnalyzerException::withLocation('.', $type);
+
+        $expectedOutput = '[PHEL007] .' . PHP_EOL
+            . 'in example-file.phel:1' . PHP_EOL . PHP_EOL
+            . "1| (foo \"a\rb\" unknown)" . PHP_EOL
+            . str_repeat(' ', 15) . '^^^^^^^' . PHP_EOL;
+
+        self::assertSame($expectedOutput, $this->createPrinter()->getExceptionString($exception, $codeSnippet));
     }
 
     public function test_user_facing_trace_maps_phel_frames_and_collapses_internal_ones(): void

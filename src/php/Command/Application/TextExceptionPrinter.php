@@ -71,8 +71,8 @@ final readonly class TextExceptionPrinter implements ExceptionPrinterInterface
         $str .= $this->style->blue($errorPrefix . $e->getMessage()) . PHP_EOL;
         $str .= 'in ' . $errorStartLocation->getFile() . ':' . $errorFirstLine . PHP_EOL . PHP_EOL;
 
-        // The lexer counts \r\n, \n and a lone \r as one line break each.
-        $lines = preg_split('/\r\n|\n|\r/', $codeSnippet->getCode()) ?: [''];
+        // A lone \r stays in its row: the lexer does not count it as a line break everywhere.
+        $lines = preg_split('/\r\n|\n/', $codeSnippet->getCode()) ?: [''];
         $endLineLength = strlen((string) $codeSnippet->getEndLocation()->getLine());
         $padLength = $endLineLength - strlen((string) $codeFirstLine);
 
