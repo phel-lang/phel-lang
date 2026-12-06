@@ -44,6 +44,7 @@ use Phel\Shared\Process\CpuCountDetector;
 use Phel\Shared\Process\ExternalProgram;
 use Phel\Shared\SourceMap\SupersededSourceMaps;
 use Phel\Shared\StandardError;
+use Phel\Shared\SymbolicLink;
 use Phel\Shared\VersionFinder;
 use Phel\Watch\WatchFacade;
 use RecursiveDirectoryIterator;
@@ -243,6 +244,7 @@ final readonly class PublicApiSurface
             FloatFormatter::class,
             NumericOption::class,
             PathContainment::class,
+            SymbolicLink::class,
             ExternalProgram::class,
             SourceMappedErrorHandler::class,
             RegexDelimiter::class,
