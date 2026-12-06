@@ -12,6 +12,7 @@ use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 use Phel\Lang\Destructure;
+use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
 use Phel\Shared\Exceptions\ErrorCode;
 use Phel\Shared\Munge;
@@ -177,11 +178,20 @@ final class FnSymbolTuple
     {
         $munge = new Munge();
         $taken = [];
+        $restIndex = $this->isVariadic ? count($this->params) - 1 : null;
         foreach ($this->params as $i => $param) {
             $phpName = $munge->encode($param->getName());
             if (isset($taken[$phpName]) || in_array($phpName, self::SUPERGLOBALS, true) || LocalBindingName::isReserved($param, $phpName)) {
                 $fresh = Symbol::gen()->copyLocationFrom($param)->withMeta($param->getMeta());
                 $this->params[$i] = $fresh;
+                if ($i === $restIndex) {
+                    // A rest tag types each argument, not the collected rest.
+                    $this->lets[] = $param->withMeta($param->getMeta()?->remove(Keyword::create('tag')));
+                    $this->lets[] = $fresh->withMeta($fresh->getMeta()?->remove(Keyword::create('tag')));
+
+                    continue;
+                }
+
                 $this->lets[] = $param;
                 $this->lets[] = $fresh;
 
@@ -215,7 +225,7 @@ final class FnSymbolTuple
             } elseif (UnderscoreLocal::isUnderscore($param)) {
                 $this->params[] = UnderscoreLocal::freshFor($param);
             } else {
-                $this->params[] = self::declaration($param);
+                $this->params[] = $this->declaration($param);
             }
         } else {
             $tempSym = Symbol::gen()->copyLocationFrom($param);
@@ -229,7 +239,7 @@ final class FnSymbolTuple
      * A copy owned by this declaration: inferred types are keyed by symbol
      * object, and a macro can place one symbol in several binding positions.
      */
-    private static function declaration(Symbol $param): Symbol
+    private function declaration(Symbol $param): Symbol
     {
         return $param->withMeta($param->getMeta());
     }
@@ -248,7 +258,7 @@ final class FnSymbolTuple
         if ($param instanceof Symbol && UnderscoreLocal::isUnderscore($param)) {
             $this->params[] = UnderscoreLocal::freshFor($param);
         } elseif ($param instanceof Symbol) {
-            $this->params[] = self::declaration($param);
+            $this->params[] = $this->declaration($param);
         } else {
             $tempSym = Symbol::gen()->copyLocationFrom($this->parentList);
             $this->params[] = $tempSym;

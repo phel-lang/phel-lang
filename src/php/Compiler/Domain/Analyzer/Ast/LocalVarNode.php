@@ -53,11 +53,8 @@ final class LocalVarNode extends AbstractNode
             return $ownTag;
         }
 
-        $publishedType = $this->getEnv()->inferredTypeOf($this->name);
-        if ($publishedType !== null) {
-            return $publishedType;
-        }
-
+        // The declaration in scope wins over a fact published on this symbol
+        // object: a macro can reuse one symbol for an outer binding and a read.
         $name = $this->name->getName();
         foreach ($this->getEnv()->getLocals() as $local) {
             if ($local->getName() === $name) {
@@ -66,7 +63,7 @@ final class LocalVarNode extends AbstractNode
             }
         }
 
-        return null;
+        return $this->getEnv()->inferredTypeOf($this->name);
     }
 
     /**

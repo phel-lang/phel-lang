@@ -51,3 +51,15 @@
 
 (deftest test-param-sharing-a-symbol-with-an-outer-local-in-a-macro-stays-untyped
   (is (= 3 ((counter-for o (count o)) (php-indexed-array 1 2 3)))))
+
+(deftest test-recur-can-set-a-tagged-rest-param-to-nil
+  (is (= 0 ((fn [again & ^mixed xs] (if again (recur false (next xs)) (count xs))) true 1))))
+
+(defmacro- counter-reading-the-shared-symbol [x]
+  (list 'let [x [1 2]] (list 'fn [x] (list 'count x))))
+
+(deftest test-body-read-sharing-a-symbol-with-an-outer-local-in-a-macro-stays-untyped
+  (is (= 3 ((counter-reading-the-shared-symbol o) (php-indexed-array 1 2 3)))))
+
+(deftest test-tagged-rest-param-with-a-superglobal-name-counts-its-arguments
+  (is (= 2 ((fn [& ^string _GET] (count _GET)) "a" "b"))))
