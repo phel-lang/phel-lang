@@ -45,7 +45,21 @@
                                   (+ acc x))]
                        [sum @seen]))
       ":reduce runs every body form and keeps the last")
-  (is (nil? (for [x :in [1 2] :reduce [acc 0]])) ":reduce with no body gives nil"))
+  (is (nil? (for [x :in [1 2] :reduce [acc 0]])) ":reduce with no body gives nil")
+  (is (= [[1 0] [2 1] [3 2]] (map (fn [f] (f)) (for [x :in [1 2 3] :reduce [acc []]] (conj acc (fn [] [x (count acc)])))))
+      "a closure built in the body keeps its own iteration's values")
+  (is (= [[1 0] [2 1] [3 2]] (map (fn [f] (f)) (for [x :in [1 2 3] :reduce [acc []]] nil (conj acc (fn [] [x (count acc)])))))
+      "a closure built in a body of several forms keeps its own iteration's values")
+  (is (= [1 3 6] (for [x :in [1 2 3] :reduce [acc []]]
+                   (let [prev (if (empty? acc) 0 (peek acc))]
+                     (if (odd? x)
+                       (conj acc (+ prev x))
+                       (do (conj acc (+ prev x)))))))
+      ":reduce stores through let, if and do tails")
+  (is (= 6 (for [x :in [1 2 3] :reduce [acc 0]] (try (+ acc x) (catch Exception e acc))))
+      ":reduce with a try tail")
+  (is (= 6 (for [x :in [1 2 3] :reduce [acc 0]] (when (pos? x) (+ acc x))))
+      ":reduce with a macro tail"))
 
 (deftest test-result-type
   (is (vector? (for [x :in [1 2]] x)) "the collecting form returns a vector")

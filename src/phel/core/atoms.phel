@@ -8,6 +8,9 @@
 (use Phel.Lang.Hasher)
 (use Phel.Lang.PhelVar)
 (use Phel.Lang.Seq)
+(use Phel.Compiler.Domain.Analyzer.Ast.GlobalVarNode)
+(use Phel.Compiler.Domain.Analyzer.Environment.NodeEnvironment)
+(use Phel.Compiler.Infrastructure.GlobalEnvironmentSingleton)
 (use Phel.Lang.Atom)
 (use Phel.Lang.ReferenceCheck)
 
@@ -322,6 +325,55 @@ Returns the new value after the swap."
                         (let [~binding [~key-sym ~value-sym]] ~rest)))
             (throw (new InvalidArgumentException (str "This verb is not supported in for loop " verb)))))))))
 
+;; `:reduce` stores what the body returns in its cell. Pushing the store into
+;; the tails of `let`, `do` and `if` keeps the body in statement position,
+;; which the emitter compiles inline. A tail that compiles to a closure as a
+;; value (`try`, `loop`, `foreach` or a macro call) gets the original
+;; expansion instead, which is faster for those shapes.
+(declare for-reduce-store-body)
+
+(defn- for-reduce-closure-tail?
+  "Expand-time helper for `for` `:reduce`: true when the form led by `head-sym` may compile to a closure in value position."
+  [head-sym]
+  (if (symbol? head-sym)
+    (or (= head-sym 'try)
+        (= head-sym 'loop)
+        (= head-sym 'foreach)
+        (let [node (.resolve (GlobalEnvironmentSingleton/getInstance) head-sym (NodeEnvironment/empty))]
+          (and (php/instanceof node GlobalVarNode)
+               (true? (:macro (.getMeta node))))))
+    false))
+
+(defn- for-reduce-store
+  "Expand-time helper for `for` `:reduce`: stores the value of `form` in slot 0 of `res-sym`, or returns nil when a tail needs the original expansion."
+  [res-sym form]
+  (let [head-sym (if (list? form) (first form) nil)]
+    (cond
+      (= head-sym 'let)
+      (let [tail-forms (for-reduce-store-body res-sym (nthrest form 2))]
+        (if tail-forms `(let ~(second form) ~@tail-forms) nil))
+
+      (= head-sym 'do)
+      (let [tail-forms (for-reduce-store-body res-sym (next form))]
+        (if tail-forms `(do ~@tail-forms) nil))
+
+      (= head-sym 'if)
+      (let [then-form (for-reduce-store res-sym (first (nthrest form 2)))
+            else-form (for-reduce-store res-sym (first (nthrest form 3)))]
+        (if (and then-form else-form) `(if ~(second form) ~then-form ~else-form) nil))
+
+      (for-reduce-closure-tail? head-sym) nil
+      :else                               `(php/aset ~res-sym 0 ~form))))
+
+(defn- for-reduce-store-body
+  "Expand-time helper for `for` `:reduce`: keeps the leading `forms` as statements and stores the last, or returns nil like `for-reduce-store`."
+  [res-sym forms]
+  (if (next forms)
+    (let [tail-forms (for-reduce-store-body res-sym (next forms))]
+      (if tail-forms (cons (first forms) tail-forms) nil))
+    (let [store-form (for-reduce-store res-sym (first forms))]
+      (if store-form (list store-form) nil))))
+
 (defmacro for
   "List comprehension. The head of the loop is a vector that contains a
   sequence of bindings modifiers and options. A binding is a sequence of three
@@ -357,9 +409,10 @@ Returns the new value after the swap."
       ;; Same inline-`foreach` reasoning as the collecting branch below.
       (let [[sym _]   (:reduce options)
             loop-body (for-builder
-                       `(let [~sym     (php/aget ~res-sym 0)
-                              acc-val# (do ~@body)]
-                          (php/aset ~res-sym 0 acc-val#))
+                       (let [store-forms (for-reduce-store-body res-sym body)]
+                         (if store-forms
+                           `(let [~sym (php/aget ~res-sym 0)] ~@store-forms)
+                           `(php/aset ~res-sym 0 (let [~sym (php/aget ~res-sym 0)] (do ~@body)))))
                        head 0)]
         `(let [~res-sym (php/array ~(second (:reduce options)))]
            ~loop-body
