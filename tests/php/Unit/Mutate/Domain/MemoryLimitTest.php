@@ -53,6 +53,14 @@ final class MemoryLimitTest extends TestCase
         self::assertSame(3 * 1024 ** 3, MemoryLimit::ceiling('3G', '8G'));
     }
 
+    public function test_the_parent_maximum_is_read_as_php_reads_it(): void
+    {
+        self::assertSame(256 * 1024 ** 2, MemoryLimit::ceiling('3G', '+256M'));
+        self::assertSame(256 * 1024 ** 2, MemoryLimit::ceiling('3G', '256m'));
+        self::assertSame(3 * 1024 ** 3, MemoryLimit::ceiling('3G', 'garbage'));
+        self::assertSame(3 * 1024 ** 3, MemoryLimit::ceiling('3G', '0'));
+    }
+
     public function test_the_ceiling_refuses_an_unlimited_cap(): void
     {
         $this->expectException(InvalidArgumentException::class);

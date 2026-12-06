@@ -97,12 +97,22 @@ final class WorkerMemoryLimitTest extends TestCase
         self::assertStringContainsString('Allowed memory size of 268435456 bytes', (string) $results[0]['detail']);
     }
 
-    public function test_a_startup_warning_of_a_factory_built_worker_stays_off_the_frames(): void
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function hostMemoryLimits(): iterable
     {
-        // A php.ini memory_limit above the ceiling the factory passes makes PHP
-        // warn before any Phel code runs; with display_errors=1 that went to stdout.
+        // Above the ceiling, PHP warns at startup, before any Phel code runs.
+        yield 'above the ceiling' => ['1G'];
+        // Below what loading `bin/phel` needs, before the worker sets its own limit.
+        yield 'below what bootstrap needs' => ['8M'];
+    }
+
+    #[DataProvider('hostMemoryLimits')]
+    public function test_a_factory_built_worker_starts_whatever_the_host_memory_limit(string $hostMemoryLimit): void
+    {
         mkdir($this->projectDir . '/ini');
-        file_put_contents($this->projectDir . '/ini/host.ini', "memory_limit=1G\ndisplay_errors=1\n");
+        file_put_contents($this->projectDir . '/ini/host.ini', sprintf("memory_limit=%s\ndisplay_errors=1\n", $hostMemoryLimit));
         $script = $this->projectDir . '/spawn-worker.php';
         file_put_contents($script, <<<'SCRIPT'
         <?php
@@ -128,6 +138,21 @@ final class WorkerMemoryLimitTest extends TestCase
 
         self::assertSame(0, $exitCode, implode("\n", $output));
         self::assertSame('{"ok":true}', implode("\n", $output));
+    }
+
+    public function test_the_factory_reads_the_parent_ceiling_as_php_does(): void
+    {
+        exec(sprintf(
+            'php -d max_memory_limit=+256M -r %s %s 2>&1',
+            escapeshellarg('require $argv[1] . "/vendor/autoload.php"; echo json_encode(new \\Phel\\Mutate\\MutateFactory()->workerCommand("phel"));'),
+            escapeshellarg($this->repoRoot),
+        ), $output, $exitCode);
+
+        self::assertSame(0, $exitCode, implode("\n", $output));
+        $command = json_decode(implode("\n", $output), true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($command);
+        self::assertContains('max_memory_limit=268435456', $command);
+        self::assertContains('memory_limit=268435456', $command);
     }
 
     public function test_a_worker_that_cannot_start_fails_the_run_with_its_reason_and_scores_nothing(): void

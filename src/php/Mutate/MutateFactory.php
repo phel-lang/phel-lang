@@ -72,11 +72,13 @@ final class MutateFactory extends AbstractFactory
     {
         $ceiling = MemoryLimit::ceiling(MutateConfig::WORKER_MEMORY_LIMIT, ini_get('max_memory_limit'));
 
-        // Startup warnings must not reach the frame stream, and project code must not lift the ceiling.
+        // Startup warnings must not reach the frame stream, project code must not
+        // lift the ceiling, and bootstrap gets the ceiling whatever php.ini says.
         return [
             PHP_BINARY,
             '-d', 'display_errors=stderr',
             '-d', 'max_memory_limit=' . $ceiling,
+            '-d', 'memory_limit=' . $ceiling,
             ...PcovScopeWidener::detect()->iniArguments(),
             $phelBinary,
             MutateWorkerCommand::COMMAND_NAME,

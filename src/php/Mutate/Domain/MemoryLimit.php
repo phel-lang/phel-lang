@@ -6,6 +6,7 @@ namespace Phel\Mutate\Domain;
 
 use InvalidArgumentException;
 
+use function ini_parse_quantity;
 use function intdiv;
 use function min;
 use function preg_match;
@@ -51,8 +52,9 @@ final class MemoryLimit
     public static function ceiling(string $cap, string|false $parentMaximum): int
     {
         $cap = self::bytes($cap) ?? throw new InvalidArgumentException(sprintf('"%s" is not a finite memory limit.', $cap));
-        $parent = $parentMaximum === false ? null : self::bytes($parentMaximum);
+        // The parent's value went through PHP's own parser, which also takes `+256M`.
+        $parent = $parentMaximum === false ? 0 : @ini_parse_quantity($parentMaximum);
 
-        return $parent === null ? $cap : min($cap, $parent);
+        return $parent > 0 ? min($cap, $parent) : $cap;
     }
 }
