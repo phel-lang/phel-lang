@@ -85,7 +85,8 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
      */
     public function __isset(string $name)
     {
-        return $this->isField($name) && $this->__get($name) !== null;
+        return $this->isField($name)
+            && (isset(self::PRIVATE_PROPERTIES[$name]) ? $this->readShadowed($name) : $this->{$name}) !== null;
     }
 
     /**
@@ -118,6 +119,7 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
 
             $newInstance = clone $this;
             $newInstance->writeShadowed($stringKey, $value);
+            $newInstance->forgetHash();
             return $newInstance;
         }
 
@@ -127,6 +129,7 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
 
         $newInstance = clone $this;
         $newInstance->{$stringKey} = $value;
+        $newInstance->forgetHash();
         return $newInstance;
     }
 

@@ -405,6 +405,57 @@ final class StructTest extends TestCase
         self::assertSame('m', $s->find($k));
     }
 
+    public function test_a_copy_made_by_put_after_hashing_hashes_like_a_fresh_struct(): void
+    {
+        $s = FakeStruct::fromKVs(Keyword::create('a'), 1, Keyword::create('b'), 'x');
+        $s->hash();
+
+        $copy = $s->put(Keyword::create('a'), 2);
+        $fresh = FakeStruct::fromKVs(Keyword::create('a'), 2, Keyword::create('b'), 'x');
+
+        self::assertSame($fresh->hash(), $copy->hash());
+
+        $k = Keyword::create('keyEncoder');
+        $shadowed = new PlainKeyEncoderFieldStruct('a', 1);
+        $shadowed->hash();
+
+        $shadowedCopy = $shadowed->put($k, 'x');
+        $freshShadowed = new PlainKeyEncoderFieldStruct('x', 1);
+
+        self::assertSame($freshShadowed->hash(), $shadowedCopy->hash());
+        self::assertSame('found', PersistentHashMap::fromArray(
+            TypeFactory::getInstance()->getHasher(),
+            TypeFactory::getInstance()->getEqualizer(),
+            [$shadowedCopy, 'found'],
+        )->find($freshShadowed));
+    }
+
+    public function test_isset_reads_the_field_without_calling_a_custom_getter(): void
+    {
+        $s = new class(1) extends AbstractPersistentStruct {
+            protected const array ALLOWED_KEYS = ['x'];
+
+            public int $getterCalls = 0;
+
+            public function __construct(protected mixed $x)
+            {
+                parent::__construct();
+            }
+
+            public function __get(string $name): mixed
+            {
+                ++$this->getterCalls;
+
+                return parent::__get($name);
+            }
+        };
+
+        self::assertTrue(isset($s->x));
+        self::assertSame(0, $s->getterCalls);
+        self::assertSame(1, $s->x ?? 0);
+        self::assertSame(1, $s->getterCalls);
+    }
+
     public function test_private_properties_list_matches_the_base_class(): void
     {
         $private = [];
