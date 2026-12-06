@@ -7,6 +7,7 @@ namespace PhelTest\Unit\Lang;
 use Phel\Lang\Eduction;
 use Phel\Lang\Reduced;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use stdClass;
 use WeakReference;
 
@@ -65,6 +66,32 @@ final class EductionTest extends TestCase
 
         self::assertTrue($items->valid());
         self::assertNotInstanceOf(stdClass::class, $first->get());
+    }
+
+    public function test_an_item_emitted_while_paused_is_yielded_before_the_source_is_read_again(): void
+    {
+        $emit = null;
+        $source = (static function (): iterable {
+            yield 'first';
+            throw new RuntimeException('source read again');
+        })();
+        $eduction = new Eduction(
+            static function (callable $rf) use (&$emit): callable {
+                $emit = $rf;
+
+                return $rf;
+            },
+            $source,
+        );
+
+        $items = $eduction->getIterator();
+        self::assertSame('first', $items->current());
+
+        self::assertIsCallable($emit);
+        $emit(null, 'late');
+        $items->next();
+
+        self::assertSame('late', $items->current());
     }
 
     public function test_items_keep_their_order_and_each_step_numbers_its_keys_from_zero(): void

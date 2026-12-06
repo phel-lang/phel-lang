@@ -8,6 +8,7 @@ use Generator;
 use IteratorAggregate;
 use Phel\Lang\Collections\SequentialEquality;
 
+use function array_shift;
 use function count;
 
 /**
@@ -92,9 +93,31 @@ final class Eduction implements IteratorAggregate, EqualsInterface, HashableInte
     }
 
     /**
+     * A transducer may keep the reducing function and call it while the
+     * iterator is paused, so the buffer is checked again after each batch.
+     * One item, the common case, is shifted off in place; a batch is detached
+     * so the drain stays linear.
+     *
      * @param list<mixed> $buffer
      */
     private function drain(array &$buffer): Generator
+    {
+        while ($buffer !== []) {
+            if (!isset($buffer[1])) {
+                yield array_shift($buffer);
+            } else {
+                yield from $this->drainBatch($buffer);
+            }
+        }
+    }
+
+    /**
+     * Each slot is unset before its value is yielded, so a consumed item is
+     * freed while the rest of the batch drains.
+     *
+     * @param list<mixed> $buffer
+     */
+    private function drainBatch(array &$buffer): Generator
     {
         $items = $buffer;
         $buffer = [];

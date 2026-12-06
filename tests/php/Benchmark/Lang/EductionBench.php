@@ -12,12 +12,14 @@ use PhpBench\Benchmark\Metadata\Annotations\Revs;
 use function count;
 
 /**
- * One input that a step expands to many items, as `(eduction (mapcat f) xs)`
- * does, so the whole cost is draining the buffer that step fills.
+ * The two shapes a step's output takes: many items from one input, as
+ * `(eduction (mapcat f) xs)` gives, and one item per input, as `map` gives.
  */
 final class EductionBench
 {
     private Eduction $eduction;
+
+    private Eduction $identity;
 
     public function setUp(): void
     {
@@ -36,6 +38,7 @@ final class EductionBench
             },
             [1],
         );
+        $this->identity = new Eduction(static fn(callable $rf): callable => $rf, range(1, 5_000));
     }
 
     /**
@@ -49,6 +52,23 @@ final class EductionBench
     {
         $count = 0;
         foreach ($this->eduction as $ignored) {
+            ++$count;
+        }
+
+        return $count;
+    }
+
+    /**
+     * @BeforeMethods("setUp")
+     *
+     * @Revs(10)
+     *
+     * @Iterations(5)
+     */
+    public function bench_drain_one_item_per_input(): int
+    {
+        $count = 0;
+        foreach ($this->identity as $ignored) {
             ++$count;
         }
 
