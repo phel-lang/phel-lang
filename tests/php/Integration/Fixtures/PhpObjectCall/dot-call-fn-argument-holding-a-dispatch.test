@@ -1,0 +1,8 @@
+--PHEL--
+(fn [a b] (.then a (fn [x] (.m b (.k x)))))
+--PHP--
+(function($a, $b) {
+  return ((is_string($a) ? $a::then(...) : $a->then(...))((function($x) use($b) {
+    return (is_string($b) ? $b::m((is_string($x) ? $x::k() : $x->k())) : $b->m((is_string($x) ? $x::k() : $x->k())));
+  })));
+});

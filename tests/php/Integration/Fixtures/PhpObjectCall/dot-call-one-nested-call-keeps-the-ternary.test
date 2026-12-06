@@ -1,0 +1,6 @@
+--PHEL--
+(fn [x y] (.m x (.n y)))
+--PHP--
+(function($x, $y) {
+  return (is_string($x) ? $x::m((is_string($y) ? $y::n() : $y->n())) : $x->m((is_string($y) ? $y::n() : $y->n())));
+});

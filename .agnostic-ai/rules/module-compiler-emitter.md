@@ -59,6 +59,8 @@ Predicates are disjoint, so order does not matter. A new family needs both halve
 
 `IfChainMatchLowerer` shares literal-key eligibility and operand order between `case`/`cond` match lowering and direct `if` tests. Bindable equality targets keep runtime dispatch. Strict comparison runs first; an `EqualsInterface` subject keeps value equality (`BigInt`, noninterned keywords), and a keyword literal on the left keeps its own equality method. Match lowering captures its subject once and uses value equality only after every identity key misses. A bare `cond` rereads its local between fallback comparisons; `case` keeps its captured subject. `BodyConstantScanner` reserves consumed keyword keys by value and reserves no call slots for lowered equality tests.
 
+`PhpObjectCallEmitter` dispatches an unclassified receiver with `is_string($t) ? $t::m(args) : $t->m(args)`. The arguments double per nesting level, so a call whose argument holds a dispatch that itself holds one (nested fn bodies and collection metadata included) emits `(is_string($t) ? $t::m(...) : $t->m(...))(args)`: one native argument list, so PHP still resolves the method first and keeps evaluation order, by-reference binding and `yield`. The closure costs more per call, so one nested level keeps the ternary; the code then at most quadruples. Never spill arguments into temporaries: they cannot keep those.
+
 `OutputEmitter/NodeEmitter/PhpObjectSetEmitter` shares `PhpObjectCallDispatchResolver` with the read path, so a class-name target is static however written, and prefixes a bare static member with `$`: a class constant is not assignable.
 
 ## Generated classes

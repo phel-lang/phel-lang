@@ -134,6 +134,7 @@ Language:
 - At `-O2`, a function nested in a `defn` that calls the `defn` by name in tail position no longer turns that call into a loop over its own arguments, which never ended. (#3959)
 - A multi-arity `fn`, or a `reify`, `defstruct` or `defenum` method, inside a `defn` that calls the `defn` by name now calls the `defn`, not itself; and a call to `a` from inside `(defn a.b ...)` calls `a`. (#3983)
 - `(:require [phel.core :refer [inc]])`, and a `:refer` from a namespace that maps to `phel.core` such as `clojure.set`, compiles again instead of failing with `PHEL013`. A name `phel.core` does not define still fails. (#3992)
+- Nested method calls on a receiver of unknown type compile to PHP that grows linearly with depth: twelve nested `(.m x ...)` calls compile to 784 bytes instead of 336 KB. Arguments run, bind by reference and `yield` as before. (#4085)
 
 Collections and values:
 
