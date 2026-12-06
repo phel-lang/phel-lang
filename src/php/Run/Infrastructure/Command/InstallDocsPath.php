@@ -8,7 +8,7 @@ use Phel\Shared\PathContainment;
 
 use function dirname;
 use function getcwd;
-use function preg_replace;
+use function preg_replace_callback;
 use function rtrim;
 use function str_starts_with;
 
@@ -37,7 +37,7 @@ final class InstallDocsPath
             return $text;
         }
 
-        return (string) preg_replace('~(?<![\w/.-])docs/~', $prefix . 'docs/', $text);
+        return (string) preg_replace_callback('~(?<![\w/.-])docs/~', static fn(): string => $prefix . 'docs/', $text);
     }
 
     private static function prefix(string $workingDir, string $installDir, PathContainment $paths): string
