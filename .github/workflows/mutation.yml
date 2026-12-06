@@ -40,7 +40,7 @@ jobs:
   infection:
     name: Mutation testing (Lang + Analyzer)
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 90
     env:
       # Ratchets, like the coverage floor. Raise them when a run clears them
       # comfortably; never lower one to turn a red build green. MIN_COVERED_MSI

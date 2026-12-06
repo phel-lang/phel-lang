@@ -42,7 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     # The full unit+integration suite under pcov takes about 45 minutes and
     # hit 60 on 3 of 20 nights, cancelled before the floor check could run.
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       # A ratchet: raise it when the real figure clears it comfortably, never
       # lower it to turn a red build green.
