@@ -11,7 +11,11 @@ use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
 use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
+use Phel\Compiler\Domain\Analyzer\Ast\PhpClassNameNode;
+use Phel\Compiler\Domain\Analyzer\Ast\PhpNewNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpVarNode;
+use Phel\Compiler\Domain\Analyzer\Ast\RecurFrame;
+use Phel\Compiler\Domain\Analyzer\Ast\RecurNode;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm\BindingTypeInferrer;
@@ -19,6 +23,7 @@ use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
+use Phel\Lang\Volatile;
 use Phel\Shared\CompilerConstants;
 use PHPUnit\Framework\TestCase;
 
@@ -281,6 +286,66 @@ final class BindingTypeInferrerTest extends TestCase
 
         self::assertNull($this->tagOf($binding->getSymbol()));
         self::assertNull($this->tagOf($binding->getShadow()));
+    }
+
+    public function test_new_of_a_class_name_types_the_binding_as_the_rooted_class(): void
+    {
+        $phelClass = $this->letBinding('acc', $this->newOf(Symbol::create('\\' . Volatile::class)));
+        $rooted = $this->letBinding('obj', $this->newOf(Symbol::create('\\ArrayObject')));
+        $bare = $this->letBinding('std', $this->newOf(Symbol::create('stdClass')));
+
+        new BindingTypeInferrer()->graftLetBindings([$phelClass, $rooted, $bare]);
+
+        self::assertSame('\\' . Volatile::class, $this->tagOf($phelClass->getSymbol()));
+        self::assertSame('\\' . Volatile::class, $this->tagOf($phelClass->getShadow()));
+        self::assertSame('\\ArrayObject', $this->tagOf($rooted->getSymbol()));
+        self::assertSame('\\stdClass', $this->tagOf($bare->getSymbol()));
+    }
+
+    public function test_new_of_a_computed_or_context_class_leaves_binding_untagged(): void
+    {
+        $computed = $this->letBinding('x', new PhpNewNode($this->env, new LocalVarNode($this->env, Symbol::create('cls')), []));
+        $static = $this->letBinding('y', $this->newOf(Symbol::create('static')));
+
+        new BindingTypeInferrer()->graftLetBindings([$computed, $static]);
+
+        self::assertNull($this->tagOf($computed->getSymbol()));
+        self::assertNull($this->tagOf($static->getSymbol()));
+    }
+
+    public function test_user_written_tag_wins_over_new(): void
+    {
+        $binding = new BindingNode(
+            $this->env,
+            Symbol::create('acc')->withMeta(Phel::map(Keyword::create('tag'), Symbol::create('object'))),
+            Symbol::gen('acc_'),
+            $this->newOf(Symbol::create('\\ArrayObject')),
+        );
+
+        new BindingTypeInferrer()->graftLetBindings([$binding]);
+
+        self::assertSame('object', $this->tagOf($binding->getSymbol()));
+    }
+
+    public function test_loop_binding_keeps_a_new_type_only_when_every_recur_agrees(): void
+    {
+        $agreeing = $this->letBinding('o', $this->newOf(Symbol::create('\\ArrayObject')));
+        $disagreeing = $this->letBinding('p', $this->newOf(Symbol::create('\\ArrayObject')));
+        $frame = new RecurFrame([$agreeing->getShadow(), $disagreeing->getShadow()]);
+        $body = new RecurNode($this->env, $frame, [
+            $this->newOf(Symbol::create('\\ArrayObject')),
+            new LiteralNode($this->env, null),
+        ]);
+
+        new BindingTypeInferrer()->graftLoopBindings([$agreeing, $disagreeing], $body);
+
+        self::assertSame('\\ArrayObject', $this->tagOf($agreeing->getSymbol()));
+        self::assertNull($this->tagOf($disagreeing->getSymbol()));
+    }
+
+    private function newOf(Symbol $class): PhpNewNode
+    {
+        return new PhpNewNode($this->env, new PhpClassNameNode($this->env, $class), []);
     }
 
     private function letBinding(string $name, AbstractNode $init): BindingNode

@@ -1,5 +1,6 @@
 --PHEL--
 (let [o (new \ArrayObject)] (php/callable o getArrayCopy))
 --PHP--
+/** @var \ArrayObject $o_1 */
 $o_1 = (new \ArrayObject());
 (($o_1)->getArrayCopy(...));

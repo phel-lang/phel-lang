@@ -15,6 +15,8 @@ use Phel\Compiler\Domain\Analyzer\Ast\LetNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\MapNode;
+use Phel\Compiler\Domain\Analyzer\Ast\PhpClassNameNode;
+use Phel\Compiler\Domain\Analyzer\Ast\PhpNewNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\RecurNode;
 use Phel\Compiler\Domain\Analyzer\Ast\SetNode;
@@ -39,6 +41,7 @@ use function is_bool;
 use function is_float;
 use function is_int;
 use function is_string;
+use function ltrim;
 use function str_replace;
 use function strrpos;
 use function strtolower;
@@ -69,15 +72,16 @@ use function substr;
  * cannot disagree with what the callee returns. A class or `array` return is
  * carried over too; {@see self::isBindableReturnTag} states what is not.
  *
- * Two arms *carry* a type rather than deriving one, and only those two reach
- * past the primitives. A binding whose init is another local is a pure alias,
- * so whatever tag the source holds (a collection class among them) describes
- * it exactly; without that, `(let [w v] (nth w 0))` fell back to runtime
+ * Two arms *carry* a type rather than deriving one. A binding whose init is
+ * another local is a pure alias, so whatever tag the source holds (a
+ * collection class among them) describes it exactly; without that, `(let [w v] (nth w 0))` fell back to runtime
  * dispatch where `(nth v 0)` emitted `$v->get(0)`, and the same drop hit the
  * temp a vector destructure binds the collection to. A binding whose init is a
  * call takes the callee's return tag, on the terms
- * {@see self::isBindableReturnTag} sets out. Every remaining arm computes a
- * type from its operands and so can only answer with a primitive.
+ * {@see self::isBindableReturnTag} sets out. Three arms know a class from the
+ * node alone: a collection literal, a `phel.core` constructor and a `new` of a
+ * named class. Every remaining arm computes a type from its operands and so
+ * can only answer with a primitive.
  *
  * Inference is intentionally conservative: any binding whose type is not
  * provable is left untouched. A missing tag only ever costs a
@@ -343,8 +347,10 @@ final class BindingTypeInferrer
      *
      * A `LocalVarNode` yields its tag verbatim (see the class docblock: an
      * alias carries a class tag over too), as does a call to a fn with a
-     * bindable return type; every other arm derives a type and so answers only
-     * with `int`, `float`, `bool`, `string` or `null`.
+     * bindable return type. A collection literal, a core constructor and a
+     * `new` of a named class answer with that class; every other arm derives
+     * a type and so answers only with `int`, `float`, `bool`, `string` or
+     * `null`.
      * The derivations stay narrow on their own: {@see ArithmeticResultType}
      * rejects any operand that is not `int` or `float`, so a class tag
      * reaching one of them bails rather than lowering to a native operator.
@@ -379,6 +385,10 @@ final class BindingTypeInferrer
 
         if ($node instanceof CallNode) {
             return $this->callType($node, $locals);
+        }
+
+        if ($node instanceof PhpNewNode) {
+            return $this->newType($node);
         }
 
         // Control-flow inits. `(let [n (if c 1 2)] ...)` left `n` untagged, so
@@ -504,6 +514,22 @@ final class BindingTypeInferrer
 
         $tag = TagResolver::fromMeta($fn->getMeta());
         return $this->isBindableReturnTag($tag) ? $tag : null;
+    }
+
+    /**
+     * `new` yields exactly the named class. Rooted for the same reason as the
+     * collection interfaces above; `self`, `static` and `parent` stay out.
+     */
+    private function newType(PhpNewNode $node): ?string
+    {
+        $classExpr = $node->getClassExpr();
+        if (!$classExpr instanceof PhpClassNameNode) {
+            return null;
+        }
+
+        $class = ltrim($classExpr->getAbsolutePhpName(), '\\');
+
+        return $this->isBindableReturnTag($class) ? '\\' . $class : null;
     }
 
     /**
