@@ -10,29 +10,61 @@ use PHPUnit\Framework\TestCase;
 
 final class PathContainmentTest extends TestCase
 {
-    public static function providePathsUnderTheirDirectory(): iterable
+    public static function providePathsUnderTheirDirectoryOnBothSystems(): iterable
     {
-        yield 'posix' => ['/app/tests/phel/core-test.phel', '/app/tests/phel', 'core-test.phel'];
         yield 'nested' => ['/app/tests/phel/a/b.phel', '/app/tests/phel', 'a/b.phel'];
+        yield 'trailing separator on the root' => ['/app/tests/phel/core-test.phel', '/app/tests/phel/', 'core-test.phel'];
+        yield 'root equal to the file' => ['/app/src/main.phel', '/app/src/main.phel', ''];
+        yield 'filesystem root' => ['/app/src/main.phel', '/', 'app/src/main.phel'];
+        yield 'phar' => ['phar:///usr/bin/phel.phar/src/phel/core.phel', 'phar:///usr/bin/phel.phar/src/phel', 'core.phel'];
+    }
+
+    #[DataProvider('providePathsUnderTheirDirectoryOnBothSystems')]
+    public function test_a_path_under_its_directory_is_contained_on_both_systems(string $path, string $directory, string $relative): void
+    {
+        foreach ([new PathContainment(windows: false), new PathContainment(windows: true)] as $paths) {
+            self::assertTrue($paths->isUnder($path, $directory));
+            self::assertSame($relative, $paths->relativeTo($path, $directory));
+        }
+    }
+
+    public static function provideWindowsPathsUnderTheirDirectory(): iterable
+    {
         yield 'backslashes' => ['C:\\app\\tests\\phel\\core-test.phel', 'C:\\app\\tests\\phel', 'core-test.phel'];
         yield 'mixed separators' => ['C:\\app/tests\\phel/a\\b.phel', 'C:/app\\tests/phel', 'a/b.phel'];
-        yield 'trailing separator on the root' => ['/app/tests/phel/core-test.phel', '/app/tests/phel/', 'core-test.phel'];
         yield 'trailing backslash on the root' => ['C:\\app\\src\\main.phel', 'C:\\app\\src\\', 'main.phel'];
-        yield 'root equal to the file' => ['/app/src/main.phel', '/app/src/main.phel', ''];
-        yield 'root equal to the directory with a trailing separator' => ['C:\\app\\src\\', 'C:\\app\\src', ''];
-        yield 'filesystem root' => ['/app/src/main.phel', '/', 'app/src/main.phel'];
+        yield 'root equal to the directory' => ['C:\\app\\src\\', 'C:\\app\\src', ''];
         yield 'drive root' => ['C:\\app\\src\\main.phel', 'C:\\', 'app/src/main.phel'];
-        yield 'phar' => ['phar:///usr/bin/phel.phar/src/phel/core.phel', 'phar:///usr/bin/phel.phar/src/phel', 'core.phel'];
+        yield 'other letter case' => ['c:\\App\\Tests\\Core.phel', 'C:\\app', 'Tests/Core.phel'];
+        yield 'long-path prefix on the file' => ['\\\\?\\C:\\app\\cache\\x', 'C:\\app', 'cache/x'];
+        yield 'long-path prefix on the root' => ['C:\\app\\cache\\x', '\\\\?\\C:\\app', 'cache/x'];
+        yield 'long UNC prefix' => ['\\\\?\\UNC\\server\\share\\app\\x', '\\\\server\\share\\app', 'x'];
         yield 'phar on a drive' => ['phar://C:\\bin\\phel.phar/src/phel/core.phel', 'phar://C:/bin/phel.phar/src', 'phel/core.phel'];
     }
 
-    #[DataProvider('providePathsUnderTheirDirectory')]
-    public function test_a_path_under_its_directory_is_contained(string $path, string $directory, string $relative): void
+    #[DataProvider('provideWindowsPathsUnderTheirDirectory')]
+    public function test_windows_reads_a_backslash_as_a_separator(string $path, string $directory, string $relative): void
     {
-        self::assertTrue(PathContainment::isUnder($path, $directory, windows: false));
-        self::assertTrue(PathContainment::isUnder($path, $directory, windows: true));
-        self::assertSame($relative, PathContainment::relativeTo($path, $directory, windows: false));
-        self::assertSame($relative, PathContainment::relativeTo($path, $directory, windows: true));
+        $paths = new PathContainment(windows: true);
+
+        self::assertTrue($paths->isUnder($path, $directory));
+        self::assertSame($relative, $paths->relativeTo($path, $directory));
+    }
+
+    #[DataProvider('provideWindowsPathsUnderTheirDirectory')]
+    public function test_posix_reads_a_backslash_as_part_of_a_file_name(string $path, string $directory, string $windowsRelative): void
+    {
+        self::assertNotSame($windowsRelative, new PathContainment(windows: false)->relativeTo($path, $directory));
+        self::assertFalse(new PathContainment(windows: false)->isUnder($path, $directory));
+    }
+
+    public function test_posix_keeps_a_backslash_in_the_relative_path(): void
+    {
+        $paths = new PathContainment(windows: false);
+
+        self::assertSame('bench\\case.phel', $paths->relativeTo('/repo/bench\\case.phel', '/repo'));
+        self::assertNull($paths->relativeTo('/repo\\bench.phel', '/repo'));
+        self::assertNull($paths->relativeTo('/App/Tests/Core.phel', '/app'));
     }
 
     public static function providePathsOutsideTheirDirectory(): iterable
@@ -48,24 +80,11 @@ final class PathContainmentTest extends TestCase
     }
 
     #[DataProvider('providePathsOutsideTheirDirectory')]
-    public function test_a_path_outside_its_directory_is_not_contained(string $path, string $directory): void
+    public function test_a_path_outside_its_directory_is_not_contained_on_both_systems(string $path, string $directory): void
     {
-        self::assertFalse(PathContainment::isUnder($path, $directory, windows: false));
-        self::assertFalse(PathContainment::isUnder($path, $directory, windows: true));
-        self::assertNull(PathContainment::relativeTo($path, $directory, windows: false));
-    }
-
-    public function test_windows_compares_case_insensitively_and_keeps_the_path_spelling(): void
-    {
-        self::assertSame('Tests/Core.phel', PathContainment::relativeTo('c:\\App\\Tests\\Core.phel', 'C:\\app', windows: true));
-        self::assertNull(PathContainment::relativeTo('/App/Tests/Core.phel', '/app', windows: false));
-    }
-
-    public function test_windows_ignores_the_long_path_prefix(): void
-    {
-        self::assertTrue(PathContainment::isUnder('\\\\?\\C:\\app\\cache\\x', 'C:\\app', windows: true));
-        self::assertTrue(PathContainment::isUnder('C:\\app\\cache\\x', '\\\\?\\C:\\app', windows: true));
-        self::assertTrue(PathContainment::isUnder('\\\\?\\UNC\\server\\share\\app\\x', '\\\\server\\share\\app', windows: true));
-        self::assertFalse(PathContainment::isUnder('\\\\?\\C:\\app\\cache\\x', 'C:\\app', windows: false));
+        foreach ([new PathContainment(windows: false), new PathContainment(windows: true)] as $paths) {
+            self::assertFalse($paths->isUnder($path, $directory));
+            self::assertNull($paths->relativeTo($path, $directory));
+        }
     }
 }

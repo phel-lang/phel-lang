@@ -7,6 +7,7 @@ namespace PhelTest\Unit\Lint\Application\Formatter;
 use Phel\Lint\Application\Formatter\GithubFormatter;
 use Phel\Lint\Transfer\LintResult;
 use Phel\Shared\Api\Diagnostic;
+use Phel\Shared\PathContainment;
 use PHPUnit\Framework\TestCase;
 
 final class GithubFormatterTest extends TestCase
@@ -50,7 +51,7 @@ final class GithubFormatterTest extends TestCase
 
     public function test_it_prints_a_windows_file_under_the_working_directory_relative_to_it(): void
     {
-        $formatter = new GithubFormatter('C:\\project');
+        $formatter = new GithubFormatter('C:\\project', new PathContainment(windows: true));
         $result = new LintResult([
             new Diagnostic('phel/a', Diagnostic::SEVERITY_ERROR, 'boom', 'C:\\project\\src\\f.phel', 7, 3, 7, 9),
             new Diagnostic('phel/a', Diagnostic::SEVERITY_ERROR, 'boom', 'C:\\project-other\\f.phel', 7, 3, 7, 9),

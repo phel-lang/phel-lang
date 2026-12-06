@@ -23,6 +23,10 @@ use function realpath;
  */
 final readonly class AffectedTestNamespaces
 {
+    public function __construct(
+        private PathContainment $paths = new PathContainment(),
+    ) {}
+
     /**
      * @param list<NamespaceInformation> $infos             every namespace of the run, as scanned
      * @param list<string>               $changedNamespaces the namespaces of the changed files
@@ -70,7 +74,7 @@ final readonly class AffectedTestNamespaces
             }
 
             foreach ($roots as $root) {
-                if (PathContainment::isUnder($this->normalize($info->getFile()), $root)) {
+                if ($this->paths->isUnder($this->normalize($info->getFile()), $root)) {
                     $selected[$info->getNamespace()] = true;
                     break;
                 }

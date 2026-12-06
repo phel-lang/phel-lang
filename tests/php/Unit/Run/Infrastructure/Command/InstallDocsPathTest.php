@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Run\Infrastructure\Command;
 
 use Phel\Run\Infrastructure\Command\InstallDocsPath;
+use Phel\Shared\PathContainment;
 use PHPUnit\Framework\TestCase;
 
 final class InstallDocsPathTest extends TestCase
@@ -36,7 +37,7 @@ final class InstallDocsPathTest extends TestCase
     {
         self::assertSame(
             'The full table is in vendor/phel-lang/phel-lang/docs/migration/deprecated-surface.md.',
-            InstallDocsPath::rewrite(self::TEXT, 'C:\\app', 'C:\\app\\vendor\\phel-lang\\phel-lang'),
+            InstallDocsPath::rewrite(self::TEXT, 'C:\\app', 'C:\\app\\vendor\\phel-lang\\phel-lang', new PathContainment(windows: true)),
         );
     }
 
@@ -44,7 +45,7 @@ final class InstallDocsPathTest extends TestCase
     {
         self::assertSame(
             'The full table is in C:\\app-other/docs/migration/deprecated-surface.md.',
-            InstallDocsPath::rewrite(self::TEXT, 'C:\\app', 'C:\\app-other'),
+            InstallDocsPath::rewrite(self::TEXT, 'C:\\app', 'C:\\app-other', new PathContainment(windows: true)),
         );
     }
 

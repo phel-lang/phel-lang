@@ -31,6 +31,7 @@ final readonly class GithubFormatter implements DiagnosticFormatterInterface
 
     public function __construct(
         private ?string $workingDirectory = null,
+        private PathContainment $paths = new PathContainment(),
     ) {}
 
     public function name(): string
@@ -82,7 +83,7 @@ final readonly class GithubFormatter implements DiagnosticFormatterInterface
                 continue;
             }
 
-            $relative = PathContainment::relativeTo($path, $directory);
+            $relative = $this->paths->relativeTo($path, $directory);
             if ($relative !== null && $relative !== '') {
                 return $relative;
             }

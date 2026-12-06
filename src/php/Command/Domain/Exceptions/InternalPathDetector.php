@@ -59,6 +59,6 @@ final readonly class InternalPathDetector
             $directory = $resolvedDirectory;
         }
 
-        return PathContainment::isUnder($file, $directory);
+        return new PathContainment()->isUnder($file, $directory);
     }
 }

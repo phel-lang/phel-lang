@@ -42,6 +42,7 @@ final readonly class MutationPlanner
         private RunFacadeInterface $runFacade,
         private CommandFacadeInterface $commandFacade,
         private GitChangedFiles $changedFiles,
+        private PathContainment $paths = new PathContainment(),
     ) {}
 
     /**
@@ -107,7 +108,7 @@ final readonly class MutationPlanner
         $namespaces = [];
         foreach ($infos as $info) {
             foreach ($testRoots as $root) {
-                if (PathContainment::isUnder($info->getFile(), $root)) {
+                if ($this->paths->isUnder($info->getFile(), $root)) {
                     $namespaces[] = $info->getNamespace();
                     break;
                 }

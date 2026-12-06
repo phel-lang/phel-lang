@@ -38,6 +38,7 @@ final class TemporaryWorktree
         private readonly string $repositoryRoot,
         private readonly string $root,
         public readonly string $commit,
+        private readonly PathContainment $paths = new PathContainment(),
     ) {}
 
     /**
@@ -109,7 +110,7 @@ final class TemporaryWorktree
      */
     public function counterpartOf(string $path): ?string
     {
-        $relative = PathContainment::relativeTo($path, $this->repositoryRoot);
+        $relative = $this->paths->relativeTo($path, $this->repositoryRoot);
         if ($relative === null) {
             return null;
         }

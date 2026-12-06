@@ -36,6 +36,7 @@ final readonly class MissingRequireReporter
 {
     public function __construct(
         private CompilerFacadeInterface $compilerFacade,
+        private PathContainment $paths = new PathContainment(),
     ) {}
 
     /**
@@ -125,7 +126,7 @@ final readonly class MissingRequireReporter
         $cwd = getcwd();
         $shown = [];
         foreach ($directories as $directory) {
-            $relative = $cwd === false ? null : PathContainment::relativeTo($directory, $cwd);
+            $relative = $cwd === false ? null : $this->paths->relativeTo($directory, $cwd);
             $shown[] = $relative === null || $relative === '' ? $directory : $relative;
         }
 

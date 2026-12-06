@@ -13,34 +13,38 @@ use function substr;
 
 /**
  * Whether a file lies under a directory, compared as strings: callers resolve
- * real paths first when they need to. A backslash counts as a separator on
- * every OS, since `realpath` and directory scans return one on Windows. Windows
- * also compares case-insensitively and drops the `\\?\` long-path prefix.
+ * real paths first when they need to. On Windows a backslash is a separator,
+ * letters compare case-insensitively (ASCII only) and the `\\?\` long-path
+ * prefix is dropped. On other systems a backslash is part of a file name.
  *
  * @internal
  */
-final class PathContainment
+final readonly class PathContainment
 {
-    public static function isUnder(string $path, string $directory, bool $windows = PHP_OS_FAMILY === 'Windows'): bool
+    public function __construct(
+        private bool $windows = PHP_OS_FAMILY === 'Windows',
+    ) {}
+
+    public function isUnder(string $path, string $directory): bool
     {
-        return self::relativeTo($path, $directory, $windows) !== null;
+        return $this->relativeTo($path, $directory) !== null;
     }
 
     /**
-     * `$path` relative to `$directory` with `/` separators: '' for the
-     * directory itself, null when `$path` lies outside it.
+     * `$path` relative to `$directory`: '' for the directory itself, null when
+     * `$path` lies outside it. On Windows the result uses `/` separators.
      */
-    public static function relativeTo(string $path, string $directory, bool $windows = PHP_OS_FAMILY === 'Windows'): ?string
+    public function relativeTo(string $path, string $directory): ?string
     {
         if ($path === '' || $directory === '') {
             return null;
         }
 
-        $path = self::normalize($path, $windows);
-        $root = rtrim(self::normalize($directory, $windows), '/');
+        $path = $this->normalize($path);
+        $root = rtrim($this->normalize($directory), '/');
 
-        $comparablePath = $windows ? strtolower($path) : $path;
-        $comparableRoot = $windows ? strtolower($root) : $root;
+        $comparablePath = $this->windows ? strtolower($path) : $path;
+        $comparableRoot = $this->windows ? strtolower($root) : $root;
 
         if (rtrim($comparablePath, '/') === $comparableRoot) {
             return '';
@@ -53,13 +57,13 @@ final class PathContainment
         return substr($path, strlen($root) + 1);
     }
 
-    private static function normalize(string $path, bool $windows): string
+    private function normalize(string $path): string
     {
-        $path = str_replace('\\', '/', $path);
-        if (!$windows) {
+        if (!$this->windows) {
             return $path;
         }
 
+        $path = str_replace('\\', '/', $path);
         if (str_starts_with(strtolower($path), '//?/unc/')) {
             return '//' . substr($path, 8);
         }

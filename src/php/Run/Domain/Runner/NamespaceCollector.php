@@ -24,6 +24,7 @@ final readonly class NamespaceCollector
     public function __construct(
         private BuildFacadeInterface $buildFacade,
         private CommandFacadeInterface $commandFacade,
+        private PathContainment $paths = new PathContainment(),
     ) {}
 
     /**
@@ -235,6 +236,6 @@ final readonly class NamespaceCollector
      */
     private function isFileUnderAny(string $file, array $roots): bool
     {
-        return array_any($roots, static fn(string $root): bool => PathContainment::isUnder($file, $root));
+        return array_any($roots, fn(string $root): bool => $this->paths->isUnder($file, $root));
     }
 }

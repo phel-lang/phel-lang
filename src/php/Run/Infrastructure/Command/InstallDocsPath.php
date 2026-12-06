@@ -21,11 +21,16 @@ use function str_starts_with;
  */
 final class InstallDocsPath
 {
-    public static function rewrite(string $text, ?string $workingDir = null, ?string $installDir = null): string
-    {
+    public static function rewrite(
+        string $text,
+        ?string $workingDir = null,
+        ?string $installDir = null,
+        PathContainment $paths = new PathContainment(),
+    ): string {
         $prefix = self::prefix(
             $workingDir ?? (string) getcwd(),
             $installDir ?? dirname(__DIR__, 5),
+            $paths,
         );
 
         if ($prefix === '') {
@@ -35,14 +40,14 @@ final class InstallDocsPath
         return (string) preg_replace('~(?<![\w/.-])docs/~', $prefix . 'docs/', $text);
     }
 
-    private static function prefix(string $workingDir, string $installDir): string
+    private static function prefix(string $workingDir, string $installDir, PathContainment $paths): string
     {
         // The PHAR ships no docs, so there is no better path to print.
         if (str_starts_with($installDir, 'phar://')) {
             return '';
         }
 
-        $relative = PathContainment::relativeTo($installDir, $workingDir);
+        $relative = $paths->relativeTo($installDir, $workingDir);
         if ($relative === null) {
             return rtrim($installDir, '/') . '/';
         }

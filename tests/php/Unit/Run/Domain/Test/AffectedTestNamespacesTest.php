@@ -6,6 +6,7 @@ namespace PhelTest\Unit\Run\Domain\Test;
 
 use Phel\Run\Domain\Test\AffectedTestNamespaces;
 use Phel\Shared\NamespaceInformation;
+use Phel\Shared\PathContainment;
 use PHPUnit\Framework\TestCase;
 
 final class AffectedTestNamespacesTest extends TestCase
@@ -50,7 +51,20 @@ final class AffectedTestNamespacesTest extends TestCase
             new NamespaceInformation('C:\\p\\tests\\phel-other\\util_test.phel', 'other.util-test', ['app.util']),
         ];
 
-        $affected = new AffectedTestNamespaces()->select($infos, ['app.util'], ['C:\\p\\tests\\phel']);
+        $affected = new AffectedTestNamespaces(new PathContainment(windows: true))->select($infos, ['app.util'], ['C:\\p\\tests\\phel']);
+
+        self::assertSame(['app.util-test'], $affected);
+    }
+
+    public function test_posix_reads_a_backslash_in_a_directory_name_literally(): void
+    {
+        $infos = [
+            new NamespaceInformation('/p/src/app/util.phel', 'app.util', []),
+            new NamespaceInformation('/p/tests/util_test.phel', 'app.util-test', ['app.util']),
+            new NamespaceInformation('/p/tests\\x/util_test.phel', 'other.util-test', ['app.util']),
+        ];
+
+        $affected = new AffectedTestNamespaces(new PathContainment(windows: false))->select($infos, ['app.util'], ['/p/tests']);
 
         self::assertSame(['app.util-test'], $affected);
     }

@@ -9,6 +9,7 @@ use Phel\Build\Application\MissingRequireReporter;
 use Phel\Build\Domain\Extractor\ExtractorException;
 use Phel\Compiler\CompilerFacade;
 use Phel\Shared\Exceptions\CompilerException;
+use Phel\Shared\PathContainment;
 use PHPUnit\Framework\TestCase;
 
 final class MissingRequireReporterTest extends TestCase
@@ -63,7 +64,7 @@ final class MissingRequireReporterTest extends TestCase
         file_put_contents($file, "(ns app.util\n  (:require app.helpers :as h))\n");
 
         try {
-            $error = new MissingRequireReporter(new CompilerFacade())->error(
+            $error = new MissingRequireReporter(new CompilerFacade(), new PathContainment(windows: true))->error(
                 'Cannot find namespace',
                 'app.helpers',
                 $file,

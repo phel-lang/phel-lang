@@ -183,7 +183,9 @@ final readonly class CoverageAggregator
     {
         $real = realpath($phelFile);
         $candidate = $real === false ? $phelFile : $real;
-        return array_any($normalizedDirs, static fn(string $dir): bool => PathContainment::isUnder($candidate, $dir));
+        $paths = new PathContainment();
+
+        return array_any($normalizedDirs, static fn(string $dir): bool => $paths->isUnder($candidate, $dir));
     }
 
     /**

@@ -9,6 +9,7 @@ use Phel\Mutate\Domain\MutateOptions;
 use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\Facade\RunFacadeInterface;
 use Phel\Shared\NamespaceInformation;
+use Phel\Shared\PathContainment;
 use Phel\Shared\Process\GitChangedFiles;
 use PHPUnit\Framework\TestCase;
 
@@ -25,7 +26,7 @@ final class MutationPlannerTest extends TestCase
         $commandFacade = $this->createStub(CommandFacadeInterface::class);
         $commandFacade->method('getTestDirectories')->willReturn(['C:\\p\\tests\\phel']);
 
-        $plan = new MutationPlanner($runFacade, $commandFacade, new GitChangedFiles())
+        $plan = new MutationPlanner($runFacade, $commandFacade, new GitChangedFiles(), new PathContainment(windows: true))
             ->plan(new MutateOptions(paths: [__DIR__ . '/missing']));
 
         self::assertSame(['app.util-test'], $plan->testNamespaces);

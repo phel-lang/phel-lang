@@ -86,7 +86,7 @@ final readonly class CacheClearer
                 continue;
             }
 
-            if (PathContainment::isUnder($protectedPath, $path)) {
+            if (new PathContainment()->isUnder($protectedPath, $path)) {
                 throw new InvalidArgumentException('Refusing to clear protected directory: ' . $dir);
             }
         }

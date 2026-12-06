@@ -33,12 +33,12 @@ final class NamespaceFileTracker
         self::$loadedFiles[$file] = true;
     }
 
-    public static function retainDirectory(string $directory): void
+    public static function retainDirectory(string $directory, PathContainment $paths = new PathContainment()): void
     {
         $root = realpath($directory) ?: $directory;
         self::$loadedFiles = array_filter(
             self::$loadedFiles,
-            static fn(string $file): bool => PathContainment::isUnder($file, $root),
+            static fn(string $file): bool => $paths->isUnder($file, $root),
             ARRAY_FILTER_USE_KEY,
         );
     }
