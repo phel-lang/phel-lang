@@ -15,6 +15,8 @@ use function mkdir;
 use function random_bytes;
 use function sys_get_temp_dir;
 
+use const PHP_OS_FAMILY;
+
 final class OpcacheFileCacheTest extends TestCase
 {
     use RemoveDirTrait;
@@ -58,6 +60,10 @@ final class OpcacheFileCacheTest extends TestCase
 
     public function test_detects_the_system_id_of_a_phar_entry(): void
     {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('the POSIX OPcache file cache layout planted here holds a colon, which a Windows directory name cannot');
+        }
+
         // A `phar:///x` source path contributes its own `phar:` segment, so the
         // top-level entry is the id with that suffix glued on.
         $this->plantBin(self::CURRENT_ID . 'phar:', '///opt/app/phel.phar/bin/phel');
@@ -78,6 +84,10 @@ final class OpcacheFileCacheTest extends TestCase
 
     public function test_foreign_entries_keep_the_current_id_and_its_phar_sibling(): void
     {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('the POSIX OPcache file cache layout planted here holds a colon, which a Windows directory name cannot');
+        }
+
         $this->plantBin(self::CURRENT_ID, '/opt/app/bin/phel');
         $this->plantBin(self::CURRENT_ID . 'phar:', '///opt/app/phel.phar/bin/phel');
         $this->plantBin(self::FOREIGN_ID, '/opt/app/bin/phel');

@@ -8,6 +8,11 @@ use Phel\Run\Domain\Init\PhelLauncher;
 use PhelTest\Support\Symlink;
 use PHPUnit\Framework\TestCase;
 
+use function escapeshellarg;
+
+use const DIRECTORY_SEPARATOR;
+use const PHP_OS_FAMILY;
+
 final class PhelLauncherTest extends TestCase
 {
     public function test_composer_install_runs_the_vendor_binary(): void
@@ -50,7 +55,7 @@ final class PhelLauncherTest extends TestCase
     public function test_a_path_with_spaces_is_quoted_for_the_shell(): void
     {
         self::assertSame(
-            "php '/my tools/phel.phar'",
+            'php ' . escapeshellarg('/my tools/phel.phar'),
             PhelLauncher::fromPharPath('/my tools/phel.phar')->command('/work/app'),
         );
     }
@@ -58,7 +63,7 @@ final class PhelLauncherTest extends TestCase
     public function test_a_relative_path_with_spaces_is_quoted_for_the_shell(): void
     {
         self::assertSame(
-            "php 'my tools/phel.phar'",
+            'php ' . escapeshellarg('my tools/phel.phar'),
             PhelLauncher::fromPharPath('/work/app/my tools/phel.phar')->command('/work/app'),
         );
     }
@@ -73,6 +78,10 @@ final class PhelLauncherTest extends TestCase
 
     public function test_a_phar_in_the_filesystem_root_keeps_a_single_slash(): void
     {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('a path without a drive letter resolves against the current drive on Windows');
+        }
+
         self::assertSame('php /phel.phar', PhelLauncher::fromPharPath('/phel.phar')->command('/work/app'));
     }
 
@@ -90,6 +99,10 @@ final class PhelLauncherTest extends TestCase
 
     public function test_a_phar_installed_on_the_path_runs_by_its_name(): void
     {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('is_executable() on Windows is true only for a Windows executable image, so the planted phel file never is');
+        }
+
         $bin = sys_get_temp_dir() . '/phel-launcher-bin-' . bin2hex(random_bytes(4));
         mkdir($bin);
         $bin = (string) realpath($bin);
@@ -111,6 +124,10 @@ final class PhelLauncherTest extends TestCase
 
     public function test_an_empty_path_entry_is_the_current_directory(): void
     {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('is_executable() on Windows is true only for a Windows executable image, so the planted phel file never is');
+        }
+
         $root = sys_get_temp_dir() . '/phel-launcher-empty-' . bin2hex(random_bytes(4));
         mkdir($root . '/bin', 0755, true);
         mkdir($root . '/app');
@@ -144,7 +161,7 @@ final class PhelLauncherTest extends TestCase
         chmod($bin . '/test', 0755);
 
         try {
-            self::assertSame('php ' . $bin . '/test', PhelLauncher::fromPharPath($bin . '/test', $bin)->command('/work/app'));
+            self::assertSame('php test', PhelLauncher::fromPharPath($bin . '/test', $bin)->command($bin));
         } finally {
             unlink($bin . '/test');
             rmdir($bin);
@@ -153,6 +170,10 @@ final class PhelLauncherTest extends TestCase
 
     public function test_an_earlier_path_entry_with_the_same_name_shadows_the_phar(): void
     {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('is_executable() on Windows is true only for a Windows executable image, so the planted phel file never is');
+        }
+
         $root = sys_get_temp_dir() . '/phel-launcher-shadow-' . bin2hex(random_bytes(4));
         mkdir($root . '/first', 0755, true);
         mkdir($root . '/second');
@@ -179,7 +200,7 @@ final class PhelLauncherTest extends TestCase
 
     public function test_a_project_reached_through_a_symlink_names_the_phar_relative_to_it(): void
     {
-        $real = sys_get_temp_dir() . '/phel-launcher-' . bin2hex(random_bytes(4));
+        $real = realpath(sys_get_temp_dir()) . '/phel-launcher-' . bin2hex(random_bytes(4));
         $link = $real . '-link';
         mkdir($real . '/tools', 0755, true);
         touch($real . '/tools/phel.phar');
