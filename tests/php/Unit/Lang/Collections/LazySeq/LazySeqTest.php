@@ -19,7 +19,10 @@ use PhelTest\Unit\Lang\Collections\ModuloHasher;
 use PhelTest\Unit\Lang\Collections\SimpleEqualizer;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use stdClass;
+use WeakReference;
 
+use function count;
 use function iterator_to_array;
 use function sprintf;
 
@@ -159,6 +162,30 @@ final class LazySeqTest extends TestCase
         self::assertNull($rest->getMeta());
     }
 
+    public function test_from_array_releases_the_elements_a_held_tail_has_passed(): void
+    {
+        $objects = [];
+        $refs = [];
+        for ($i = 0; $i < 1024; ++$i) {
+            $object = new stdClass();
+            $objects[] = $object;
+            $refs[] = WeakReference::create($object);
+        }
+
+        unset($object);
+        $seq = LazySeq::fromArray($this->hasher, $this->equalizer, $objects);
+        unset($objects);
+        for ($step = 0; $step < 960; ++$step) {
+            $seq = $seq?->cdr();
+        }
+
+        gc_collect_cycles();
+        $released = count(array_filter($refs, static fn(WeakReference $ref): bool => !$ref->get() instanceof stdClass));
+
+        self::assertSame(960, $released);
+        self::assertSame($refs[960]->get(), $seq?->first());
+    }
+
     public function test_from_array_captures_an_element_when_its_node_is_built(): void
     {
         $array = [1, 2, 3];
@@ -192,6 +219,10 @@ final class LazySeqTest extends TestCase
         $withHole = range(1, 100_000);
         unset($withHole[0]);
         yield 'hole' => [$withHole];
+
+        $deletedLeadingKey = [-1 => 0] + range(1, 100_000);
+        unset($deletedLeadingKey[-1]);
+        yield 'deleted leading key' => [$deletedLeadingKey];
     }
 
     public function test_creates_from_empty_array(): void

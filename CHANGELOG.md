@@ -113,7 +113,7 @@ PHP API:
 - A warm `phel run` or `phel test` skips rescanning source directories, and a file without `ns` no longer forces a full reread (about 2x faster). (#3699 #3629)
 - `case` with keyword statement arms dispatches about 6.5x faster. Literal arms still match big numbers and keywords read from cached data by value, at about 5% extra cost in keyword dispatch. (#3884)
 - Built code reuses core function values, and repeated arithmetic operands and methods on caught exceptions skip redundant type checks: a `for` that filters integers with `even?` takes about 9.5% less time. (#3885)
-- Walking a seq built with `LazySeq::fromArray` or `ChunkedSeq::fromArray` takes time in proportion to its length instead of its square. Walking 10,000 elements takes 14.4 ms instead of 120.9 ms with `LazySeq::fromArray`, and 3.2 ms instead of 5.4 ms with `ChunkedSeq::fromArray`. (#4077)
+- Walking a seq built with `LazySeq::fromArray` or `ChunkedSeq::fromArray` takes time in proportion to its length instead of its square. Walking 10,000 elements takes 14.4 ms instead of 120.9 ms with `LazySeq::fromArray`, and 3.2 ms instead of 5.4 ms with `ChunkedSeq::fromArray`. `ChunkedSeq::fromArray` also reads an array with string keys by position instead of giving `nil` with a warning. (#4077)
 
 ### Fixed
 

@@ -13,8 +13,11 @@ use PhelTest\Unit\Lang\Collections\ModuloHasher;
 use PhelTest\Unit\Lang\Collections\SimpleEqualizer;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use stdClass;
+use WeakReference;
 
 use function array_slice;
+use function count;
 
 final class ChunkedSeqTest extends TestCase
 {
@@ -169,6 +172,37 @@ final class ChunkedSeqTest extends TestCase
         $this->assertSame($array, $result);
     }
 
+    public function test_from_array_reads_an_array_with_string_keys_by_position(): void
+    {
+        $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, ['x' => 1, 7 => 2, 'y' => 3], 2);
+
+        $this->assertSame([1, 2, 3], $chunkedSeq->toArray());
+        $this->assertSame(1, $chunkedSeq->first());
+    }
+
+    /**
+     * @param positive-int $chunkSize
+     */
+    #[DataProvider('provideChunkSizes')]
+    public function test_from_array_releases_the_elements_a_held_tail_has_passed(int $chunkSize): void
+    {
+        [$seq, $released] = $this->walkObjects(
+            fn(array $objects): ?ChunkedSeq => ChunkedSeq::fromArray($this->hasher, $this->equalizer, $objects, $chunkSize),
+        );
+
+        $this->assertSame(960, $released);
+        $this->assertInstanceOf(LazySeqInterface::class, $seq);
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function provideChunkSizes(): iterable
+    {
+        yield 'chunk size 1' => [1];
+        yield 'chunk size 32' => [32];
+    }
+
     public function test_from_array_reads_an_array_with_gaps_by_position(): void
     {
         $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, [5 => 'a', 2 => 'b', 9 => 'c', 100 => 'd', 3 => 'e'], 2);
@@ -238,6 +272,10 @@ final class ChunkedSeqTest extends TestCase
         $withHole = range(1, 100_000);
         unset($withHole[0]);
         yield 'hole, chunk size 1' => [$withHole, 1];
+
+        $deletedLeadingKey = [-1 => 0] + range(1, 100_000);
+        unset($deletedLeadingKey[-1]);
+        yield 'deleted leading key, chunk size 1' => [$deletedLeadingKey, 1];
     }
 
     public function test_empty_array_returns_null(): void
@@ -581,6 +619,35 @@ final class ChunkedSeqTest extends TestCase
         }
 
         $this->assertSame(99_999, $conses[99_999]->first());
+    }
+
+    /**
+     * Builds a seq over 1,024 objects, drops the array, walks 960 steps and counts the objects freed.
+     *
+     * @param callable(list<object>): ?LazySeqInterface $build
+     *
+     * @return array{?LazySeqInterface, int}
+     */
+    private function walkObjects(callable $build): array
+    {
+        $objects = [];
+        $refs = [];
+        for ($i = 0; $i < 1024; ++$i) {
+            $object = new stdClass();
+            $objects[] = $object;
+            $refs[] = WeakReference::create($object);
+        }
+
+        unset($object);
+        $seq = $build($objects);
+        unset($objects);
+        for ($step = 0; $step < 960; ++$step) {
+            $seq = $seq?->cdr();
+        }
+
+        gc_collect_cycles();
+
+        return [$seq, count(array_filter($refs, static fn(WeakReference $ref): bool => !$ref->get() instanceof stdClass))];
     }
 
     private function largestPeakRisePerStep(?LazySeqInterface $seq): int

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Lang\Collections\LazySeq;
 
+use ArrayObject;
 use Closure;
 use Countable;
 use Exception;
@@ -402,8 +403,10 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
             return null;
         }
 
+        $list = array_values($array);
+
         /** @var self<TValue> $result */
-        $result = self::fromListAt($hasher, $equalizer, array_is_list($array) ? $array : array_values($array), 0, $meta);
+        $result = self::fromSlotsAt($hasher, $equalizer, new ArrayObject($list), count($list), 0, $meta);
 
         return $result;
     }
@@ -727,23 +730,24 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
     /**
      * @template TValue
      *
-     * @param list<TValue>                              $list
+     * @param ArrayObject<int, TValue>                  $slots
      * @param PersistentMapInterface<mixed, mixed>|null $meta
      *
      * @return self<TValue>|null
      */
-    private static function fromListAt(
+    private static function fromSlotsAt(
         HasherInterface $hasher,
         EqualizerInterface $equalizer,
-        array $list,
+        ArrayObject $slots,
+        int $size,
         int $offset,
         ?PersistentMapInterface $meta = null,
     ): ?self {
-        if ($offset >= count($list)) {
+        if ($offset >= $size) {
             return null;
         }
 
-        $value = $list[$offset];
+        $value = $slots[$offset];
 
         /** @var self<TValue> $result */
         $result = new self(
@@ -756,11 +760,13 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
                 new self(
                     $hasher,
                     $equalizer,
-                    static fn(): ?LazySeq => self::fromListAt($hasher, $equalizer, $list, $offset + 1),
+                    static fn(): ?LazySeq => self::fromSlotsAt($hasher, $equalizer, $slots, $size, $offset + 1),
                 ),
             ),
             $meta,
         );
+        // The node keeps the value and is built once, so a held tail need not keep this element alive.
+        unset($slots[$offset]);
 
         return $result;
     }

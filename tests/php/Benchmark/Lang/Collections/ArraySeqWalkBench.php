@@ -22,6 +22,9 @@ final class ArraySeqWalkBench
     /** @var list<int> */
     private array $values;
 
+    /** @var array<int, int> */
+    private array $valuesWithDeletedKey;
+
     private Hasher $hasher;
 
     private Equalizer $equalizer;
@@ -29,6 +32,8 @@ final class ArraySeqWalkBench
     public function setUp(): void
     {
         $this->values = range(1, self::SIZE);
+        $this->valuesWithDeletedKey = [-1 => 0] + $this->values;
+        unset($this->valuesWithDeletedKey[-1]);
         $this->hasher = new Hasher();
         $this->equalizer = new Equalizer();
     }
@@ -58,6 +63,21 @@ final class ArraySeqWalkBench
     public function bench_chunked_seq_from_array_walk(): void
     {
         $seq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, $this->values);
+        while ($seq !== null) {
+            $seq = $seq->cdr();
+        }
+    }
+
+    /**
+     * @BeforeMethods("setUp")
+     *
+     * @Revs(5)
+     *
+     * @Iterations(5)
+     */
+    public function bench_chunked_seq_from_array_with_deleted_key_walk(): void
+    {
+        $seq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, $this->valuesWithDeletedKey, 1);
         while ($seq !== null) {
             $seq = $seq->cdr();
         }

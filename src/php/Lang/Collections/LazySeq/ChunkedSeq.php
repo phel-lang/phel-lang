@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Lang\Collections\LazySeq;
 
+use ArrayObject;
 use Countable;
 use Generator;
 use IteratorAggregate;
@@ -20,7 +21,6 @@ use RuntimeException;
 use Throwable;
 use Traversable;
 
-use function array_slice;
 use function count;
 use function is_string;
 use function sprintf;
@@ -117,7 +117,9 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
             return null;
         }
 
-        return self::fromArrayAt($hasher, $equalizer, array_is_list($array) ? $array : array_slice($array, 0), 0, $chunkSize, $meta);
+        $list = array_values($array);
+
+        return self::fromSlotsAt($hasher, $equalizer, new ArrayObject($list), count($list), 0, $chunkSize, $meta);
     }
 
     public function isRealized(): bool
@@ -360,29 +362,40 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
     /**
      * @template TValue
      *
-     * @param array<int, TValue>                        $array
+     * @param ArrayObject<int, TValue>                  $slots
      * @param PersistentMapInterface<mixed, mixed>|null $meta
      *
      * @return ChunkedSeq<TValue>
      */
-    private static function fromArrayAt(
+    private static function fromSlotsAt(
         HasherInterface $hasher,
         EqualizerInterface $equalizer,
-        array $array,
+        ArrayObject $slots,
+        int $size,
         int $offset,
         int $chunkSize,
         ?PersistentMapInterface $meta = null,
     ): self {
-        $chunk = new Chunk(array_slice($array, $offset, $chunkSize));
-        $next = $offset + $chunkSize;
+        $end = min($offset + $chunkSize, $size);
+        $values = [];
+        for ($i = $offset; $i < $end; ++$i) {
+            $values[] = $slots[$i];
+        }
 
-        $thunk = $next >= count($array)
+        $thunk = $end >= $size
             ? null
             : new MemoizedThunk(
-                static fn(): ChunkedSeq => self::fromArrayAt($hasher, $equalizer, $array, $next, $chunkSize),
+                static fn(): ChunkedSeq => self::fromSlotsAt($hasher, $equalizer, $slots, $size, $end, $chunkSize),
             );
 
-        return new self($hasher, $equalizer, $chunk, $thunk, $meta);
+        /** @var ChunkedSeq<TValue> $seq each slot from $offset to $size holds a value until its chunk is built */
+        $seq = new self($hasher, $equalizer, new Chunk($values), $thunk, $meta);
+        // The chunk keeps the values and is built once, so a held tail need not keep these elements alive.
+        for ($i = $offset; $i < $end; ++$i) {
+            unset($slots[$i]);
+        }
+
+        return $seq;
     }
 
     /**
