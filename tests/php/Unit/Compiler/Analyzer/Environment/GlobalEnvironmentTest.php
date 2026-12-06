@@ -879,7 +879,7 @@ final class GlobalEnvironmentTest extends TestCase
         $env->leaveAnalysisMode();
         $env->addPhpClass('app', Symbol::create('box'));
 
-        $this->expectNotToPerformAssertions();
+        self::assertEquals([Symbol::create('point'), Symbol::create('box')], $env->getPhpClasses('app'));
     }
 
     public function test_an_ns_form_clears_the_claimed_php_classes_of_its_namespace(): void

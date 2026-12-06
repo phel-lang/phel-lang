@@ -269,9 +269,10 @@ final class InvokeSymbolTest extends TestCase
             '2arg',
         ]);
 
-        new InvokeSymbol($this->analyzer)->analyze($list, NodeEnvironment::empty());
+        $node = new InvokeSymbol($this->analyzer)->analyze($list, NodeEnvironment::empty());
 
-        $this->expectNotToPerformAssertions();
+        self::assertInstanceOf(CallNode::class, $node);
+        self::assertCount(2, $node->getArguments());
     }
 
     public function test_invoke_without_arguments(): void
