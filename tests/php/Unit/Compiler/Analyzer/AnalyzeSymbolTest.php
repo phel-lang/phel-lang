@@ -112,7 +112,7 @@ final class AnalyzeSymbolTest extends TestCase
     {
         $env = NodeEnvironment::empty()->withLocals([Symbol::create('a')]);
         self::assertEquals(
-            new LocalVarNode($env, Symbol::create('a')),
+            new LocalVarNode($env, Symbol::create('a'), null, Symbol::create('a')),
             $this->symbolAnalyzer->analyze(Symbol::create('a'), $env),
         );
     }
@@ -163,7 +163,7 @@ final class AnalyzeSymbolTest extends TestCase
 
         $env = NodeEnvironment::empty()->withLocals([Symbol::create('a')]);
         self::assertEquals(
-            new LocalVarNode($env, Symbol::create('a')),
+            new LocalVarNode($env, Symbol::create('a'), null, Symbol::create('a')),
             $symbolAnalyzer->analyze(Symbol::create('a'), $env),
         );
     }

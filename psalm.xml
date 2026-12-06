@@ -154,5 +154,11 @@
                 <file name="src/php/Run/Application/Test/Coverage/HtmlCoverageRenderer.php" />
             </errorLevel>
         </WeakHash>
+        <!-- `__unserialize` runs after an element's own `__wakeup`, which may read the list. -->
+        <DeprecatedSyntax>
+            <errorLevel type="suppress">
+                <file name="src/php/Lang/Collections/LinkedList/ReleaseAnchorList.php" />
+            </errorLevel>
+        </DeprecatedSyntax>
     </issueHandlers>
 </psalm>

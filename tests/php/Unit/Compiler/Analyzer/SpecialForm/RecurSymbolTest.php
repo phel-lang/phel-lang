@@ -138,6 +138,8 @@ final class RecurSymbolTest extends TestCase
                                 new LocalVarNode(
                                     $fnEnv->withExpressionContext()->withDisallowRecurFrame()->withDisallowRecurFrame(),
                                     Symbol::create('x'),
+                                    null,
+                                    Symbol::create('x'),
                                 ),
                                 new LiteralNode(
                                     $fnEnv->withExpressionContext()->withDisallowRecurFrame()->withDisallowRecurFrame(),
@@ -145,7 +147,7 @@ final class RecurSymbolTest extends TestCase
                                 ),
                             ],
                         ),
-                        new LocalVarNode($fnEnv->withReturnContext(), Symbol::create('x')),
+                        new LocalVarNode($fnEnv->withReturnContext(), Symbol::create('x'), null, Symbol::create('x')),
                         new RecurNode(
                             $fnEnv->withReturnContext(),
                             $activeRecurFrame,
@@ -159,6 +161,8 @@ final class RecurSymbolTest extends TestCase
                                     [
                                         new LocalVarNode(
                                             $fnEnv->withExpressionContext()->withDisallowRecurFrame()->withDisallowRecurFrame(),
+                                            Symbol::create('x'),
+                                            null,
                                             Symbol::create('x'),
                                         ),
                                         new LiteralNode(
