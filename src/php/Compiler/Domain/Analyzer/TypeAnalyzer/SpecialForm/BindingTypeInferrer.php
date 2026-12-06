@@ -19,6 +19,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\PhpClassNameNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpNewNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\RecurNode;
+use Phel\Compiler\Domain\Analyzer\Ast\Reference\LocalVarReferences;
 use Phel\Compiler\Domain\Analyzer\Ast\SetNode;
 use Phel\Compiler\Domain\Analyzer\Ast\VectorNode;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\LiteralArithmeticFolder;
@@ -180,6 +181,8 @@ final class BindingTypeInferrer
 
     private ?string $selfName = null;
 
+    private bool $constructorTypes = true;
+
     /**
      * Graft inferred tags onto a `let`'s bindings. Processed in order so a
      * later binding's init can read an earlier sibling's freshly grafted tag.
@@ -192,19 +195,46 @@ final class BindingTypeInferrer
      * {@see self::graftLoopBindings}, whose bindings need the `recur` fixpoint
      * and so cannot be typed until the body exists.
      *
-     * A name in `$refNames` is passed to `php/ref` in the binding's scope, so
-     * PHP may replace its value with one of any type: it keeps only a tag the
-     * user wrote.
+     * A type that comes from `new` waits for
+     * {@see self::graftLetConstructorTypes}: only the body shows whether PHP
+     * can overwrite the object.
      *
-     * @param list<BindingNode>   $bindings
-     * @param array<string, true> $refNames
+     * @param list<BindingNode> $bindings
      */
-    public function graftLetBindings(array $bindings, string $boundTo = '', array $refNames = []): void
+    public function graftLetBindings(array $bindings, string $boundTo = ''): void
     {
         [$this->selfNamespace, $this->selfName] = $this->splitBoundTo($boundTo);
-        foreach ($bindings as $binding) {
-            $inferred = isset($refNames[$binding->getSymbol()->getName()]) ? null : $this->typeOf($binding->getInitExpr());
-            $this->graftBinding($binding, $inferred);
+        $this->constructorTypes = false;
+        try {
+            foreach ($bindings as $binding) {
+                $this->graftBinding($binding, $this->typeOf($binding->getInitExpr()));
+            }
+        } finally {
+            $this->constructorTypes = true;
+        }
+    }
+
+    /**
+     * Tag a `let` binding that {@see self::graftLetBindings} left untagged
+     * with the class it gets from `new`, when no later init and nothing in
+     * the analyzed body can overwrite it (`php/ref`, a bare argument to a
+     * PHP function or an unknown callee, evaluated collection metadata).
+     * References built during body analysis read the published type.
+     *
+     * @param list<BindingNode> $bindings
+     */
+    public function graftLetConstructorTypes(array $bindings, AbstractNode $body, string $boundTo = ''): void
+    {
+        [$this->selfNamespace, $this->selfName] = $this->splitBoundTo($boundTo);
+        foreach ($bindings as $i => $binding) {
+            if (TagResolver::fromMeta($binding->getSymbol()->getMeta()) !== null) {
+                continue;
+            }
+
+            $type = $this->typeOf($binding->getInitExpr());
+            if ($type !== null && !$this->mayBeOverwritten($binding, $bindings, $i, $body)) {
+                $this->graftBinding($binding, $type);
+            }
         }
     }
 
@@ -219,10 +249,9 @@ final class BindingTypeInferrer
      * there. The copied symbol replaces the binding's symbol for emission; an
      * environment fact publishes the type to already-built local references.
      *
-     * @param list<BindingNode>   $bindings
-     * @param array<string, true> $refNames as {@see self::graftLetBindings}
+     * @param list<BindingNode> $bindings
      */
-    public function graftLoopBindings(array $bindings, AbstractNode $body, string $boundTo = '', array $refNames = []): void
+    public function graftLoopBindings(array $bindings, AbstractNode $body, string $boundTo = ''): void
     {
         [$this->selfNamespace, $this->selfName] = $this->splitBoundTo($boundTo);
 
@@ -231,9 +260,8 @@ final class BindingTypeInferrer
         // binding itself, e.g. `(recur (+ i 1))`) types against the loop's own
         // bindings — the fixpoint order the return-type inferrer also relies on.
         $seeded = [];
-        foreach ($bindings as $binding) {
-            $type = $this->declaredTag($binding->getSymbol())
-                ?? (isset($refNames[$binding->getSymbol()->getName()]) ? null : $this->typeOf($binding->getInitExpr()));
+        foreach ($bindings as $i => $binding) {
+            $type = $this->declaredTag($binding->getSymbol()) ?? $this->loopInitType($binding, $bindings, $i, $body);
             if ($type !== null) {
                 $seeded[$binding->getShadow()->getName()] = $type;
             }
@@ -396,7 +424,7 @@ final class BindingTypeInferrer
         }
 
         if ($node instanceof PhpNewNode) {
-            return $this->newType($node);
+            return $this->constructorTypes ? $this->newType($node) : null;
         }
 
         // Control-flow inits. `(let [n (if c 1 2)] ...)` left `n` untagged, so
@@ -522,6 +550,41 @@ final class BindingTypeInferrer
 
         $tag = TagResolver::fromMeta($fn->getMeta());
         return $this->isBindableReturnTag($tag) ? $tag : null;
+    }
+
+    /**
+     * @param list<BindingNode> $bindings
+     */
+    private function loopInitType(BindingNode $binding, array $bindings, int $index, AbstractNode $body): ?string
+    {
+        $this->constructorTypes = false;
+        try {
+            $plain = $this->typeOf($binding->getInitExpr());
+        } finally {
+            $this->constructorTypes = true;
+        }
+
+        $type = $this->typeOf($binding->getInitExpr());
+        if ($type === $plain || $this->mayBeOverwritten($binding, $bindings, $index, $body)) {
+            return $plain;
+        }
+
+        return $type;
+    }
+
+    /**
+     * @param list<BindingNode> $bindings
+     */
+    private function mayBeOverwritten(BindingNode $binding, array $bindings, int $index, AbstractNode $body): bool
+    {
+        $shadow = $binding->getShadow();
+        for ($i = $index + 1, $n = count($bindings); $i < $n; ++$i) {
+            if (LocalVarReferences::mayBeMutated($bindings[$i]->getInitExpr(), $shadow)) {
+                return true;
+            }
+        }
+
+        return LocalVarReferences::mayBeMutated($body, $shadow);
     }
 
     /**

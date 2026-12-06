@@ -13,6 +13,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpClassNameNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpNewNode;
+use Phel\Compiler\Domain\Analyzer\Ast\PhpRefNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\RecurFrame;
 use Phel\Compiler\Domain\Analyzer\Ast\RecurNode;
@@ -288,14 +289,18 @@ final class BindingTypeInferrerTest extends TestCase
         self::assertNull($this->tagOf($binding->getShadow()));
     }
 
-    public function test_new_of_a_class_name_types_the_binding_as_the_rooted_class(): void
+    public function test_new_types_the_binding_as_the_rooted_class_only_after_the_body(): void
     {
         $phelClass = $this->letBinding('acc', $this->newOf(Symbol::create('\\' . Volatile::class)));
         $rooted = $this->letBinding('obj', $this->newOf(Symbol::create('\\ArrayObject')));
         $bare = $this->letBinding('std', $this->newOf(Symbol::create('stdClass')));
+        $bindings = [$phelClass, $rooted, $bare];
+        $inferrer = new BindingTypeInferrer();
 
-        new BindingTypeInferrer()->graftLetBindings([$phelClass, $rooted, $bare]);
+        $inferrer->graftLetBindings($bindings);
+        self::assertNull($this->tagOf($phelClass->getSymbol()));
 
+        $inferrer->graftLetConstructorTypes($bindings, new LiteralNode($this->env, null));
         self::assertSame('\\' . Volatile::class, $this->tagOf($phelClass->getSymbol()));
         self::assertSame('\\' . Volatile::class, $this->tagOf($phelClass->getShadow()));
         self::assertSame('\\ArrayObject', $this->tagOf($rooted->getSymbol()));
@@ -307,7 +312,7 @@ final class BindingTypeInferrerTest extends TestCase
         $computed = $this->letBinding('x', new PhpNewNode($this->env, new LocalVarNode($this->env, Symbol::create('cls')), []));
         $static = $this->letBinding('y', $this->newOf(Symbol::create('static')));
 
-        new BindingTypeInferrer()->graftLetBindings([$computed, $static]);
+        new BindingTypeInferrer()->graftLetConstructorTypes([$computed, $static], new LiteralNode($this->env, null));
 
         self::assertNull($this->tagOf($computed->getSymbol()));
         self::assertNull($this->tagOf($static->getSymbol()));
@@ -321,8 +326,10 @@ final class BindingTypeInferrerTest extends TestCase
             Symbol::gen('acc_'),
             $this->newOf(Symbol::create('\\ArrayObject')),
         );
+        $inferrer = new BindingTypeInferrer();
 
-        new BindingTypeInferrer()->graftLetBindings([$binding]);
+        $inferrer->graftLetBindings([$binding]);
+        $inferrer->graftLetConstructorTypes([$binding], new LiteralNode($this->env, null));
 
         self::assertSame('object', $this->tagOf($binding->getSymbol()));
     }
@@ -343,32 +350,40 @@ final class BindingTypeInferrerTest extends TestCase
         self::assertNull($this->tagOf($disagreeing->getSymbol()));
     }
 
-    public function test_a_name_passed_to_php_ref_keeps_only_a_user_written_tag(): void
+    public function test_new_binding_the_body_may_overwrite_stays_untagged(): void
     {
-        $inferred = $this->letBinding('o', $this->newOf(Symbol::create('\\ArrayObject')));
-        $written = new BindingNode(
-            $this->env,
-            Symbol::create('p')->withMeta(Phel::map(Keyword::create('tag'), Symbol::create('object'))),
-            Symbol::gen('p_'),
-            $this->newOf(Symbol::create('\\ArrayObject')),
-        );
-        $other = $this->letBinding('q', $this->newOf(Symbol::create('\\ArrayObject')));
+        $overwritten = $this->letBinding('o', $this->newOf(Symbol::create('\\ArrayObject')));
+        $kept = $this->letBinding('q', $this->newOf(Symbol::create('\\ArrayObject')));
+        $body = $this->refTo($overwritten);
 
-        new BindingTypeInferrer()->graftLetBindings([$inferred, $written, $other], '', ['o' => true, 'p' => true]);
+        new BindingTypeInferrer()->graftLetConstructorTypes([$overwritten, $kept], $body);
 
-        self::assertNull($this->tagOf($inferred->getSymbol()));
-        self::assertSame('object', $this->tagOf($written->getSymbol()));
-        self::assertSame('\\ArrayObject', $this->tagOf($other->getSymbol()));
+        self::assertNull($this->tagOf($overwritten->getSymbol()));
+        self::assertSame('\\ArrayObject', $this->tagOf($kept->getSymbol()));
     }
 
-    public function test_a_loop_name_passed_to_php_ref_stays_untagged(): void
+    public function test_new_binding_a_later_init_may_overwrite_stays_untagged(): void
+    {
+        $overwritten = $this->letBinding('o', $this->newOf(Symbol::create('\\ArrayObject')));
+        $later = $this->letBinding('r', $this->refTo($overwritten));
+
+        new BindingTypeInferrer()->graftLetConstructorTypes([$overwritten, $later], new LiteralNode($this->env, null));
+
+        self::assertNull($this->tagOf($overwritten->getSymbol()));
+    }
+
+    public function test_loop_new_binding_the_body_may_overwrite_stays_untagged(): void
     {
         $binding = $this->letBinding('o', $this->newOf(Symbol::create('\\ArrayObject')));
-        $body = new LiteralNode($this->env, null);
 
-        new BindingTypeInferrer()->graftLoopBindings([$binding], $body, '', ['o' => true]);
+        new BindingTypeInferrer()->graftLoopBindings([$binding], $this->refTo($binding));
 
         self::assertNull($this->tagOf($binding->getSymbol()));
+    }
+
+    private function refTo(BindingNode $binding): PhpRefNode
+    {
+        return new PhpRefNode($this->env, new LocalVarNode($this->env, $binding->getShadow()));
     }
 
     private function newOf(Symbol $class): PhpNewNode

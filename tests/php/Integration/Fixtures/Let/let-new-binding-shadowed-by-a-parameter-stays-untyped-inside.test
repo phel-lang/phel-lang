@@ -1,12 +1,14 @@
 --PHEL--
-(fn [cls]
-  (let [o (new Phel.Lang.Volatile 1)]
-    ((fn [o] (.deref o)) cls)))
+(fn []
+  (let [o (new Phel.Lang.Volatile 1)
+        f (fn [o] (.deref o))]
+    [(.deref o) f]))
 --PHP--
-(function($cls) {
+(function(): \Phel\Lang\Collections\Vector\PersistentVectorInterface {
   /** @var \Phel\Lang\Volatile $o_1 */
   $o_1 = (new \Phel\Lang\Volatile(1));
-  return ((function($o) {
+  $f_2 = (function($o) {
     return (is_string($o) ? $o::deref() : $o->deref());
-  }))($cls);
+  });
+  return \Phel::vector([($o_1->deref()), $f_2]);
 });
