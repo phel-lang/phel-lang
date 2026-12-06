@@ -285,6 +285,14 @@ final class StructTest extends TestCase
         self::assertSame(5, $s->ok_QMARK_);
     }
 
+    public function test_set_mutable_field_writes_a_mutable_property_that_is_not_a_field(): void
+    {
+        $s = new MutableOnlyFieldStruct(1);
+
+        self::assertSame(2, $s->setMutableField('revision', 2));
+        self::assertSame(2, $s->revision());
+    }
+
     public function test_two_struct_classes_keep_their_own_fields(): void
     {
         $munged = new MungedFieldStruct(1, 2, 3);

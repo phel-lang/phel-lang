@@ -200,7 +200,7 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
             throw new InvalidArgumentException(sprintf('Field %s of %s is not mutable', $field, static::class));
         }
 
-        $this->{$this->encodedFields()[$field]} = $value;
+        $this->{$this->encodedFields()[$field] ?? $this->sharedEncoder()->encode($field)} = $value;
         $this->forgetHash();
 
         return $value;
