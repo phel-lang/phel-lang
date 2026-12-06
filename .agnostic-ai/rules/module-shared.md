@@ -58,6 +58,7 @@ Leaf contract layer: facade interfaces, constants, cross-module value objects, p
 | `Lint/LintRuleExplainerInterface` | lets Run's `phel explain` use Lint's catalog (Lint already depends on Run) |
 | `DeprecationResolver` | shared by Api's `SymbolExtractor` and Lint's `discouraged-var`. The compiler's `DeprecatedDefinitionWarner` keeps its own reading on purpose: it warns on any truthy value |
 | `PathContainment` | the one "is this file under this directory" check (`isUnder()`, `relativeTo()`; `comparable()` normalises a path once for a caller that compares it against many prefixes, such as `ExcludedScanPaths` on the scan hot path). String only: callers resolve real paths first. The platform is a constructor argument (default: the running OS), so a site can take it injected and test Windows paths on every OS. Windows reads `\` as a separator, folds ASCII case and drops `\\?\`; elsewhere `\` is part of a file name. A bare `str_starts_with($file, $root . '/')` misses every Windows path |
+| `SymbolicLink` | `remove()` deletes a link and never its target; a path that is not a link is left alone. Windows removes a link to a directory with `rmdir()` only, so a bare `unlink()` leaves it behind there |
 
 ## Subdirectory rules
 

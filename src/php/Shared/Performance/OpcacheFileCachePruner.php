@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Shared\Performance;
 
 use FilesystemIterator;
+use Phel\Shared\SymbolicLink;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
@@ -114,14 +115,22 @@ final readonly class OpcacheFileCachePruner
 
     private function remove(string $path): void
     {
-        if (is_link($path) || !is_dir($path)) {
+        if (is_link($path)) {
+            SymbolicLink::remove($path);
+
+            return;
+        }
+
+        if (!is_dir($path)) {
             @unlink($path);
 
             return;
         }
 
         foreach ($this->walk($path) as $file) {
-            if ($file->isDir() && !$file->isLink()) {
+            if ($file->isLink()) {
+                SymbolicLink::remove($file->getPathname());
+            } elseif ($file->isDir()) {
                 @rmdir($file->getPathname());
             } else {
                 @unlink($file->getPathname());
