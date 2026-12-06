@@ -552,8 +552,12 @@ final class PersistentListReleaseTest extends TestCase
                 $found = [];
                 for ($cell = $list; $cell instanceof PersistentList; $cell = $cell->rest()) {
                     if ($cell instanceof ReleaseAnchorList) {
-                        $value = $link->getValue($cell);
-                        $found[] = $value === null ? 'none' : ($value === $nextAnchorOnRest($cell) ? 'next' : 'other');
+                        $held = iterator_to_array($link->getValue($cell), false);
+                        $found[] = match (true) {
+                            $held === [] => 'none',
+                            $held === [$nextAnchorOnRest($cell)] => 'next',
+                            default => 'other',
+                        };
                     }
                 }
                 return $found;
@@ -585,6 +589,51 @@ final class PersistentListReleaseTest extends TestCase
             "survivor next next next none\nwithMeta none next next none\ncons none\nfresh none none none none\n",
             $process->stdout,
         );
+    }
+
+    public function test_a_list_that_survived_a_collection_still_finds_its_key_in_sorted_collections(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-r', <<<'PHP'
+            require $argv[1];
+            final class Saved
+            {
+                public static $list;
+            }
+            final class Reader
+            {
+                public $self;
+                public $list;
+                public function __destruct()
+                {
+                    Saved::$list = $this->list;
+                }
+            }
+            $rescue = static function ($list) {
+                $reader = new Reader();
+                $reader->self = $reader;
+                $reader->list = $list;
+                $list = null;
+                $reader = null;
+                gc_collect_cycles();
+                $saved = Saved::$list;
+                Saved::$list = null;
+                return $saved;
+            };
+            $rescued = $rescue(\Phel::list(range(1, 2048)));
+            $twice = $rescue($rescue(\Phel::list(range(1, 3000))));
+            $map = \Phel::sortedMap($rescued, 'v');
+            $set = \Phel::sortedSet([$rescued]);
+            $fresh = \Phel::list(range(1, 2048));
+            echo 'map ', $map->find($fresh), ' ', count($map->put($fresh, 'w')), "\n";
+            echo 'set ', var_export($set->contains($fresh), true), ' ', count($set->add($fresh)), "\n";
+            echo 'php ', $rescued <=> $fresh, ' ', var_export($rescued == $fresh, true), "\n";
+            echo 'twice ', var_export($twice == \Phel::list(range(1, 3000)), true), "\n";
+            $back = unserialize(serialize($rescued));
+            echo 'serialized ', var_export($back == $fresh, true), ' ', var_export($back->equals($fresh), true), ' ', count($back), "\n";
+            PHP, $this->autoloadPath()]);
+
+        self::assertSame(0, $process->exitCode, $process->stderr);
+        self::assertSame("map v 1\nset true 1\nphp 0 true\ntwice true\nserialized true true 2048\n", $process->stdout);
     }
 
     public function test_a_million_cell_list_in_a_garbage_cycle_through_its_own_element_is_freed(): void

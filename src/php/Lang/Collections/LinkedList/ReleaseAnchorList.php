@@ -9,6 +9,7 @@ use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\ReleaseErrors;
 use Phel\Lang\EqualizerInterface;
 use Phel\Lang\HasherInterface;
+use SplDoublyLinkedList;
 use Throwable;
 
 use function array_pop;
@@ -72,15 +73,19 @@ final class ReleaseAnchorList extends PersistentList
 
     private static bool $shuttingDown = false;
 
+    /** @var SplDoublyLinkedList<self<mixed>>|null */
+    private static ?SplDoublyLinkedList $noLink = null;
+
     // After the inherited `rest`: PHP frees properties in declaration order, so `rest` stops at the anchor this holds.
     /**
-     * Shows in `clone`, `var_dump`, `serialize` and PHP `==` on a list that survived a
-     * collection; Phel `=`, `hash` and `count` do not read it.
+     * The next anchor below, once a collection ran this destructor. PHP `==` and `<=>` skip
+     * what an SPL list holds, so a collected list still compares equal to a fresh one;
+     * `clone`, `var_dump` and `serialize` show it. Phel `=`, `hash` and `count` never read it.
      *
-     * @var self<mixed>|null
+     * @var SplDoublyLinkedList<self<mixed>>|null
      */
     // @phpstan-ignore property.onlyWritten (only held, so the engine frees the tail anchor by anchor)
-    private ?self $nextAnchor = null;
+    private ?SplDoublyLinkedList $nextAnchor = null;
 
     public function __destruct()
     {
@@ -99,7 +104,13 @@ final class ReleaseAnchorList extends PersistentList
                 $cell = $cell->rest();
             }
 
-            $this->nextAnchor = $cell instanceof self ? $cell : null;
+            if ($cell instanceof self) {
+                /** @var SplDoublyLinkedList<self<mixed>> $link */
+                $link = new SplDoublyLinkedList();
+                $link->push($cell);
+                $this->nextAnchor = $link;
+            }
+
             return;
         }
 
@@ -149,6 +160,7 @@ final class ReleaseAnchorList extends PersistentList
         }
 
         $anchor = new self($hasher, $equalizer, $meta, $first, $rest, $count, $isList);
+        $anchor->nextAnchor = self::noLink();
 
         // Tails left by a dropped fiber wait for a drain: building a long list is a cheap
         // point to run one. Its errors wait for the next release, so they never cost this
@@ -161,6 +173,27 @@ final class ReleaseAnchorList extends PersistentList
         }
 
         return $anchor;
+    }
+
+    /**
+     * @psalm-suppress MethodSignatureMismatch the one subclass `@final` on PersistentList allows
+     */
+    public function withMeta(?PersistentMapInterface $meta): static
+    {
+        $copy = parent::withMeta($meta);
+        $copy->nextAnchor = self::noLink();
+
+        return $copy;
+    }
+
+    /**
+     * Shared by every unlinked anchor: a null would compare unequal to a link.
+     *
+     * @return SplDoublyLinkedList<self<mixed>>
+     */
+    private static function noLink(): SplDoublyLinkedList
+    {
+        return self::$noLink ??= new SplDoublyLinkedList();
     }
 
     private static function isDrainingHere(): bool
