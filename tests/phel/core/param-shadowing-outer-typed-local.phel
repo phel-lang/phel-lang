@@ -67,3 +67,9 @@
 (deftest test-numeric-tag-on-a-rest-param-does-not-type-the-rest-vector
   (let [xs []]
     (is (= true ((fn [& ^int xs] (empty? xs)))))))
+
+(defmacro- counter-reading-through-identity [x]
+  (list 'let [x [1 2]] (list 'fn [x] (list 'count (list 'identity x)))))
+
+(deftest test-inlined-read-sharing-a-symbol-with-an-outer-local-in-a-macro-stays-untyped
+  (is (= 3 ((counter-reading-through-identity o) (php-indexed-array 1 2 3)))))

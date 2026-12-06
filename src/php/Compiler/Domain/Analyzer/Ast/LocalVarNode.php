@@ -29,6 +29,11 @@ final class LocalVarNode extends AbstractNode
         return $this->name;
     }
 
+    public function getDeclaration(): ?Symbol
+    {
+        return $this->declaration;
+    }
+
     /**
      * Inferred type for this reference, derived from the binding's `:tag`
      * meta (set by `defn` param tags, `let` / `loop` `^Type` annotations,

@@ -219,14 +219,18 @@ final class NodeEnvironment implements NodeEnvironmentInterface
         $name = $local->getName();
 
         // As `withMergedLocals`: a rebinding keeps the name's position and
-        // holds the new symbol.
-        if (isset($this->localsByName[$name])) {
-            $result->locals[array_search($this->localsByName[$name], $this->locals, true)] = $local;
-        } else {
-            $result->locals[] = $local;
-        }
+        // holds the new symbol. `let` merges its bindings first, so the usual
+        // case finds the symbol installed and skips the search.
+        $installed = $this->localsByName[$name] ?? null;
+        if ($installed !== $local) {
+            if ($installed instanceof Symbol) {
+                $result->locals[array_search($installed, $this->locals, true)] = $local;
+            } else {
+                $result->locals[] = $local;
+            }
 
-        $result->localsByName[$name] = $local;
+            $result->localsByName[$name] = $local;
+        }
 
         // The forward map is last-wins for a repeated name: `withMergedLocals`
         // drops the current shadow (`withoutShadowedLocals`) and

@@ -670,7 +670,7 @@ final readonly class CallInliner
     {
         if (!$ctx->inBody) {
             // Caller-scope local inside an argument subtree: keep it.
-            return new LocalVarNode($ctx->targetEnv(), $node->getName(), $ctx->loc);
+            return new LocalVarNode($ctx->targetEnv(), $node->getName(), $ctx->loc, $node->getDeclaration());
         }
 
         $name = $node->getName()->getName();
