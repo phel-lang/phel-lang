@@ -12,6 +12,8 @@ use PHPUnit\Framework\TestCase;
 
 use function function_exists;
 
+use const PHP_OS_FAMILY;
+
 final class TempDirFinderTest extends TestCase
 {
     #[RunInSeparateProcess]
@@ -38,6 +40,10 @@ final class TempDirFinderTest extends TestCase
     #[RunInSeparateProcess]
     public function test_makes_dir_writable_for_its_owner_when_possible(): void
     {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('Windows has no POSIX mode bits');
+        }
+
         $dir = sys_get_temp_dir() . '/phel-unwritable-' . uniqid('', true);
         mkdir($dir);
         chmod($dir, 0555);
@@ -59,6 +65,10 @@ final class TempDirFinderTest extends TestCase
     #[RunInSeparateProcess]
     public function test_creates_a_missing_dir_for_its_owner_only(): void
     {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('Windows has no POSIX mode bits');
+        }
+
         $root = sys_get_temp_dir() . '/phel-new-' . uniqid('', true);
         $dir = $root . '/tmp';
 
@@ -75,6 +85,10 @@ final class TempDirFinderTest extends TestCase
     #[RunInSeparateProcess]
     public function test_tightens_a_world_writable_dir_it_owns(): void
     {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('Windows has no POSIX mode bits');
+        }
+
         $dir = sys_get_temp_dir() . '/phel-open-' . uniqid('', true);
         mkdir($dir);
         chmod($dir, 0o777);

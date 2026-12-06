@@ -79,6 +79,22 @@ final class CoverageAggregatorTest extends TestCase
         self::assertSame([], $report->files());
     }
 
+    public function test_excludes_a_sibling_directory_sharing_the_project_dir_prefix(): void
+    {
+        mkdir($this->projectDir . '/src-extra');
+        $extraPhel = $this->projectDir . '/src-extra/extra.phel';
+        file_put_contents($extraPhel, "(ns extra)\n");
+        $commandFacade = $this->commandFacade([
+            '/cache/extra.php' => ['filename' => $extraPhel, 'lines' => [5 => 1]],
+        ]);
+
+        $report = new CoverageAggregator($commandFacade, [$this->projectDir . '/src'], 'pcov')->aggregate([
+            '/cache/extra.php' => [5 => 1],
+        ]);
+
+        self::assertSame([], $report->files());
+    }
+
     public function test_skips_files_without_a_source_map(): void
     {
         $commandFacade = $this->commandFacade([

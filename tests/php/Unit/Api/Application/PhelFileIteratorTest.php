@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Api\Application;
 
 use Phel\Api\Application\PhelFileIterator;
+use Phel\Shared\PathContainment;
+use PhelTest\Support\Paths;
+use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
 
-use function sprintf;
 use function sys_get_temp_dir;
 use function uniqid;
 
@@ -19,11 +21,13 @@ use function uniqid;
  */
 final class PhelFileIteratorTest extends TestCase
 {
+    use RemoveDirTrait;
+
     private string $root = '';
 
     protected function setUp(): void
     {
-        $this->root = sys_get_temp_dir() . '/phel-file-iterator-' . uniqid();
+        $this->root = Paths::native(sys_get_temp_dir() . '/phel-file-iterator-' . uniqid());
 
         foreach (['src', 'out/src', 'vendor/phel-lang/src', 'nested/deep'] as $dir) {
             mkdir($this->root . '/' . $dir, 0777, true);
@@ -42,11 +46,8 @@ final class PhelFileIteratorTest extends TestCase
 
     protected function tearDown(): void
     {
-        // Derived from the property, asserted non-empty and under the system
-        // temp directory before anything is removed.
-        self::assertNotSame('', $this->root);
-        self::assertStringStartsWith(sys_get_temp_dir(), $this->root);
-        exec(sprintf('rm -rf %s', escapeshellarg($this->root)));
+        self::assertStringStartsWith(Paths::native(sys_get_temp_dir()), $this->root);
+        $this->removeDir($this->root);
     }
 
     public function test_it_yields_every_phel_file_when_nothing_is_excluded(): void
@@ -99,16 +100,28 @@ final class PhelFileIteratorTest extends TestCase
         self::assertNotContains('/out/src/app.phel', $files);
     }
 
+    public function test_windows_skips_a_subtree_written_with_backslashes_but_not_its_sibling(): void
+    {
+        mkdir($this->root . '/output', 0777, true);
+        file_put_contents($this->root . '/output/keep.phel', '(ns x)');
+
+        $files = $this->relativeFiles([$this->root . '\\out\\'], new PathContainment(windows: true));
+
+        self::assertNotContains('/out/src/app.phel', $files);
+        self::assertContains('/output/keep.phel', $files);
+        self::assertContains('/src/app.phel', $files);
+    }
+
     /**
      * @param list<string> $excluded
      *
      * @return list<string>
      */
-    private function relativeFiles(array $excluded): array
+    private function relativeFiles(array $excluded, PathContainment $paths = new PathContainment()): array
     {
         $files = [];
-        foreach (PhelFileIterator::iterate($this->root, $excluded) as $file) {
-            $files[] = str_replace($this->root, '', $file);
+        foreach (PhelFileIterator::iterate($this->root, $excluded, $paths) as $file) {
+            $files[] = Paths::slashes(str_replace($this->root, '', $file));
         }
 
         sort($files);

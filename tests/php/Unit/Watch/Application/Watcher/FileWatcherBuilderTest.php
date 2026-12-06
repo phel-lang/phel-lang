@@ -123,8 +123,9 @@ final class FileWatcherBuilderTest extends TestCase
 
     /**
      * Replaces PATH with a throwaway directory holding only the named stub
-     * binaries, so backend probing (`command -v <binary>`) sees exactly the
-     * environment the test describes instead of whatever the host has installed.
+     * binaries, so backend probing sees exactly the environment the test
+     * describes instead of whatever the host has installed. Windows finds a
+     * program by its `PATHEXT` suffix, so the stub there is a `.bat` file.
      */
     private function usePathWith(string ...$binaries): void
     {
@@ -132,9 +133,10 @@ final class FileWatcherBuilderTest extends TestCase
         mkdir($binDir, 0777, true);
         $this->binDirs[] = $binDir;
 
+        $windows = PHP_OS_FAMILY === 'Windows';
         foreach ($binaries as $binary) {
-            $path = $binDir . '/' . $binary;
-            file_put_contents($path, "#!/bin/sh\nexit 0\n");
+            $path = $binDir . '/' . $binary . ($windows ? '.bat' : '');
+            file_put_contents($path, $windows ? "@exit /b 0\r\n" : "#!/bin/sh\nexit 0\n");
             chmod($path, 0755);
         }
 

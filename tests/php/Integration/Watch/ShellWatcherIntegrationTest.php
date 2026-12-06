@@ -174,9 +174,9 @@ final class ShellWatcherIntegrationTest extends TestCase
                 return 'fake';
             }
 
-            protected function buildCommand(array $paths): string
+            protected function buildCommand(array $paths): array
             {
-                return escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($this->script);
+                return [PHP_BINARY, '-r', $this->script];
             }
 
             protected function parseLine(string $line): WatchEvent

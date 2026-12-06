@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace Phel\Lang\Collections\SortedMap;
 
 use Closure;
+use Phel\Lang\Collections\SequentialEquality;
+use Phel\Lang\IteratorUnwrapper;
 use Phel\Lang\NamedInterface;
+use Traversable;
 
 use function count;
 use function is_float;
 use function is_int;
 use function is_nan;
+use function is_object;
 
 /**
  * Shared binary search and comparator logic for sorted collections.
@@ -21,13 +25,26 @@ final class SortedArrayHelper
     private static ?Closure $defaultComparator = null;
 
     /**
-     * Default comparator: compares NamedInterface objects (Keywords, Symbols)
-     * by full name, everything else via spaceship operator.
+     * Default comparator: two sequential collections by their elements, a
+     * sequential collection after any other value, keywords and symbols by
+     * full name, everything else via spaceship operator.
      */
     public static function defaultCompare(mixed $a, mixed $b): int
     {
-        if ($a instanceof NamedInterface && $b instanceof NamedInterface) {
-            return $a->getFullName() <=> $b->getFullName();
+        if (is_object($a)) {
+            if ($a instanceof NamedInterface && $b instanceof NamedInterface) {
+                return $a->getFullName() <=> $b->getFullName();
+            }
+
+            $order = self::sequentialOrder($a, $b);
+            if ($order !== null) {
+                return $order;
+            }
+        } elseif (is_object($b)) {
+            $order = self::sequentialOrder($a, $b);
+            if ($order !== null) {
+                return $order;
+            }
         }
 
         // PHP's `NAN <=> x` is 1 for every operand (even NaN itself), which is
@@ -122,5 +139,57 @@ final class SortedArrayHelper
         }
 
         return -(($low * 2) + 1);
+    }
+
+    /**
+     * Element by element, a shorter prefix first. A loop over the elements and
+     * recursion only into nested collections, so a long list cannot overflow
+     * the stack.
+     *
+     * @param Traversable<mixed> $a
+     * @param Traversable<mixed> $b
+     */
+    private static function compareSequential(Traversable $a, Traversable $b): int
+    {
+        $left = IteratorUnwrapper::unwrap($a);
+        $right = IteratorUnwrapper::unwrap($b);
+        $left->rewind();
+        $right->rewind();
+
+        while (true) {
+            $leftValid = $left->valid();
+            $rightValid = $right->valid();
+            if (!$leftValid || !$rightValid) {
+                return $leftValid <=> $rightValid;
+            }
+
+            $cmp = self::defaultCompare($left->current(), $right->current());
+            if ($cmp !== 0) {
+                return $cmp;
+            }
+
+            $left->next();
+            $right->next();
+        }
+    }
+
+    /**
+     * On two objects `<=>` compares private fields such as a hash cache, and
+     * against a scalar it casts or prints the object, so a list or vector would
+     * order by its internal state. Null when neither side is sequential.
+     */
+    private static function sequentialOrder(mixed $a, mixed $b): ?int
+    {
+        $aIsSequential = SequentialEquality::isSequential($a);
+        $bIsSequential = SequentialEquality::isSequential($b);
+        if ($aIsSequential && $bIsSequential) {
+            return $a === $b ? 0 : self::compareSequential($a, $b);
+        }
+
+        if ($aIsSequential || $bIsSequential) {
+            return $aIsSequential ? 1 : -1;
+        }
+
+        return null;
     }
 }

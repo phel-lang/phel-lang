@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Shared\Exceptions;
 
 use Phel\Shared\Exceptions\SourceMappedErrorHandler;
+use PhelTest\Support\Paths;
 use PHPUnit\Framework\TestCase;
 
 use function error_clear_last;
@@ -113,7 +114,7 @@ final class SourceMappedErrorHandlerTest extends TestCase
      */
     private function raiseFromCompiledFile(string $message): void
     {
-        $file = realpath(sys_get_temp_dir()) . '/__phel_' . uniqid() . '.php';
+        $file = Paths::native(realpath(sys_get_temp_dir()) . '/__phel_' . uniqid() . '.php');
         file_put_contents($file, "<?php\ntrigger_error(" . var_export($message, true) . ', E_USER_WARNING);' . "\n");
 
         set_error_handler(new SourceMappedErrorHandler(

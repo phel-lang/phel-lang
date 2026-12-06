@@ -238,9 +238,11 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
         }
 
         $declaredTypes = [];
-        foreach ($fnSymbolTuple->params() as $param) {
+        $params = $fnSymbolTuple->params();
+        $restIndex = $fnSymbolTuple->isVariadic() ? count($params) - 1 : null;
+        foreach ($params as $i => $param) {
             $tag = TagResolver::fromMeta($param->getMeta());
-            if (in_array($tag, ['int', 'float'], true)) {
+            if ($i !== $restIndex && in_array($tag, ['int', 'float'], true)) {
                 $declaredTypes[$param->getName()] = $tag;
             }
         }
@@ -428,10 +430,13 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
         );
 
         $locals = [];
-        foreach ($fnSymbolTuple->params() as $param) {
+        $params = $fnSymbolTuple->params();
+        $restIndex = $fnSymbolTuple->isVariadic() ? count($params) - 1 : null;
+        foreach ($params as $i => $param) {
             $tag = TagResolver::fromMeta($param->getMeta());
-            if (in_array($tag, ['int', 'float'], true)) {
-                // Parameter types hold at entry; recur can rebind a promoted value.
+            if ($tag !== null && ($i === $restIndex || in_array($tag, ['int', 'float'], true))) {
+                // A rest tag types each argument, not the collected rest; and
+                // parameter types hold at entry, while recur can rebind a promoted value.
                 $param = $param->withMeta($param->getMeta()?->remove(Keyword::create('tag')));
             }
 

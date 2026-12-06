@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Phel\Build\Domain\Extractor;
 
+use Phel\Shared\PathContainment;
+
 use function dirname;
 use function in_array;
 use function strlen;
@@ -16,7 +18,7 @@ use function strlen;
  *
  * @internal
  */
-final readonly class ExcludedScanPaths
+final class ExcludedScanPaths
 {
     /**
      * Segments always pruned from a namespace scan regardless of scan root.
@@ -30,12 +32,12 @@ final readonly class ExcludedScanPaths
      * whose Phel files must not leak into the host repo's scan.
      */
     private const array ALWAYS_EXCLUDED_SEGMENTS = [
-        DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR,
-        DIRECTORY_SEPARATOR . '.git' . DIRECTORY_SEPARATOR,
-        DIRECTORY_SEPARATOR . 'node_modules' . DIRECTORY_SEPARATOR,
-        DIRECTORY_SEPARATOR . 'worktrees' . DIRECTORY_SEPARATOR,
-        DIRECTORY_SEPARATOR . '.agents' . DIRECTORY_SEPARATOR,
-        DIRECTORY_SEPARATOR . 'resources' . DIRECTORY_SEPARATOR . 'agents' . DIRECTORY_SEPARATOR,
+        '/vendor/',
+        '/.git/',
+        '/node_modules/',
+        '/worktrees/',
+        '/.agents/',
+        '/resources/agents/',
     ];
 
     /**
@@ -52,7 +54,14 @@ final readonly class ExcludedScanPaths
     ];
 
     /** @var list<string> */
-    private array $absolutePrefixes;
+    private readonly array $absolutePrefixes;
+
+    /** @var list<string> */
+    private readonly array $scanRootBasenames;
+
+    private string $scanRoot = '';
+
+    private string $comparableScanRoot = '';
 
     /**
      * @param list<string> $excludedDirectories absolute paths whose subtree is skipped
@@ -64,12 +73,17 @@ final readonly class ExcludedScanPaths
      */
     public function __construct(
         array $excludedDirectories = [],
-        private string $destDirBasename = '',
-        private string $vendorDirBasename = '',
+        string $destDirBasename = '',
+        string $vendorDirBasename = '',
+        private readonly PathContainment $paths = new PathContainment(),
     ) {
         // Phel's own PHP sources (about 1,200 files, no Phel) sit under the
         // internal `src/` that every run scans and every warm run recounts.
         $this->absolutePrefixes = $this->normalizePrefixes([...$excludedDirectories, dirname(__DIR__, 3)]);
+        $this->scanRootBasenames = array_values(array_map(
+            $paths->comparable(...),
+            array_filter([$destDirBasename, $vendorDirBasename], static fn(string $basename): bool => $basename !== ''),
+        ));
     }
 
     public static function none(): self
@@ -84,8 +98,10 @@ final readonly class ExcludedScanPaths
      * configuration needed, so caches and other path consumers can reuse
      * the same policy without holding a scan instance.
      */
-    public static function isAlwaysExcluded(string $path): bool
+    public static function isAlwaysExcluded(string $path, PathContainment $paths = new PathContainment()): bool
     {
+        $path = $paths->comparable($path);
+
         return array_any(
             self::ALWAYS_EXCLUDED_SEGMENTS,
             static fn(string $segment): bool => str_contains($path, $segment),
@@ -108,6 +124,13 @@ final readonly class ExcludedScanPaths
 
     public function contains(string $path, string $scanRoot): bool
     {
+        $path = $this->paths->comparable($path);
+        if ($scanRoot !== $this->scanRoot) {
+            $this->scanRoot = $scanRoot;
+            $this->comparableScanRoot = $this->paths->comparable($scanRoot);
+        }
+
+        $scanRoot = $this->comparableScanRoot;
         $relative = str_starts_with($path, $scanRoot)
             ? substr($path, strlen($scanRoot))
             : $path;
@@ -124,12 +147,8 @@ final readonly class ExcludedScanPaths
             }
         }
 
-        foreach ([$this->destDirBasename, $this->vendorDirBasename] as $basename) {
-            if ($basename === '') {
-                continue;
-            }
-
-            $prefix = rtrim($scanRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $basename . DIRECTORY_SEPARATOR;
+        foreach ($this->scanRootBasenames as $basename) {
+            $prefix = rtrim($scanRoot, '/') . '/' . $basename . '/';
             if (str_starts_with($path, $prefix)) {
                 return true;
             }
@@ -153,7 +172,7 @@ final readonly class ExcludedScanPaths
 
             $real = realpath($dir);
             $resolved = $real !== false ? $real : $dir;
-            $prefixes[] = rtrim($resolved, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+            $prefixes[] = rtrim($this->paths->comparable($resolved), '/') . '/';
         }
 
         return $prefixes;
