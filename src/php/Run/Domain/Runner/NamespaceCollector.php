@@ -13,6 +13,8 @@ use function array_map;
 use function array_unique;
 use function array_values;
 use function realpath;
+use function rtrim;
+use function str_replace;
 use function str_starts_with;
 
 /**
@@ -234,6 +236,12 @@ final readonly class NamespaceCollector
      */
     private function isFileUnderAny(string $file, array $roots): bool
     {
-        return array_any($roots, static fn(string $root): bool => $file === $root || str_starts_with($file, $root . '/'));
+        $file = str_replace('\\', '/', $file);
+
+        return array_any($roots, static function (string $root) use ($file): bool {
+            $root = rtrim(str_replace('\\', '/', $root), '/');
+
+            return $file === $root || str_starts_with($file, $root . '/');
+        });
     }
 }
