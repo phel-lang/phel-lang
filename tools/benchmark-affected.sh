@@ -11,7 +11,7 @@ if [[ $# -ne 2 ]]; then
     exit 1
 fi
 
-benchmark_inputs='^(src/|tests/php/Benchmark/|phpbench\.json$|composer\.(json|lock)$|\.github/workflows/tests\.yml$|\.github/actions/setup-phel/|tools/benchmark-revisions\.sh$|tools/benchmark-affected\.sh$|tools/benchmark-shard\.sh$)'
+benchmark_inputs='^(src/|tests/php/Benchmark/|phpbench\.json$|composer\.(json|lock)$|\.github/workflows/tests\.yml$|\.github/actions/setup-phel/|tools/benchmark-revisions\.sh$|tools/benchmark-affected\.sh$|tools/shard-files\.sh$)'
 
 changed=$(git diff --name-only "$1" "$2")
 
