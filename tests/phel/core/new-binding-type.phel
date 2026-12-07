@@ -87,3 +87,19 @@
            (recur (new DateTime) 0)
            (do (php/= o "DateTime")
                (.getLastErrors o)))))))
+
+(deftest test-a-writable-sibling-type-does-not-stabilize-a-new-loop-binding
+  (is (false?
+       (loop [a (new DateTime)
+              b (make-date)
+              i 1]
+         (if (> i 0)
+           (do (php/= b "DateTime")
+               (recur b b 0))
+           (.getLastErrors a))))))
+
+(deftest test-a-mixed-branch-does-not-treat-a-stale-class-tag-as-a-new-value
+  (let [b (make-date)
+        _ (php/= b "DateTime")
+        a (if (php/is_string b) b (new DateTime))]
+    (is (false? (.getLastErrors a)))))

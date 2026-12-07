@@ -181,8 +181,6 @@ final class BindingTypeInferrer
 
     private ?string $selfName = null;
 
-    private bool $constructorTypes = true;
-
     /**
      * Graft inferred tags onto a `let`'s bindings. Processed in order so a
      * later binding's init can read an earlier sibling's freshly grafted tag.
@@ -204,13 +202,8 @@ final class BindingTypeInferrer
     public function graftLetBindings(array $bindings, string $boundTo = ''): void
     {
         [$this->selfNamespace, $this->selfName] = $this->splitBoundTo($boundTo);
-        $this->constructorTypes = false;
-        try {
-            foreach ($bindings as $binding) {
-                $this->graftBinding($binding, $this->typeOf($binding->getInitExpr()));
-            }
-        } finally {
-            $this->constructorTypes = true;
+        foreach ($bindings as $binding) {
+            $this->graftBinding($binding, $this->typeOf($binding->getInitExpr()));
         }
     }
 
@@ -231,7 +224,7 @@ final class BindingTypeInferrer
                 continue;
             }
 
-            $type = $this->typeOf($binding->getInitExpr());
+            $type = $this->constructorType($binding->getInitExpr());
             if ($type !== null && !$this->mayBeOverwritten($binding, $bindings, $i, $body)) {
                 $this->graftBinding($binding, $type, fromConstructor: true);
             }
@@ -311,37 +304,20 @@ final class BindingTypeInferrer
             return [];
         }
 
+        $locals = $types;
         $constructorsByPosition = [];
         foreach ($params as $i => $param) {
-            if (isset($constructorSlots[$param->getName()])) {
+            $name = $param->getName();
+            if (isset($constructorSlots[$name])) {
                 $constructorsByPosition[$i] = true;
+                $locals[$name] = null;
             }
         }
 
-        $locals = $types;
         do {
             $changed = false;
             $recurArgTypes = [];
-            // Constructor facts may stabilize only slots checked for writes in their scopes.
-            $plainLocals = $locals;
-            foreach ($constructorSlots as $name => $_) {
-                $plainLocals[$name] = null;
-            }
-
-            try {
-                $this->collectRecurArgTypes(
-                    $body,
-                    function (AbstractNode $expr, int $i) use ($locals, $plainLocals, $constructorsByPosition): ?string {
-                        $this->constructorTypes = isset($constructorsByPosition[$i]);
-
-                        return $this->typeOf($expr, $this->constructorTypes ? $locals : $plainLocals);
-                    },
-                    $recurArgTypes,
-                );
-            } finally {
-                $this->constructorTypes = true;
-            }
-
+            $this->collectRecurArgTypes($body, $locals, $recurArgTypes, $constructorsByPosition);
             foreach ($params as $i => $param) {
                 $name = $param->getName();
                 if (!isset($types[$name]) || $this->recurArgsAgree($recurArgTypes[$i] ?? null, $types[$name])) {
@@ -383,32 +359,35 @@ final class BindingTypeInferrer
      * enclosing loop and records each argument's inferred type per binding
      * slot. Nested loops own their own `recur`s and are skipped.
      *
-     * @param callable(AbstractNode, int): ?string $readType
-     * @param array<int, list<?string>>            $types
+     * @param array<string, ?string>    $locals
+     * @param array<int, list<?string>> $types
+     * @param array<int, true>          $constructorsByPosition
      */
-    private function collectRecurArgTypes(AbstractNode $node, callable $readType, array &$types): void
+    private function collectRecurArgTypes(AbstractNode $node, array $locals, array &$types, array $constructorsByPosition): void
     {
         if ($node instanceof RecurNode) {
             foreach ($node->getExpressions() as $i => $expr) {
-                $types[$i][] = $readType($expr, $i);
+                $types[$i][] = isset($constructorsByPosition[$i])
+                    ? $this->constructorType($expr)
+                    : $this->typeOf($expr, $locals);
             }
 
             return;
         }
 
         if ($node instanceof IfNode) {
-            $this->collectRecurArgTypes($node->getThenExpr(), $readType, $types);
-            $this->collectRecurArgTypes($node->getElseExpr(), $readType, $types);
+            $this->collectRecurArgTypes($node->getThenExpr(), $locals, $types, $constructorsByPosition);
+            $this->collectRecurArgTypes($node->getElseExpr(), $locals, $types, $constructorsByPosition);
             return;
         }
 
         if ($node instanceof DoNode) {
-            $this->collectRecurArgTypes($node->getRet(), $readType, $types);
+            $this->collectRecurArgTypes($node->getRet(), $locals, $types, $constructorsByPosition);
             return;
         }
 
         if ($node instanceof LetNode && !$node->isLoop()) {
-            $this->collectRecurArgTypes($node->getBodyExpr(), $readType, $types);
+            $this->collectRecurArgTypes($node->getBodyExpr(), $locals, $types, $constructorsByPosition);
         }
     }
 
@@ -419,8 +398,8 @@ final class BindingTypeInferrer
      *
      * A `LocalVarNode` yields its tag verbatim (see the class docblock: an
      * alias carries a class tag over too), as does a call to a fn with a
-     * bindable return type. A collection literal, a core constructor and a
-     * `new` of a named class answer with that class; every other arm derives
+     * bindable return type. Collection literals and core constructors also
+     * carry class types; every other arm derives
      * a type and so answers only with `int`, `float`, `bool`, `string` or
      * `null`.
      * The derivations stay narrow on their own: {@see ArithmeticResultType}
@@ -437,7 +416,7 @@ final class BindingTypeInferrer
 
         if ($node instanceof LocalVarNode) {
             $name = $node->getName()->getName();
-            return array_key_exists($name, $locals) ? $locals[$name] : $node->getInferredType($this->constructorTypes);
+            return array_key_exists($name, $locals) ? $locals[$name] : $node->getInferredType(includeConstructorTypes: false);
         }
 
         // A collection literal whose elements are not all constant stays a
@@ -457,10 +436,6 @@ final class BindingTypeInferrer
 
         if ($node instanceof CallNode) {
             return $this->callType($node, $locals);
-        }
-
-        if ($node instanceof PhpNewNode) {
-            return $this->constructorTypes ? $this->newType($node) : null;
         }
 
         // Control-flow inits. `(let [n (if c 1 2)] ...)` left `n` untagged, so
@@ -595,16 +570,15 @@ final class BindingTypeInferrer
      */
     private function loopInitType(BindingNode $binding, array $bindings, int $index, AbstractNode $body): array
     {
-        $this->constructorTypes = false;
-        try {
-            $plain = $this->typeOf($binding->getInitExpr());
-        } finally {
-            $this->constructorTypes = true;
+        $init = $binding->getInitExpr();
+        $plain = $this->typeOf($init);
+        if ($plain !== null) {
+            return [$plain, false];
         }
 
-        $type = $this->typeOf($binding->getInitExpr());
-        if ($type === $plain || $this->mayBeOverwritten($binding, $bindings, $index, $body)) {
-            return [$plain, false];
+        $type = $this->constructorType($init);
+        if ($type === null || $this->mayBeOverwritten($binding, $bindings, $index, $body)) {
+            return [null, false];
         }
 
         return [$type, true];
@@ -623,6 +597,25 @@ final class BindingTypeInferrer
         }
 
         return LocalVarReferences::mayBeMutated($body, $shadow);
+    }
+
+    private function constructorType(AbstractNode $node): ?string
+    {
+        if ($node instanceof PhpNewNode) {
+            return $this->newType($node);
+        }
+
+        if ($node instanceof DoNode) {
+            return $this->constructorType($node->getRet());
+        }
+
+        if ($node instanceof IfNode) {
+            $then = $this->constructorType($node->getThenExpr());
+
+            return $then === $this->constructorType($node->getElseExpr()) ? $then : null;
+        }
+
+        return null;
     }
 
     /**
