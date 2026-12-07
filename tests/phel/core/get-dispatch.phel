@@ -62,3 +62,23 @@
 (deftest test-get-on-string
   (is (= "b" (get "abc" 1)) "string indexes by character")
   (is (= :fallback (get "abc" 9 :fallback)) "past the end takes the default"))
+
+(deftest test-get-on-string-reads-characters
+  (is (= "é" (get "héllo" 1)) "a multibyte character is read whole")
+  (is (= "l" (get "héllo" 2)) "indexes count characters, not bytes")
+  (is (nil? (get "héllo" 5)) "past the last character is absent")
+  (is (= (nth "héllo" 1) (get "héllo" 1)) "get agrees with nth"))
+
+(deftest test-get-on-string-rejects-non-index-keys
+  (is (nil? (get "abc" -1)) "a negative index is absent, not counted from the end")
+  (is (= :fallback (get "abc" -1 :fallback)) "a negative index takes the default")
+  (is (nil? (get "abc" nil)) "nil is not index 0")
+  (is (nil? (get "abc" true)) "true is not index 1")
+  (is (nil? (get "abc" "1")) "a numeric string is not an index")
+  (is (nil? (get "abc" 1.5)) "a float is not an index")
+  (is (nil? (get "abc" :a)) "a keyword key is absent, not a TypeError")
+  (is (= :fallback (get "abc" :a :fallback)) "a keyword key takes the default"))
+
+(deftest test-get-in-through-a-string
+  (is (nil? (get-in {:user "bob"} [:user :id])) "a keyword step into a string is absent")
+  (is (= "é" (get-in {:s "héllo"} [:s 1])) "an index step reads a character"))
