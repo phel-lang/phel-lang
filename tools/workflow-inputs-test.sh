@@ -12,6 +12,7 @@ from contextlib import contextmanager
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -115,19 +116,15 @@ def shell_in(lines, key_indent):
     for line in lines:
         match = re.match(r'^(\s*)(- )?shell:\s*(.*)$', line)
         if match and len(match[1]) + (2 if match[2] else 0) == key_indent:
-            return without_yaml_comment(match[3])
+            return unquoted(without_yaml_comment(match[3]))
     return None
-
-def runs_with_pipefail(shell):
-    # GitHub runs a bare `shell: bash` as `bash -eo pipefail {0}`; with no shell at all, as `bash -e {0}`.
-    return shell is not None and (shell == 'bash' or re.match(r'^bash\b.*\bpipefail\b', shell))
 
 def shell_command(shell, path):
     if shell is None:
         return ['bash', '-e', path]
     if shell == 'bash':
         return ['bash', '--noprofile', '--norc', '-eo', 'pipefail', path]
-    return [path if part == '{0}' else part for part in shell.split()]
+    return [part.replace('{0}', path) for part in shlex.split(shell)]
 
 def unquoted(value):
     if len(value) >= 2 and value[0] == value[-1] == '"':
@@ -135,15 +132,6 @@ def unquoted(value):
     if len(value) >= 2 and value[0] == value[-1] == "'":
         return value[1:-1].replace("''", "'")
     return value
-
-def logical_lines(script):
-    joined = []
-    for text in script:
-        if joined and re.search(r'(\|&?|\\|&&)\s*$', joined[-1]):
-            joined[-1] = joined[-1].rstrip().removesuffix('\\') + ' ' + text.strip()
-        else:
-            joined.append(text)
-    return joined
 
 def defaults_shell(lines, parent, child_indent, end):
     for i in range(parent + 1, end):
@@ -186,13 +174,6 @@ if mode == 'static':
                     break
                 block.append(following)
             assert not re.search(r'\$\{\{[^}]*\binputs\.', '\n'.join(block)), str(file) + ': inputs interpolated into run'
-            script = block[1:] if block[0] in ['|', '|-', '>', '>-'] else [unquoted(block[0].strip())] + block[1:]
-            script = logical_lines(script)
-            tee = next((i for i, text in enumerate(script) if re.search(r'\|&?\s*tee\b', re.sub(r"'[^'\n]*'|\"[^\"\n]*\"", '', text))), None)
-            if tee is None or any(re.match(r'^\s*set\s+(-[a-z]+\s+)*-[a-z]*o\s+pipefail\b', text) for text in script[:tee]):
-                continue
-            step = index if match[2] else next(i for i in range(index, -1, -1) if re.match(r'^\s*- ', lines[i]) and indent_of(lines[i]) < indent)
-            assert runs_with_pipefail(effective_shell(lines, step, indent_of(lines[step]))), str(file) + ':' + str(index + 1) + ': pipes into tee without pipefail'
 elif mode == 'floor':
     # Runs the mutation step as GitHub would, under its configured shell, with a `phel` that fails.
     file, name, inputs, defaults = cases['phel']
@@ -209,6 +190,7 @@ elif mode == 'floor':
         env = dict(os.environ, **defaults)
         env.update({key: render(value, {}, defaults) for key, value in step_env.items()})
         result = subprocess.run(shell_command(shell, str(fixture / 'step.sh')), cwd=fixture, env=env, capture_output=True, text=True)
+        assert 'MSI: 1.0%' in result.stdout, file + ': the mutation step did not run phel mutate'
         assert result.returncode != 0, file + ': the mutation step exits 0 when phel mutate fails'
     print('floor: a failing phel mutate fails the step')
     sys.exit(0)
@@ -271,100 +253,6 @@ function test_ordinary_arguments_and_paths_with_spaces_are_preserved() {
     local output status=0
     output=$(_check_workflow_inputs ordinary 2>&1) || status=$?
     assert_equals 0 "$status" "$output"
-}
-
-function _tee_check_status() {
-    local directory status=0
-    directory=$(mktemp -d)
-    mkdir -p "$directory/.github/workflows"
-    printf '%s\n' "$@" > "$directory/.github/workflows/fixture.yml"
-    _check_workflow_inputs_in "$directory" static > "$directory/output" 2>&1 || status=$?
-    if [ "$status" -ne 0 ] && ! grep -q 'pipes into tee without pipefail' "$directory/output"; then
-        cat "$directory/output" >&2
-        status=99
-    fi
-    rm -r "$directory"
-    echo "$status"
-}
-
-function _tee_step() {
-    _tee_check_status 'jobs:' '  job:' '    steps:' '      - name: Report' "$@"
-}
-
-function test_a_pipe_into_tee_without_pipefail_fails() {
-    assert_equals 1 "$(_tee_step '        run: |' '          ./bin/phel mutate | tee data/log')"
-}
-
-function test_a_pipe_into_tee_with_shell_bash_passes() {
-    assert_equals 0 "$(_tee_step '        shell: bash' '        run: |' '          ./bin/phel mutate | tee data/log')"
-}
-
-function test_shell_bash_after_run_passes() {
-    assert_equals 0 "$(_tee_step '        run: ./bin/phel mutate | tee data/log' '        shell: bash')"
-}
-
-function test_shell_bash_with_pipefail_arguments_passes() {
-    assert_equals 0 "$(_tee_step '        shell: bash -eo pipefail {0}' '        run: ./bin/phel mutate | tee data/log')"
-}
-
-function test_shell_bash_without_pipefail_arguments_fails() {
-    assert_equals 1 "$(_tee_step '        shell: bash -e {0}' '        run: ./bin/phel mutate | tee data/log')"
-}
-
-function test_shell_bash_with_a_comment_passes() {
-    assert_equals 0 "$(_tee_step '        shell: bash # pipefail' '        run: ./bin/phel mutate | tee data/log')"
-}
-
-function test_job_default_shell_bash_passes() {
-    assert_equals 0 "$(_tee_check_status 'jobs:' '  job:' '    defaults:' '      run:' '        shell: bash' '    steps:' '      - run: ./bin/phel mutate | tee data/log')"
-}
-
-function test_workflow_default_shell_bash_passes() {
-    assert_equals 0 "$(_tee_check_status 'defaults:' '  run:' '    shell: bash' 'jobs:' '  job:' '    steps:' '      - run: ./bin/phel mutate | tee data/log')"
-}
-
-function test_a_dash_run_step_is_checked() {
-    assert_equals 1 "$(_tee_check_status 'jobs:' '  job:' '    steps:' '      - run: ./bin/phel mutate | tee data/log')"
-}
-
-function test_pipefail_in_a_comment_does_not_count() {
-    assert_equals 1 "$(_tee_step '        run: |' '          # set -o pipefail' '          ./bin/phel mutate | tee data/log')"
-}
-
-function test_pipefail_after_the_tee_does_not_count() {
-    assert_equals 1 "$(_tee_step '        run: |' '          ./bin/phel mutate | tee data/log' '          set -o pipefail')"
-}
-
-function test_set_pipefail_before_the_tee_passes() {
-    assert_equals 0 "$(_tee_step '        run: |' '          set -euo pipefail' '          ./bin/phel mutate | tee data/log')"
-}
-
-function test_shell_bash_without_pipefail_and_a_pipefail_comment_fails() {
-    assert_equals 1 "$(_tee_step '        shell: bash -e {0} # no pipefail' '        run: ./bin/phel mutate | tee data/log')"
-}
-
-function test_a_tee_on_the_next_line_of_a_pipeline_fails() {
-    assert_equals 1 "$(_tee_step '        run: |' '          ./bin/phel mutate |' '            tee data/log')"
-}
-
-function test_a_tee_after_a_line_continuation_fails() {
-    assert_equals 1 "$(_tee_step '        run: |' '          ./bin/phel mutate \' '            | tee data/log')"
-}
-
-function test_a_pipe_of_both_streams_into_tee_fails() {
-    assert_equals 1 "$(_tee_step '        run: false |& tee /dev/null')"
-}
-
-function test_a_tee_after_a_trailing_pipe_of_both_streams_fails() {
-    assert_equals 1 "$(_tee_step '        run: |' '          false |&' '            tee /dev/null')"
-}
-
-function test_shell_bash_under_env_does_not_count() {
-    assert_equals 1 "$(_tee_step '        env:' '          shell: bash' '        run: ./bin/phel mutate | tee data/log')"
-}
-
-function test_a_quoted_one_line_run_fails() {
-    assert_equals 1 "$(_tee_step '        run: "false | tee /dev/null"')"
 }
 
 function _input_check_status() {
