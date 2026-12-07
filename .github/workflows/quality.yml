@@ -50,9 +50,8 @@ jobs:
       - name: Run phel lint on src/phel
         run: ./bin/phel lint --no-cache src/phel
 
-  # Coverage lives in its own nightly workflow (`.github/workflows/coverage.yml`).
-  # It takes about 45 minutes while everything else here finishes inside 8, so
-  # on a pull request it was the only thing merges waited on.
+  # Coverage runs nightly and on pull requests that change its inputs.
+  # See .github/workflows/coverage.yml.
 
   type-checker:
     name: Type Checker
