@@ -209,6 +209,15 @@
      (php/instanceof ds PersistentQueue)
      opt
 
+     ;; Strings index by character, as `nth` does. `aget` would read PHP's
+     ;; byte offset: half of a multibyte character, a negative index counted
+     ;; from the end, a nil, bool or numeric-string key coerced to an
+     ;; offset, and a TypeError for a keyword.
+     (php/is_string ds)
+     (if (and (php/is_int k) (in-bounds? k (php/mb_strlen ds "UTF-8")))
+       (php/mb_substr ds k 1 "UTF-8")
+       opt)
+
      :else
      (let [res (php/aget ds k)]
        (if (nil? res)

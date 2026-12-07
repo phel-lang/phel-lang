@@ -1,12 +1,12 @@
 --PHEL--
-(fn [^\Phel\Lang\Collections\Map\PersistentMapInterface m] (get-in m [:a :b]))
+(fn [^\Phel\Lang\Collections\Map\PersistentMapInterface m] (get-in m [:a]))
 (fn [^\Phel\Lang\Collections\Map\PersistentMapInterface m] (get-in m [:a] :dflt))
 (fn [^\Phel\Lang\Collections\Map\PersistentMapInterface m p] (get-in m p))
 (fn [m] (get-in m [:a]))
 --PHP--
 (function(\Phel\Lang\Collections\Map\PersistentMapInterface $m) {
-  static $__phel_const_0, $__phel_const_1;
-  return (($m[(($__phel_const_0 ??= \Phel\Lang\Keyword::create("a")))] ?? null)[(($__phel_const_1 ??= \Phel\Lang\Keyword::create("b")))] ?? null);
+  static $__phel_const_0;
+  return ($m[(($__phel_const_0 ??= \Phel\Lang\Keyword::create("a")))] ?? null);
 });(function(\Phel\Lang\Collections\Map\PersistentMapInterface $m) {
   static $__phel_const_0, $__phel_const_1;
   return \Phel\Lang\GetIn::path($m, ($__phel_const_0 ??= [\Phel\Lang\Keyword::create("a")]), ($__phel_const_1 ??= \Phel\Lang\Keyword::create("dflt")));
