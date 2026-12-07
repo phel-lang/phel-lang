@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Run\Application\Test;
 
 use Phel\Run\Application\Test\WatchFileScanner;
+use PhelTest\Support\Paths;
 use PHPUnit\Framework\TestCase;
 
 final class WatchFileScannerTest extends TestCase
@@ -13,7 +14,7 @@ final class WatchFileScannerTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->dir = sys_get_temp_dir() . '/phel-watch-scanner-' . bin2hex(random_bytes(6));
+        $this->dir = Paths::native(sys_get_temp_dir() . '/phel-watch-scanner-' . bin2hex(random_bytes(6)));
         mkdir($this->dir . '/nested', 0755, true);
     }
 
@@ -33,11 +34,11 @@ final class WatchFileScannerTest extends TestCase
         $snapshot = new WatchFileScanner()->snapshot([$this->dir]);
 
         self::assertSame(
-            [
+            array_map(Paths::native(...), [
                 $this->dir . '/a.phel',
                 $this->dir . '/nested/b.phel',
                 $this->dir . '/phel-config.php',
-            ],
+            ]),
             array_keys($snapshot),
         );
     }

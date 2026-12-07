@@ -26,6 +26,7 @@ use function count;
 use function dirname;
 use function gc_collect_cycles;
 use function in_array;
+use function ini_get;
 use function memory_get_usage;
 use function method_exists;
 use function set_time_limit;
@@ -526,6 +527,124 @@ final class LazySeqReleaseTest extends TestCase
         }
 
         $this->assertSame(['pull'], $pulls->getArrayCopy());
+    }
+
+    public function test_cloned_unread_anchored_seq_can_read_the_generator(): void
+    {
+        GeneratorReleaseAnchor::$untilAnchor = 1;
+        $seq = ChunkedSeq::fromGenerator($this->hasher, $this->equalizer, (static function (): Generator {
+            yield 10;
+            yield 20;
+        })(), 1);
+        $copy = clone $seq;
+
+        $this->assertSame(10, $seq->first());
+        $this->assertSame(20, $copy->first());
+    }
+
+    public function test_main_release_does_not_consume_a_suspended_fibers_queue(): void
+    {
+        $fiberLog = new ArrayObject();
+        $fiber = new Fiber(function () use ($fiberLog): void {
+            $suspending = $this->suspendOnRelease($fiberLog);
+            $suspending->current();
+
+            $seq = $this->anchoredWith($this->anchoredWith($this->bomb('fiber error')), $suspending);
+            unset($suspending);
+
+            try {
+                unset($seq);
+            } catch (RuntimeException $runtimeException) {
+                $fiberLog[] = $runtimeException->getMessage();
+            }
+        });
+
+        $fiber->start();
+        $this->assertSame(['suspended'], $fiberLog->getArrayCopy());
+
+        $mainLog = new ArrayObject();
+        $other = $this->anchoredWith($this->marker($mainLog));
+        unset($other);
+        $this->assertSame(['released'], $mainLog->getArrayCopy());
+        $this->assertSame(['suspended'], $fiberLog->getArrayCopy());
+
+        $fiber->resume();
+        $this->assertSame(['suspended', 'resumed', 'released', 'fiber error'], $fiberLog->getArrayCopy());
+    }
+
+    public function test_dropping_a_fiber_reports_an_error_it_already_caught(): void
+    {
+        $fiberLog = new ArrayObject();
+        $fiber = new Fiber(function () use ($fiberLog): void {
+            $suspending = $this->suspendOnRelease($fiberLog);
+            $suspending->current();
+
+            $seq = $this->anchoredWith(
+                $this->anchoredWith($suspending),
+                $this->anchoredWith($this->bomb('cleanup error')),
+            );
+            unset($suspending);
+
+            try {
+                unset($seq);
+            } catch (RuntimeException $runtimeException) {
+                $fiberLog[] = $runtimeException->getMessage();
+            }
+        });
+
+        $fiber->start();
+        $this->assertSame(['suspended'], $fiberLog->getArrayCopy());
+
+        unset($fiber);
+        $this->assertSame(['suspended', 'released', 'cleanup error'], $fiberLog->getArrayCopy());
+    }
+
+    public function test_a_caught_error_does_not_keep_a_fibers_queue_active(): void
+    {
+        $previous = ini_get('zend.exception_ignore_args');
+        ini_set('zend.exception_ignore_args', '0');
+        try {
+            $log = new ArrayObject();
+            $fiber = new Fiber(function () use ($log): void {
+                $seq = $this->anchoredWith($this->bomb('first release'));
+                try {
+                    unset($seq);
+                    $this->fail('The release did not throw.');
+                } catch (RuntimeException $runtimeException) {
+                    $other = $this->anchoredWith($this->marker($log));
+                    unset($other);
+                    $this->assertSame(['released'], $log->getArrayCopy());
+                    $this->assertSame('first release', $runtimeException->getMessage());
+                }
+            });
+            $fiber->start();
+            $this->assertTrue($fiber->isTerminated());
+        } finally {
+            ini_set('zend.exception_ignore_args', $previous === false ? '1' : $previous);
+        }
+    }
+
+    public function test_exit_in_a_shutdown_callback_leaves_a_live_seq_readable(): void
+    {
+        $process = Subprocess::run([PHP_BINARY, '-r', <<<'PHP'
+        require $argv[1];
+        use Phel\Lang\Collections\LazySeq\ChunkedSeq;
+        use Phel\Lang\Equalizer;
+        use Phel\Lang\Hasher;
+
+        final class Held { public static ChunkedSeq $seq; }
+        Held::$seq = ChunkedSeq::fromGenerator(new Hasher(), new Equalizer(), (static function (): Generator {
+            yield 1;
+            yield 2;
+        })());
+
+        register_shutdown_function(static function (): void { exit(); });
+        ob_start(static fn (string $buffer): string => $buffer . 'first=' . Held::$seq->first() . "\n");
+        echo "buffered\n";
+        PHP, dirname(__DIR__, 6) . '/vendor/autoload.php']);
+
+        $this->assertSame(0, $process->exitCode, $process->stderr);
+        $this->assertStringStartsWith("buffered\nfirst=", $process->stdout);
     }
 
     public function test_an_ordinary_generator_seq_carries_no_destructor(): void
@@ -1238,6 +1357,18 @@ final class LazySeqReleaseTest extends TestCase
         foreach ($source as $value) {
             yield $value + 1;
         }
+    }
+
+    /**
+     * @return ChunkedSeq<int>
+     */
+    private function anchoredWith(mixed ...$held): ChunkedSeq
+    {
+        GeneratorReleaseAnchor::$untilAnchor = 1;
+
+        return ChunkedSeq::fromGenerator($this->hasher, $this->equalizer, (static function () use ($held): Generator {
+            yield count($held);
+        })(), 1);
     }
 
     /**

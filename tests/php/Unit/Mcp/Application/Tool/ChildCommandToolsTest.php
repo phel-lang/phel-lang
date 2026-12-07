@@ -16,6 +16,7 @@ use Phel\Mcp\Domain\Process\ProcessOutcome;
 use Phel\Mcp\Domain\Tool\CancellationToken;
 use Phel\Mcp\Domain\Tool\InvalidToolArgumentException;
 use Phel\Mcp\Domain\Tool\ToolArguments;
+use PhelTest\Support\Paths;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -93,7 +94,7 @@ final class ChildCommandToolsTest extends TestCase
         self::assertNotEmpty($files);
         foreach ($files as $file) {
             self::assertStringEndsWith('.phel', $file);
-            self::assertStringContainsString('/src/phel/core/', $file);
+            self::assertStringContainsString(Paths::native('/src/phel/core/'), $file);
         }
     }
 
@@ -118,7 +119,7 @@ final class ChildCommandToolsTest extends TestCase
             unlink($outsideTemp);
         }
 
-        self::assertSame([realpath('build') . '/' . basename($directory) . '/inside.phel'], array_slice($runner->calls[0]['arguments'], 3));
+        self::assertSame([Paths::native(realpath('build') . '/' . basename($directory) . '/inside.phel')], array_slice($runner->calls[0]['arguments'], 3));
     }
 
     #[DataProvider('pathsOutsideTheProject')]

@@ -20,6 +20,9 @@ use PHPUnit\Framework\TestCase;
 use function ob_get_clean;
 use function ob_start;
 use function sprintf;
+use function str_replace;
+
+use const PHP_EOL;
 
 final class BreakSymbolTest extends TestCase
 {
@@ -144,7 +147,7 @@ final class BreakSymbolTest extends TestCase
 
     private function expectedBreakpointCall(string $mapArgs): string
     {
-        return sprintf('(\%s::breakpoint(\%s::map(%s)));', Phel::class, Phel::class, $mapArgs);
+        return sprintf('(\%s::breakpoint(\%s::map(%s)));', Phel::class, Phel::class, str_replace("\n", PHP_EOL, $mapArgs));
     }
 
     private function emit(AbstractNode $node): string

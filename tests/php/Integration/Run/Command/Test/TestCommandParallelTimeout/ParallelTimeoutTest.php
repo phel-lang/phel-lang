@@ -30,7 +30,8 @@ use const PHP_BINARY;
  */
 final class ParallelTimeoutTest extends TestCase
 {
-    private const int TIMEOUT_SECONDS = 3;
+    /** Each worker loads the stdlib namespaces as frames too; a warm phel.core took over 3 s at load 90. */
+    private const int TIMEOUT_SECONDS = 10;
 
     private static string $projectDir;
 
@@ -70,10 +71,15 @@ final class ParallelTimeoutTest extends TestCase
     {
         $tempDir = self::$projectDir . '/tmp';
         mkdir($tempDir);
+        $env = [...getenv(), 'TMPDIR' => $tempDir];
+        // A cold compile of phel.core alone can outlast the limit on a loaded runner.
+        $warmUp = $this->phelTest(['--parallel=2', 'tests/app/ok_test.phel'], $env);
+        self::assertSame(0, $warmUp->exitCode, $warmUp->stdout . $warmUp->stderr);
+
         $startedAt = microtime(true);
         $result = $this->phelTest(
             ['--parallel=2', '--timeout=' . self::TIMEOUT_SECONDS, '--reporter=default', '--reporter=junit-xml', '-o', 'junit.xml'],
-            [...getenv(), 'TMPDIR' => $tempDir],
+            $env,
         );
         $elapsed = microtime(true) - $startedAt;
 

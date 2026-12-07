@@ -22,6 +22,7 @@ use Traversable;
 
 use function array_slice;
 use function count;
+use function intdiv;
 use function is_string;
 use function sprintf;
 
@@ -68,6 +69,16 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
         private ?MemoizedThunk $thunk,
         private readonly ?PersistentMapInterface $meta = null,
     ) {}
+
+    /**
+     * @internal called by PHP when cloning the sequence
+     */
+    public function __clone()
+    {
+        if ($this->pending instanceof GeneratorReleaseAnchor) {
+            $this->pending = clone $this->pending;
+        }
+    }
 
     /**
      * Creates a ChunkedSeq from a Generator, realizing elements in chunks.
@@ -121,18 +132,13 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
             return null;
         }
 
-        $chunkValues = array_slice($array, 0, $chunkSize);
-        $chunk = new Chunk($chunkValues);
+        if ($chunkSize < 1) {
+            return self::fromArrayRest($hasher, $equalizer, $array, $chunkSize, $meta);
+        }
 
-        $remaining = array_slice($array, $chunkSize);
+        $blockSize = $chunkSize >= LazySeqConfig::CHUNK_SIZE ? $chunkSize : $chunkSize * intdiv(LazySeqConfig::CHUNK_SIZE, $chunkSize);
 
-        $thunk = $remaining === []
-            ? null
-            : new MemoizedThunk(
-                static fn(): ?ChunkedSeq => self::fromArray($hasher, $equalizer, $remaining, $chunkSize),
-            );
-
-        return new self($hasher, $equalizer, $chunk, $thunk, $meta);
+        return self::fromBlock($hasher, $equalizer, ArrayBlock::of($array, $blockSize), $chunkSize, $meta);
     }
 
     public function isRealized(): bool
@@ -370,6 +376,64 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
     public function equals(mixed $other): bool
     {
         return SequentialEquality::equals($this, $other, $this->equalizer);
+    }
+
+    /**
+     * @template TValue
+     *
+     * @param ArrayBlock<TValue>                        $block
+     * @param PersistentMapInterface<mixed, mixed>|null $meta
+     *
+     * @return ChunkedSeq<TValue>
+     */
+    private static function fromBlock(
+        HasherInterface $hasher,
+        EqualizerInterface $equalizer,
+        ArrayBlock $block,
+        int $chunkSize,
+        ?PersistentMapInterface $meta = null,
+    ): self {
+        $items = count($block->items) <= $chunkSize ? $block->items : array_slice($block->items, 0, $chunkSize);
+        $nextBlock = $block->drop($chunkSize);
+
+        $thunk = $nextBlock instanceof ArrayBlock
+            ? new MemoizedThunk(
+                static fn(): ChunkedSeq => self::fromBlock($hasher, $equalizer, $nextBlock, $chunkSize),
+            )
+            : null;
+
+        return new self($hasher, $equalizer, new Chunk($items), $thunk, $meta);
+    }
+
+    /**
+     * A chunk size below 1 never reaches the end of the array; this keeps that as it was.
+     *
+     * @template TValue
+     *
+     * @param array<int, TValue>                        $array
+     * @param PersistentMapInterface<mixed, mixed>|null $meta
+     *
+     * @return ChunkedSeq<TValue>|null
+     */
+    private static function fromArrayRest(
+        HasherInterface $hasher,
+        EqualizerInterface $equalizer,
+        array $array,
+        int $chunkSize,
+        ?PersistentMapInterface $meta = null,
+    ): ?self {
+        if ($array === []) {
+            return null;
+        }
+
+        $remaining = array_slice($array, $chunkSize);
+        $thunk = $remaining === []
+            ? null
+            : new MemoizedThunk(
+                static fn(): ?ChunkedSeq => self::fromArrayRest($hasher, $equalizer, $remaining, $chunkSize),
+            );
+
+        return new self($hasher, $equalizer, new Chunk(array_slice($array, 0, $chunkSize)), $thunk, $meta);
     }
 
     /**

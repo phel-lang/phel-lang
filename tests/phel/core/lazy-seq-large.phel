@@ -11,23 +11,23 @@
 
 (def ^:private n 200000)
 
-(deftest test-a-long-map-is-released
+(deftest ^:slow test-a-long-map-is-released
   (is (= 20000100000 (reduce + (map inc (range n)))) "reduce")
   (is (= n (count (map inc (range n)))) "count"))
 
-(deftest test-a-long-filter-is-released
+(deftest ^:slow test-a-long-filter-is-released
   (is (= 9999900000 (reduce + (filter even? (range n))))))
 
-(deftest test-a-long-concat-is-released
+(deftest ^:slow test-a-long-concat-is-released
   (is (= (inc n) (count (concat (range n) [1])))))
 
-(deftest test-a-long-lazy-seq-recursion-is-released
+(deftest ^:slow test-a-long-lazy-seq-recursion-is-released
   (is (= (dec n) (last (take n ((fn step [k] (lazy-seq (cons k (step (inc k))))) 0))))))
 
-(deftest test-a-long-cons-chain-is-released
+(deftest ^:slow test-a-long-cons-chain-is-released
   (is (= (+ n 3) (count (reduce (fn [acc i] (cons i acc)) (range 3) (range n)))) "cons")
   (is (= (dec n) (first (into (range 3) (range n)))) "into"))
 
-(deftest test-chained-meta-copies-of-an-unread-seq-are-released
+(deftest ^:slow test-chained-meta-copies-of-an-unread-seq-are-released
   (is (= {:a 99999}
          (loop [s (range 10) i 0] (if (< i 100000) (recur (with-meta s {:a i}) (inc i)) (meta s))))))

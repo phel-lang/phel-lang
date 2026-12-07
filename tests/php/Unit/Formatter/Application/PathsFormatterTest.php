@@ -6,6 +6,7 @@ namespace PhelTest\Unit\Formatter\Application;
 
 use Phel\Compiler\Domain\Lexer\Exceptions\LexerValueException;
 use Phel\Formatter\Application\PathsFormatter;
+use Phel\Formatter\Application\PhelPathFilter;
 use Phel\Formatter\Domain\FormatterInterface;
 use Phel\Formatter\Domain\IO\ValidatedFileIoInterface;
 use Phel\Formatter\Domain\PathFilterInterface;
@@ -18,8 +19,18 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
+use function bin2hex;
+use function chdir;
+use function file_put_contents;
 use function getcwd;
+use function mkdir;
+use function random_bytes;
+use function rmdir;
 use function sprintf;
+use function sys_get_temp_dir;
+use function unlink;
+
+use const DIRECTORY_SEPARATOR;
 
 final class PathsFormatterTest extends TestCase
 {
@@ -117,6 +128,54 @@ final class PathsFormatterTest extends TestCase
         )->format([$absolute], new BufferedOutput(), false, ['src/gen/*']);
 
         self::assertSame([], $result->changedPaths());
+    }
+
+    public function test_a_native_discovered_path_matches_a_pattern_written_with_slashes(): void
+    {
+        $native = 'src' . DIRECTORY_SEPARATOR . 'gen' . DIRECTORY_SEPARATOR . 'table_data.phel';
+        $absolute = getcwd() . DIRECTORY_SEPARATOR . $native;
+        $io = $this->fileIo([$native => '(t)', $absolute => '(t)']);
+
+        $result = new PathsFormatter(
+            $this->commandFacade(),
+            $this->formatterThrowing(null, null),
+            $this->pathFilter([$native, $absolute]),
+            $io,
+        )->format(['src'], new BufferedOutput(), false, ['src/gen/*']);
+
+        self::assertSame([], $result->changedPaths());
+    }
+
+    public function test_a_file_discovered_from_the_current_directory_matches_a_relative_pattern(): void
+    {
+        $project = sys_get_temp_dir() . '/phel-format-exclude-' . bin2hex(random_bytes(6));
+        mkdir($project . '/src/gen', 0755, true);
+        file_put_contents($project . '/src/gen/table_data.phel', '(t)');
+        file_put_contents($project . '/src/core.phel', '(c)');
+        $cwd = getcwd();
+
+        try {
+            chdir($project);
+            $found = new PhelPathFilter()->filterPaths(['.']);
+            $result = new PathsFormatter(
+                $this->commandFacade(),
+                $this->formatterThrowing(null, null),
+                new PhelPathFilter(),
+                $this->fileIo([]),
+            )->format(['.'], new BufferedOutput(), false, ['src/gen/*']);
+        } finally {
+            chdir((string) $cwd);
+            unlink($project . '/src/gen/table_data.phel');
+            unlink($project . '/src/core.phel');
+            rmdir($project . '/src/gen');
+            rmdir($project . '/src');
+            rmdir($project);
+        }
+
+        self::assertCount(2, $found);
+        self::assertCount(1, $result->changedPaths());
+        self::assertStringStartsWith('.', $result->changedPaths()[0]);
+        self::assertStringEndsWith('core.phel', $result->changedPaths()[0]);
     }
 
     public function test_an_excluded_file_is_named_under_verbose_output(): void

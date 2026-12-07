@@ -137,12 +137,11 @@ final readonly class BodyConstantScanner
 
     /**
      * A specialised `(get-in coll [k1 k2 …])`, `assoc-in` or `update-in`
-     * never emits its path vector. On a tagged `get-in` target the keys
-     * become subscripts, so each key is scanned on its own and still hoists
-     * where eligible. Otherwise the keys become the PHP array handed to
-     * `GetIn::path` or `AssocIn`, which is hoisted whole when every key is a
-     * literal, under a slot of its own: a vector literal with the same
-     * elements must not share it (#3320, #3328).
+     * never emits its path vector. For a direct subscript the key is
+     * scanned on its own and still hoists where eligible. Otherwise the keys
+     * become a PHP array for `GetIn::path` or `AssocIn`. When every key is a
+     * literal, hoist the array in a slot separate from a vector literal
+     * with the same elements (#3320, #3328).
      */
     private function scanLiteralPathCall(CallNode $node, ConstantScope $scope, bool $cacheCalls): bool
     {
@@ -155,7 +154,7 @@ final readonly class BodyConstantScanner
         $this->walk($args[0], $scope, $cacheCalls);
 
         $path = $args[1];
-        if (GetInSpecialization::subscriptChainKeys($node) === null
+        if (!GetInSpecialization::directSubscriptKey($node) instanceof AbstractNode
             && $path instanceof VectorNode
             && $this->isCacheableCollection($path)
         ) {

@@ -83,7 +83,7 @@ def expected(key, inputs):
     values = dict(cases[key][2])
     values.update({name: value for name, value in inputs.items() if value})
     if key == 'phel':
-        return ['mutate', values['paths'], '--parallel=auto', '--min-msi=' + values['min-msi'], '--min-covered-msi=84', '--reporter=json', '-o', 'data/mutation-phel.json']
+        return ['mutate', values['paths'], '--exclude=slow', '--parallel=auto', '--min-msi=' + values['min-msi'], '--min-covered-msi=84', '--reporter=json', '-o', 'data/mutation-phel.json']
     if key == 'infection':
         return ['-d', 'memory_limit=2G', 'vendor/bin/infection', '--threads=max', '--no-progress', '--no-interaction', '--skip-initial-tests', '--coverage=data/coverage-xml', '--min-msi=' + values['min-msi'], '--min-covered-msi=80']
     if key == 'coverage':

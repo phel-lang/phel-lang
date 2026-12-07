@@ -36,8 +36,7 @@ final readonly class UseAliasRegistrar
      * (which passes the `:use` keyword at index 0) and by top-level
      * `(use ...)` (which passes the `use` symbol at index 0) — both shapes
      * are skipped via `$startIndex`.
-     */
-    /**
+     *
      * @param PersistentListInterface<mixed> $form
      * @param array<string, Symbol>|null     $aliasesInForm
      */

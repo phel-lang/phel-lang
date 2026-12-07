@@ -8,7 +8,7 @@
 ;; Each element is itself a lazy seq, so element and spine links are freed in
 ;; turn. A fixed cut period could land on the elements every time and never
 ;; cut the spine. The dropped seqs before each form shift where the cuts land.
-(deftest test-a-seq-of-small-lazy-seqs-is-released
+(deftest ^:slow test-a-seq-of-small-lazy-seqs-is-released
   (doseq [offset (range 4)]
     (dotimes [_ offset] (lazy-seq nil))
     (is (= 0 (let [s (map (fn [_] (lazy-seq nil)) (range 300000))] (count s) (count (first s))))

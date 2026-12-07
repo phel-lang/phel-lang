@@ -8,12 +8,14 @@ use Fiber;
 use Generator;
 use LogicException;
 use Phel\Lang\Collections\ReleaseErrors;
+use SplStack;
 use Throwable;
+use WeakMap;
+use WeakReference;
 
 use function array_pop;
 use function gc_status;
 use function register_shutdown_function;
-use function spl_object_id;
 
 /**
  * Holds the generator of about one in 64 seqs that
@@ -51,9 +53,8 @@ use function spl_object_id;
  * - An error thrown by a destructor during a drain that building an anchor ran
  *   waits for the next release, possibly in another fiber, and is lost if the
  *   process ends before one.
- * - `exit()` inside a shutdown function skips the shutdown mark, so PHP's
- *   destructor pass can then take the generator of an unread seq still in use,
- *   and a destructor that reads that seq later gets a `LogicException`.
+ * - A shutdown function registered before the first anchor can call `exit()`
+ *   before the hook marks shutdown.
  * - A fatal error, such as running out of memory, skips destructors, so a deep
  *   nest still alive then is freed recursively at shutdown and can crash.
  *
@@ -68,22 +69,24 @@ final class GeneratorReleaseAnchor
     public static int $untilAnchor = 1;
 
     /** @var list<Generator<mixed, mixed>> */
-    private static array $graveyard = [];
+    private static array $abandoned = [];
 
     /** @var list<Generator<mixed, mixed>> */
     private static array $kept = [];
 
-    /** Whether a drain runs on the main stack, which no fiber can suspend. */
-    private static bool $mainDraining = false;
+    /** @var SplStack<Generator<mixed, mixed>>|null */
+    private static ?SplStack $mainQueue = null;
 
-    /** False, or the id of the fiber whose drain runs. */
-    private static int|false $fiberDraining = false;
+    /** @var WeakMap<Fiber, WeakReference<SplStack<Generator<mixed, mixed>>>>|null */
+    private static ?WeakMap $fiberQueues = null;
 
     private static ?Throwable $deferredError = null;
 
     private static bool $shutdownHooked = false;
 
     private static bool $shuttingDown = false;
+
+    private static bool $destructorPass = false;
 
     private static bool $activeSinceMark = false;
 
@@ -113,17 +116,17 @@ final class GeneratorReleaseAnchor
             return;
         }
 
-        // Detached, or this holder's own copy would keep the generator past the drain.
-        self::$graveyard[] = $generator;
+        $queue = self::activeQueue();
+        $outermost = !$queue instanceof SplStack;
+        $queue ??= self::newQueue();
+        $queue->push($generator);
         unset($generator);
         $this->generator = null;
-        $fiber = Fiber::getCurrent();
-        if ($fiber instanceof Fiber ? self::$fiberDraining === spl_object_id($fiber) : self::$mainDraining) {
+        if (!$outermost) {
             return;
         }
 
-        unset($fiber);
-        $error = self::drain();
+        $error = self::drain($queue);
         if (self::$deferredError instanceof Throwable) {
             $error = $error instanceof Throwable ? ReleaseErrors::chain(self::$deferredError, $error) : self::$deferredError;
             self::$deferredError = null;
@@ -141,8 +144,10 @@ final class GeneratorReleaseAnchor
     {
         if (!self::$shutdownHooked) {
             self::$shutdownHooked = true;
-            // Registered from a shutdown function, so it runs after the ones the program registered.
+            // Stop detaching generators before later shutdown callbacks can exit.
             register_shutdown_function(static function (): void {
+                self::$shuttingDown = true;
+                self::$activeSinceMark = true;
                 register_shutdown_function(self::markShutdown(...));
             });
         }
@@ -156,8 +161,8 @@ final class GeneratorReleaseAnchor
 
         // Generators kept during a collection or left by a dropped fiber wait for a drain.
         // Its errors wait for the next release, so they never cost this build its seq.
-        if ((self::$kept !== [] || self::$graveyard !== []) && !self::$shuttingDown && !self::isDrainingHere() && !gc_status()['running']) {
-            $error = self::drain();
+        if ((self::$kept !== [] || self::$abandoned !== []) && !self::$destructorPass && !self::activeQueue() instanceof SplStack && !gc_status()['running']) {
+            $error = self::drain(self::newQueue());
             if ($error instanceof Throwable) {
                 self::$deferredError = self::$deferredError instanceof Throwable ? ReleaseErrors::chain(self::$deferredError, $error) : $error;
             }
@@ -198,24 +203,44 @@ final class GeneratorReleaseAnchor
             return;
         }
 
-        self::$shuttingDown = true;
+        self::$destructorPass = true;
     }
 
-    private static function isDrainingHere(): bool
+    /**
+     * @return SplStack<Generator<mixed, mixed>>|null
+     */
+    private static function activeQueue(): ?SplStack
     {
         $fiber = Fiber::getCurrent();
 
-        return $fiber instanceof Fiber ? self::$fiberDraining === spl_object_id($fiber) : self::$mainDraining;
+        return $fiber instanceof Fiber
+            ? (self::$fiberQueues[$fiber] ?? null)?->get()
+            : self::$mainQueue;
     }
 
-    private static function drain(): ?Throwable
+    /**
+     * @return SplStack<Generator<mixed, mixed>>
+     */
+    private static function newQueue(): SplStack
+    {
+        /** @var SplStack<Generator<mixed, mixed>> $queue */
+        $queue = new SplStack();
+
+        return $queue;
+    }
+
+    /**
+     * @param SplStack<Generator<mixed, mixed>> $queue
+     */
+    private static function drain(SplStack $queue): ?Throwable
     {
         $fiber = Fiber::getCurrent();
         $inFiber = $fiber instanceof Fiber;
         if ($fiber instanceof Fiber) {
-            self::$fiberDraining = spl_object_id($fiber);
+            self::$fiberQueues ??= new WeakMap();
+            self::$fiberQueues[$fiber] = WeakReference::create($queue);
         } else {
-            self::$mainDraining = true;
+            self::$mainQueue = $queue;
         }
 
         // A drain can be suspended with this frame; holding the fiber would keep it alive.
@@ -227,30 +252,42 @@ final class GeneratorReleaseAnchor
                 try {
                     while (true) {
                         $generator = null;
-                        if (self::$graveyard === []) {
-                            if (self::$kept === [] || gc_status()['running']) {
-                                break 2;
-                            }
-
-                            self::$graveyard = self::$kept;
-                            self::$kept = [];
+                        if (!$queue->isEmpty()) {
+                            $generator = $queue->pop();
+                        } elseif (self::$abandoned !== []) {
+                            $generator = array_pop(self::$abandoned);
+                        } elseif (self::$kept !== [] && !gc_status()['running']) {
+                            $generator = array_pop(self::$kept);
+                        } else {
+                            break 2;
                         }
-
-                        $generator = array_pop(self::$graveyard);
                     }
                 } catch (Throwable $throwable) {
                     $error = $error instanceof Throwable ? ReleaseErrors::chain($error, $throwable) : $throwable;
                 }
             }
+
+            $result = $error;
+            $error = null;
+
+            return $result;
         } finally {
-            // Never back to an earlier fiber: drains in two fibers can end in either order.
-            if ($inFiber) {
-                self::$fiberDraining = false;
-            } else {
-                self::$mainDraining = false;
+            $fiber = Fiber::getCurrent();
+            if ($fiber instanceof Fiber && self::$fiberQueues instanceof WeakMap) {
+                unset(self::$fiberQueues[$fiber]);
+            } elseif (!$inFiber) {
+                self::$mainQueue = null;
+            }
+
+            unset($fiber);
+            // Only a dropped fiber hands its queued work to another stack.
+            while (!$queue->isEmpty()) {
+                self::$abandoned[] = $queue->shift();
+            }
+
+            if ($error instanceof Throwable) {
+                throw $error;
             }
         }
-
-        return $error;
     }
 }

@@ -104,9 +104,13 @@ These Shared and Lang classes are internal despite their namespace:
 - `Phel\Shared\StandardError`
 - `Phel\Shared\EnvVar`
 - `Phel\Shared\FloatFormatter`
+- `Phel\Shared\PathContainment`
+- `Phel\Shared\SymbolicLink`
+- `Phel\Shared\Process\ExternalProgram`
 - `Phel\Shared\Exceptions\SourceMappedErrorHandler`
 - `Phel\Lang\RegexDelimiter`
 - `Phel\Lang\Collections\LinkedList\ReleaseAnchorList`
+- `Phel\Lang\Collections\LazySeq\ArrayBlock`
 - `Phel\Lang\Collections\LazySeq\GeneratorReleaseAnchor`
 - `Phel\Lang\Collections\ReleaseErrors`
 
@@ -115,7 +119,7 @@ The same applies to these individual methods on otherwise public classes:
 `ExistingPaths::reportMissing()`, `CpuCountDetector::fromEnv()`,
 `PhelProjectDirectory::{cacheDirOverride,dirOverride,isAbsolutePath}()`,
 `ClassNotFoundHint::javaClassHint()`,
-`FrameworkNamespaces::{clojureTarget,isPhel}()` and
+`FrameworkNamespaces::{clojureTarget,isPhel}()`, `ChunkedSeq::__clone()` and
 `PersistentList::detachRest()`.
 
 A list whose length is a multiple of 1024 is a `ReleaseAnchorList`, the cell that
@@ -369,10 +373,10 @@ comfortably, never lowered to make a red build green. Currently line coverage
 **86.36%** (floor 85) and mutation score **82%** (floor 80) over `Lang/` and the
 analyzer; both jobs print the figure to their run summary.
 
-Neither runs per pull request. Coverage takes ~22 minutes and mutation longer, so
-on a PR they were the only checks a merge waited on, and both answer questions
-("this code is not exercised", "this test asserts nothing") worth knowing on a
-schedule rather than within the hour. They still run against `main`, still gate on
+Neither runs per pull request. Coverage takes about 45 minutes and mutation about
+40, so on a PR they were the only checks a merge waited on, and both answer
+questions ("this code is not exercised", "this test asserts nothing") worth
+knowing on a schedule rather than within the hour. They still run against `main`, still gate on
 their floors, and both take `workflow_dispatch` including a one-off floor
 override.
 

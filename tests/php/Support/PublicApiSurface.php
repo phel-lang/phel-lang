@@ -8,6 +8,7 @@ use BackedEnum;
 use Phel\Api\ApiFacade;
 use Phel\Balance\BalanceFacade;
 use Phel\Fiber\FiberFacade;
+use Phel\Lang\Collections\LazySeq\ArrayBlock;
 use Phel\Lang\Collections\LazySeq\ChunkedSeq;
 use Phel\Lang\Collections\LazySeq\GeneratorReleaseAnchor;
 use Phel\Lang\Collections\LazySeq\LazySeq;
@@ -38,10 +39,13 @@ use Phel\Shared\LoadedSourceLocator;
 use Phel\Shared\NoColor;
 use Phel\Shared\NumericOption;
 use Phel\Shared\OptimizationLevel;
+use Phel\Shared\PathContainment;
 use Phel\Shared\PhelProjectDirectory;
 use Phel\Shared\Process\CpuCountDetector;
+use Phel\Shared\Process\ExternalProgram;
 use Phel\Shared\SourceMap\SupersededSourceMaps;
 use Phel\Shared\StandardError;
+use Phel\Shared\SymbolicLink;
 use Phel\Shared\VersionFinder;
 use Phel\Watch\WatchFacade;
 use RecursiveDirectoryIterator;
@@ -240,10 +244,14 @@ final readonly class PublicApiSurface
             EnvVar::class,
             FloatFormatter::class,
             NumericOption::class,
+            PathContainment::class,
+            SymbolicLink::class,
+            ExternalProgram::class,
             SourceMappedErrorHandler::class,
             RegexDelimiter::class,
             ReleaseAnchorList::class,
             ReleaseErrors::class,
+            ArrayBlock::class,
             GeneratorReleaseAnchor::class,
         ], true);
     }
@@ -265,6 +273,7 @@ final readonly class PublicApiSurface
             LazySeq::class . '::realizedCell',
             LazySeq::class . '::realizedValue',
             ChunkedSeq::class . '::realizedStep',
+            ChunkedSeq::class . '::__clone',
             MemoizedThunk::class . '::isRealized',
             LazySeq::class . '::__destruct',
             MemoizedThunk::class . '::__destruct',
@@ -319,7 +328,7 @@ final readonly class PublicApiSurface
                 continue;
             }
 
-            $relative = str_replace([$baseDir . '/', '.php'], '', $file->getPathname());
+            $relative = str_replace([Paths::slashes($baseDir) . '/', '.php'], '', Paths::slashes($file->getPathname()));
             $names[] = 'Phel\\' . str_replace('/', '\\', $relative);
         }
 

@@ -14,7 +14,7 @@ use PhpBench\Benchmark\Metadata\Annotations\Revs;
 
 /**
  * `PersistentVector` operation micro-benchmarks. All ops are pure, so
- * setUp runs once per iteration via `@BeforeMethods` and 1000
+ * setUp runs once per iteration via `@BeforeMethods` and the
  * revolutions measure just the operation.
  *
  * Uses the real `Hasher` / `Equalizer` so regressions in either show
@@ -55,7 +55,7 @@ final class PersistentVectorBench
      *
      * @ParamProviders("provideSizes")
      *
-     * @Revs(1000)
+     * @Revs(4000)
      *
      * @Iterations(10)
      */
@@ -69,7 +69,7 @@ final class PersistentVectorBench
      *
      * @ParamProviders("provideSizes")
      *
-     * @Revs(1000)
+     * @Revs(4000)
      *
      * @Iterations(10)
      */
@@ -83,7 +83,7 @@ final class PersistentVectorBench
      *
      * @ParamProviders("provideSizes")
      *
-     * @Revs(1000)
+     * @Revs(10000)
      *
      * @Iterations(10)
      */
