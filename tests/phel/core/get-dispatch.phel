@@ -82,3 +82,11 @@
 (deftest test-get-in-through-a-string
   (is (nil? (get-in {:user "bob"} [:user :id])) "a keyword step into a string is absent")
   (is (= "é" (get-in {:s "héllo"} [:s 1])) "an index step reads a character"))
+
+(deftest test-get-in-through-a-string-in-a-typed-collection
+  (let [m {:s "héllo"}
+        v ["héllo"]]
+    (is (= "é" (get-in m [:s 1])) "a map lookup reads the whole character")
+    (is (= "é" (get-in v [0 1])) "a vector lookup reads the whole character")
+    (is (nil? (get-in m [:s -1])) "a negative string index is absent")
+    (is (nil? (get-in v [0 "1"])) "a numeric string key is absent")))
