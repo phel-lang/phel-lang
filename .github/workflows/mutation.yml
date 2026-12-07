@@ -40,7 +40,7 @@ jobs:
   infection:
     name: Mutation testing (Lang + Analyzer)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     env:
       # Ratchets, like the coverage floor. Raise them when a run clears them
       # comfortably; never lower one to turn a red build green. MIN_COVERED_MSI
@@ -56,6 +56,7 @@ jobs:
         with:
           # Infection reads the diff to report which mutants a change introduced.
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-phel
         with:

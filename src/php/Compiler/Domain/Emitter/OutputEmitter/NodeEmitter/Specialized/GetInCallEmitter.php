@@ -12,9 +12,8 @@ use Phel\Lang\GetIn;
 
 /**
  * Specialisation gated by {@see GetInSpecialization}: `(get-in coll [k1 k2 …])`
- * with a literal path. On a tagged persistent collection it is unrolled into
- * a null-coalescing subscript chain; on any other target it becomes one
- * {@see GetIn::path()} call with the keys as a PHP array (#3320).
+ * with a literal path. A single-key lookup on a tagged persistent collection
+ * can use a direct subscript. Other paths use {@see GetIn::path()}.
  *
  * @internal
  */
@@ -26,9 +25,9 @@ final readonly class GetInCallEmitter implements SpecializedCallEmitterInterface
 
     public function tryEmit(CallNode $node): bool
     {
-        $keys = GetInSpecialization::subscriptChainKeys($node);
-        if ($keys !== null) {
-            $this->emitSubscriptChain($node, $keys);
+        $key = GetInSpecialization::directSubscriptKey($node);
+        if ($key instanceof AbstractNode) {
+            $this->emitSubscript($node, $key);
             return true;
         }
 
@@ -76,28 +75,13 @@ final readonly class GetInCallEmitter implements SpecializedCallEmitterInterface
         $this->outputEmitter->emitStr(')', $loc);
     }
 
-    /**
-     * @param list<AbstractNode> $keys
-     */
-    private function emitSubscriptChain(CallNode $node, array $keys): void
+    private function emitSubscript(CallNode $node, AbstractNode $key): void
     {
-        $target = $node->getArguments()[0];
         $loc = $node->getStartSourceLocation();
-
-        // One `(` per level so each `?? null` binds to the access at its own
-        // level. The shape mirrors `php/aget`'s `($coll[($k)] ?? null)`, which
-        // returns nil on a missing key (PHP's `??` checks `offsetExists`
-        // first, so the chain never throws) and recurses on the result.
-        foreach ($keys as $_) {
-            $this->outputEmitter->emitStr('(', $loc);
-        }
-
-        $this->outputEmitter->emitNode($target);
-
-        foreach ($keys as $key) {
-            $this->outputEmitter->emitStr('[(', $loc);
-            $this->outputEmitter->emitNode($key);
-            $this->outputEmitter->emitStr(')] ?? null)', $loc);
-        }
+        $this->outputEmitter->emitStr('(', $loc);
+        $this->outputEmitter->emitNode($node->getArguments()[0]);
+        $this->outputEmitter->emitStr('[(', $loc);
+        $this->outputEmitter->emitNode($key);
+        $this->outputEmitter->emitStr(')] ?? null)', $loc);
     }
 }
