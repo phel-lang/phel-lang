@@ -29,7 +29,7 @@ final class GetInSpecializationTest extends TestCase
         $node = $this->coreCall('get-in', [$this->local('m'), $this->path($keys)]);
 
         self::assertSame($keys, GetInSpecialization::literalPathKeys($node));
-        self::assertNull(GetInSpecialization::subscriptChainKeys($node), 'no subscript chain without a tag');
+        self::assertNull(GetInSpecialization::directSubscriptKey($node), 'no direct subscript without a tag');
         self::assertTrue(CallSpecialization::isSpecialized($node));
     }
 
@@ -47,12 +47,12 @@ final class GetInSpecializationTest extends TestCase
         self::assertSame([], GetInSpecialization::literalPathKeys($node));
     }
 
-    public function test_a_tagged_target_keeps_the_subscript_chain(): void
+    public function test_a_tagged_target_keeps_the_direct_subscript(): void
     {
         $keys = [$this->literal('a')];
         $node = $this->coreCall('get-in', [$this->localWithTag('m', PersistentMapInterface::class), $this->path($keys)]);
 
-        self::assertSame($keys, GetInSpecialization::subscriptChainKeys($node));
+        self::assertSame($keys[0], GetInSpecialization::directSubscriptKey($node));
     }
 
     public function test_a_path_that_is_not_a_vector_literal_keeps_the_runtime_call(): void

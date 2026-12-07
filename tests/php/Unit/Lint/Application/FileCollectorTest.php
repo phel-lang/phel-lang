@@ -6,6 +6,7 @@ namespace PhelTest\Unit\Lint\Application;
 
 use Phel\Lint\Application\FileCollector;
 use Phel\Lint\Domain\Exception\LintSourceException;
+use PhelTest\Support\Paths;
 use PHPUnit\Framework\TestCase;
 use UnexpectedValueException;
 
@@ -54,7 +55,7 @@ final class FileCollectorTest extends TestCase
         $files = new FileCollector()->collect([$this->baseDir]);
 
         self::assertCount(1, $files);
-        self::assertStringEndsWith('/a.phel', $files[0]);
+        self::assertStringEndsWith(Paths::native('/a.phel'), $files[0]);
     }
 
     /**
@@ -72,7 +73,7 @@ final class FileCollectorTest extends TestCase
 
         self::assertSame(
             ['/a.phel', '/z.phel', '/a/part.phel'],
-            array_map(fn(string $file): string => substr($file, strlen((string) realpath($this->baseDir))), $files),
+            array_map(fn(string $file): string => Paths::slashes(substr($file, strlen((string) realpath($this->baseDir)))), $files),
         );
     }
 

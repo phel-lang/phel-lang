@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Build\Domain\Extractor;
 
 use Phel\Build\Domain\Extractor\ExcludedScanPaths;
+use Phel\Shared\PathContainment;
 use PHPUnit\Framework\TestCase;
 
 final class ExcludedScanPathsTest extends TestCase
@@ -154,5 +155,46 @@ final class ExcludedScanPathsTest extends TestCase
         self::assertFalse(ExcludedScanPaths::isAlwaysExcluded('/repo/src/phel/core.phel'));
         self::assertFalse(ExcludedScanPaths::isAlwaysExcluded('/repo/tests/phel/foo.phel'));
         self::assertFalse(ExcludedScanPaths::isAlwaysExcluded('/repo/resources/repl/startup.phel'));
+    }
+
+    public function test_windows_excludes_a_directory_written_with_mixed_separators(): void
+    {
+        $paths = new ExcludedScanPaths(
+            excludedDirectories: ['C:\\repo/build/out'],
+            paths: new PathContainment(windows: true),
+        );
+
+        self::assertTrue($paths->contains('C:\\repo\\build\\out\\main.phel', 'C:\\repo'));
+        self::assertTrue($paths->contains('c:/Repo/Build/out/main.phel', 'C:\\repo'));
+        self::assertFalse($paths->contains('C:\\repo\\build\\output\\main.phel', 'C:\\repo'));
+    }
+
+    public function test_windows_prunes_the_dest_dir_below_a_scan_root_written_with_mixed_separators(): void
+    {
+        $paths = new ExcludedScanPaths(destDirBasename: 'out', paths: new PathContainment(windows: true));
+
+        self::assertTrue($paths->contains('C:\\repo\\out\\phel\\core.phel', 'C:/repo'));
+        self::assertTrue($paths->contains('C:/repo/out/phel/core.phel', 'C:\\repo\\'));
+        self::assertFalse($paths->contains('C:\\repo\\output\\phel\\core.phel', 'C:/repo'));
+    }
+
+    public function test_windows_always_excludes_a_segment_written_with_either_separator(): void
+    {
+        $windows = new PathContainment(windows: true);
+
+        self::assertTrue(new ExcludedScanPaths(paths: $windows)->contains('C:\\repo\\vendor\\acme\\lib.phel', 'C:/repo/src'));
+        self::assertTrue(ExcludedScanPaths::isAlwaysExcluded('C:\\repo/vendor\\acme\\lib.phel', $windows));
+        self::assertTrue(ExcludedScanPaths::isAlwaysExcluded('C:\\repo\\resources/agents\\x.phel', $windows));
+        self::assertFalse(ExcludedScanPaths::isAlwaysExcluded('C:\\repo\\vendors\\x.phel', $windows));
+    }
+
+    public function test_posix_reads_a_backslash_as_part_of_a_file_name(): void
+    {
+        $posix = new PathContainment(windows: false);
+        $paths = new ExcludedScanPaths(excludedDirectories: ['/repo/out'], destDirBasename: 'gen', paths: $posix);
+
+        self::assertFalse($paths->contains('/repo/out\\main.phel', '/scan'));
+        self::assertFalse($paths->contains('/repo/gen\\main.phel', '/repo'));
+        self::assertFalse(ExcludedScanPaths::isAlwaysExcluded('/repo/a\\vendor\\b.phel', $posix));
     }
 }

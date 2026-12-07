@@ -224,8 +224,10 @@ class PersistentList extends AbstractType implements PersistentListInterface
     public function getIterator(): Traversable
     {
         for ($s = $this; $s !== null; $s = $s->cdr()) {
-            /** @var PersistentList<T> $s */
-            /** @var T $first  */
+            /**
+             * @var PersistentList<T> $s
+             * @var T                 $first
+             */
             $first = $s->first();
             yield $first;
         }

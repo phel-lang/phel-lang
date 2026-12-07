@@ -20,6 +20,11 @@ interface NodeEnvironmentInterface extends ContextualEnvironmentInterface
     public function hasLocal(Symbol $x): bool;
 
     /**
+     * The innermost declaration bound to `$name`, or null.
+     */
+    public function findLocal(string $name): ?Symbol;
+
+    /**
      * The innermost `_` local in scope, which a read of `_` refers to.
      */
     public function getUnderscoreLocal(): ?Symbol;
@@ -41,9 +46,9 @@ interface NodeEnvironmentInterface extends ContextualEnvironmentInterface
      */
     public function findLocalByShadowedName(string $shadowedName): ?Symbol;
 
-    public function publishInferredType(Symbol $symbol, string $type): void;
+    public function publishInferredType(Symbol $symbol, string $type, bool $fromConstructor = false): void;
 
-    public function inferredTypeOf(Symbol $symbol): ?string;
+    public function inferredTypeOf(Symbol $symbol, bool $includeConstructorTypes = true): ?string;
 
     /**
      * @param array<int, Symbol> $locals

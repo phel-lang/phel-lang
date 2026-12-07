@@ -302,7 +302,9 @@ final class BindingTypeInferrerTest extends TestCase
 
         $inferrer->graftLetConstructorTypes($bindings, new LiteralNode($this->env, null));
         self::assertSame('\\' . Volatile::class, $this->tagOf($phelClass->getSymbol()));
-        self::assertSame('\\' . Volatile::class, $this->tagOf($phelClass->getShadow()));
+        $reference = new LocalVarNode($this->env, $phelClass->getShadow());
+        self::assertSame('\\' . Volatile::class, $reference->getInferredType());
+        self::assertNull($reference->getInferredType(includeConstructorTypes: false));
         self::assertSame('\\ArrayObject', $this->tagOf($rooted->getSymbol()));
         self::assertSame('\\stdClass', $this->tagOf($bare->getSymbol()));
     }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Phel\Run\Application;
 
+use Phel\Shared\PathContainment;
+
 /**
  * Tracks which `.phel` files have already been evaluated in the current
  * session so eager startup loading and lazy on-demand bundle loading never
@@ -31,13 +33,12 @@ final class NamespaceFileTracker
         self::$loadedFiles[$file] = true;
     }
 
-    public static function retainDirectory(string $directory): void
+    public static function retainDirectory(string $directory, PathContainment $paths = new PathContainment()): void
     {
-        $root = realpath($directory);
-        $prefix = ($root !== false ? $root : $directory) . '/';
+        $root = realpath($directory) ?: $directory;
         self::$loadedFiles = array_filter(
             self::$loadedFiles,
-            static fn(string $file): bool => str_starts_with($file, $prefix),
+            static fn(string $file): bool => $paths->isUnder($file, $root),
             ARRAY_FILTER_USE_KEY,
         );
     }

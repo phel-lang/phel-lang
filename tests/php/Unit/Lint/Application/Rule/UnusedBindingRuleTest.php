@@ -6,13 +6,9 @@ namespace PhelTest\Unit\Lint\Application\Rule;
 
 use Phel\Lint\Application\Rule\UnusedBindingRule;
 use Phel\Shared\LintRuleCodes;
-use PHPUnit\Framework\Attributes\PreserveGlobalState;
-use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 
 final class UnusedBindingRuleTest extends RuleTestCase
 {
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_unused_let_binding(): void
     {
         $rule = new UnusedBindingRule();
@@ -25,8 +21,6 @@ final class UnusedBindingRuleTest extends RuleTestCase
         self::assertStringContainsString("'x'", $diagnostics[0]->message);
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_used_binding(): void
     {
         $rule = new UnusedBindingRule();
@@ -35,8 +29,6 @@ final class UnusedBindingRuleTest extends RuleTestCase
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_ignores_underscore_bindings(): void
     {
         $rule = new UnusedBindingRule();
@@ -45,8 +37,6 @@ final class UnusedBindingRuleTest extends RuleTestCase
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_binding_consumed_only_by_later_sibling(): void
     {
         $rule = new UnusedBindingRule();
@@ -55,8 +45,6 @@ final class UnusedBindingRuleTest extends RuleTestCase
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_binding_consumed_through_chain_of_siblings(): void
     {
         $rule = new UnusedBindingRule();
@@ -65,8 +53,6 @@ final class UnusedBindingRuleTest extends RuleTestCase
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_binding_referenced_only_in_earlier_sibling(): void
     {
         $rule = new UnusedBindingRule();
@@ -80,8 +66,6 @@ final class UnusedBindingRuleTest extends RuleTestCase
         self::assertStringContainsString("'tail'", $diagnostics[0]->message);
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_treat_a_for_collection_expression_as_a_binding(): void
     {
         $rule = new UnusedBindingRule();
@@ -91,8 +75,6 @@ final class UnusedBindingRuleTest extends RuleTestCase
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_an_unused_for_binding(): void
     {
         $rule = new UnusedBindingRule();
@@ -104,8 +86,6 @@ final class UnusedBindingRuleTest extends RuleTestCase
         self::assertStringContainsString("'x'", $diagnostics[0]->message);
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_a_for_binding_used_only_by_a_modifier(): void
     {
         $rule = new UnusedBindingRule();
@@ -114,8 +94,6 @@ final class UnusedBindingRuleTest extends RuleTestCase
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_a_for_let_binding_used_by_a_later_value(): void
     {
         $rule = new UnusedBindingRule();
@@ -124,8 +102,6 @@ final class UnusedBindingRuleTest extends RuleTestCase
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_an_unused_for_let_binding(): void
     {
         $rule = new UnusedBindingRule();
@@ -137,8 +113,6 @@ final class UnusedBindingRuleTest extends RuleTestCase
         self::assertStringContainsString("'a'", $diagnostics[0]->message);
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_flag_a_reduce_accumulator_used_in_the_body(): void
     {
         $rule = new UnusedBindingRule();
@@ -147,8 +121,6 @@ final class UnusedBindingRuleTest extends RuleTestCase
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_an_unused_reduce_accumulator(): void
     {
         $rule = new UnusedBindingRule();
@@ -160,8 +132,6 @@ final class UnusedBindingRuleTest extends RuleTestCase
         self::assertStringContainsString("'acc'", $diagnostics[0]->message);
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_an_unused_dofor_binding(): void
     {
         $rule = new UnusedBindingRule();
@@ -173,8 +143,6 @@ final class UnusedBindingRuleTest extends RuleTestCase
         self::assertStringContainsString("'x'", $diagnostics[0]->message);
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_does_not_treat_a_foreach_collection_expression_as_a_binding(): void
     {
         $rule = new UnusedBindingRule();
@@ -184,8 +152,6 @@ final class UnusedBindingRuleTest extends RuleTestCase
         self::assertSame([], $rule->apply($analysis));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_an_unused_foreach_binding(): void
     {
         $rule = new UnusedBindingRule();
@@ -197,8 +163,6 @@ final class UnusedBindingRuleTest extends RuleTestCase
         self::assertStringContainsString("'x'", $diagnostics[0]->message);
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function test_it_flags_only_the_unused_half_of_a_three_element_foreach_head(): void
     {
         $rule = new UnusedBindingRule();

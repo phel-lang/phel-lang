@@ -53,3 +53,37 @@
 
 (deftest test-let-keeps-the-position-of-an-iterator-a-macro-passes-on
   (is (= 1 (let-passing-iterator))))
+
+(deftest test-a-new-type-from-a-nested-let-waits-for-the-outer-let-body
+  (let [outer (let [inner (new DateTime)]
+                (.format inner "Y")
+                inner)]
+    (php/= outer "DateTime")
+    (is (false? (.getLastErrors outer)))))
+
+(deftest test-a-new-type-from-a-nested-let-waits-for-the-loop-body
+  (loop [outer (let [inner (new DateTime)]
+                 (.format inner "Y")
+                 inner)]
+    (php/= outer "DateTime")
+    (is (false? (.getLastErrors outer)))))
+
+(defn- make-date ^\DateTime [] (new DateTime))
+
+(deftest test-a-new-recur-value-does-not-stabilize-a-writable-declared-slot
+  (is (false?
+       (loop [^\DateTime o (new DateTime)
+              i            1]
+         (if (> i 0)
+           (recur (new DateTime) 0)
+           (do (php/= o "DateTime")
+               (.getLastErrors o)))))))
+
+(deftest test-a-new-recur-value-does-not-stabilize-a-writable-inferred-slot
+  (is (false?
+       (loop [o (make-date)
+              i 1]
+         (if (> i 0)
+           (recur (new DateTime) 0)
+           (do (php/= o "DateTime")
+               (.getLastErrors o)))))))

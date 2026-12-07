@@ -19,6 +19,7 @@ final class LocalVarNode extends AbstractNode
         NodeEnvironmentInterface $env,
         private readonly Symbol $name,
         ?SourceLocation $sourceLocation = null,
+        private readonly ?Symbol $declaration = null,
     ) {
         parent::__construct($env, $sourceLocation);
     }
@@ -26,6 +27,11 @@ final class LocalVarNode extends AbstractNode
     public function getName(): Symbol
     {
         return $this->name;
+    }
+
+    public function getDeclaration(): ?Symbol
+    {
+        return $this->declaration;
     }
 
     /**
@@ -46,14 +52,22 @@ final class LocalVarNode extends AbstractNode
      * reference symbol carries no meta, so its tag is matched by name against
      * the declared local in scope.
      */
-    public function getInferredType(): ?string
+    public function getInferredType(bool $includeConstructorTypes = true): ?string
     {
         $ownTag = $this->tagOf($this->name->getMeta());
         if ($ownTag !== null) {
             return $ownTag;
         }
 
-        $publishedType = $this->getEnv()->inferredTypeOf($this->name);
+        // A macro can reuse one symbol object for an outer binding and this
+        // read, so a fact published on the read symbol may belong to another
+        // binding: the declaration it was resolved to decides.
+        if ($this->declaration instanceof Symbol) {
+            return $this->tagOf($this->declaration->getMeta())
+                ?? $this->getEnv()->inferredTypeOf($this->declaration, $includeConstructorTypes);
+        }
+
+        $publishedType = $this->getEnv()->inferredTypeOf($this->name, $includeConstructorTypes);
         if ($publishedType !== null) {
             return $publishedType;
         }
@@ -62,7 +76,7 @@ final class LocalVarNode extends AbstractNode
         foreach ($this->getEnv()->getLocals() as $local) {
             if ($local->getName() === $name) {
                 return $this->tagOf($local->getMeta())
-                    ?? $this->getEnv()->inferredTypeOf($local);
+                    ?? $this->getEnv()->inferredTypeOf($local, $includeConstructorTypes);
             }
         }
 

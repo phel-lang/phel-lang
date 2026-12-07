@@ -41,7 +41,7 @@ Bare `__FILE__` / `__DIR__` become `Ast/SourcePathNode`, not string literals. Ke
 
 `TrySymbol` gives a catch binding an inferred `object` type only after body analysis, and only when `LocalVarReferences::mayBeMutated()` proves it read-only. Argument or reference escapes, unknown callees or nodes, collection metadata and PHP caller-scope writers keep runtime dispatch. The walk includes nested fns; source symbol metadata stays untouched.
 
-`BindingTypeInferrer` types a `let` or `loop` local bound to `(new C ...)` as `C` the same way: `LetSymbol` calls `graftLetConstructorTypes` after body analysis, and the loop graft checks before seeding. Later binding inits count as scope. Other init types still graft before the body.
+`BindingTypeInferrer` types a `let` or `loop` local bound to `(new C ...)` as `C` the same way: `LetSymbol` calls `graftLetConstructorTypes` after body analysis, and the loop graft checks before seeding. Later binding inits count as scope. The environment records whether a tag came from a constructor so a later binding must pass the same check. Other init types still graft before the body.
 
 ## Sequential destructuring
 

@@ -4,27 +4,23 @@ declare(strict_types=1);
 
 namespace Phel\Watch\Application\Watcher;
 
+use Phel\Shared\Process\ExternalProgram;
 use Phel\Watch\Domain\ClockInterface;
 use Phel\Watch\Domain\FileSystemScannerInterface;
 use Phel\Watch\Domain\FileWatcherInterface;
 use Phel\Watch\Transfer\WatchEvent;
 
 use function array_pop;
-use function escapeshellarg;
 use function explode;
 use function fclose;
 use function feof;
-use function fgets;
 use function fread;
 use function is_resource;
-use function pclose;
-use function popen;
 use function proc_close;
 use function proc_get_status;
 use function proc_open;
 use function proc_terminate;
 use function stream_set_blocking;
-use function trim;
 
 /**
  * Shared plumbing for watchers that shell out to an external binary
@@ -33,7 +29,7 @@ use function trim;
  * records another way.
  *
  * Concrete subclasses only supply:
- *  - `buildCommand(array $paths): string`
+ *  - `buildCommand(array $paths): array` (program first, started without a shell)
  *  - `parseLine(string $line): ?WatchEvent`
  *  - `name(): string`
  *
@@ -86,8 +82,13 @@ abstract class AbstractShellWatcher implements FileWatcherInterface
         $this->running = true;
         $this->buffer = '';
 
+        $command = ExternalProgram::resolve($this->buildCommand($paths));
+        if ($command === null) {
+            return;
+        }
+
         $process = @proc_open(
-            $this->buildCommand($paths),
+            $command,
             // The mode is the child's side: it writes stdout. Its stderr goes
             // straight to ours, so a startup error shows and never fills a pipe.
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', 'php://stderr', 'w']],
@@ -152,21 +153,15 @@ abstract class AbstractShellWatcher implements FileWatcherInterface
 
     final protected static function binaryIsOnPath(string $binary): bool
     {
-        $handle = @popen('command -v ' . escapeshellarg($binary) . ' 2>/dev/null', 'r');
-        if (!is_resource($handle)) {
-            return false;
-        }
-
-        $out = (string) fgets($handle);
-        pclose($handle);
-
-        return trim($out) !== '';
+        return ExternalProgram::isOnPath($binary);
     }
 
     /**
      * @param list<string> $paths
+     *
+     * @return non-empty-list<string>
      */
-    abstract protected function buildCommand(array $paths): string;
+    abstract protected function buildCommand(array $paths): array;
 
     abstract protected function parseLine(string $line): ?WatchEvent;
 

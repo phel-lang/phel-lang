@@ -118,8 +118,8 @@ final readonly class PhelConfig implements JsonSerializable
     ) {
         $this->tempDir = $tempDir === null
             ? self::defaultTempDir()
-            : rtrim($tempDir, DIRECTORY_SEPARATOR);
-        $this->cacheDir = rtrim($cacheDir, DIRECTORY_SEPARATOR);
+            : rtrim($tempDir, '/' . DIRECTORY_SEPARATOR);
+        $this->cacheDir = rtrim($cacheDir, '/' . DIRECTORY_SEPARATOR);
     }
 
     /**
@@ -502,7 +502,7 @@ final readonly class PhelConfig implements JsonSerializable
      */
     public function withTempDir(string $dir): self
     {
-        return $this->with(['tempDir' => rtrim($dir, DIRECTORY_SEPARATOR)]);
+        return $this->with(['tempDir' => $dir]);
     }
 
     /**

@@ -233,7 +233,7 @@ final class BindingTypeInferrer
 
             $type = $this->typeOf($binding->getInitExpr());
             if ($type !== null && !$this->mayBeOverwritten($binding, $bindings, $i, $body)) {
-                $this->graftBinding($binding, $type);
+                $this->graftBinding($binding, $type, fromConstructor: true);
             }
         }
     }
@@ -260,10 +260,18 @@ final class BindingTypeInferrer
         // binding itself, e.g. `(recur (+ i 1))`) types against the loop's own
         // bindings — the fixpoint order the return-type inferrer also relies on.
         $seeded = [];
+        $fromConstructor = [];
         foreach ($bindings as $i => $binding) {
-            $type = $this->declaredTag($binding->getSymbol()) ?? $this->loopInitType($binding, $bindings, $i, $body);
+            $declared = $this->declaredTag($binding->getSymbol());
+            [$type, $constructor] = $declared === null
+                ? $this->loopInitType($binding, $bindings, $i, $body)
+                : [$declared, false];
             if ($type !== null) {
-                $seeded[$binding->getShadow()->getName()] = $type;
+                $name = $binding->getShadow()->getName();
+                $seeded[$name] = $type;
+                if ($constructor) {
+                    $fromConstructor[$name] = true;
+                }
             }
         }
 
@@ -275,6 +283,7 @@ final class BindingTypeInferrer
             $body,
             array_map(static fn(BindingNode $binding): Symbol => $binding->getShadow(), $bindings),
             $seeded,
+            $fromConstructor,
         );
 
         foreach ($bindings as $binding) {
@@ -285,27 +294,54 @@ final class BindingTypeInferrer
                 continue;
             }
 
-            $this->graftBinding($binding, $stable[$name]);
+            $this->graftBinding($binding, $stable[$name], isset($fromConstructor[$name]));
         }
     }
 
     /**
      * @param list<Symbol>          $params
      * @param array<string, string> $types
+     * @param array<string, true>   $constructorSlots
      *
      * @return array<string, string>
      */
-    public function stableRecurTypes(AbstractNode $body, array $params, array $types): array
+    public function stableRecurTypes(AbstractNode $body, array $params, array $types, array $constructorSlots = []): array
     {
         if ($types === []) {
             return [];
+        }
+
+        $constructorsByPosition = [];
+        foreach ($params as $i => $param) {
+            if (isset($constructorSlots[$param->getName()])) {
+                $constructorsByPosition[$i] = true;
+            }
         }
 
         $locals = $types;
         do {
             $changed = false;
             $recurArgTypes = [];
-            $this->collectRecurArgTypes($body, $locals, $recurArgTypes);
+            // Constructor facts may stabilize only slots checked for writes in their scopes.
+            $plainLocals = $locals;
+            foreach ($constructorSlots as $name => $_) {
+                $plainLocals[$name] = null;
+            }
+
+            try {
+                $this->collectRecurArgTypes(
+                    $body,
+                    function (AbstractNode $expr, int $i) use ($locals, $plainLocals, $constructorsByPosition): ?string {
+                        $this->constructorTypes = isset($constructorsByPosition[$i]);
+
+                        return $this->typeOf($expr, $this->constructorTypes ? $locals : $plainLocals);
+                    },
+                    $recurArgTypes,
+                );
+            } finally {
+                $this->constructorTypes = true;
+            }
+
             foreach ($params as $i => $param) {
                 $name = $param->getName();
                 if (!isset($types[$name]) || $this->recurArgsAgree($recurArgTypes[$i] ?? null, $types[$name])) {
@@ -347,32 +383,32 @@ final class BindingTypeInferrer
      * enclosing loop and records each argument's inferred type per binding
      * slot. Nested loops own their own `recur`s and are skipped.
      *
-     * @param array<string, ?string>    $locals
-     * @param array<int, list<?string>> $types
+     * @param callable(AbstractNode, int): ?string $readType
+     * @param array<int, list<?string>>            $types
      */
-    private function collectRecurArgTypes(AbstractNode $node, array $locals, array &$types): void
+    private function collectRecurArgTypes(AbstractNode $node, callable $readType, array &$types): void
     {
         if ($node instanceof RecurNode) {
             foreach ($node->getExpressions() as $i => $expr) {
-                $types[$i][] = $this->typeOf($expr, $locals);
+                $types[$i][] = $readType($expr, $i);
             }
 
             return;
         }
 
         if ($node instanceof IfNode) {
-            $this->collectRecurArgTypes($node->getThenExpr(), $locals, $types);
-            $this->collectRecurArgTypes($node->getElseExpr(), $locals, $types);
+            $this->collectRecurArgTypes($node->getThenExpr(), $readType, $types);
+            $this->collectRecurArgTypes($node->getElseExpr(), $readType, $types);
             return;
         }
 
         if ($node instanceof DoNode) {
-            $this->collectRecurArgTypes($node->getRet(), $locals, $types);
+            $this->collectRecurArgTypes($node->getRet(), $readType, $types);
             return;
         }
 
         if ($node instanceof LetNode && !$node->isLoop()) {
-            $this->collectRecurArgTypes($node->getBodyExpr(), $locals, $types);
+            $this->collectRecurArgTypes($node->getBodyExpr(), $readType, $types);
         }
     }
 
@@ -401,7 +437,7 @@ final class BindingTypeInferrer
 
         if ($node instanceof LocalVarNode) {
             $name = $node->getName()->getName();
-            return array_key_exists($name, $locals) ? $locals[$name] : $node->getInferredType();
+            return array_key_exists($name, $locals) ? $locals[$name] : $node->getInferredType($this->constructorTypes);
         }
 
         // A collection literal whose elements are not all constant stays a
@@ -554,8 +590,10 @@ final class BindingTypeInferrer
 
     /**
      * @param list<BindingNode> $bindings
+     *
+     * @return array{?string, bool}
      */
-    private function loopInitType(BindingNode $binding, array $bindings, int $index, AbstractNode $body): ?string
+    private function loopInitType(BindingNode $binding, array $bindings, int $index, AbstractNode $body): array
     {
         $this->constructorTypes = false;
         try {
@@ -566,10 +604,10 @@ final class BindingTypeInferrer
 
         $type = $this->typeOf($binding->getInitExpr());
         if ($type === $plain || $this->mayBeOverwritten($binding, $bindings, $index, $body)) {
-            return $plain;
+            return [$plain, false];
         }
 
-        return $type;
+        return [$type, true];
     }
 
     /**
@@ -669,7 +707,7 @@ final class BindingTypeInferrer
      * the init (or `recur`-agreed type for a loop); a user-written `:tag` on the
      * binding symbol takes precedence over it.
      */
-    private function graftBinding(BindingNode $binding, ?string $inferredType): void
+    private function graftBinding(BindingNode $binding, ?string $inferredType, bool $fromConstructor = false): void
     {
         $declared = $this->declaredTag($binding->getSymbol());
         $tag = $declared ?? $inferredType;
@@ -681,7 +719,7 @@ final class BindingTypeInferrer
         // `/** @var T */` doctag; a user-written tag is already there.
         if ($declared === null) {
             $symbol = $binding->getSymbol();
-            $binding->getEnv()->publishInferredType($symbol, $tag);
+            $binding->getEnv()->publishInferredType($symbol, $tag, $fromConstructor);
             $binding->replaceSymbol($this->withTag($symbol, $tag));
         }
 
@@ -690,8 +728,11 @@ final class BindingTypeInferrer
         // `LocalVarNode::getInferredType` read it exactly, so a name reused in a
         // nested scope no longer inherits the outer binding's tag.
         $shadow = $binding->getShadow();
-        $binding->getEnv()->publishInferredType($shadow, $tag);
-        $binding->replaceShadow($this->withTag($shadow, $tag));
+        $binding->getEnv()->publishInferredType($shadow, $tag, $fromConstructor);
+        // Keep constructor provenance in the environment when another binding reads this shadow.
+        if (!$fromConstructor) {
+            $binding->replaceShadow($this->withTag($shadow, $tag));
+        }
     }
 
     private function declaredTag(Symbol $symbol): ?string

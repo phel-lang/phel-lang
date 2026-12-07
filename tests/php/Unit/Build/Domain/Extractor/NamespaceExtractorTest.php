@@ -19,6 +19,7 @@ use Phel\Shared\Exceptions\ErrorCode;
 use Phel\Shared\Exceptions\MissingNsFormException;
 use Phel\Shared\NamespaceInformation;
 use PhelTest\Support\CapturesDeprecationsTrait;
+use PhelTest\Support\Paths;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -291,9 +292,9 @@ final class NamespaceExtractorTest extends TestCase
             $matches[0]->isPrimaryDefinition(),
             'Primary `(ns ...)` file must come before any `(in-ns ...)` sibling.',
         );
-        self::assertStringEndsWith('/main.phel', $matches[0]->getFile());
+        self::assertStringEndsWith(Paths::native('/main.phel'), $matches[0]->getFile());
         self::assertFalse($matches[1]->isPrimaryDefinition());
-        self::assertStringEndsWith('/split/part.phel', $matches[1]->getFile());
+        self::assertStringEndsWith(Paths::native('/split/part.phel'), $matches[1]->getFile());
     }
 
     public function test_a_file_reached_through_two_scanned_dirs_is_read_once(): void
@@ -382,7 +383,7 @@ final class NamespaceExtractorTest extends TestCase
         $infos = $nsExtractor->getNamespacesFromDirectories([$dir]);
 
         self::assertCount(1, $infos, 'Output subtree must not be walked.');
-        self::assertStringEndsWith('/src.phel', $infos[0]->getFile());
+        self::assertStringEndsWith(Paths::native('/src.phel'), $infos[0]->getFile());
     }
 
     public function test_scan_skips_absolute_excluded_directory(): void
@@ -406,7 +407,7 @@ final class NamespaceExtractorTest extends TestCase
         $infos = $nsExtractor->getNamespacesFromDirectories([$dir]);
 
         self::assertCount(1, $infos, 'Excluded directory subtree must not be walked.');
-        self::assertStringEndsWith('/src.phel', $infos[0]->getFile());
+        self::assertStringEndsWith(Paths::native('/src.phel'), $infos[0]->getFile());
     }
 
     public function test_unreadable_file_raises_an_extractor_exception(): void

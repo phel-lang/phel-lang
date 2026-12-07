@@ -16,6 +16,7 @@ use stdClass;
 
 use function array_map;
 use function basename;
+use function clearstatcache;
 use function dirname;
 use function file_exists;
 use function file_get_contents;
@@ -34,6 +35,7 @@ use function ksort;
 use function realpath;
 use function scandir;
 use function sprintf;
+use function stat;
 
 use const JSON_THROW_ON_ERROR;
 use const JSON_UNESCAPED_SLASHES;
@@ -361,7 +363,7 @@ final readonly class McpConfigInstaller
      */
     private static function assertReplaceable(string $path): void
     {
-        if (is_link($path) && !file_exists($path)) {
+        if (self::isDanglingLink($path)) {
             throw new UnsupportedMcpConfigException('it is a symlink to a missing file');
         }
 
@@ -394,6 +396,19 @@ final readonly class McpConfigInstaller
         if (is_dir(dirname($path)) && !is_writable(dirname($path))) {
             throw new UnsupportedMcpConfigException('its folder is not writable');
         }
+    }
+
+    private static function isDanglingLink(string $path): bool
+    {
+        if (!is_link($path)) {
+            return false;
+        }
+
+        clearstatcache(true, $path);
+        $stat = @stat($path);
+
+        // On Windows stat() succeeds for a link to a missing file but reports no file type.
+        return $stat === false || ($stat['mode'] & 0o170000) === 0;
     }
 
     private function read(string $path): string

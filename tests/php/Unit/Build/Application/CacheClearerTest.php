@@ -16,6 +16,8 @@ use function mkdir;
 use function random_bytes;
 use function sys_get_temp_dir;
 
+use const PHP_OS_FAMILY;
+
 final class CacheClearerTest extends TestCase
 {
     use RemoveDirTrait;
@@ -126,6 +128,72 @@ final class CacheClearerTest extends TestCase
 
         self::assertFileExists($this->root . '/elsewhere/keep.txt');
         self::assertFalse(is_link($this->root . '/tmp'));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function linkedDirectoriesWithATrailingSeparator(): iterable
+    {
+        $separators = PHP_OS_FAMILY === 'Windows' ? ['slash' => '/', 'backslash' => '\\'] : ['slash' => '/'];
+        foreach ($separators as $name => $separator) {
+            yield 'temp dir, ' . $name => ['tmp', $separator];
+            yield 'cache dir, ' . $name => ['cache', $separator];
+        }
+    }
+
+    #[DataProvider('linkedDirectoriesWithATrailingSeparator')]
+    public function test_a_symlinked_directory_with_a_trailing_separator_loses_the_link_and_keeps_its_target(string $linked, string $separator): void
+    {
+        mkdir($this->root . '/elsewhere');
+        file_put_contents($this->root . '/elsewhere/keep.txt', 'mine');
+        $this->removeDir($this->root . '/' . $linked);
+        symlink($this->root . '/elsewhere', $this->root . '/' . $linked);
+        $dirs = ['tmp' => $this->root . '/tmp', 'cache' => $this->root . '/cache'];
+        $dirs[$linked] .= $separator;
+
+        new CacheClearer($dirs['tmp'], $dirs['cache'], $this->root . '/opcache')->clearAll();
+
+        self::assertFileExists($this->root . '/elsewhere/keep.txt');
+        self::assertFalse(is_link($this->root . '/' . $linked));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function trailingSeparators(): iterable
+    {
+        yield 'slash' => ['/'];
+        if (PHP_OS_FAMILY === 'Windows') {
+            yield 'backslash' => ['\\'];
+        }
+    }
+
+    #[DataProvider('trailingSeparators')]
+    public function test_a_symlinked_opcache_directory_with_a_trailing_separator_is_left_alone(string $separator): void
+    {
+        mkdir($this->root . '/elsewhere');
+        file_put_contents($this->root . '/elsewhere/keep.txt', 'mine');
+        $this->removeDir($this->root . '/opcache');
+        symlink($this->root . '/elsewhere', $this->root . '/opcache');
+
+        new CacheClearer($this->root . '/tmp', $this->root . '/cache', $this->root . '/opcache' . $separator)->clearAll();
+
+        self::assertFileExists($this->root . '/elsewhere/keep.txt');
+        self::assertTrue(is_link($this->root . '/opcache'));
+    }
+
+    public function test_a_symlinked_directory_inside_the_tree_loses_the_link_and_keeps_its_target(): void
+    {
+        mkdir($this->root . '/elsewhere');
+        file_put_contents($this->root . '/elsewhere/keep.txt', 'mine');
+        symlink($this->root . '/elsewhere', $this->root . '/tmp/escape');
+
+        new CacheClearer($this->root . '/tmp', $this->root . '/cache', $this->root . '/opcache')->clearAll();
+
+        self::assertFileExists($this->root . '/elsewhere/keep.txt');
+        self::assertFalse(is_link($this->root . '/tmp/escape'));
+        self::assertDirectoryDoesNotExist($this->root . '/tmp');
     }
 
     public function test_a_directory_reached_through_a_symlinked_parent_is_still_cleared(): void

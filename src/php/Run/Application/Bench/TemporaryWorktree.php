@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Phel\Run\Application\Bench;
 
+use Phel\Shared\PathContainment;
+
 use function bin2hex;
 use function file_exists;
 use function is_dir;
@@ -15,8 +17,6 @@ use function rmdir;
 use function scandir;
 use function sprintf;
 use function str_starts_with;
-use function strlen;
-use function substr;
 use function sys_get_temp_dir;
 use function trim;
 use function unlink;
@@ -38,6 +38,7 @@ final class TemporaryWorktree
         private readonly string $repositoryRoot,
         private readonly string $root,
         public readonly string $commit,
+        private readonly PathContainment $paths = new PathContainment(),
     ) {}
 
     /**
@@ -109,11 +110,12 @@ final class TemporaryWorktree
      */
     public function counterpartOf(string $path): ?string
     {
-        if ($path !== $this->repositoryRoot && !str_starts_with($path, $this->repositoryRoot . '/')) {
+        $relative = $this->paths->relativeTo($path, $this->repositoryRoot);
+        if ($relative === null) {
             return null;
         }
 
-        $candidate = $this->treePath() . substr($path, strlen($this->repositoryRoot));
+        $candidate = $relative === '' ? $this->treePath() : $this->treePath() . '/' . $relative;
 
         return file_exists($candidate) ? $candidate : null;
     }

@@ -4,5 +4,6 @@
 --PHP--
 (function(string ...$xs): int {
   $xs = \Phel::vector($xs);
-  return ($xs->count());
+  static $__phel_call_0;
+  return ($__phel_call_0 ??= \Phel::getDefinition("phel.core", "count"))->__invoke($xs);
 });

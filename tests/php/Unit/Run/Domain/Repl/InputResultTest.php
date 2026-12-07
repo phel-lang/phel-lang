@@ -7,6 +7,8 @@ namespace PhelTest\Unit\Run\Domain\Repl;
 use Phel\Run\Domain\Repl\InputResult;
 use PHPUnit\Framework\TestCase;
 
+use const PHP_EOL;
+
 final class InputResultTest extends TestCase
 {
     public function test_empty(): void
@@ -58,7 +60,7 @@ final class InputResultTest extends TestCase
 "str"
 "str")
 TXT;
-        self::assertSame($expected, $actual);
+        self::assertSame(str_replace("\n", PHP_EOL, $expected), $actual);
     }
 
     public function test_buffer_with_normal_underscore(): void
@@ -87,7 +89,7 @@ $_
 ]" 1
 TXT;
 
-        self::assertSame($expected, $actual);
+        self::assertSame(str_replace("\n", PHP_EOL, $expected), $actual);
     }
 
     public function test_placeholder_not_replaced_in_global_variable(): void
