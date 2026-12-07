@@ -12,6 +12,7 @@ use function array_key_exists;
 use function array_search;
 use function array_slice;
 use function count;
+use function is_array;
 
 /**
  * @internal
@@ -61,16 +62,16 @@ final class NodeEnvironment implements NodeEnvironmentInterface
      */
     private array $shadowedReverse;
 
-    /** @var WeakMap<Symbol, string> */
+    /** @var WeakMap<Symbol, array{constructor: string}|string> */
     private WeakMap $inferredTypes;
 
     /**
-     * @param array<int, Symbol>           $locals        A list of local symbols
-     * @param string                       $context       The current context (Expression, Statement or Return)
-     * @param array<string, Symbol>        $shadowed      A mapping list of local variables to shadowed names
-     * @param array<RecurFrame|null>       $recurFrames   A list of RecurFrame
-     * @param string                       $boundTo       A variable this is bound to
-     * @param WeakMap<Symbol, string>|null $inferredTypes
+     * @param array<int, Symbol>                                      $locals        A list of local symbols
+     * @param string                                                  $context       The current context (Expression, Statement or Return)
+     * @param array<string, Symbol>                                   $shadowed      A mapping list of local variables to shadowed names
+     * @param array<RecurFrame|null>                                  $recurFrames   A list of RecurFrame
+     * @param string                                                  $boundTo       A variable this is bound to
+     * @param WeakMap<Symbol, array{constructor: string}|string>|null $inferredTypes
      */
     public function __construct(
         private array $locals,
@@ -85,7 +86,7 @@ final class NodeEnvironment implements NodeEnvironmentInterface
         if ($inferredTypes instanceof WeakMap) {
             $this->inferredTypes = $inferredTypes;
         } else {
-            /** @var WeakMap<Symbol, string> $newInferredTypes */
+            /** @var WeakMap<Symbol, array{constructor: string}|string> $newInferredTypes */
             $newInferredTypes = new WeakMap();
             $this->inferredTypes = $newInferredTypes;
         }
@@ -147,14 +148,19 @@ final class NodeEnvironment implements NodeEnvironmentInterface
         return $this->localsByName[$originalName] ?? null;
     }
 
-    public function publishInferredType(Symbol $symbol, string $type): void
+    public function publishInferredType(Symbol $symbol, string $type, bool $fromConstructor = false): void
     {
-        $this->inferredTypes[$symbol] = $type;
+        $this->inferredTypes[$symbol] = $fromConstructor ? ['constructor' => $type] : $type;
     }
 
-    public function inferredTypeOf(Symbol $symbol): ?string
+    public function inferredTypeOf(Symbol $symbol, bool $includeConstructorTypes = true): ?string
     {
-        return $this->inferredTypes[$symbol] ?? null;
+        $type = $this->inferredTypes[$symbol] ?? null;
+        if (is_array($type)) {
+            return $includeConstructorTypes ? $type['constructor'] : null;
+        }
+
+        return $type;
     }
 
     public function isContext(string $context): bool

@@ -52,7 +52,7 @@ final class LocalVarNode extends AbstractNode
      * reference symbol carries no meta, so its tag is matched by name against
      * the declared local in scope.
      */
-    public function getInferredType(): ?string
+    public function getInferredType(bool $includeConstructorTypes = true): ?string
     {
         $ownTag = $this->tagOf($this->name->getMeta());
         if ($ownTag !== null) {
@@ -64,10 +64,10 @@ final class LocalVarNode extends AbstractNode
         // binding: the declaration it was resolved to decides.
         if ($this->declaration instanceof Symbol) {
             return $this->tagOf($this->declaration->getMeta())
-                ?? $this->getEnv()->inferredTypeOf($this->declaration);
+                ?? $this->getEnv()->inferredTypeOf($this->declaration, $includeConstructorTypes);
         }
 
-        $publishedType = $this->getEnv()->inferredTypeOf($this->name);
+        $publishedType = $this->getEnv()->inferredTypeOf($this->name, $includeConstructorTypes);
         if ($publishedType !== null) {
             return $publishedType;
         }
@@ -76,7 +76,7 @@ final class LocalVarNode extends AbstractNode
         foreach ($this->getEnv()->getLocals() as $local) {
             if ($local->getName() === $name) {
                 return $this->tagOf($local->getMeta())
-                    ?? $this->getEnv()->inferredTypeOf($local);
+                    ?? $this->getEnv()->inferredTypeOf($local, $includeConstructorTypes);
             }
         }
 

@@ -1,0 +1,14 @@
+--PHEL--
+(fn []
+  (let [o (new Phel.Lang.Volatile 1)
+        f (fn [o] (.deref o))]
+    [(.deref o) f]))
+--PHP--
+(function(): \Phel\Lang\Collections\Vector\PersistentVectorInterface {
+  /** @var \Phel\Lang\Volatile $o_1 */
+  $o_1 = (new \Phel\Lang\Volatile(1));
+  $f_2 = (function($o) {
+    return (is_string($o) ? $o::deref() : $o->deref());
+  });
+  return \Phel::vector([($o_1->deref()), $f_2]);
+});

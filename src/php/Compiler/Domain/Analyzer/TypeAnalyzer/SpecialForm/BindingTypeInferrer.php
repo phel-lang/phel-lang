@@ -15,8 +15,11 @@ use Phel\Compiler\Domain\Analyzer\Ast\LetNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\MapNode;
+use Phel\Compiler\Domain\Analyzer\Ast\PhpClassNameNode;
+use Phel\Compiler\Domain\Analyzer\Ast\PhpNewNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\RecurNode;
+use Phel\Compiler\Domain\Analyzer\Ast\Reference\LocalVarReferences;
 use Phel\Compiler\Domain\Analyzer\Ast\SetNode;
 use Phel\Compiler\Domain\Analyzer\Ast\VectorNode;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\LiteralArithmeticFolder;
@@ -39,6 +42,7 @@ use function is_bool;
 use function is_float;
 use function is_int;
 use function is_string;
+use function ltrim;
 use function str_replace;
 use function strrpos;
 use function strtolower;
@@ -69,15 +73,16 @@ use function substr;
  * cannot disagree with what the callee returns. A class or `array` return is
  * carried over too; {@see self::isBindableReturnTag} states what is not.
  *
- * Two arms *carry* a type rather than deriving one, and only those two reach
- * past the primitives. A binding whose init is another local is a pure alias,
- * so whatever tag the source holds (a collection class among them) describes
- * it exactly; without that, `(let [w v] (nth w 0))` fell back to runtime
+ * Two arms *carry* a type rather than deriving one. A binding whose init is
+ * another local is a pure alias, so whatever tag the source holds (a
+ * collection class among them) describes it exactly; without that, `(let [w v] (nth w 0))` fell back to runtime
  * dispatch where `(nth v 0)` emitted `$v->get(0)`, and the same drop hit the
  * temp a vector destructure binds the collection to. A binding whose init is a
  * call takes the callee's return tag, on the terms
- * {@see self::isBindableReturnTag} sets out. Every remaining arm computes a
- * type from its operands and so can only answer with a primitive.
+ * {@see self::isBindableReturnTag} sets out. Three arms know a class from the
+ * node alone: a collection literal, a `phel.core` constructor and a `new` of a
+ * named class. Every remaining arm computes a type from its operands and so
+ * can only answer with a primitive.
  *
  * Inference is intentionally conservative: any binding whose type is not
  * provable is left untouched. A missing tag only ever costs a
@@ -188,6 +193,10 @@ final class BindingTypeInferrer
      * {@see self::graftLoopBindings}, whose bindings need the `recur` fixpoint
      * and so cannot be typed until the body exists.
      *
+     * A type that comes from `new` waits for
+     * {@see self::graftLetConstructorTypes}: only the body shows whether PHP
+     * can overwrite the object.
+     *
      * @param list<BindingNode> $bindings
      */
     public function graftLetBindings(array $bindings, string $boundTo = ''): void
@@ -195,6 +204,30 @@ final class BindingTypeInferrer
         [$this->selfNamespace, $this->selfName] = $this->splitBoundTo($boundTo);
         foreach ($bindings as $binding) {
             $this->graftBinding($binding, $this->typeOf($binding->getInitExpr()));
+        }
+    }
+
+    /**
+     * Tag a `let` binding that {@see self::graftLetBindings} left untagged
+     * with the class it gets from `new`, when no later init and nothing in
+     * the analyzed body can overwrite it (`php/ref`, a bare argument to a
+     * PHP function or an unknown callee, evaluated collection metadata).
+     * References built during body analysis read the published type.
+     *
+     * @param list<BindingNode> $bindings
+     */
+    public function graftLetConstructorTypes(array $bindings, AbstractNode $body, string $boundTo = ''): void
+    {
+        [$this->selfNamespace, $this->selfName] = $this->splitBoundTo($boundTo);
+        foreach ($bindings as $i => $binding) {
+            if (TagResolver::fromMeta($binding->getSymbol()->getMeta()) !== null) {
+                continue;
+            }
+
+            $type = $this->constructorType($binding->getInitExpr());
+            if ($type !== null && !$this->mayBeOverwritten($binding, $bindings, $i, $body)) {
+                $this->graftBinding($binding, $type, fromConstructor: true);
+            }
         }
     }
 
@@ -220,10 +253,18 @@ final class BindingTypeInferrer
         // binding itself, e.g. `(recur (+ i 1))`) types against the loop's own
         // bindings — the fixpoint order the return-type inferrer also relies on.
         $seeded = [];
-        foreach ($bindings as $binding) {
-            $type = $this->declaredTag($binding->getSymbol()) ?? $this->typeOf($binding->getInitExpr());
+        $fromConstructor = [];
+        foreach ($bindings as $i => $binding) {
+            $declared = $this->declaredTag($binding->getSymbol());
+            [$type, $constructor] = $declared === null
+                ? $this->loopInitType($binding, $bindings, $i, $body)
+                : [$declared, false];
             if ($type !== null) {
-                $seeded[$binding->getShadow()->getName()] = $type;
+                $name = $binding->getShadow()->getName();
+                $seeded[$name] = $type;
+                if ($constructor) {
+                    $fromConstructor[$name] = true;
+                }
             }
         }
 
@@ -235,6 +276,7 @@ final class BindingTypeInferrer
             $body,
             array_map(static fn(BindingNode $binding): Symbol => $binding->getShadow(), $bindings),
             $seeded,
+            $fromConstructor,
         );
 
         foreach ($bindings as $binding) {
@@ -245,27 +287,37 @@ final class BindingTypeInferrer
                 continue;
             }
 
-            $this->graftBinding($binding, $stable[$name]);
+            $this->graftBinding($binding, $stable[$name], isset($fromConstructor[$name]));
         }
     }
 
     /**
      * @param list<Symbol>          $params
      * @param array<string, string> $types
+     * @param array<string, true>   $constructorSlots
      *
      * @return array<string, string>
      */
-    public function stableRecurTypes(AbstractNode $body, array $params, array $types): array
+    public function stableRecurTypes(AbstractNode $body, array $params, array $types, array $constructorSlots = []): array
     {
         if ($types === []) {
             return [];
         }
 
         $locals = $types;
+        $constructorsByPosition = [];
+        foreach ($params as $i => $param) {
+            $name = $param->getName();
+            if (isset($constructorSlots[$name])) {
+                $constructorsByPosition[$i] = true;
+                $locals[$name] = null;
+            }
+        }
+
         do {
             $changed = false;
             $recurArgTypes = [];
-            $this->collectRecurArgTypes($body, $locals, $recurArgTypes);
+            $this->collectRecurArgTypes($body, $locals, $recurArgTypes, $constructorsByPosition);
             foreach ($params as $i => $param) {
                 $name = $param->getName();
                 if (!isset($types[$name]) || $this->recurArgsAgree($recurArgTypes[$i] ?? null, $types[$name])) {
@@ -309,30 +361,33 @@ final class BindingTypeInferrer
      *
      * @param array<string, ?string>    $locals
      * @param array<int, list<?string>> $types
+     * @param array<int, true>          $constructorsByPosition
      */
-    private function collectRecurArgTypes(AbstractNode $node, array $locals, array &$types): void
+    private function collectRecurArgTypes(AbstractNode $node, array $locals, array &$types, array $constructorsByPosition): void
     {
         if ($node instanceof RecurNode) {
             foreach ($node->getExpressions() as $i => $expr) {
-                $types[$i][] = $this->typeOf($expr, $locals);
+                $types[$i][] = isset($constructorsByPosition[$i])
+                    ? $this->constructorType($expr)
+                    : $this->typeOf($expr, $locals);
             }
 
             return;
         }
 
         if ($node instanceof IfNode) {
-            $this->collectRecurArgTypes($node->getThenExpr(), $locals, $types);
-            $this->collectRecurArgTypes($node->getElseExpr(), $locals, $types);
+            $this->collectRecurArgTypes($node->getThenExpr(), $locals, $types, $constructorsByPosition);
+            $this->collectRecurArgTypes($node->getElseExpr(), $locals, $types, $constructorsByPosition);
             return;
         }
 
         if ($node instanceof DoNode) {
-            $this->collectRecurArgTypes($node->getRet(), $locals, $types);
+            $this->collectRecurArgTypes($node->getRet(), $locals, $types, $constructorsByPosition);
             return;
         }
 
         if ($node instanceof LetNode && !$node->isLoop()) {
-            $this->collectRecurArgTypes($node->getBodyExpr(), $locals, $types);
+            $this->collectRecurArgTypes($node->getBodyExpr(), $locals, $types, $constructorsByPosition);
         }
     }
 
@@ -343,8 +398,10 @@ final class BindingTypeInferrer
      *
      * A `LocalVarNode` yields its tag verbatim (see the class docblock: an
      * alias carries a class tag over too), as does a call to a fn with a
-     * bindable return type; every other arm derives a type and so answers only
-     * with `int`, `float`, `bool`, `string` or `null`.
+     * bindable return type. Collection literals and core constructors also
+     * carry class types; every other arm derives
+     * a type and so answers only with `int`, `float`, `bool`, `string` or
+     * `null`.
      * The derivations stay narrow on their own: {@see ArithmeticResultType}
      * rejects any operand that is not `int` or `float`, so a class tag
      * reaching one of them bails rather than lowering to a native operator.
@@ -359,7 +416,7 @@ final class BindingTypeInferrer
 
         if ($node instanceof LocalVarNode) {
             $name = $node->getName()->getName();
-            return array_key_exists($name, $locals) ? $locals[$name] : $node->getInferredType();
+            return array_key_exists($name, $locals) ? $locals[$name] : $node->getInferredType(includeConstructorTypes: false);
         }
 
         // A collection literal whose elements are not all constant stays a
@@ -507,6 +564,77 @@ final class BindingTypeInferrer
     }
 
     /**
+     * @param list<BindingNode> $bindings
+     *
+     * @return array{?string, bool}
+     */
+    private function loopInitType(BindingNode $binding, array $bindings, int $index, AbstractNode $body): array
+    {
+        $init = $binding->getInitExpr();
+        $plain = $this->typeOf($init);
+        if ($plain !== null) {
+            return [$plain, false];
+        }
+
+        $type = $this->constructorType($init);
+        if ($type === null || $this->mayBeOverwritten($binding, $bindings, $index, $body)) {
+            return [null, false];
+        }
+
+        return [$type, true];
+    }
+
+    /**
+     * @param list<BindingNode> $bindings
+     */
+    private function mayBeOverwritten(BindingNode $binding, array $bindings, int $index, AbstractNode $body): bool
+    {
+        $shadow = $binding->getShadow();
+        for ($i = $index + 1, $n = count($bindings); $i < $n; ++$i) {
+            if (LocalVarReferences::mayBeMutated($bindings[$i]->getInitExpr(), $shadow)) {
+                return true;
+            }
+        }
+
+        return LocalVarReferences::mayBeMutated($body, $shadow);
+    }
+
+    private function constructorType(AbstractNode $node): ?string
+    {
+        if ($node instanceof PhpNewNode) {
+            return $this->newType($node);
+        }
+
+        if ($node instanceof DoNode) {
+            return $this->constructorType($node->getRet());
+        }
+
+        if ($node instanceof IfNode) {
+            $then = $this->constructorType($node->getThenExpr());
+
+            return $then === $this->constructorType($node->getElseExpr()) ? $then : null;
+        }
+
+        return null;
+    }
+
+    /**
+     * `new` yields exactly the named class. Rooted for the same reason as the
+     * collection interfaces above; `self`, `static` and `parent` stay out.
+     */
+    private function newType(PhpNewNode $node): ?string
+    {
+        $classExpr = $node->getClassExpr();
+        if (!$classExpr instanceof PhpClassNameNode) {
+            return null;
+        }
+
+        $class = ltrim($classExpr->getAbsolutePhpName(), '\\');
+
+        return $this->isBindableReturnTag($class) ? '\\' . $class : null;
+    }
+
+    /**
      * Whether a callee's return `:tag` describes the binding it initialises.
      *
      * A `def`'s `:tag` over an `fn` **is** that fn's return type: `FnSymbol`
@@ -572,7 +700,7 @@ final class BindingTypeInferrer
      * the init (or `recur`-agreed type for a loop); a user-written `:tag` on the
      * binding symbol takes precedence over it.
      */
-    private function graftBinding(BindingNode $binding, ?string $inferredType): void
+    private function graftBinding(BindingNode $binding, ?string $inferredType, bool $fromConstructor = false): void
     {
         $declared = $this->declaredTag($binding->getSymbol());
         $tag = $declared ?? $inferredType;
@@ -584,7 +712,7 @@ final class BindingTypeInferrer
         // `/** @var T */` doctag; a user-written tag is already there.
         if ($declared === null) {
             $symbol = $binding->getSymbol();
-            $binding->getEnv()->publishInferredType($symbol, $tag);
+            $binding->getEnv()->publishInferredType($symbol, $tag, $fromConstructor);
             $binding->replaceSymbol($this->withTag($symbol, $tag));
         }
 
@@ -593,8 +721,11 @@ final class BindingTypeInferrer
         // `LocalVarNode::getInferredType` read it exactly, so a name reused in a
         // nested scope no longer inherits the outer binding's tag.
         $shadow = $binding->getShadow();
-        $binding->getEnv()->publishInferredType($shadow, $tag);
-        $binding->replaceShadow($this->withTag($shadow, $tag));
+        $binding->getEnv()->publishInferredType($shadow, $tag, $fromConstructor);
+        // Keep constructor provenance in the environment when another binding reads this shadow.
+        if (!$fromConstructor) {
+            $binding->replaceShadow($this->withTag($shadow, $tag));
+        }
     }
 
     private function declaredTag(Symbol $symbol): ?string

@@ -40,6 +40,8 @@ Bare `__FILE__` / `__DIR__` become `Ast/SourcePathNode`, not string literals. Ke
 
 `TrySymbol` gives a catch binding an inferred `object` type only after body analysis, and only when `LocalVarReferences::mayBeMutated()` proves it read-only. Argument or reference escapes, unknown callees or nodes, collection metadata and PHP caller-scope writers keep runtime dispatch. The walk includes nested fns; source symbol metadata stays untouched.
 
+`BindingTypeInferrer` types a `let` or `loop` local bound to `(new C ...)` as `C` the same way: `LetSymbol` calls `graftLetConstructorTypes` after body analysis, and the loop graft checks before seeding. Later binding inits count as scope. Constructor inference follows fresh named `new` forms through `do` and matching `if` branches, including for a loop slot’s `recur` values. It cannot inherit a constructor type through an alias. Earlier inference ignores these late facts. Other init types still graft before the body.
+
 ## Sequential destructuring
 
 `TypeAnalyzer/SpecialForm/Binding/Deconstructor/VectorBindingDeconstructor` gives `[a b & r]` an indexed path: one `iv (php/instanceof v PersistentVectorInterface)` binding, then each position reads `(php/aget v i)` under `(php/=== iv true)`, else the exact `first`/`next` walk (trailing `next` included), so lazy seqs realize the same cells and scalars throw where they did.

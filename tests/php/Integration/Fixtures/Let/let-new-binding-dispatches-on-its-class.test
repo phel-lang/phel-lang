@@ -1,0 +1,10 @@
+--PHEL--
+(fn [i]
+  (let [acc (new Phel.Lang.Volatile i)]
+    (.deref acc)))
+--PHP--
+(function($i) {
+  /** @var \Phel\Lang\Volatile $acc_1 */
+  $acc_1 = (new \Phel\Lang\Volatile($i));
+  return ($acc_1->deref());
+});
