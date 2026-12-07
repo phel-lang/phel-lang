@@ -2,5 +2,6 @@
 (fn [^"\\Phel\\Lang\\Collections\\Vector\\PersistentVectorInterface" v] (get-in v [0 1]))
 --PHP--
 (function(\Phel\Lang\Collections\Vector\PersistentVectorInterface $v) {
-  return (($v[(0)] ?? null)[(1)] ?? null);
+  static $__phel_const_0;
+  return \Phel\Lang\GetIn::path($v, ($__phel_const_0 ??= [0, 1]));
 });
