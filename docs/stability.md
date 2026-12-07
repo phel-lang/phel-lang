@@ -371,10 +371,10 @@ comfortably, never lowered to make a red build green. Currently line coverage
 **86.36%** (floor 85) and mutation score **82%** (floor 80) over `Lang/` and the
 analyzer; both jobs print the figure to their run summary.
 
-Neither runs per pull request. Coverage takes ~22 minutes and mutation longer, so
-on a PR they were the only checks a merge waited on, and both answer questions
-("this code is not exercised", "this test asserts nothing") worth knowing on a
-schedule rather than within the hour. They still run against `main`, still gate on
+Neither runs per pull request. Coverage takes about 45 minutes and mutation about
+40, so on a PR they were the only checks a merge waited on, and both answer
+questions ("this code is not exercised", "this test asserts nothing") worth
+knowing on a schedule rather than within the hour. They still run against `main`, still gate on
 their floors, and both take `workflow_dispatch` including a one-off floor
 override.
 
