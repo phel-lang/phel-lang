@@ -1,0 +1,6 @@
+--PHEL--
+(fn [o target_1] (.collect o (php/strlen target_1) (.n o (.k o))))
+--PHP--
+(function($o, $target_1) {
+  return ((is_string($o) ? $o::collect(...) : $o->collect(...))(strlen($target_1), (is_string($o) ? $o::n((is_string($o) ? $o::k() : $o->k())) : $o->n((is_string($o) ? $o::k() : $o->k())))) ?? null);
+});

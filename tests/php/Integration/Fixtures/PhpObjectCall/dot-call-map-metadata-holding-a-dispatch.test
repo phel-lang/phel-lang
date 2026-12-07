@@ -1,0 +1,18 @@
+--PHEL--
+(fn [x] (.m x ^{:k (.m x ^{:k (.p x)} {:a 1})} {:a 1}))
+--PHP--
+(function($x) {
+  return ((is_string($x) ? $x::m(...) : $x->m(...))(\Phel::map(
+    \Phel\Lang\Keyword::create("a"), 1
+  )->withMeta(\Phel::map(
+    \Phel\Lang\Keyword::create("k"), (is_string($x) ? $x::m(\Phel::map(
+      \Phel\Lang\Keyword::create("a"), 1
+    )->withMeta(\Phel::map(
+      \Phel\Lang\Keyword::create("k"), (is_string($x) ? $x::p() : $x->p())
+    ))) : $x->m(\Phel::map(
+      \Phel\Lang\Keyword::create("a"), 1
+    )->withMeta(\Phel::map(
+      \Phel\Lang\Keyword::create("k"), (is_string($x) ? $x::p() : $x->p())
+    ))))
+  ))) ?? null);
+});

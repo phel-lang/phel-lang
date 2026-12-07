@@ -1,0 +1,45 @@
+--PHEL--
+(fn [x] (.m x (do (def inner {:k (.p x)} 1) (.m x (do (def outer {:k (.p x)} 1) 1)))))
+--PHP--
+(function($x) {
+  return ((is_string($x) ? $x::m(...) : $x->m(...))((function() use($x) {
+    \Phel::addDefinition(
+      "user",
+      "inner",
+      1,
+      static fn() => \Phel::locationMeta(
+        \Phel::location("PhpObjectCall/dot-call-definition-metadata-holding-a-dispatch.test", 1, 18),
+        \Phel::location("PhpObjectCall/dot-call-definition-metadata-holding-a-dispatch.test", 1, 43),
+        \Phel\Lang\Keyword::create("k"), (is_string($x) ? $x::p() : $x->p())
+      )
+    );
+
+    return (is_string($x) ? $x::m((function() use($x) {
+      \Phel::addDefinition(
+        "user",
+        "outer",
+        1,
+        static fn() => \Phel::locationMeta(
+          \Phel::location("PhpObjectCall/dot-call-definition-metadata-holding-a-dispatch.test", 1, 54),
+          \Phel::location("PhpObjectCall/dot-call-definition-metadata-holding-a-dispatch.test", 1, 79),
+          \Phel\Lang\Keyword::create("k"), (is_string($x) ? $x::p() : $x->p())
+        )
+      );
+
+      return 1;
+    })()) : $x->m((function() use($x) {
+      \Phel::addDefinition(
+        "user",
+        "outer",
+        1,
+        static fn() => \Phel::locationMeta(
+          \Phel::location("PhpObjectCall/dot-call-definition-metadata-holding-a-dispatch.test", 1, 54),
+          \Phel::location("PhpObjectCall/dot-call-definition-metadata-holding-a-dispatch.test", 1, 79),
+          \Phel\Lang\Keyword::create("k"), (is_string($x) ? $x::p() : $x->p())
+        )
+      );
+
+      return 1;
+    })()));
+  })()) ?? null);
+});
