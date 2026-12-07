@@ -81,7 +81,7 @@ jobs:
             --testsuite=unit \
             --coverage-xml=data/coverage-xml \
             --log-junit=data/coverage-xml/junit.xml \
-            --do-not-cache-result
+            --do-not-record-test-run-history
 
       - name: Run Infection
         env:
