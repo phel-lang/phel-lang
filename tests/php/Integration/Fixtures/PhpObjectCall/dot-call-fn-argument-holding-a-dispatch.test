@@ -4,5 +4,5 @@
 (function($a, $b) {
   return ((is_string($a) ? $a::then(...) : $a->then(...))((function($x) use($b) {
     return (is_string($b) ? $b::m((is_string($x) ? $x::k() : $x->k())) : $b->m((is_string($x) ? $x::k() : $x->k())));
-  })));
+  })) ?? null);
 });

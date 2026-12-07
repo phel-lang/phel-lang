@@ -21,6 +21,7 @@ use function sprintf;
 use function stream_get_contents;
 
 use const E_USER_DEPRECATED;
+use const PHP_EOL;
 
 final class DeprecationWarningsTest extends TestCase
 {
@@ -483,7 +484,7 @@ final class DeprecationWarningsTest extends TestCase
         self::assertSame('', $this->captureStdoutWithPhpDefaultHandler(static function (): void {
             DeprecationWarnings::warn('buffered deprecation');
         }));
-        self::assertSame("deprecated: buffered deprecation\n", $this->writtenToStderr());
+        self::assertSame('deprecated: buffered deprecation' . PHP_EOL, $this->writtenToStderr());
     }
 
     public function test_notice_stays_silent_when_the_user_turned_every_output_channel_off(): void

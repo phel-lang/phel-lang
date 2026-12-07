@@ -319,8 +319,10 @@ final class PersistentVector extends AbstractPersistentVector
             $newShift -= self::SHIFT;
         }
 
-        /** @var array<int, array<mixed>> $newRoot */
-        /** @var self<T> $result */
+        /**
+         * @var array<int, array<mixed>> $newRoot
+         * @var self<T>                  $result
+         */
         $result = new self(
             $this->hasher,
             $this->equalizer,

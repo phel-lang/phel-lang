@@ -60,6 +60,14 @@ final class MethodCallArgumentTarget
     }
 
     /**
+     * @return list<int>
+     */
+    public function &itemsByReference(): array
+    {
+        return $this->items;
+    }
+
+    /**
      * @param list<int> $values
      */
     public function sortInPlace(array &$values): void

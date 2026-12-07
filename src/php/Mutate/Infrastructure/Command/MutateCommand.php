@@ -70,6 +70,8 @@ final class MutateCommand extends Command
 
     private const string OPT_TESTS = 'tests';
 
+    private const string OPT_EXCLUDE = 'exclude';
+
     private const string OPT_ONLY = 'only';
 
     private const string OPT_MIN_MSI = 'min-msi';
@@ -103,6 +105,7 @@ final class MutateCommand extends Command
             ->setDescription('Mutation testing: mutate every defn under the given paths and report the mutants the test suite does not catch.')
             ->addArgument(self::ARG_PATHS, InputArgument::IS_ARRAY | InputArgument::OPTIONAL, 'Phel files or directories to mutate. Default: the project source dirs.')
             ->addOption(self::OPT_TESTS, null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Test files or directories to run against every mutant. Repeatable. Default: the project test dirs.')
+            ->addOption(self::OPT_EXCLUDE, null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Tag name (e.g. slow). Tests carrying this tag run neither in the baseline nor against any mutant. Repeatable.')
             ->addOption(self::OPT_ONLY, null, InputOption::VALUE_REQUIRED, 'Comma-separated mutator ids to use, e.g. "arith,compare". Default: all.')
             ->addOption(self::OPT_MIN_MSI, null, InputOption::VALUE_REQUIRED, 'Fail (exit 1) when the mutation score indicator is below this percentage.')
             ->addOption(self::OPT_MIN_COVERED_MSI, null, InputOption::VALUE_REQUIRED, 'Fail (exit 1) when the covered MSI (over the mutants some test reaches) is below this percentage.')
@@ -125,6 +128,7 @@ Examples:
   phel mutate --min-msi=80 --format=json -o var/mutation.json
   phel mutate --parallel=auto              One worker per CPU (capped at 8)
   phel mutate --changed                    Only the source files with uncommitted changes
+  phel mutate --exclude=slow               Leave the tests tagged ^:slow out of every run
 HELP);
     }
 
@@ -231,6 +235,10 @@ HELP);
         /** @var list<string> $tests */
         $tests = (array) $input->getOption(self::OPT_TESTS);
         $changed = $input->getOption(self::OPT_CHANGED);
+        $excludeTags = array_values(array_filter(
+            array_map(static fn(mixed $tag): string => trim(ScalarCoercion::toString($tag)), (array) $input->getOption(self::OPT_EXCLUDE)),
+            static fn(string $tag): bool => $tag !== '',
+        ));
 
         return new MutateOptions(
             $paths,
@@ -242,6 +250,7 @@ HELP);
             $this->parseWorkers($input),
             $changed !== false,
             is_string($changed) && $changed !== '' ? $changed : null,
+            $excludeTags,
         );
     }
 

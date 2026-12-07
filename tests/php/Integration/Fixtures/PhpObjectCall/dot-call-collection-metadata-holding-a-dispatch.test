@@ -4,5 +4,5 @@
 (function($x) {
   return ((is_string($x) ? $x::m(...) : $x->m(...))(\Phel::vector([1])->withMeta(\Phel::map(
     \Phel\Lang\Keyword::create("k"), (is_string($x) ? $x::n((is_string($x) ? $x::p() : $x->p())) : $x->n((is_string($x) ? $x::p() : $x->p())))
-  ))));
+  ))) ?? null);
 });

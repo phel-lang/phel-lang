@@ -53,6 +53,10 @@ final class TempDirHealthCheckTest extends TestCase
     {
         $nonCreatableDir = '/root/phel-health-check-no-permission-' . uniqid('', true);
 
+        if (!function_exists('posix_getuid')) {
+            self::markTestSkipped('needs POSIX permissions');
+        }
+
         // Skip test if running as root (where all dirs are creatable)
         if (posix_getuid() === 0) {
             self::markTestSkipped('Cannot test permission failures when running as root.');
@@ -66,6 +70,10 @@ final class TempDirHealthCheckTest extends TestCase
 
     public function test_it_is_unhealthy_when_temp_dir_is_not_writable(): void
     {
+        if (!function_exists('posix_getuid')) {
+            self::markTestSkipped('needs POSIX permissions');
+        }
+
         // Skip test if running as root (where all dirs are writable)
         if (posix_getuid() === 0) {
             self::markTestSkipped('Cannot test permission failures when running as root.');

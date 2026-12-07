@@ -13,10 +13,8 @@ use function is_string;
 
 /**
  * The two shapes the compiler emits for `(.m x args)` on a receiver of
- * unknown type. A call whose arguments hold no other such call takes the
- * ternary; one whose arguments do takes the callable form, which writes the
- * argument list once but allocates a closure per call. The ratio between the
- * two subjects is that closure's cost.
+ * unknown type. The callable form writes the argument list once when an
+ * argument contains two nested runtime dispatches. It allocates a closure.
  *
  * @BeforeMethods("setUp")
  */
@@ -55,7 +53,7 @@ final class MethodCallDispatchBench
         $t = $this->receiver;
 
         for ($i = 0; $i < self::INNER; ++$i) {
-            (is_string($t) ? $t::offsetExists(...) : $t->offsetExists(...))($i);
+            (is_string($t) ? $t::offsetExists(...) : $t->offsetExists(...))($i) ?? null;
         }
     }
 }

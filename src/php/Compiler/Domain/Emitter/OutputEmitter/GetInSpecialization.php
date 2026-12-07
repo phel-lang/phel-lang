@@ -14,19 +14,8 @@ use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 use function count;
 
 /**
- * Call-site eligibility for `(get-in coll [k1 k2 …])` where the path is a
- * syntactic literal `VectorNode`. When the target carries an inferred
- * persistent-collection tag, {@see NodeEmitter\CallEmitter} lowers it to an
- * unrolled null-coalescing subscript chain; any other target goes through
- * {@see \Phel\Lang\GetIn::path()} with the keys as a PHP array (#3320).
- *
- * The runtime `phel.core/get-in` walks a `loop`/`recur` over the path,
- * re-checking traversability and dispatching through `phel.core/get` at each
- * level. For a tagged target with a literal path every level collapses to
- * the same `($coll[($k)] ?? null)` form `php/aget` already emits — and PHP's
- * `??` consults `offsetExists` first, so the chain returns `nil` on an
- * intermediate miss (or an explicit-nil value) exactly like the runtime,
- * without ever throwing on a missing key.
+ * Literal `get-in` paths become a direct subscript or a call to
+ * {@see \Phel\Lang\GetIn::path()} with the keys as a PHP array.
  *
  * @internal
  */
@@ -71,32 +60,21 @@ final readonly class GetInSpecialization
     }
 
     /**
-     * Returns the literal path key nodes for a `(get-in coll [k1 k2 …])`
-     * call the emitter can unroll into a subscript chain, or `null` when the
-     * call takes {@see \Phel\Lang\GetIn::path()} or the runtime call.
-     *
-     * Eligibility, on top of {@see self::literalPathKeys()}:
-     *  - two args only (`nil` is the only default the null-coalescing chain
-     *    can express);
-     *  - the target is a `LocalVarNode` tagged `PersistentMapInterface` or
-     *    `PersistentVectorInterface`;
-     *  - the path is not empty (`GetIn::path` answers the target for it).
-     *
-     * @return list<AbstractNode>|null
+     * Only the first target's type is known. A nested value may require
+     * `phel.core/get` dispatch, for example to index a string by character.
      */
-    public static function subscriptChainKeys(CallNode $node): ?array
+    public static function directSubscriptKey(CallNode $node): ?AbstractNode
     {
         $keys = self::literalPathKeys($node);
-        if ($keys === null || $keys === [] || count($node->getArguments()) !== 2) {
+        if ($keys === null || count($keys) !== 1 || count($node->getArguments()) !== 2) {
             return null;
         }
 
-        // `ofNode`: `GetInCallEmitter::tryEmit` emits the target once.
         $tag = TagNormalizer::ofNode($node->getArguments()[0]);
         if ($tag !== PersistentMapInterface::class && $tag !== PersistentVectorInterface::class) {
             return null;
         }
 
-        return $keys;
+        return $keys[0];
     }
 }

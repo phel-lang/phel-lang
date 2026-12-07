@@ -78,6 +78,18 @@
   (sort-returned-reference (new target-class))
   (is (= [1 2 3] (vec PhelTest.Fixtures.Interop.MethodCallArgumentTarget/$shared))))
 
+(defn- sort-untyped-method-result [obj]
+  (try
+    (php/sort (.itemsByReference obj (.collect obj (.collect obj))))
+    false
+    (catch Error _ true)))
+
+(deftest test-an-untyped-method-result-is-a-value
+  (let [obj (new target-class)]
+    (set! (.-items obj) (php-indexed-array 3 2 1))
+    (is (sort-untyped-method-result obj))
+    (is (= [3 2 1] (vec (.-items obj))))))
+
 (defn- collect-while-replacing-receiver [obj other]
   (.collectNamed obj (php/preg_match "/a/" "a" (php/ref obj)) (.collect other (.collect other))))
 

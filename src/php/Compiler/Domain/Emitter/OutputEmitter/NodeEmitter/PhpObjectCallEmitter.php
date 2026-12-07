@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitter;
 
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
+use Phel\Compiler\Domain\Analyzer\Ast\DefNode;
 use Phel\Compiler\Domain\Analyzer\Ast\DefStructMethod;
 use Phel\Compiler\Domain\Analyzer\Ast\FnNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
+use Phel\Compiler\Domain\Analyzer\Ast\MapNode;
 use Phel\Compiler\Domain\Analyzer\Ast\MethodCallNode;
 use Phel\Compiler\Domain\Analyzer\Ast\MultiFnNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpClassNameNode;
@@ -188,7 +190,7 @@ final readonly class PhpObjectCallEmitter implements NodeEmitterInterface
      * Each level of runtime dispatches nested in arguments doubles the code,
      * so a call whose argument holds a dispatch that itself holds one picks a
      * first-class callable in the ternary and passes its argument list once:
-     * `(is_string($t) ? $t::m(...) : $t->m(...))(args)`. PHP still resolves
+     * `(is_string($t) ? $t::m(...) : $t->m(...))(args) ?? null`. PHP still resolves
      * the method before it evaluates and binds the arguments. The closure
      * costs more per call than the ternary, so two levels keep the ternary:
      * their code at most quadruples, which keeps the size linear in depth.
@@ -242,7 +244,8 @@ final readonly class PhpObjectCallEmitter implements NodeEmitterInterface
         $this->outputEmitter->emitStr($method->getName(), $method->getStartLocation());
         $this->outputEmitter->emitStr('(...))(', $location);
         $this->outputEmitter->emitArgList($callExpr->getArgs(), $location);
-        $this->outputEmitter->emitStr(')', $location);
+        // The ternary yields a value even when the method returns by reference.
+        $this->outputEmitter->emitStr(') ?? null', $location);
     }
 
     /**
@@ -271,9 +274,11 @@ final readonly class PhpObjectCallEmitter implements NodeEmitterInterface
         }
 
         $children = match (true) {
+            $node instanceof DefNode => [$node->getInit(), $node->getMeta()],
             $node instanceof FnNode => [$node->getBody()],
             $node instanceof MultiFnNode => $node->getFnNodes(),
             $node instanceof ReifyNode => array_map(static fn(DefStructMethod $method): FnNode => $method->getFnNode(), $node->getMethods()),
+            $node instanceof MapNode => [...(NodeChildren::of($node) ?? []), ...array_filter([$node->getLiteralMeta()])],
             $node instanceof VectorNode, $node instanceof SetNode => [...(NodeChildren::of($node) ?? []), ...array_filter([$node->getMeta()])],
             default => NodeChildren::of($node),
         };
