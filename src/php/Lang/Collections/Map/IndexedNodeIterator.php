@@ -118,6 +118,7 @@ final class IndexedNodeIterator implements Iterator
         /** @var Iterator<TKey, TValue> $nestedIterator */
         $nestedIterator = $child->getIterator();
         $nestedIterator->rewind();
+
         $this->nestedIterator = $nestedIterator;
     }
 }
