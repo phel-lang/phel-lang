@@ -11,7 +11,7 @@ use Phel\Lang\TagHandlerException;
  * Built-in handler for the `#regex "..."` tagged literal.
  *
  * Accepts a PCRE pattern (without delimiters) and returns a delimited
- * pattern string (`/pattern/`) equivalent to Phel's `#"..."` regex
+ * pattern string (`/pattern/u`) equivalent to Phel's `#"..."` regex
  * literal. The value is directly usable with `re-find`, `re-seq`,
  * `re-matches`, and `re-pattern`.
  */

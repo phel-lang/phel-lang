@@ -509,7 +509,7 @@ final class ParserTest extends TestCase
     public function test_regex_literal(): void
     {
         self::assertEquals(
-            new StringNode('#"\d+"', $this->loc(1, 0), $this->loc(1, 6), '/\d+/'),
+            new StringNode('#"\d+"', $this->loc(1, 0), $this->loc(1, 6), '/\d+/u'),
             $this->parse('#"\d+"'),
         );
     }

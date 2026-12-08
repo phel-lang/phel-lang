@@ -1,6 +1,21 @@
 (ns phel-test.core.regex-functions
   (:require phel.test :refer [deftest is]))
 
+(deftest test-regex-matches-utf8-characters
+  (is (= "héllo" (re-matches #"h.llo" "héllo")))
+  (is (= "čaj" (re-find #"^.{3}$" "čaj")))
+  (is (= ["č" "a" "j"] (re-seq #"." "čaj")))
+  (is (= "😀" (re-find (re-pattern ".") "😀")))
+  (is (= "č" (re-find #regex "." "č")))
+  (is (= (re-pattern ".") (re-pattern #"."))))
+
+(deftest test-explicit-byte-patterns
+  (let [pattern "/^.$/"
+        byte    (php/chr 255)]
+    (is (= pattern (re-pattern pattern)))
+    (is (= byte (re-find (re-pattern pattern) byte)))
+    (is (nil? (re-find #"^.$" byte)))))
+
 (deftest test-re-seq
   (let [input "Hello, 1 regex 2 test"]
     (is (= ["1" "2"] (re-seq "/\d+/" input)) "regex [0-9]")
@@ -109,7 +124,7 @@
   (is (= "abc" (re-find #"\w+" "abc 123")) "regex literal word chars"))
 
 (deftest test-regex-literal-is-string
-  (is (= "/\\d+/" #"\d+") "regex literal produces delimited string"))
+  (is (= "/\\d+/u" #"\d+") "regex literal produces delimited string"))
 
 (deftest test-regex-literal-with-slash
   (is (= "a/b" (re-find #"a/b" "test a/b end")) "regex with forward slash"))
@@ -127,7 +142,7 @@
       "regex matching URL with slashes"))
 
 (deftest test-re-pattern
-  (is (= "/\\d+/" (re-pattern "\\d+")) "re-pattern wraps in delimiters")
+  (is (= "/\\d+/u" (re-pattern "\\d+")) "re-pattern wraps in delimiters")
   (is (= "/\\d+/" (re-pattern "/\\d+/")) "re-pattern passes through delimited"))
 
 (deftest test-re-pattern-with-re-find
