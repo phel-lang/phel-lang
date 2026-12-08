@@ -28,13 +28,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout phel-lang
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: phel
           persist-credentials: false
 
       - name: Checkout clojure-test-suite
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: phel-lang/clojure-test-suite
           # PR/push runs gate against a pinned, reproducible suite commit; the
