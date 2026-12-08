@@ -2,7 +2,14 @@
 *.phel linguist-language=clojure
 /.claude                export-ignore
 /.codex                 export-ignore
-/.github                export-ignore
+# Scorecard reads the archive GitHub builds from these rules, so the
+# workflows, their local actions, the Dependabot config and the security
+# policy stay in it; the rest of `.github` does not ship.
+/.github/*              export-ignore
+/.github/workflows      -export-ignore
+/.github/actions        -export-ignore
+/.github/dependabot.yml -export-ignore
+/.github/SECURITY.md    -export-ignore
 /adrs                   export-ignore
 /docker                 export-ignore
 /tests                  export-ignore
