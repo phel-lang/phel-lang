@@ -47,6 +47,12 @@
     (let [k (php/array_key_last coll)]
       (if (php/=== k nil) nil (php/aget coll k)))
 
+    ;; A string's last character, read by character as `nth` does. The
+    ;; `count` and `aget` below would mix a character count with a byte
+    ;; offset, landing inside or before a multibyte character.
+    (php/is_string coll)
+    (if (php/=== "" coll) nil (php/mb_substr coll -1 1 "UTF-8"))
+
     :else
     (let [n (count coll)]
       (if (php/=== 0 n)
