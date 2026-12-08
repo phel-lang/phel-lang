@@ -26,7 +26,7 @@ final class RegexDelimiter
     {
         // `phel.string/replace` reads `//` as the literal two-slash string (#4026).
         if ($pattern === '') {
-            return '/(?:)/';
+            return '/(?:)/u';
         }
 
         // A callout string or an extended-mode comment can hold a `\Q` PCRE reads as text, so those keep the plain escaping.
@@ -34,7 +34,7 @@ final class RegexDelimiter
             && !str_contains($pattern, '(?C')
             && (!str_contains($pattern, '#') || preg_match('/\(\?\^?[A-Za-z-]*x/', $pattern) !== 1)
         ) {
-            return '/' . self::escapeWithQuotes($pattern) . '/';
+            return '/' . self::escapeWithQuotes($pattern) . '/u';
         }
 
         $escaped = '';
@@ -50,14 +50,20 @@ final class RegexDelimiter
             $oddBackslashes = $char === '\\' && !$oddBackslashes;
         }
 
-        return '/' . $escaped . '/';
+        return '/' . $escaped . '/u';
+    }
+
+    public static function matchWrappedShape(string $pattern): int|false
+    {
+        // Check the bytes so a literal string can contain invalid UTF-8.
+        return preg_match('~\A/(?:[^\\\\/]++|\\\\.)++/u?\z~s', $pattern);
     }
 
     /**
      * Returns why `$pattern` cannot be wrapped, or null when it can: a body
      * ending in an odd run of backslashes escapes the closing delimiter, so the
      * pattern would never match. Other invalid bodies are left to PCRE, since a
-     * caller may still append a flag such as `u` that makes them valid.
+     * caller may still append a flag such as `J` that makes them valid.
      */
     public static function delimiterProblem(string $pattern): ?string
     {

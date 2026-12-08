@@ -12,23 +12,23 @@ final class RegexDelimiterTest extends TestCase
 {
     public static function providerWrap(): iterable
     {
-        yield 'empty pattern' => ['', '/(?:)/'];
-        yield 'no quote' => ['a+b', '/a+b/'];
-        yield 'slash outside a quote' => ['a/b', '/a\/b/'];
-        yield 'escaped slash outside a quote' => ['a\/b', '/a\/b/'];
-        yield 'quote without slash' => ['\Qa.b\E', '/\Qa.b\E/'];
-        yield 'quote with slash' => ['\Q/\E', '/\Q\E\/\Q\E/'];
-        yield 'slash inside a quote between text' => ['a\Qx/y\Eb', '/a\Qx\E\/\Qy\Eb/'];
-        yield 'slash before and after a quote' => ['/\Q.\E/', '/\/\Q.\E\//'];
-        yield 'unterminated quote' => ['\Qa/b/', '/\Qa\E\/\Qb\E\/\Q/'];
-        yield 'end quote alone' => ['a\E/', '/a\E\//'];
-        yield 'backslash inside a quote is literal' => ['\Q\\\E/', '/\Q\\\E\//'];
-        yield 'backslash before a slash inside a quote' => ['\Q\/\E', '/\Q\\\E\/\Q\E/'];
-        yield 'escaped backslash before Q' => ['\\\\Q/', '/\\\\Q\//'];
-        yield 'quote inside a class' => ['[\Q/\E]', '/[\Q\E\/\Q\E]/'];
-        yield 'Q inside a comment opens no quote' => ['(?#\Q)a/b', '/(?#\Q)a\/b/'];
-        yield 'Q after a control escape opens no quote' => ['\c\Q/', '/\c\Q\//'];
-        yield 'quote after a comment' => ['(?#x)\Q/', '/(?#x)\Q\E\/\Q/'];
+        yield 'empty pattern' => ['', '/(?:)/u'];
+        yield 'no quote' => ['a+b', '/a+b/u'];
+        yield 'slash outside a quote' => ['a/b', '/a\/b/u'];
+        yield 'escaped slash outside a quote' => ['a\/b', '/a\/b/u'];
+        yield 'quote without slash' => ['\Qa.b\E', '/\Qa.b\E/u'];
+        yield 'quote with slash' => ['\Q/\E', '/\Q\E\/\Q\E/u'];
+        yield 'slash inside a quote between text' => ['a\Qx/y\Eb', '/a\Qx\E\/\Qy\Eb/u'];
+        yield 'slash before and after a quote' => ['/\Q.\E/', '/\/\Q.\E\//u'];
+        yield 'unterminated quote' => ['\Qa/b/', '/\Qa\E\/\Qb\E\/\Q/u'];
+        yield 'end quote alone' => ['a\E/', '/a\E\//u'];
+        yield 'backslash inside a quote is literal' => ['\Q\\\E/', '/\Q\\\E\//u'];
+        yield 'backslash before a slash inside a quote' => ['\Q\/\E', '/\Q\\\E\/\Q\E/u'];
+        yield 'escaped backslash before Q' => ['\\\\Q/', '/\\\\Q\//u'];
+        yield 'quote inside a class' => ['[\Q/\E]', '/[\Q\E\/\Q\E]/u'];
+        yield 'Q inside a comment opens no quote' => ['(?#\Q)a/b', '/(?#\Q)a\/b/u'];
+        yield 'Q after a control escape opens no quote' => ['\c\Q/', '/\c\Q\//u'];
+        yield 'quote after a comment' => ['(?#x)\Q/', '/(?#x)\Q\E\/\Q/u'];
     }
 
     #[DataProvider('providerWrap')]
@@ -81,7 +81,7 @@ final class RegexDelimiterTest extends TestCase
     #[DataProvider('providerPcreParity')]
     public function test_wrapped_pattern_matches_what_pcre_matches_for_the_body(string $body, string $subject): void
     {
-        self::assertNotFalse(preg_match_all('~' . $body . '~', $subject, $expected));
+        self::assertNotFalse(preg_match_all('~' . $body . '~u', $subject, $expected));
         self::assertNotFalse(preg_match_all(RegexDelimiter::wrap($body), $subject, $actual));
         self::assertSame($expected, $actual);
     }
