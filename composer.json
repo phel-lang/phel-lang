@@ -50,6 +50,10 @@
         "rector/rector": "^2.6.7",
         "vimeo/psalm": "^7.24"
     },
+    "suggest": {
+        "ext-pcov": "Line coverage for `phel test --coverage`",
+        "ext-xdebug": "Line coverage for `phel test --coverage`, when pcov is not loaded"
+    },
     "autoload": {
         "psr-4": {
             "Phel\\": "src/php/"
