@@ -1,0 +1,202 @@
+(ns phel-test.core.method-call-argument-evaluation
+  (:require phel.test :refer [deftest is]))
+
+(def- target-class "PhelTest\\Fixtures\\Interop\\MethodCallArgumentTarget")
+
+(defn- logger []
+  (let [log (volatile! [])]
+    {:log log
+     :note (fn [tag value] (vswap! log conj tag) value)}))
+
+(defn- set-entry-at-count [obj note]
+  (.offsetSet obj (.count (note :count obj)) (note :value 4)))
+
+(deftest test-nested-method-call-arguments-run-once-in-order
+  (let [{:log log :note note} (logger)
+        obj                   (new \ArrayObject)]
+    (set-entry-at-count obj note)
+    (is (= [:count :value] @log))
+    (is (= 4 (.offsetGet obj 0)))))
+
+(defn- set-entry-on-computed [make note]
+  (.offsetSet (make) (note :key "c") (.count (note :value (new \ArrayObject)))))
+
+(deftest test-computed-receiver-runs-before-nested-arguments
+  (let [{:log log :note note} (logger)
+        obj                   (new \ArrayObject)]
+    (set-entry-on-computed (fn [] (note :receiver obj)) note)
+    (is (= [:receiver :key :value] @log))
+    (is (= 0 (.offsetGet obj "c")))))
+
+(defn- collect-yielded [obj a]
+  (let [result (.collect obj (php/yield a) (.collect obj (.collect obj)))]
+    result))
+
+(deftest test-yield-in-an-argument-keeps-the-function-a-generator
+  (let [gen (collect-yielded (new target-class) :a)]
+    (is (= :a (.current gen)))
+    (.send gen :resumed)
+    (is (= :resumed (aget (.getReturn gen) 0)))))
+
+(defn- collect-sorted [obj a]
+  (.collect obj (php/sort a) (.collect obj (.collect obj)))
+  a)
+
+(deftest test-php-function-argument-writes-back-to-the-local
+  (is (= [1 2 3] (vec (collect-sorted (new target-class) (php-indexed-array 3 1 2))))))
+
+(defn- sort-get-superglobal [obj]
+  (.sortInPlace obj php/$_GET (.collect obj (.collect obj))))
+
+(deftest test-superglobal-argument-binds-to-a-by-reference-parameter
+  (let [saved (PhelTest.Fixtures.Interop.MethodCallArgumentTarget/replaceQuery (php-indexed-array 5 4))]
+    (sort-get-superglobal (new target-class))
+    (is (= [4 5] (vec (PhelTest.Fixtures.Interop.MethodCallArgumentTarget/replaceQuery saved))))))
+
+(defn- sort-property [obj holder]
+  (.sortInPlace obj (.-items holder) (.collect obj (.collect obj))))
+
+(deftest test-property-argument-binds-to-a-by-reference-parameter
+  (let [holder (new target-class)]
+    (set! (.-items holder) (php-indexed-array 3 1 2))
+    (sort-property (new target-class) holder)
+    (is (= [1 2 3] (vec (.-items holder))))))
+
+(defn- sort-static-property [obj]
+  (.sortInPlace obj PhelTest.Fixtures.Interop.MethodCallArgumentTarget/$shared (.collect obj (.collect obj))))
+
+(deftest test-static-property-argument-binds-to-a-by-reference-parameter
+  (set! PhelTest.Fixtures.Interop.MethodCallArgumentTarget/shared (php-indexed-array 3 1 2))
+  (sort-static-property (new target-class))
+  (is (= [1 2 3] (vec PhelTest.Fixtures.Interop.MethodCallArgumentTarget/$shared))))
+
+(defn- sort-returned-reference [obj]
+  (.sortInPlace obj (PhelTest.Fixtures.Interop.MethodCallArgumentTarget/sharedByReference) (.collect obj (.collect obj))))
+
+(deftest test-reference-returning-call-binds-to-a-by-reference-parameter
+  (set! PhelTest.Fixtures.Interop.MethodCallArgumentTarget/shared (php-indexed-array 3 1 2))
+  (sort-returned-reference (new target-class))
+  (is (= [1 2 3] (vec PhelTest.Fixtures.Interop.MethodCallArgumentTarget/$shared))))
+
+(defn- sort-untyped-method-result [obj]
+  (try
+    (php/sort (.itemsByReference obj (.collect obj (.collect obj))))
+    false
+    (catch Error _ true)))
+
+(deftest test-an-untyped-method-result-is-a-value
+  (let [obj (new target-class)]
+    (set! (.-items obj) (php-indexed-array 3 2 1))
+    (is (sort-untyped-method-result obj))
+    (is (= [3 2 1] (vec (.-items obj))))))
+
+(defn- collect-while-replacing-receiver [obj other]
+  (.collectNamed obj (php/preg_match "/a/" "a" (php/ref obj)) (.collect other (.collect other))))
+
+(deftest test-argument-replacing-the-receiver-keeps-the-original-receiver
+  (let [result (collect-while-replacing-receiver (new target-class "original") (new target-class))]
+    (is (= "original" (aget result 0)))
+    (is (= 1 (aget result 1)))))
+
+(defn- collect-before-aset [obj a]
+  (.collect obj a (php/aset a 0 1) (.collect obj (.collect obj))))
+
+(deftest test-local-argument-is-read-before-a-later-argument-changes-it
+  (let [result (collect-before-aset (new target-class) (php-indexed-array 3 2 1))]
+    (is (= [3 2 1] (vec (aget result 0))))))
+
+(defn- collect-before-rebind [obj y]
+  (.collect obj y (php/preg_match "/a/" "a" (php/ref y)) (.collect obj (.collect obj))))
+
+(deftest test-local-argument-is-read-before-a-later-argument-rebinds-it
+  (let [result (collect-before-rebind (new target-class) "orig")]
+    (is (= "orig" (aget result 0)))
+    (is (= 1 (aget result 1)))))
+
+(defn- destructs-when-an-argument-throws [obj]
+  (try
+    (.collect obj (new PhelTest.Fixtures.Interop.DestructorLog "g") (.collect obj (.collect obj)) (php/intdiv 1 0))
+    (catch \DivisionByZeroError _ nil))
+  (php/count PhelTest.Fixtures.Interop.DestructorLog/$events))
+
+(deftest test-argument-is-released-when-a-later-argument-throws
+  (set! PhelTest.Fixtures.Interop.DestructorLog/events (php-indexed-array))
+  (is (= 1 (destructs-when-an-argument-throws (new target-class)))))
+
+(defn- destructs-before-next-statement [obj]
+  (let [n (.countArgs obj (.countArgs obj (.countArgs obj)) (new PhelTest.Fixtures.Interop.DestructorLog "s"))]
+    [n (php/count PhelTest.Fixtures.Interop.DestructorLog/$events)]))
+
+(deftest test-argument-is-released-when-the-call-returns
+  (set! PhelTest.Fixtures.Interop.DestructorLog/events (php-indexed-array))
+  (is (= [2 1] (destructs-before-next-statement (new target-class)))))
+
+(defn- collect-length [o target_1]
+  (.collect o (php/strlen target_1) (.collect o (.collect o))))
+
+(deftest test-argument-named-like-a-compiler-temporary
+  (is (= 3 (aget (collect-length (new target-class) "abc") 0))))
+
+(defn- call-missing [obj note]
+  (try
+    (.missingMethod obj (note :arg 1) (.count (.getIterator obj)))
+    (catch \Error e (.getMessage e))))
+
+(deftest test-missing-method-fails-before-its-arguments-run
+  (let [{:log log :note note} (logger)]
+    (is (= "Call to undefined method ArrayObject::missingMethod()" (call-missing (new \ArrayObject) note)))
+    (is (= [] @log))))
+
+(defn- call-magic [obj]
+  (.anyName obj 1 (.otherName obj (.thirdName obj 2))))
+
+(deftest test-magic-call-receives-nested-arguments
+  (is (= "[\"anyName\",1,[\"otherName\",[\"thirdName\",2]]]" (php/json_encode (call-magic (new target-class)))))
+  (is (= "[\"static anyName\",1,[\"static otherName\",[\"static thirdName\",2]]]" (php/json_encode (call-magic target-class))))
+  (is (= "[\"static anyName\",1,[\"static otherName\",[\"static thirdName\",2]]]" (php/json_encode (call-magic (str "\\" target-class))))))
+
+(defn- call-static-through-string [cls]
+  (.staticCollect cls 1 (.staticCollect cls (.staticCollect cls 2))))
+
+(deftest test-static-method-through-a-class-name-string
+  (is (= "[1,[[2]]]" (php/json_encode (call-static-through-string target-class))))
+  (is (= "[1,[[2]]]" (php/json_encode (call-static-through-string (str "\\" target-class))))))
+
+(defn- collect-named [obj]
+  (.collect obj :first :& :value (.collect obj (.collect obj 1))))
+
+(deftest test-named-argument-beside-a-nested-call
+  (let [result (collect-named (new target-class))]
+    (is (= :first (aget result 0)))
+    (is (= "[[1]]" (php/json_encode (aget result 1))))))
+
+(defn- collect-yielded-then-answer [obj a]
+  (let [r (.collect obj (php/yield a))]
+    42))
+
+(deftest test-yield-in-a-plain-argument-keeps-the-function-a-generator
+  (let [gen (collect-yielded-then-answer (new target-class) :a)]
+    (is (= :a (.current gen)))
+    (.send gen :resumed)
+    (is (= 42 (.getReturn gen)))))
+
+(defn- collect-sorted-plain [obj a]
+  (.collect obj (php/sort a))
+  a)
+
+(deftest test-plain-php-function-argument-writes-back-to-the-local
+  (is (= [1 2 3] (vec (collect-sorted-plain (new target-class) (php-indexed-array 3 1 2))))))
+
+(defn- replace-with-matches! [^:by-ref x]
+  (php/preg_match "/a/" "a" (php/ref x))
+  0)
+
+(defn- collect-after-by-ref-replace [obj]
+  (.collectNamed obj (replace-with-matches! obj)))
+
+(defn- collect-after-by-ref-replace-nested [obj other]
+  (.collectNamed obj (replace-with-matches! obj) (.collect other (.collect other))))
+
+(deftest test-by-ref-fn-argument-replacing-the-receiver-keeps-the-original-receiver
+  (is (= "original" (aget (collect-after-by-ref-replace (new target-class "original")) 0)))
+  (is (= "original" (aget (collect-after-by-ref-replace-nested (new target-class "original") (new target-class)) 0))))

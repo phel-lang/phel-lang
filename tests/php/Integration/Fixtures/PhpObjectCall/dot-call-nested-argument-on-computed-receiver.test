@@ -1,0 +1,9 @@
+--PHEL--
+(fn [make y] (.m (make) y (.n y (.k y))))
+--PHP--
+(function($make, $y) {
+  return (function() use($make,$y) {
+    $target_1 = ($make)();
+    return (is_string($target_1) ? $target_1::m(...) : $target_1->m(...))($y, (is_string($y) ? $y::n((is_string($y) ? $y::k() : $y->k())) : $y->n((is_string($y) ? $y::k() : $y->k())))) ?? null;
+  })();
+});

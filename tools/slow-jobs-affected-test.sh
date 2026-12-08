@@ -42,14 +42,14 @@ function test_slow_job_inputs_are_affected() {
     local file
     for file in composer.json composer.lock src/php/Console/Foo.php src/php/Command/Bar/Baz.php \
         .github/workflows/tests.yml .github/actions/setup-phel/action.yml tools/slow-jobs-affected.sh tools/shard-files.sh \
-        tools/junit-file-seconds.sh tools/integration-shard-seconds.tsv; do
+        tools/junit-file-seconds.sh tools/integration-shard-seconds.tsv phpunit.xml.dist; do
         commit_files "$file"
         assert_equals 'affected=true' "$(affected)" "$file"
     done
 }
 
 function test_a_lookalike_path_is_not_affected() {
-    commit_files docs/composer.json src/php/Consoles/Foo.php src/php/Commands/Foo.php .github/workflows/tests.yml.bak
+    commit_files docs/composer.json docs/phpunit.xml.dist src/php/Consoles/Foo.php src/php/Commands/Foo.php .github/workflows/tests.yml.bak
     assert_equals 'affected=false' "$(affected)"
 }
 

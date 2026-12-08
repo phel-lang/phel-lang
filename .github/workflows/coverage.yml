@@ -3,14 +3,8 @@
 # Line coverage for the compiler suites, published to the run summary and gated
 # on a floor.
 #
-# Nightly rather than per-pull-request. The run takes about 45 minutes while
-# every other check on a pull request finishes inside 8, so it alone set the
-# wall clock on every merge. What it produces ("this code is not exercised") is worth
-# knowing daily and is not worth making people wait on: coverage moves slowly,
-# and a drop is a conversation rather than a stop-the-line failure.
-#
-# Runs on a pull request only when the measurement itself changes, so a tweak to
-# the floor or the checker is still validated by the thing it configures.
+# Coverage takes about 45 minutes. Run it nightly and on pull requests that
+# change its inputs. Ordinary pull requests can use the regular test suites.
 
 name: Coverage
 
@@ -69,7 +63,7 @@ jobs:
           vendor/bin/phpunit \
             --testsuite=unit,integration \
             --coverage-clover=data/clover.xml \
-            --do-not-cache-result
+            --do-not-record-test-run-history
 
       - name: Publish the figure and enforce the floor
         env:

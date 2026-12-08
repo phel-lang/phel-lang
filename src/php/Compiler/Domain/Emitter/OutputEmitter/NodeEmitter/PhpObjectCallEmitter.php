@@ -5,21 +5,37 @@ declare(strict_types=1);
 namespace Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitter;
 
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
+use Phel\Compiler\Domain\Analyzer\Ast\DefNode;
+use Phel\Compiler\Domain\Analyzer\Ast\DefStructMethod;
+use Phel\Compiler\Domain\Analyzer\Ast\FnNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
+use Phel\Compiler\Domain\Analyzer\Ast\MapNode;
 use Phel\Compiler\Domain\Analyzer\Ast\MethodCallNode;
+use Phel\Compiler\Domain\Analyzer\Ast\MultiFnNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpClassNameNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpNamedArgNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpObjectCallNode;
+use Phel\Compiler\Domain\Analyzer\Ast\PhpRefNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PropertyOrConstantAccessNode;
+use Phel\Compiler\Domain\Analyzer\Ast\QuoteNode;
+use Phel\Compiler\Domain\Analyzer\Ast\ReifyNode;
+use Phel\Compiler\Domain\Analyzer\Ast\SetNode;
+use Phel\Compiler\Domain\Analyzer\Ast\SourcePathNode;
+use Phel\Compiler\Domain\Analyzer\Ast\VectorNode;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\ByRefLocalCollector;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\ContextualWrapEmitter;
+use Phel\Compiler\Domain\Emitter\OutputEmitter\NodeChildren;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitterInterface;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\PhpObjectCallDispatch;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\PhpObjectCallDispatchResolver;
 use Phel\Compiler\Domain\Emitter\OutputEmitterInterface;
+use Phel\Lang\SourceLocation;
 use Phel\Lang\Symbol;
 use RuntimeException;
 
+use function array_any;
+use function array_filter;
+use function array_map;
 use function assert;
 
 /**
@@ -171,11 +187,26 @@ final readonly class PhpObjectCallEmitter implements NodeEmitterInterface
      * call. `$emitTarget` is only ever a local or a `target_` temp, so emitting
      * it three times cannot duplicate a side effect.
      *
+     * Each level of runtime dispatches nested in arguments doubles the code,
+     * so a call whose argument holds a dispatch that itself holds one picks a
+     * first-class callable in the ternary and passes its argument list once:
+     * `(is_string($t) ? $t::m(...) : $t->m(...))(args) ?? null`. PHP still resolves
+     * the method before it evaluates and binds the arguments. The closure
+     * costs more per call than the ternary, so two levels keep the ternary:
+     * their code at most quadruples, which keeps the size linear in depth.
+     *
      * @param callable(): null $emitTarget
      */
     private function emitRuntimeDispatch(PhpObjectCallNode $node, callable $emitTarget): void
     {
         $location = $node->getStartSourceLocation();
+        $callExpr = $node->getCallExpr();
+
+        if ($callExpr instanceof MethodCallNode && array_any($callExpr->getArgs(), fn(AbstractNode $arg): bool => $this->holdsDispatch($arg, true))) {
+            $this->emitCallableDispatch($callExpr, $emitTarget, $location);
+
+            return;
+        }
 
         $this->outputEmitter->emitStr('is_string(', $location);
         $emitTarget();
@@ -190,6 +221,69 @@ final readonly class PhpObjectCallEmitter implements NodeEmitterInterface
         $emitTarget();
         $this->outputEmitter->emitStr('->', $location);
         $this->emitCall($node);
+    }
+
+    /**
+     * @param callable(): null $emitTarget
+     */
+    private function emitCallableDispatch(MethodCallNode $callExpr, callable $emitTarget, ?SourceLocation $location): void
+    {
+        $method = $callExpr->getFn();
+
+        $this->outputEmitter->emitStr('(is_string(', $location);
+        $emitTarget();
+        $this->outputEmitter->emitStr(') ? ', $location);
+
+        $emitTarget();
+        $this->outputEmitter->emitStr('::', $location);
+        $this->outputEmitter->emitStr($method->getName(), $method->getStartLocation());
+        $this->outputEmitter->emitStr('(...) : ', $location);
+
+        $emitTarget();
+        $this->outputEmitter->emitStr('->', $location);
+        $this->outputEmitter->emitStr($method->getName(), $method->getStartLocation());
+        $this->outputEmitter->emitStr('(...))(', $location);
+        $this->outputEmitter->emitArgList($callExpr->getArgs(), $location);
+        // The ternary yields a value even when the method returns by reference.
+        $this->outputEmitter->emitStr(') ?? null', $location);
+    }
+
+    /**
+     * Whether the node holds a runtime dispatch, or with `$nested` one whose
+     * arguments hold another. Walks into nested fn bodies and collection
+     * metadata too, which are also written into both arms. A node it cannot
+     * open counts as holding one.
+     */
+    private function holdsDispatch(AbstractNode $node, bool $nested): bool
+    {
+        if ($node instanceof PhpObjectCallNode
+            && $node->getCallExpr() instanceof MethodCallNode
+            && $this->dispatchResolver->resolve($node) === PhpObjectCallDispatch::Runtime
+            && (!$nested || array_any($node->getCallExpr()->getArgs(), fn(AbstractNode $arg): bool => $this->holdsDispatch($arg, false)))
+        ) {
+            return true;
+        }
+
+        if ($node instanceof PhpRefNode
+            || $node instanceof QuoteNode
+            || $node instanceof PhpClassNameNode
+            || $node instanceof PropertyOrConstantAccessNode
+            || $node instanceof SourcePathNode
+        ) {
+            return false;
+        }
+
+        $children = match (true) {
+            $node instanceof DefNode => [$node->getInit(), $node->getMeta()],
+            $node instanceof FnNode => [$node->getBody()],
+            $node instanceof MultiFnNode => $node->getFnNodes(),
+            $node instanceof ReifyNode => array_map(static fn(DefStructMethod $method): FnNode => $method->getFnNode(), $node->getMethods()),
+            $node instanceof MapNode => [...(NodeChildren::of($node) ?? []), ...array_filter([$node->getLiteralMeta()])],
+            $node instanceof VectorNode, $node instanceof SetNode => [...(NodeChildren::of($node) ?? []), ...array_filter([$node->getMeta()])],
+            default => NodeChildren::of($node),
+        };
+
+        return $children === null || array_any($children, fn(AbstractNode $child): bool => $this->holdsDispatch($child, $nested));
     }
 
     private function emitTarget(PhpObjectCallNode $node): void

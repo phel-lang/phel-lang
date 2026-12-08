@@ -46,9 +46,9 @@ interface NodeEnvironmentInterface extends ContextualEnvironmentInterface
      */
     public function findLocalByShadowedName(string $shadowedName): ?Symbol;
 
-    public function publishInferredType(Symbol $symbol, string $type): void;
+    public function publishInferredType(Symbol $symbol, string $type, bool $fromConstructor = false): void;
 
-    public function inferredTypeOf(Symbol $symbol): ?string;
+    public function inferredTypeOf(Symbol $symbol, bool $includeConstructorTypes = true): ?string;
 
     /**
      * @param array<int, Symbol> $locals

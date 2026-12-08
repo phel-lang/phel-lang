@@ -158,6 +158,14 @@
   (is (= :c (last '(:a :b :c))) "last on quoted list")
   (is (= 3 (last '(1 2 3))) "last on numeric list"))
 
+(deftest test-last-on-a-multibyte-string
+  (is (= "o" (last "héllo")) "a multibyte character earlier in the string")
+  (is (= "é" (last "café")) "a multibyte last character is read whole")
+  (is (= "😀" (last "a😀")) "a four-byte last character is read whole")
+  (is (= "é" (last "é")) "a single multibyte character")
+  (is (nil? (last "")) "an empty string")
+  (is (= (nth "Mostar čevapi" 12) (last "Mostar čevapi")) "last agrees with nth"))
+
 (deftest test-butlast
   (is (= ["a" "b"] (doall (butlast ["a" "b" "c"]))) "butlast element")
   (is (nil? (butlast ["a"])) "butlast single element returns nil")

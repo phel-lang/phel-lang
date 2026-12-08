@@ -1,0 +1,9 @@
+--PHEL--
+(fn [c]
+  (let [x (if c (new \ArrayObject) (new \SplStack))]
+    (.count x)))
+--PHP--
+(function($c) {
+  $x_1 = ($c !== null && $c !== false ? (new \ArrayObject()) : (new \SplStack()));
+  return (is_string($x_1) ? $x_1::count() : $x_1->count());
+});

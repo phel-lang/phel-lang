@@ -54,7 +54,6 @@ final class PharPackagingTest extends TestCase
 
     protected function tearDown(): void
     {
-        echo 'Removing packaging fixture: ' . $this->root . "\n";
         $this->removeDir($this->root);
     }
 

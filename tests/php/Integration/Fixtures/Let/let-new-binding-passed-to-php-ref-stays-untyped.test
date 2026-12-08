@@ -1,0 +1,11 @@
+--PHEL--
+(fn []
+  (let [o (new ArrayObject)]
+    (php/preg_match "/x/" "x" (php/ref o))
+    (.count o)))
+--PHP--
+(function() {
+  $o_1 = (new \ArrayObject());
+  preg_match("/x/", "x", $o_1);
+  return (is_string($o_1) ? $o_1::count() : $o_1->count());
+});
