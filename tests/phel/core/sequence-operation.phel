@@ -27,6 +27,12 @@
   (is (= 2 (peek (map #(* % 2) [1 2 3]))) "peek on lazy seq from map returns the head")
   (is (nil? (peek (filter false? [1 2 3]))) "peek on empty lazy seq"))
 
+(deftest test-peek-on-a-string
+  (is (= "c" (peek "abc")) "peek on a string returns the last character")
+  (is (= "o" (peek "héllo")) "a multibyte character earlier in the string")
+  (is (= "é" (peek "café")) "a multibyte last character is read whole")
+  (is (nil? (peek "")) "peek on an empty string"))
+
 (deftest test-peek-on-a-seq-view-gives-the-head
   (is (= 2 (peek (seq [2 3]))) "seq of a vector")
   (is (= 3 (peek (rseq [1 2 3]))) "rseq of a vector")
