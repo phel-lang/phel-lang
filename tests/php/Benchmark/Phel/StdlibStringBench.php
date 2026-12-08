@@ -11,11 +11,11 @@ use PhpBench\Benchmark\Metadata\Annotations\BeforeMethods;
 use PhpBench\Benchmark\Metadata\Annotations\Revs;
 
 use function implode;
+use function mb_str_pad;
 use function mb_strpos;
 use function preg_replace;
 use function preg_split;
 use function rtrim;
-use function str_pad;
 use function strlen;
 use function strspn;
 
@@ -158,7 +158,13 @@ final class StdlibStringBench extends CoreBenchCase
     }
 
     /**
+     * `pad-left` pads by character through `mb_str_pad` since #4135, which
+     * costs more per call than the byte-counting `str_pad` it replaced, so the
+     * budget is wider than the default 25%.
+     *
      * @Revs(1000)
+     *
+     * @Assert("mode(variant.time.avg) <= mode(baseline.time.avg) +/- 45%")
      */
     public function bench_pad_left(): void
     {
@@ -173,7 +179,7 @@ final class StdlibStringBench extends CoreBenchCase
     public function bench_pad_left_raw(): void
     {
         for ($i = 0; $i < self::INNER; ++$i) {
-            str_pad($this->haystack, 40, ' ', STR_PAD_LEFT);
+            mb_str_pad($this->haystack, 40, ' ', STR_PAD_LEFT);
         }
     }
 
