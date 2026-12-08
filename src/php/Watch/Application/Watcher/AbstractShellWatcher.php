@@ -151,15 +151,6 @@ abstract class AbstractShellWatcher implements FileWatcherInterface
         $this->close();
     }
 
-    /**
-     * `stop()` runs from a signal handler, so the flag can change between two
-     * statements that never write it.
-     */
-    private function isRunning(): bool
-    {
-        return $this->running;
-    }
-
     final protected static function binaryIsOnPath(string $binary): bool
     {
         return ExternalProgram::isOnPath($binary);
@@ -180,6 +171,15 @@ abstract class AbstractShellWatcher implements FileWatcherInterface
     protected function recordSeparator(): string
     {
         return "\n";
+    }
+
+    /**
+     * `stop()` runs from a signal handler, so the flag can change between two
+     * statements that never write it.
+     */
+    private function isRunning(): bool
+    {
+        return $this->running;
     }
 
     /**
