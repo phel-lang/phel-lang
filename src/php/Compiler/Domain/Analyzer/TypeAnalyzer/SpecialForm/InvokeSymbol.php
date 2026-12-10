@@ -551,26 +551,25 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
         return $this->enrichLocationForAbstractType($rebuilt, $parent, $origin);
     }
 
-    /**
-     * Stamps the call site onto forms the expansion produced, so errors keep
-     * pointing at the code the user wrote. Only forms that carry no location
-     * of their own are stamped, and those are exactly the ones the expansion
-     * synthesised — macro arguments arrive with the reader's own positions and
-     * are left alone. The stamped location records `$origin` so consumers can
-     * still tell where the form was really authored (#2827).
-     */
+    // Keep reader locations and add the expansion origin only to synthesized forms (#2827).
     private function enrichLocationForAbstractType(
         TypeInterface $type,
         TypeInterface $parent,
         SourceLocation $origin,
     ): TypeInterface {
-        if (!$type->getStartLocation() instanceof SourceLocation) {
+        $hasStart = $type->getStartLocation() instanceof SourceLocation;
+        $hasEnd = $type->getEndLocation() instanceof SourceLocation;
+        if ($type instanceof Symbol && (!$hasStart || !$hasEnd)) {
+            $type = clone $type;
+        }
+
+        if (!$hasStart) {
             $type = $type->setStartLocation(
                 $parent->getStartLocation()?->withExpansionOrigin($origin),
             );
         }
 
-        if (!$type->getEndLocation() instanceof SourceLocation) {
+        if (!$hasEnd) {
             return $type->setEndLocation(
                 $parent->getEndLocation()?->withExpansionOrigin($origin),
             );

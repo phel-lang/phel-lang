@@ -21,8 +21,9 @@ final class LocalVarEmitter implements NodeEmitterInterface
     {
         assert($node instanceof LocalVarNode);
 
-        $this->outputEmitter->emitContextPrefix($node->getEnv(), $node->getStartSourceLocation());
-        $this->outputEmitter->emitPhpVariable($node->getName());
-        $this->outputEmitter->emitContextSuffix($node->getEnv(), $node->getStartSourceLocation());
+        $location = $node->getStartSourceLocation();
+        $this->outputEmitter->emitContextPrefix($node->getEnv(), $location);
+        $this->outputEmitter->emitPhpVariable($node->getName(), $location);
+        $this->outputEmitter->emitContextSuffix($node->getEnv(), $location);
     }
 }
