@@ -4,19 +4,32 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Lang\Collections\SortedMap;
 
+use DateTime;
+use DateTimeImmutable;
+use DateTimeInterface;
 use InvalidArgumentException;
+use Phel\Lang\Atom;
 use Phel\Lang\BigDecimal;
 use Phel\Lang\BigInt;
 use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
+use Phel\Lang\Collections\SequentialEquality;
 use Phel\Lang\Collections\SortedMap\SortedArrayHelper;
+use Phel\Lang\Delay;
 use Phel\Lang\Equalizer;
+use Phel\Lang\ExceptionInfo;
 use Phel\Lang\Keyword;
+use Phel\Lang\PhelType;
+use Phel\Lang\PhelVar;
 use Phel\Lang\Ratio;
 use Phel\Lang\Symbol;
 use Phel\Lang\TypeFactory;
+use Phel\Lang\UUID;
+use Phel\Lang\Volatile;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use RoundingMode;
+use stdClass;
 
 use function count;
 use function is_bool;
@@ -84,6 +97,36 @@ final class SortedArrayHelperKindsTest extends TestCase
                 }
             }
         }
+    }
+
+    /**
+     * Two strings, and the names and namespaces of keywords and symbols, compare
+     * by bytes, as `strcmp` does: never as numbers (#4148).
+     *
+     * @param -1|1 $expected
+     */
+    #[DataProvider('provideStringsAndNames')]
+    public function test_strings_and_names_compare_by_bytes(mixed $a, mixed $b, int $expected): void
+    {
+        self::assertSame($expected, SortedArrayHelper::defaultCompare($a, $b) <=> 0);
+        self::assertSame(-$expected, SortedArrayHelper::defaultCompare($b, $a) <=> 0);
+    }
+
+    /**
+     * @return iterable<string, array{mixed, mixed, -1|1}>
+     */
+    public static function provideStringsAndNames(): iterable
+    {
+        yield 'numeric strings by bytes' => ['10', '9', -1];
+        yield 'strings of equal value' => ['10', '1e1', -1];
+        yield 'a decimal and an int string' => ['1', '1.0', -1];
+        yield 'a leading space' => [' 1', '1', -1];
+        yield 'a letter after a digit' => ['1a', '10', 1];
+        yield 'keyword names' => [Keyword::create('10'), Keyword::create('1e1'), -1];
+        yield 'keyword namespaces' => [Keyword::create('a', '10'), Keyword::create('a', '1e1'), -1];
+        yield 'symbol names' => [Symbol::create('10'), Symbol::create('1e1'), -1];
+        yield 'symbol namespaces' => [Symbol::create('10/a'), Symbol::create('9/a'), -1];
+        yield 'UUIDs by their string' => [UUID::fromString('00000000-0000-0000-0000-00000000000a'), UUID::fromString('00000000-0000-0000-0000-00000000000b'), -1];
     }
 
     /**
@@ -302,7 +345,7 @@ final class SortedArrayHelperKindsTest extends TestCase
     /**
      * Every kind the comparator knows, with equal values of different shapes
      * (hashed, restored from `serialize`, other scale or type) next to each other.
-     * Numeric strings stay out: PHP's `<=>` on them is not transitive.
+     * `"2"`, `"10"` and `"1a"` made a cycle under PHP's `<=>` (#4148).
      *
      * @return list<mixed>
      */
@@ -315,6 +358,9 @@ final class SortedArrayHelperKindsTest extends TestCase
         $hashedSet = $types->persistentHashSetFromArray([1]);
         $hashedSet->hash();
 
+        $atom = new Atom(null, 1);
+        $fn = static fn(): int => 1;
+
         return [
             null, false, true,
             -9007199254740993, -9007199254740992, -1, 0, 1, 9007199254740992, 9007199254740993,
@@ -325,10 +371,13 @@ final class SortedArrayHelperKindsTest extends TestCase
             BigDecimal::fromString('1.0'), BigDecimal::fromString('1.00'),
             unserialize(serialize(BigInt::fromString('9007199254740993'))),
             unserialize(serialize(Ratio::create(1, 3))),
-            '', 'a', 'ab', 'b', 'B',
+            '', 'a', 'ab', 'b', 'B', '1', '2', '9', '10', '1e1', '1a', ' 1', '1.0',
             Keyword::create('a'), Keyword::create('b'), Keyword::create('a', 'ns'), Keyword::create('b', 'ns'),
             Keyword::create('a', 'other'), unserialize(serialize(Keyword::create('a', 'ns'))),
-            Symbol::create('a'), Symbol::create('b'), Symbol::create('ns/a'),
+            Keyword::create('10'), Keyword::create('1e1'), Keyword::create('a', '10'), Keyword::create('a', '1e1'),
+            Symbol::create('a'), Symbol::create('b'), Symbol::create('ns/a'), Symbol::create('10'), Symbol::create('1e1'),
+            UUID::fromString('00000000-0000-0000-0000-00000000000a'), UUID::fromString('00000000-0000-0000-0000-00000000000A'),
+            UUID::fromString('00000000-0000-0000-0000-00000000000b'),
             $types->persistentMapFromArray([]), $types->persistentMapFromArray([Keyword::create('a'), 1]), $hashedMap,
             unserialize(serialize($hashedMap)), $types->persistentMapFromArray([Keyword::create('a'), 2]),
             $types->persistentMapFromArray([1, Keyword::create('a')]),
@@ -338,12 +387,19 @@ final class SortedArrayHelperKindsTest extends TestCase
             $types->persistentVectorFromArray([1]), $types->persistentVectorFromArray([1, 2]),
             $types->persistentListFromArray([1]), $types->persistentVectorFromArray([2]),
             unserialize(serialize($types->persistentVectorFromArray([1, 2]))),
+            $atom, $atom, new Atom(null, 1), $fn, $fn, static fn(): int => 2,
+            new PhelVar('user', 'x'), new PhelVar('user', 'x'), new Volatile(1), new Delay(static fn(): int => 1),
+            new ExceptionInfo('m', null), RoundingMode::HalfEven, RoundingMode::HalfOdd,
+            new DateTime('2020-01-01'), new DateTimeImmutable('2020-01-01'), new DateTime('2021-01-01'),
+            new stdClass(), new stdClass(),
+            [1, 2], [1, 2], ['1', 2], [1.0, 2], ['a' => 1, 'b' => 2], ['b' => 2, 'a' => 1],
         ];
     }
 
     /**
      * The message `compare` gives for a pair, or null when the pair has an order.
      * The sample's sequential keys hold only numbers, so two of them always compare.
+     * Values of no Phel kind compare only when `=`, except two dates (#4148).
      */
     private function refusal(mixed $a, mixed $b): ?string
     {
@@ -362,6 +418,10 @@ final class SortedArrayHelperKindsTest extends TestCase
             return sprintf('Cannot compare :%s with :%s', $kindA, $kindB);
         }
 
+        if ($kindA === 'other' && (!$a instanceof DateTimeInterface || !$b instanceof DateTimeInterface) && !new Equalizer()->equals($a, $b)) {
+            return sprintf('Cannot compare :%s with :%s', PhelType::nameOf($a), PhelType::nameOf($b));
+        }
+
         return null;
     }
 
@@ -376,7 +436,9 @@ final class SortedArrayHelperKindsTest extends TestCase
             $value instanceof Symbol => 'symbol',
             $value instanceof PersistentMapInterface => 'map',
             $value instanceof PersistentHashSetInterface => 'set',
-            default => 'sequential',
+            $value instanceof UUID => 'uuid',
+            SequentialEquality::isSequential($value) => 'sequential',
+            default => 'other',
         };
     }
 

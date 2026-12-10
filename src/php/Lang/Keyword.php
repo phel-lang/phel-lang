@@ -11,6 +11,7 @@ use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 
 use function sprintf;
+use function strcmp;
 
 /**
  * @extends AbstractType<string>
@@ -119,7 +120,8 @@ final class Keyword extends AbstractType implements IdenticalInterface, FnInterf
 
     /**
      * The order of `compare` and of sorted collections: a keyword without a
-     * namespace first, then by namespace, then by name.
+     * namespace first, then by namespace, then by name, each by bytes as
+     * `strcmp` reads them, never as numbers.
      */
     public function compareTo(self $other): int
     {
@@ -136,13 +138,10 @@ final class Keyword extends AbstractType implements IdenticalInterface, FnInterf
                 return 1;
             }
 
-            $order = $this->namespace <=> $other->namespace;
-            if ($order !== 0) {
-                return $order;
-            }
+            return strcmp($this->namespace, $other->namespace) <=> 0;
         }
 
-        return $this->name <=> $other->name;
+        return strcmp($this->name, $other->name) <=> 0;
     }
 
     public function hash(): int

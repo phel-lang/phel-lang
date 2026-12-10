@@ -17,10 +17,12 @@
 (use Phel.Lang.IdenticalInterface)
 (use Phel.Lang.Keyword)
 (use Phel.Lang.NumericOperations)
+(use Phel.Lang.PhelType)
 (use Phel.Lang.Ratio)
 (use Phel.Lang.SeqInterface)
 (use Phel.Lang.Symbol)
 (use Phel.Lang.Truthy)
+(use Phel.Lang.UUID)
 
 ;; Logic, equality, ordering, and the family of "is this thing X?" tests
 ;; that don't fit into the type-dispatch table in `predicates.phel`:
@@ -563,6 +565,7 @@
     (php/instanceof x PersistentMapInterface)     :map
     (php/instanceof x PersistentHashSetInterface) :set
     (transient-collection? x)                     :transient
+    (php/instanceof x UUID)                       :uuid
     :else                                         :other))
 
 (declare compare)
@@ -588,10 +591,10 @@
                  (php/=== ns-x ns-y) 0
                  (php/=== ns-x nil)  -1
                  (php/=== ns-y nil)  1
-                 :else               (php/<=> ns-x ns-y))]
+                 :else               (php/<=> (php/strcmp ns-x ns-y) 0))]
     (if (php/!== 0 ns-cmp)
       ns-cmp
-      (php/<=> (.getName x) (.getName y)))))
+      (php/<=> (php/strcmp (.getName x) (.getName y)) 0))))
 
 (defn- compare-unordered
   [category x y]
@@ -600,8 +603,27 @@
     (throw (new InvalidArgumentException
                 (str "Cannot compare " category " with " category)))))
 
+(defn- compare-plain
+  "Values of no Phel kind (atoms, fns, vars, PHP objects and arrays) compare 0
+  when `=` and have no order otherwise, except two dates, which keep PHP's
+  order (#4148)."
+  [x y]
+  (cond
+    (and (php/instanceof x \DateTimeInterface) (php/instanceof y \DateTimeInterface))
+    (php/<=> x y)
+
+    (= x y)
+    0
+
+    :else
+    (throw (new InvalidArgumentException
+                (str "Cannot compare :" (PhelType/nameOf x) " with :" (PhelType/nameOf y))))))
+
 (defn- compare-same-category [category x y]
   (cond
+    (= category :string)
+    (php/<=> (php/strcmp x y) 0)
+
     (named-comparison-category? category)
     (compare-named x y)
 
@@ -619,8 +641,14 @@
                 (str "Cannot compare " (php/get_class x) " with " (php/get_class y)
                      ": transient collections are not comparable")))
 
+    (= category :uuid)
+    (php/<=> (php/strcmp (.value x) (.value y)) 0)
+
+    (= category :bool)
+    (php/<=> x y)
+
     :else
-    (php/<=> x y)))
+    (compare-plain x y)))
 
 (defn compare
   "Compares `x` and `y`, returning a negative
@@ -630,12 +658,16 @@
   `nil` is less than every non-nil value and equal to itself. Numbers are
   compared by exact value across the numeric tower (int, float, `Ratio`,
   `BigInt`, `BigDecimal`), so a float never rounds the other side, and NaN
-  equals itself and sorts after every other number. Vectors, lists and seqs
-  compare element-wise, so a shorter prefix sorts first. Equal maps or sets
-  compare 0. Throws `InvalidArgumentException` for unequal maps or sets, and
-  when `x` and `y` come from mutually incomparable categories (e.g.
-  `(compare 1 [])`). Sorted maps and sets order their keys the same way,
-  except that a vector, list or seq key sorts after a key of any other kind."
+  equals itself and sorts after every other number. Strings compare by bytes,
+  never as numbers, so `(compare \"10\" \"9\")` is -1, and so do the names and
+  namespaces of keywords and symbols. UUIDs compare by their string, and two
+  `DateTimeInterface` values by time. Vectors, lists and seqs compare
+  element-wise, so a shorter prefix sorts first. Equal maps, sets, PHP arrays
+  or other values (atoms, fns, PHP objects) compare 0. Throws
+  `InvalidArgumentException` when they are not equal, and when `x` and `y`
+  come from mutually incomparable categories (e.g. `(compare 1 [])`). Sorted
+  maps and sets order their keys the same way, except that a vector, list or
+  seq key sorts after a key of any other kind."
   {:example "(compare 1 2) ; => -1\n(compare :a :a) ; => 0"
    :see-also ["<=>" "sort" "sort-by"]}
   ^int [x y]
