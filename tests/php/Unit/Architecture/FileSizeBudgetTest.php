@@ -42,7 +42,6 @@ final class FileSizeBudgetTest extends TestCase
      */
     private const array OVER_BUDGET = [
         'src/php/Lang/Collections/LazySeq/LazySeq.php' => [962, 'the release fast path and generator thunks stay inline to avoid calls per link; ReleaseQueueTrait shares the cold path'],
-        'src/php/Api/Application/PhpInteropReflector.php' => [941, 'predates the budget; split tracked in #4161'],
         'src/php/Config/PhelConfig.php' => [777, 'kept: one frozen public value object, where each of 23 options costs a constant, a getter, a documented wither and a wire key; a split only adds public traits'],
         'src/php/Compiler/Domain/Analyzer/Environment/GlobalEnvironment.php' => [774, 'predates the budget; split tracked in #4162'],
         'src/php/Compiler/Domain/Analyzer/TypeAnalyzer/Simplification/CallInliner.php' => [728, 'predates the budget (#4153)'],
