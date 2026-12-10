@@ -65,8 +65,6 @@ final class AnalyzeSymbol
         $shadowedVar = $env->getShadowed($local);
 
         if ($shadowedVar instanceof Symbol) {
-            $shadowedVar->copyLocationFrom($read);
-
             return new LocalVarNode($env, $shadowedVar, $read->getStartLocation());
         }
 
