@@ -4,21 +4,23 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Architecture;
 
-use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentRegistry;
 use Phel\Compiler\Domain\Deprecation\DeprecationWarnings;
 use Phel\Compiler\Domain\Diagnostic\CompilerWarnings;
 use Phel\Compiler\Domain\Diagnostic\ErrorNotice;
 use Phel\Compiler\Domain\Evaluator\RequireEvaluator;
+use Phel\Compiler\Infrastructure\GlobalEnvironmentSingleton;
 use Phel\Compiler\Infrastructure\Service\DebugLineTap;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
+use ReflectionProperty;
 
 use function array_diff;
 use function array_keys;
 use function implode;
-use function preg_match;
+use function is_array;
 use function sprintf;
 use function str_replace;
+use function token_get_all;
 
 /**
  * Static state outlives the object that wrote it, so a test or a long-lived
@@ -34,7 +36,7 @@ final class CompilerStaticStateTest extends TestCase
     /** A stateless object kept to spare an allocation: nothing to reset. */
     private const string SHARED_INSTANCE = 'shared instance';
 
-    /** Derived from inputs that never change in a process: never stale. */
+    /** A value worked out once from inputs a running process does not change. The reason says what would make it stale. */
     private const string MEMO = 'memo';
 
     /** A depth or a stack that every writer restores in a `finally`. */
@@ -54,11 +56,11 @@ final class CompilerStaticStateTest extends TestCase
         'Domain/Analyzer/Environment/ClassShadowWarner.php::$instance' => [self::SHARED_INSTANCE, 'no fields'],
         'Domain/Analyzer/Environment/DeprecatedDefinitionWarner.php::$instance' => [self::SHARED_INSTANCE, 'no fields'],
         'Domain/Analyzer/Environment/ReferShadowWarner.php::$instance' => [self::SHARED_INSTANCE, 'no fields'],
-        'Domain/Analyzer/BundledSymbolIndex.php::$cache' => [self::MEMO, 'public names of the bundled stdlib, keyed by its directory'],
-        'Domain/Analyzer/TypeAnalyzer/SpecialForm/DefaultLangAliasesRegistrar.php::$cachedPairs' => [self::MEMO, 'symbol pairs built from a constant table'],
-        'Domain/Emitter/OutputEmitter/FixedAritySlots.php::$declared' => [self::MEMO, 'which invokeArityN a fn class declares, keyed by class name'],
-        'Domain/Emitter/OutputEmitter/PhelCoreCall.php::$answers' => [self::MEMO, 'a WeakMap keyed by the AST node, freed with it'],
-        'Domain/Deprecation/DeprecationWarnings.php::$normalizedPaths' => [self::MEMO, 'realpath of a source path'],
+        'Domain/Analyzer/BundledSymbolIndex.php::$cache' => [self::MEMO, 'public names of the bundled stdlib, keyed by its directory; stale only if a stdlib file is edited mid-process, which costs a suggestion'],
+        'Domain/Analyzer/TypeAnalyzer/SpecialForm/DefaultLangAliasesRegistrar.php::$cachedPairs' => [self::MEMO, 'symbol pairs built from a constant table; every reader must copy before stamping a location (BareHostClass::fromUseAlias)'],
+        'Domain/Emitter/OutputEmitter/FixedAritySlots.php::$declared' => [self::MEMO, 'which invokeArityN a fn class declares; a redefined fn is a new anonymous class with a new name'],
+        'Domain/Emitter/OutputEmitter/PhelCoreCall.php::$answers' => [self::MEMO, 'a WeakMap keyed by the AST node, whose answer depends only on fields fixed at construction'],
+        'Domain/Deprecation/DeprecationWarnings.php::$normalizedPaths' => [self::MEMO, 'realpath of a source path; a path that does not exist yet keeps its raw spelling'],
         'Domain/Analyzer/ReferCheckScope.php::$suspended' => [self::SCOPE, 'depth of without()'],
         'Domain/Analyzer/TypeAnalyzer/SpecialForm/TypeTagGuard.php::$declaring' => [self::SCOPE, 'structs under analysis'],
         'Domain/Deprecation/DeprecationWarnings.php::$muted' => [self::SCOPE, 'depth of withoutNotices()'],
@@ -68,8 +70,10 @@ final class CompilerStaticStateTest extends TestCase
         'Domain/Deprecation/DeprecationWarnings.php::$raised' => [self::RESETTABLE, DeprecationWarnings::class . '::reset'],
         'Domain/Diagnostic/CompilerWarnings.php::$seen' => [self::RESETTABLE, CompilerWarnings::class . '::reset'],
         'Domain/Diagnostic/ErrorNotice.php::$stream' => [self::RESETTABLE, ErrorNotice::class . '::reset'],
+        // Maps compiled code to the value it returned: evaluating the same code
+        // again runs nothing, side effects included (#4171).
         'Domain/Evaluator/RequireEvaluator.php::$processCache' => [self::RESETTABLE, RequireEvaluator::class . '::clearCache'],
-        'Domain/Analyzer/Environment/GlobalEnvironmentRegistry.php::$instance' => [self::RESETTABLE, GlobalEnvironmentRegistry::class . '::set'],
+        'Domain/Analyzer/Environment/GlobalEnvironmentRegistry.php::$instance' => [self::RESETTABLE, GlobalEnvironmentSingleton::class . '::reset'],
         'Infrastructure/Service/DebugLineTap.php::$instance' => [self::RESETTABLE, DebugLineTap::class . '::disable'],
     ];
 
@@ -140,20 +144,35 @@ final class CompilerStaticStateTest extends TestCase
     }
 
     /**
-     * @return list<string> `File::$property` for every static property declared under the Compiler module
+     * Reflection finds every static property however it is declared; the
+     * token pass adds a `static $x` inside a function body, which reflection
+     * cannot see.
+     *
+     * @return list<string> `File::$property` for all static state declared under the Compiler module
      */
     private function staticProperties(): array
     {
         $found = [];
         foreach ($this->phpFilesIn('src/php/Compiler') as $relative => $contents) {
-            foreach (explode("\n", $contents) as $line) {
-                if (preg_match('/^\s*(?:private|protected|public)\s+(?:readonly\s+)?static\s+[^(=;]*(\$\w+)\s*(?:=|;)/', $line, $matches) === 1) {
-                    $found[] = $relative . '::' . $matches[1];
+            $class = 'Phel\\Compiler\\' . str_replace(['/', '.php'], ['\\', ''], $relative);
+            if (class_exists($class) || interface_exists($class) || trait_exists($class) || enum_exists($class)) {
+                foreach (new ReflectionClass($class)->getProperties(ReflectionProperty::IS_STATIC) as $property) {
+                    if ($property->getDeclaringClass()->getName() === $class) {
+                        $found[$relative . '::$' . $property->getName()] = true;
+                    }
+                }
+            }
+
+            $tokens = token_get_all($contents);
+            foreach ($tokens as $index => $token) {
+                $next = $tokens[$index + 2] ?? null;
+                if (is_array($token) && $token[0] === T_STATIC && is_array($next) && $next[0] === T_VARIABLE) {
+                    $found[$relative . '::' . $next[1]] = true;
                 }
             }
         }
 
-        return $found;
+        return array_keys($found);
     }
 
     /**

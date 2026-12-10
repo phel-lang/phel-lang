@@ -67,9 +67,9 @@ Process-wide singleton in `Domain/Analyzer/Environment/GlobalEnvironmentRegistry
 `CompilerStaticStateTest` lists every static property of the module with its kind; a new one fails until it is listed. Prefer an instance field wired through the Factory. The kinds:
 
 - shared instance: a stateless object kept to spare an allocation (the five warners in `Analyzer/Environment`). It must stay without fields.
-- memo: derived from inputs that never change in a process (`BundledSymbolIndex`, `DefaultLangAliasesRegistrar`, `FixedAritySlots`, `PhelCoreCall`).
+- memo: worked out once from inputs a running process does not change (`BundledSymbolIndex`, `DefaultLangAliasesRegistrar`, `FixedAritySlots`, `PhelCoreCall`, path normalization in `DeprecationWarnings`). A memo of objects is shared: copy before changing one, as `BareHostClass::fromUseAlias` does before stamping a location on an alias symbol.
 - scope: a depth or stack restored in a `finally` (`ReferCheckScope`, `TypeTagGuard`, the mute and recording frames of `DeprecationWarnings`).
-- resettable: process-wide state with a public static reset (`DeprecationWarnings::reset`, `CompilerWarnings::reset`, `ErrorNotice::reset`, `RequireEvaluator::clearCache`, `GlobalEnvironmentSingleton::reset`, `DebugLineTap::disable`). A test that changes it restores it in `tearDown`.
+- resettable: process-wide state with a public static reset (`DeprecationWarnings::reset`, `CompilerWarnings::reset`, `ErrorNotice::reset`, `RequireEvaluator::clearCache`, `GlobalEnvironmentSingleton::reset`, `DebugLineTap::disable`). A test that changes it restores it in `tearDown`. `RequireEvaluator`'s cache returns the stored value for code it has already evaluated, without running it again (#4171).
 
 ## Namespace encoding
 
