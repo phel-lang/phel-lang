@@ -44,9 +44,7 @@ final readonly class PhelFunctionRuntimeLoader
         $previousEnv = $this->compilerFacade->isGlobalEnvironmentInitialized()
             ? $this->compilerFacade->getGlobalEnvironment()
             : null;
-        $previousRegistry = $previousEnv instanceof GlobalEnvironmentInterface
-            ? Registry::getInstance()->snapshot()
-            : null;
+        $previousRegistry = Registry::getInstance()->snapshot();
         $previousNs = $previousEnv?->getNs();
 
         Phel::clear();
@@ -87,7 +85,7 @@ final readonly class PhelFunctionRuntimeLoader
                 rmdir($tempDir);
             }
 
-            if ($previousEnv instanceof GlobalEnvironmentInterface && $previousRegistry !== null) {
+            if ($previousEnv instanceof GlobalEnvironmentInterface) {
                 $this->mergePreviousState($previousEnv, $previousRegistry, $previousNs);
             }
         }

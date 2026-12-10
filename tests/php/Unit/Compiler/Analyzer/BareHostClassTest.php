@@ -11,6 +11,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\PhpVarNode;
 use Phel\Compiler\Domain\Analyzer\BareHostClass;
 use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironment;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
+use Phel\Lang\SourceLocation;
 use Phel\Lang\Symbol;
 use PHPUnit\Framework\TestCase;
 
@@ -120,5 +121,27 @@ final class BareHostClassTest extends TestCase
 
         self::assertNull(BareHostClass::reread(Symbol::create('WP_CLI'), null, $env));
         self::assertNull(BareHostClass::reread('WP_CLI', null, $env));
+    }
+
+    /**
+     * The alias target is stored once per namespace, and the default aliases
+     * once per process. Stamping a use's location on it would move every
+     * earlier node of that alias to the last use.
+     */
+    public function test_each_use_of_an_alias_keeps_its_own_location(): void
+    {
+        $env = NodeEnvironment::empty();
+        $target = Symbol::create('\\DateTime');
+        $first = Symbol::create('Date')->setStartLocation(new SourceLocation('a.phel', 4, 2));
+        $second = Symbol::create('Date')->setStartLocation(new SourceLocation('b.phel', 9, 7));
+
+        $firstNode = BareHostClass::fromUseAlias($target, $first, $env);
+        $secondNode = BareHostClass::fromUseAlias($target, $second, $env);
+
+        self::assertInstanceOf(PhpClassNameNode::class, $firstNode);
+        self::assertInstanceOf(PhpClassNameNode::class, $secondNode);
+        self::assertEquals(new SourceLocation('a.phel', 4, 2), $firstNode->getName()->getStartLocation());
+        self::assertEquals(new SourceLocation('b.phel', 9, 7), $secondNode->getName()->getStartLocation());
+        self::assertNull($target->getStartLocation(), 'the stored alias target is left as it was');
     }
 }

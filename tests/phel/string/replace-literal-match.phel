@@ -2,9 +2,8 @@
   (:require phel.test :refer [deftest is thrown? thrown-with-msg?])
   (:require phel.string :as s))
 
-;; A string match reads as a regex only when it has the shape of a regex
-;; literal: `/`, a body with no unescaped `/`, then an unescaped `/`. Any other
-;; string, `"//"` included, replaces literally (#4026).
+;; Slash-delimited patterns accept an optional u. The body must be nonempty
+;; and every inner slash must be escaped (#4026).
 
 (deftest test-double-slash-is-literal
   (is (= "http:/x.com/a/b" (s/replace "http://x.com//a//b" "//" "/")))
@@ -19,8 +18,7 @@
 (deftest test-a-string-ending-in-an-escaped-slash-is-literal
   (is (= "-" (s/replace "/a\\/" "/a\\/" "-"))))
 
-;; Ambiguous: a regex literal and this string are the same value, so these stay
-;; regexes. `php/str_replace` replaces such a string literally.
+;; Flagless patterns still work. Use php/str_replace to replace them literally.
 
 (deftest test-a-regex-shaped-string-stays-a-regex
   (is (thrown? \OutOfBoundsException (s/replace "a/b/c" "/b/" "$1")))
@@ -52,19 +50,34 @@
     (is (= "a Z999 b" (s/replace "a word2999 b" pattern "Z")))
     (is (= "a Z999 b" (s/replace-first "a word2999 b" pattern "Z")))))
 
+(deftest test-replace-and-split-match-utf8-characters
+  (is (= "kuca" (s/replace "kuća" #"[čć]" "c")))
+  (is (= "kuca" (s/replace-first "kuća" (re-pattern "[čć]") "c")))
+  (is (= ["č" "a" "j"] (s/split "čaj" #"")))
+  (is (= ["😀" "a"] (s/split "😀a" (re-pattern "")))))
+
+(deftest test-explicit-byte-patterns-in-string-functions
+  (let [byte (php/chr 255)
+        path (str "/" byte)]
+    (is (= "x" (s/replace byte "/^.$/" "x")))
+    (is (= "x" (s/replace path path "x")))
+    (is (= [byte "a"] (s/split (str byte ",a") "/,/")))
+    (is (thrown-with-msg? \InvalidArgumentException #"split expects valid UTF-8"
+                          (s/split byte #",")))))
+
 (deftest test-regex-tagged-literals
   (is (= "-a-b-" (s/replace "ab" #regex "" "-")))
   (is (= "xZy" (s/replace "xa/by" #regex "a/b" "Z")))
   (is (= "xZy" (s/replace "xa\\/by" #regex "a\\\\/b" "Z"))))
 
 (deftest test-re-pattern-builds-literal-shaped-regexes
-  (is (= "/(?:)/" (re-pattern "")))
-  (is (= "/(?:)/" (re-pattern "//")))
+  (is (= "/(?:)/u" (re-pattern "")))
+  (is (= "/(?:)/u" (re-pattern "//")))
   (is (= "-a-b-" (s/replace "ab" (re-pattern "") "-")))
   (is (= "-a-b-" (s/replace "ab" (re-pattern "//") "-")))
-  (is (= "/a\\/b/" (re-pattern "a/b")))
+  (is (= "/a\\/b/u" (re-pattern "a/b")))
   (is (= "Z" (s/replace "a/b" (re-pattern "a/b") "Z")))
-  (is (= "/a\\/b/" (re-pattern "a\\/b"))))
+  (is (= "/a\\/b/u" (re-pattern "a\\/b"))))
 
 (deftest test-more-regex-literal-shapes-stay-regexes
   (is (= "aZb" (s/replace "a\\/b" #"\\/" "Z")))
@@ -75,20 +88,20 @@ b
 " "Z"))))
 
 (deftest test-the-empty-regex-literal-is-an-empty-group
-  (is (= "/(?:)/" (str #"")))
+  (is (= "/(?:)/u" (str #"")))
   (is (not= "//" #"")))
 
 (deftest test-a-lone-trailing-backslash-throws
   (is (thrown-with-msg? \InvalidArgumentException #"re-pattern: invalid pattern \"a\\\\\": it ends in a lone backslash"
                         (re-pattern "a\\")))
   (is (thrown? \InvalidArgumentException (re-pattern "a\\\\\\")))
-  (is (= "/a\\\\/" (re-pattern "a\\\\"))))
+  (is (= "/a\\\\/u" (re-pattern "a\\\\"))))
 
 (deftest test-re-pattern-leaves-other-invalid-bodies-to-pcre
-  (is (= "/[a-/" (re-pattern "[a-")))
-  (is (= "😀" (re-find (str (re-pattern "\\x{1F600}") "u") "a😀b")))
+  (is (= "/[a-/u" (re-pattern "[a-")))
+  (is (= "😀" (re-find (re-pattern "\\x{1F600}") "a😀b")))
   (is (some? (re-find (str (re-pattern "(?<n>a)|(?<n>b)") "J") "b")))
-  (is (= "😀" (re-find (str #regex "\\x{1F600}" "u") "a😀b"))))
+  (is (= "😀" (re-find #regex "\\x{1F600}" "a😀b"))))
 
 (deftest test-re-pattern-returns-a-delimited-string-unchanged
   (is (= "#a#" (re-pattern "#a#")))

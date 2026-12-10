@@ -226,7 +226,7 @@ final readonly class CompiledPhpMethodBuilder
     {
         $returnType = $refInvoke->getReturnType();
 
-        if ($returnType === null) {
+        if (!$returnType instanceof ReflectionType) {
             return ': mixed';
         }
 

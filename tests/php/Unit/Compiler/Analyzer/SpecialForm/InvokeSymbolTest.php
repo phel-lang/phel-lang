@@ -68,7 +68,7 @@ final class InvokeSymbolTest extends TestCase
         Phel::addDefinition(
             'user',
             'my-one-arg-macro',
-            static fn($form, $envMap, $a) => throw new Exception('expanded'),
+            static fn($form, $envMap, $a): never => throw new Exception('expanded'),
             Phel::map(Keyword::create('macro'), true, 'min-arity', 1, 'is-variadic', false),
         );
 
@@ -76,7 +76,7 @@ final class InvokeSymbolTest extends TestCase
         Phel::addDefinition(
             'user',
             'my-failed-macro',
-            static fn($form, $envMap, $a) => throw new Exception('my-failed-macro message'),
+            static fn($form, $envMap, $a): never => throw new Exception('my-failed-macro message'),
             Phel::map(Keyword::create('macro'), true),
         );
 

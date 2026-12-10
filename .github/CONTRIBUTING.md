@@ -28,7 +28,7 @@ Requires **PHP 8.6+** and **Composer**.
 
 ```bash
 composer install
-COMPOSER_PROCESS_TIMEOUT=0 composer test   # baseline after setup
+composer test   # baseline after setup
 ```
 
 ## Making Changes
@@ -44,7 +44,7 @@ COMPOSER_PROCESS_TIMEOUT=0 composer test   # baseline after setup
 **Day-to-day:**
 
 ```bash
-COMPOSER_PROCESS_TIMEOUT=0 composer test   # Run everything (quality + compiler + core)
+composer test   # Run everything; every stage runs, with a summary at the end
 composer fix        # Auto-format (Rector + CS Fixer)
 composer create-pr  # Open a PR
 ```
@@ -91,8 +91,8 @@ Start with tests for the changed behavior and its affected integration path. Bro
 | Compiler fixture | `./vendor/bin/phpunit --testsuite=integration --filter=fixture-stem` | Generate expected PHP from the actual output |
 | Compiler test group | `composer test-compiler` | PHPUnit unit + integration |
 | Standard library test group | `composer test-core` | Phel core tests |
-| Quality checks | `composer test-quality` | Formatter, static analysis and config; use affected checks when isolating a change |
-| Full gate | `COMPOSER_PROCESS_TIMEOUT=0 composer test` | Run when broader coverage is needed |
+| Quality checks | `composer test-quality` | Formatter, static analysis, config and a warning for a dead pre-commit hook; use affected checks when isolating a change |
+| Full gate | `composer test` | Run when broader coverage is needed; runs every stage even after one fails |
 
 See the [testing docs](https://phel-lang.org/documentation/testing/) for more on the Phel test framework.
 

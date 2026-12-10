@@ -20,7 +20,7 @@
          (str #uuid"550E8400-E29B-41D4-A716-446655440000"))))
 
 (deftest test-regex-literal-tag
-  (is (= "/[a-z]+/" #regex"[a-z]+")))
+  (is (= "/[a-z]+/u" #regex"[a-z]+")))
 
 (deftest test-tag-registered
   (is (reader/tag-registered? "inst"))
@@ -54,7 +54,7 @@
 (deftest test-hash-reader-dispatch-and-gensym
   (is (= 3 (#(+ % 1) 2)))
   (is (= #{1 2} (read-string "#{1 2}")))
-  (is (= "/[a-z]+/" #regex"[a-z]+"))
+  (is (= "/[a-z]+/u" #regex"[a-z]+"))
   (let [symbols `[item# item#]]
     (is (= (first symbols) (second symbols)))
     (is (not= 'item# (first symbols)))))

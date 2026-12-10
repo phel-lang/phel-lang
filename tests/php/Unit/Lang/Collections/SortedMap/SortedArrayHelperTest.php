@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Lang\Collections\SortedMap;
 
 use Closure;
+use InvalidArgumentException;
 use Phel\Lang\Collections\SortedMap\SortedArrayHelper;
 use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
@@ -72,17 +73,22 @@ final class SortedArrayHelperTest extends TestCase
 
     /**
      * @param list<mixed>  $sample
-     * @param list<string> $expected row i holds the sign of compare(sample[i], sample[j]) for every j
+     * @param list<string> $expected row i holds the sign of compare(sample[i], sample[j]) for every j,
+     *                               `x` where the pair has no order and throws
      */
     #[DataProvider('provideScalarOrderSamples')]
-    public function test_default_compare_keeps_the_order_of_scalars_and_names(array $sample, array $expected): void
+    public function test_default_compare_orders_scalars_and_names_of_one_kind(array $sample, array $expected): void
     {
         $actual = [];
         foreach ($sample as $a) {
             $row = '';
             foreach ($sample as $b) {
-                $c = SortedArrayHelper::defaultCompare($a, $b);
-                $row .= $c < 0 ? '<' : ($c > 0 ? '>' : '=');
+                try {
+                    $c = SortedArrayHelper::defaultCompare($a, $b);
+                    $row .= $c < 0 ? '<' : ($c > 0 ? '>' : '=');
+                } catch (InvalidArgumentException) {
+                    $row .= 'x';
+                }
             }
 
             $actual[] = $row;
@@ -99,23 +105,23 @@ final class SortedArrayHelperTest extends TestCase
         yield 'scalars' => [
             [null, false, true, -1, 0, 1, 2, -0.0, 1.5, INF, -INF, NAN, '', '1', '10', 'a', 'b'],
             [
-                '==<<=<<=<<<<=<<<<',
-                '==<<=<<=<<<<=<<<<',
-                '>>==>==>===<>====',
-                '>>==<<<<<<><><<<<',
-                '==<>=<<=<<><><<<<',
-                '>>=>>=<><<><>=<<<',
-                '>>=>>>=>><><>><<<',
-                '==<>=<<=<<><><<<<',
-                '>>=>>><>=<><>><<<',
-                '>>=>>>>>>=><>>><<',
-                '>>=<<<<<<<=<><<<<',
-                '>>>>>>>>>>>=>>>>>',
-                '==<<<<<<<<<<=<<<<',
-                '>>=>>=<><<><>=<<<',
-                '>>=>>>>>><><>>=<<',
-                '>>=>>>>>>>><>>>=<',
-                '>>=>>>>>>>><>>>>=',
+                '=<<<<<<<<<<<<<<<<',
+                '>=<xxxxxxxxxxxxxx',
+                '>>=xxxxxxxxxxxxxx',
+                '>xx=<<<<<<><xxxxx',
+                '>xx>=<<=<<><xxxxx',
+                '>xx>>=<><<><xxxxx',
+                '>xx>>>=>><><xxxxx',
+                '>xx>=<<=<<><xxxxx',
+                '>xx>>><>=<><xxxxx',
+                '>xx>>>>>>=><xxxxx',
+                '>xx<<<<<<<=<xxxxx',
+                '>xx>>>>>>>>=xxxxx',
+                '>xxxxxxxxxxx=<<<<',
+                '>xxxxxxxxxxx>=<<<',
+                '>xxxxxxxxxxx>>=<<',
+                '>xxxxxxxxxxx>>>=<',
+                '>xxxxxxxxxxx>>>>=',
             ],
         ];
 
@@ -126,19 +132,19 @@ final class SortedArrayHelperTest extends TestCase
                 Symbol::create('a'), Symbol::create('b'), Symbol::create('ns/a'),
             ],
             [
-                '==<=<<<<<<<<<',
-                '==<=<<<<<<<<<',
-                '>>=>=========',
-                '==<=<<<<<<<<<',
-                '>>=>=<>>>>=<<',
-                '>>=>>=>>>>>=<',
-                '>>=><<==<<<<<',
-                '>>=><<==<<=<<',
-                '>>=><<>>=<>=<',
-                '>>=><<>>>=>>=',
-                '>>=>=<>=<<=<<',
-                '>>=>>=>>=<>=<',
-                '>>=>>>>>>=>>=',
+                '=<<<<<<<<<<<<',
+                '>=<xxxxxxxxxx',
+                '>>=xxxxxxxxxx',
+                '>xx=<<<xxxxxx',
+                '>xx>=<>xxxxxx',
+                '>xx>>=>xxxxxx',
+                '>xx><<=xxxxxx',
+                '>xxxxxx=<<xxx',
+                '>xxxxxx>=<xxx',
+                '>xxxxxx>>=xxx',
+                '>xxxxxxxxx=<<',
+                '>xxxxxxxxx>=<',
+                '>xxxxxxxxx>>=',
             ],
         ];
     }

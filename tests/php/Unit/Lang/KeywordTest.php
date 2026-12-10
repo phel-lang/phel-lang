@@ -305,4 +305,27 @@ final class KeywordTest extends TestCase
 
         Keyword::create('a', 'ns')->withMeta(Phel::map(Keyword::create('k'), true));
     }
+
+    public function test_compare_to_puts_a_keyword_without_a_namespace_first(): void
+    {
+        $plain = Keyword::create('b');
+        $namespaced = Keyword::create('a', 'ns');
+
+        self::assertSame(-1, $plain->compareTo($namespaced));
+        self::assertSame(1, $namespaced->compareTo($plain));
+    }
+
+    public function test_compare_to_orders_by_namespace_then_name(): void
+    {
+        self::assertSame(-1, Keyword::create('z', 'a')->compareTo(Keyword::create('a', 'b')));
+        self::assertSame(-1, Keyword::create('a', 'ns')->compareTo(Keyword::create('b', 'ns')));
+        self::assertSame(0, Keyword::create('a', 'ns')->compareTo(unserialize(serialize(Keyword::create('a', 'ns')))));
+    }
+
+    public function test_compare_to_reads_names_and_namespaces_as_bytes(): void
+    {
+        self::assertSame(-1, Keyword::create('10')->compareTo(Keyword::create('1e1')));
+        self::assertSame(-1, Keyword::create('10')->compareTo(Keyword::create('9')));
+        self::assertSame(-1, Keyword::create('a', '10')->compareTo(Keyword::create('a', '1e1')));
+    }
 }

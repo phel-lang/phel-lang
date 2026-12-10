@@ -990,6 +990,9 @@ interface Phel\Lang\Collections\Vector\TransientVectorInterface implements Array
   public function pop(): Phel\Lang\Collections\Vector\TransientVectorInterface
   public function update(int $i, mixed $value): Phel\Lang\Collections\Vector\TransientVectorInterface
 
+final class Phel\Lang\Comparison
+  public static function compare(mixed $a, mixed $b): int
+
 interface Phel\Lang\ConcatInterface
   public function concat($xs)
 
@@ -1157,6 +1160,7 @@ final readonly class Phel\Lang\IteratorUnwrapper
 final class Phel\Lang\Keyword extends Phel\Lang\AbstractType implements Phel\Lang\FnInterface, Phel\Lang\IdenticalInterface, Phel\Lang\NamedInterface
   public function __invoke(mixed $obj, Phel\Lang\TypeInterface|bool|float|int|null|string $default = null): mixed
   public function __toString(): string
+  public function compareTo(Phel\Lang\Keyword $other): int
   public function equals(mixed $other): bool
   public function getFullName(): string
   public function getMeta(): ?Phel\Lang\Collections\Map\PersistentMapInterface
@@ -1191,6 +1195,7 @@ final class Phel\Lang\NumericCoercion
   public static function rationalOperand(mixed $value): Phel\Lang\BigInt|Phel\Lang\Ratio|int
   public static function toBigDecimal(mixed $value): Phel\Lang\BigDecimal
   public static function toBigInt(mixed $value): Phel\Lang\BigInt
+  public static function toExactRational(mixed $value): Phel\Lang\BigInt|Phel\Lang\Ratio|int
   public static function toFloat(mixed $value): float
   public static function toIntExponent(mixed $value): int
   public static function truncateToInt(mixed $value): mixed
@@ -1199,6 +1204,7 @@ final class Phel\Lang\NumericOperations
   public static function abs(mixed $a): mixed
   public static function add(mixed $a, mixed $b): mixed
   public static function compare(mixed $a, mixed $b): int
+  public static function compareExact(mixed $a, mixed $b): int
   public static function divide(mixed $a, mixed $b): mixed
   public static function isEqual(mixed $a, mixed $b): bool
   public static function isZero(mixed $a): bool

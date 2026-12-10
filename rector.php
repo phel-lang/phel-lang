@@ -9,11 +9,13 @@ use Rector\DeadCode\Rector\Cast\RecastingRemovalRector;
 use Rector\DeadCode\Rector\Expression\RemoveDeadStmtRector;
 use Rector\DeadCode\Rector\Property\RemoveUnusedPrivatePropertyRector;
 use Rector\DeadCode\Rector\ClassMethod\RemoveUselessUnionReturnDocblockRector;
+use Rector\Php55\Rector\String_\StringClassNameToClassConstantRector;
 use Rector\Php84\Rector\Foreach_\ForeachToArrayAllRector;
 use Rector\Php85\Rector\Class_\WakeupToUnserializeRector;
 use Rector\PHPUnit\CodeQuality\Rector\Class_\PreferPHPUnitThisCallRector;
 use Rector\PHPUnit\Set\PHPUnitSetList;
 use Rector\Renaming\Rector\MethodCall\RenameMethodRector;
+use Rector\Privatization\Rector\MethodCall\PrivatizeLocalGetterToPropertyRector;
 use Rector\Privatization\Rector\Property\PrivatizeFinalClassPropertyRector;
 use Rector\Set\ValueObject\LevelSetList;
 use Rector\Set\ValueObject\SetList;
@@ -84,6 +86,16 @@ return RectorConfig::configure()
             __DIR__ . '/tests/php/Unit/Compiler/Domain/Emitter/OutputEmitter/NodeEmitter/ApplyEmitterTest.php',
             __DIR__ . '/tests/php/Unit/Compiler/Domain/Emitter/OutputEmitter/NodeEmitter/FnAsClassEmitterTest.php',
         ],
+        // The emitter writes this string into compiled PHP, where the class
+        // name needs its leading backslash; `Registry::class` has none.
+        StringClassNameToClassConstantRector::class => [
+            __DIR__ . '/src/php/Compiler/Domain/Emitter/OutputEmitter/NodeEmitter/GlobalVarEmitter.php',
+        ],
+        // A signal handler clears the flag this getter reads. Read as a bare
+        // property, phpstan takes it for constant between two statements.
+        PrivatizeLocalGetterToPropertyRector::class => [
+            __DIR__ . '/src/php/Watch/Application/Watcher/AbstractShellWatcher.php',
+        ],
         // A native return type on the base `__get`/`__isset` would make every
         // struct's own untyped `:php` override a fatal signature mismatch.
         KnownMagicClassMethodTypeRector::class => [
@@ -128,8 +140,6 @@ return RectorConfig::configure()
         // CODE_QUALITY above already loads, so nothing that still ships is lost.
         SetList::PRIVATIZATION,
         SetList::TYPE_DECLARATION,
-        SetList::EARLY_RETURN,
-        SetList::INSTANCEOF,
         LevelSetList::UP_TO_PHP_85,
         PHPUnitSetList::PHPUNIT_CODE_QUALITY,
         // `COMPOSER_BASED`, not a pinned `PHPUNIT_<version>` set. Two reasons.

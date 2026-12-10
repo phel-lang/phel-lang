@@ -12,7 +12,9 @@ use function fdiv;
 use function floor;
 use function intdiv;
 use function is_float;
+use function is_infinite;
 use function is_int;
+use function is_nan;
 
 use const PHP_INT_MIN;
 
@@ -37,6 +39,8 @@ use const PHP_INT_MIN;
  */
 final class NumericOperations
 {
+    private const int MAX_EXACT_FLOAT_INT = 9007199254740992;
+
     /**
      * @return BigDecimal|BigInt|float|int|Ratio
      */
@@ -258,6 +262,67 @@ final class NumericOperations
         }
 
         return NumericCoercion::toBigInt($a)->compareTo(NumericCoercion::toBigInt($b));
+    }
+
+    /**
+     * Total order of numbers by exact value, the order of `compare` and of
+     * sorted collections. Unlike {@see self::compare()}, a float never rounds
+     * the other side: `9007199254740993` sorts after `9007199254740992.0`, and
+     * `0.1` after `1/10`. NaN equals itself and sorts after every other number.
+     */
+    public static function compareExact(mixed $a, mixed $b): int
+    {
+        if (is_int($a) && is_int($b)) {
+            return $a <=> $b;
+        }
+
+        $aIsFloat = is_float($a);
+        $bIsFloat = is_float($b);
+        if (!$aIsFloat && !is_int($a)) {
+            NumericCoercion::ensureNumeric($a);
+        }
+
+        if (!$bIsFloat && !is_int($b)) {
+            NumericCoercion::ensureNumeric($b);
+        }
+
+        if ($aIsFloat || $bIsFloat) {
+            $aIsNan = $aIsFloat && is_nan($a);
+            $bIsNan = $bIsFloat && is_nan($b);
+            if ($aIsNan || $bIsNan) {
+                return $aIsNan <=> $bIsNan;
+            }
+
+            // Every int up to 2^53 is a float, so PHP's float comparison is exact.
+            if (($aIsFloat || self::isExactAsFloat($a)) && ($bIsFloat || self::isExactAsFloat($b))) {
+                return $a <=> $b;
+            }
+
+            if (is_float($a) && is_infinite($a)) {
+                return $a <=> 0;
+            }
+
+            if (is_float($b) && is_infinite($b)) {
+                return 0 <=> $b;
+            }
+        }
+
+        if ($a instanceof BigDecimal && $b instanceof BigDecimal) {
+            return $a->compareTo($b);
+        }
+
+        $left = NumericCoercion::toExactRational($a);
+        $right = NumericCoercion::toExactRational($b);
+
+        if ($left instanceof Ratio) {
+            return $left->compareTo($right);
+        }
+
+        if ($right instanceof Ratio) {
+            return -$right->compareTo($left);
+        }
+
+        return NumericCoercion::toBigInt($left)->compareTo(NumericCoercion::toBigInt($right));
     }
 
     public static function isEqual(mixed $a, mixed $b): bool
@@ -535,5 +600,10 @@ final class NumericOperations
         $num = $base->numerator()->pow($exponent);
         $den = $base->denominator()->pow($exponent);
         return Ratio::create($num, $den);
+    }
+
+    private static function isExactAsFloat(mixed $value): bool
+    {
+        return is_int($value) && $value >= -self::MAX_EXACT_FLOAT_INT && $value <= self::MAX_EXACT_FLOAT_INT;
     }
 }

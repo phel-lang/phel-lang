@@ -108,7 +108,7 @@ abstract class AbstractShellWatcher implements FileWatcherInterface
         $debouncer = new EventDebouncer($this->clock, $this->debounceMs);
 
         /** @psalm-suppress RedundantCondition */
-        while ($this->running && $this->isAlive()) {
+        while ($this->isRunning() && $this->isAlive()) {
             // phpstan sees $stdout as resource|null and needs the guard before
             // fgets; psalm narrows it to non-null here and flags the check.
             /** @psalm-suppress TypeDoesNotContainNull */
@@ -129,7 +129,7 @@ abstract class AbstractShellWatcher implements FileWatcherInterface
         // deliver what is still waiting instead of dropping it.
         $stdout = $this->stdout;
         /** @psalm-suppress RedundantCondition `stop()` clears both from a signal handler */
-        if ($this->running && is_resource($stdout)) {
+        if ($this->isRunning() && is_resource($stdout)) {
             stream_set_blocking($stdout, true);
             while (!feof($stdout) && $this->readAvailable($stdout, $debouncer)) {
                 // keep reading until the tool's output ends
@@ -171,6 +171,15 @@ abstract class AbstractShellWatcher implements FileWatcherInterface
     protected function recordSeparator(): string
     {
         return "\n";
+    }
+
+    /**
+     * `stop()` runs from a signal handler, so the flag can change between two
+     * statements that never write it.
+     */
+    private function isRunning(): bool
+    {
+        return $this->running;
     }
 
     /**

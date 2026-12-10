@@ -1,7 +1,8 @@
 (ns phel.string
   (:use ArrayObject)
   (:use InvalidArgumentException)
-  (:use OutOfBoundsException))
+  (:use OutOfBoundsException)
+  (:use Phel.Lang.RegexDelimiter))
 
 (defn- string-expected
   "The throwing half of `assert-string`, kept out of line so the guard itself
@@ -25,23 +26,22 @@
   (when-not (string? x)
     (string-expected x)))
 
-(defn- pattern-error
-  "Diagnoses a `preg_split` failure. Reached only when PCRE has already
-  rejected the pattern, so nothing here runs on a successful split.
-
-  The common mistake is a bare separator such as \" \", which PCRE reads as an
-  empty pattern between two space delimiters; that is worth naming separately
-  from a pattern that is delimited but malformed."
+(defn- split-error
+  "Reports why `preg_split` failed."
   [re]
-  (if (or (php/< (php/strlen re) 2)
-          (php/=== false (php/strpos re (php/substr re 0 1) 1)))
-    (throw (new InvalidArgumentException
+  (throw (new InvalidArgumentException
+              (cond
+                (php/=== php/PREG_BAD_UTF8_ERROR (php/preg_last_error))
+                "split expects valid UTF-8 for a UTF-8 regular expression"
+
+                (or (php/< (php/strlen re) 2)
+                    (php/=== false (php/strpos re (php/substr re 0 1) 1)))
                 (str "Expected a delimited regular expression, got " (pr-str re)
                      ". Write a regex literal such as #\"\\s+\", or delimit the pattern "
                      "yourself, for example \"/ /\". Note that `split` takes a regular "
-                     "expression, while `replace` also accepts a plain literal string.")))
-    (throw (new InvalidArgumentException
-                (str "Invalid regular expression " (pr-str re) ": " (php/preg_last_error_msg))))))
+                     "expression, while `replace` also accepts a plain literal string.")
+
+                :else (str "Invalid regular expression " (pr-str re) ": " (php/preg_last_error_msg))))))
 
 (defn- leading-zero-width-match?
   [re s]
@@ -68,7 +68,7 @@
   (let [limited? (php/> limit 0)
         parts    (php/preg_split re s (if limited? limit -1))]
     (cond
-      (php/=== false parts) (pattern-error re)
+      (php/=== false parts) (split-error re)
       (php/=== "" s)        [""]
       :else
       (let [parts (if (and (php/=== "" (php/aget parts 0))
@@ -90,7 +90,7 @@
    (assert-string s)
    (let [parts (php/preg_split re s -1)]
      (cond
-       (php/=== false parts)                                     (pattern-error re)
+       (php/=== false parts)                                     (split-error re)
        (php/=== "" (php/aget parts 0))                           (split-parts s re 0)
        (php/=== "" (php/aget parts (php/- (php/count parts) 1))) (split-parts s re 0)
        :else                                                     (Phel/vector parts))))
@@ -143,16 +143,13 @@ This is a convenience function for converting strings to character sequences. Pr
   (php/str_repeat s n))
 
 (defn- as-pattern
-  "Returns `match` as-is when it has the shape of a regex literal and wraps any
-  other string as a literal pattern. A regex literal `#\"...\"` is the plain
-  string `\"/.../\"` with every inner `/` escaped and no trailing flags, so only
-  a string that starts with `/`, ends with an unescaped `/`, has no unescaped
-  `/` between them and is longer than `//` reads as a regex. `\"//\"` and
-  `\"/usr/local/\"` are literal; `\"/local/\"` is still a regex (#4026)."
+  "Returns a slash-delimited regex with a nonempty body, escaped inner
+  slashes and an optional trailing `u` as-is. Wraps other strings as
+  literal patterns, including `\"//\"` and `\"/usr/local/\"`.
+  `\"/local/\"` is still a regex (#4026)."
   [match]
   (if (php/str_starts_with match "/")
-    ;; Possessive, so a long pattern cannot exhaust the PCRE JIT stack.
-    (let [shape (php/preg_match #"(?s)\A/(?:[^\\/]++|\\.)++/\z" match)]
+    (let [shape (RegexDelimiter/matchWrappedShape match)]
       (cond
         (php/=== 1 shape)     match
         (php/=== false shape) (throw (new RuntimeException
@@ -208,7 +205,7 @@ This is a convenience function for converting strings to character sequences. Pr
 
 ;; An escape, then `$n` or `\n`, then `${n}`, then `${name}`, as `preg_replace`
 ;; and PCRE group names read them.
-(def- group-ref-regex #"\\[\\$]|(?:\\|\$)(\d{1,2})|\$\{(\d{1,2})\}|\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+(def- group-ref-regex "/\\\\[\\\\$]|(?:\\\\|\\$)(\\d{1,2})|\\$\\{(\\d{1,2})\\}|\\$\\{([A-Za-z_][A-Za-z0-9_]*)\\}/")
 
 (defn- group-ref-numbers [found]
   (php/array_map (fn [a b] (php/intval (php/. a b))) (php/aget found 1) (php/aget found 2)))
@@ -227,7 +224,7 @@ This is a convenience function for converting strings to character sequences. Pr
 
 ;; The `(*...)` settings PCRE accepts only at the very start of a pattern.
 (def- start-of-pattern-verbs
-  #"\A(?:\(\*(?:UTF8?|UCP|CR|LF|CRLF|ANYCRLF|ANY|NUL|BSR_ANYCRLF|BSR_UNICODE|NO_AUTO_POSSESS|NO_START_OPT|NO_DOTSTAR_ANCHOR|NO_JIT|NOTEMPTY_ATSTART|NOTEMPTY|LIMIT_(?:MATCH|DEPTH|HEAP|RECURSION)=\d+)\))*")
+  "/\\A(?:\\(\\*(?:UTF8?|UCP|CR|LF|CRLF|ANYCRLF|ANY|NUL|BSR_ANYCRLF|BSR_UNICODE|NO_AUTO_POSSESS|NO_START_OPT|NO_DOTSTAR_ANCHOR|NO_JIT|NOTEMPTY_ATSTART|NOTEMPTY|LIMIT_(?:MATCH|DEPTH|HEAP|RECURSION)=\\d+)\\))*/")
 
 (defn- names-several-groups?
   "Whether `pattern` gives `name` to groups with different numbers, as `(?J)`
@@ -247,14 +244,17 @@ This is a convenience function for converting strings to character sequences. Pr
                                    (php/=== 0 i) part
                                    (php/=== 1 i) (str "(?<" name ">" part)
                                    :else         (str "(?<" prefix i ">" part))))
-        (let [body  (php/substr (php/implode "" pieces) 1 -1)
-              verbs (php-indexed-array)
-              _     (php/preg_match start-of-pattern-verbs body verbs)
-              lead  (php/aget verbs 0)
+        (let [renamed   (php/implode "" pieces)
+              end       (php/strrpos renamed "/")
+              body      (php/substr renamed 1 (php/- end 1))
+              modifiers (php/substr renamed (php/+ end 1))
+              verbs     (php-indexed-array)
+              _         (php/preg_match start-of-pattern-verbs body verbs)
+              lead      (php/aget verbs 0)
               ;; The empty branch comes first so a backtracking verb in the
               ;; body cannot fail the match, and the newline ends a `(?x)`
               ;; comment before the closing paren.
-              m     (match-empty-probe (str "/" lead "|(?:" (php/substr body (php/strlen lead)) "\n)/"))]
+              m         (match-empty-probe (str "/" lead "|(?:" (php/substr body (php/strlen lead)) "\n)/" modifiers))]
           (cond
             (php/is_string m)
             (if (php/str_contains m "different names for subpatterns of the same number")
@@ -380,8 +380,8 @@ This is a convenience function for converting strings to character sequences. Pr
 
 (defn replace
   "Replaces all instances of match with replacement in s. Plain string matches
-  are literal; use a regex literal for regular-expression matching. A string
-  shaped like a regex literal, such as `\"/a/\"`, is read as one. A function
+  are literal. Use a regex literal or a slash-delimited string such as `\"/a/\"` or
+  `\"/a/u\"` for a regular-expression match. A function
   replacement receives each match and its groups as arguments. A map, set,
   keyword or other callable value is called with each match, or with the vector
   of the match and its groups, as in Clojure."
@@ -403,8 +403,8 @@ This is a convenience function for converting strings to character sequences. Pr
 
 (defn replace-first
   "Replaces the first instance of match with replacement in s. Plain string
-  matches are literal; use a regex literal for regular-expression matching. A string
-  shaped like a regex literal, such as `\"/a/\"`, is read as one. A function
+  matches are literal. Use a regex literal or a slash-delimited string such as `\"/a/\"` or
+  `\"/a/u\"` for a regular-expression match. A function
   replacement receives the match and its groups as arguments. A map, set,
   keyword or other callable value is called with the match, or with the vector
   of the match and its groups, as in Clojure."
@@ -649,24 +649,24 @@ This is a convenience function for converting strings to character sequences. Pr
 
 (defn- pad-or-space
   "The pad string to use, defaulting to a single space. An empty (or nil) pad
-  string would make PHP's `str_pad` raise an uncatchable argument error."
+  string would make PHP's `mb_str_pad` raise an uncatchable argument error."
   [pad-str]
   (if (or (nil? pad-str) (= "" pad-str)) " " pad-str))
 
 (defn pad-left
-  "Returns a string padded on the left side to length len."
+  "Returns a string padded on the left side to length len, counted in characters."
   {:example "(pad-left \"hello\" 10) ; => \"     hello\""}
-  ([s len] (assert-string s) (php/str_pad s len " " php/STR_PAD_LEFT))
-  ([s len pad-str] (assert-string s) (php/str_pad s len (pad-or-space pad-str) php/STR_PAD_LEFT)))
+  ([s len] (assert-string s) (php/mb_str_pad s len " " php/STR_PAD_LEFT))
+  ([s len pad-str] (assert-string s) (php/mb_str_pad s len (pad-or-space pad-str) php/STR_PAD_LEFT)))
 
 (defn pad-right
-  "Returns a string padded on the right side to length len."
+  "Returns a string padded on the right side to length len, counted in characters."
   {:example "(pad-right \"hello\" 10) ; => \"hello     \""}
-  ([s len] (assert-string s) (php/str_pad s len " " php/STR_PAD_RIGHT))
-  ([s len pad-str] (assert-string s) (php/str_pad s len (pad-or-space pad-str) php/STR_PAD_RIGHT)))
+  ([s len] (assert-string s) (php/mb_str_pad s len " " php/STR_PAD_RIGHT))
+  ([s len pad-str] (assert-string s) (php/mb_str_pad s len (pad-or-space pad-str) php/STR_PAD_RIGHT)))
 
 (defn pad-both
-  "Returns a string padded on both sides to length len."
+  "Returns a string padded on both sides to length len, counted in characters."
   {:example "(pad-both \"hello\" 11) ; => \"   hello   \""}
-  ([s len] (assert-string s) (php/str_pad s len " " php/STR_PAD_BOTH))
-  ([s len pad-str] (assert-string s) (php/str_pad s len (pad-or-space pad-str) php/STR_PAD_BOTH)))
+  ([s len] (assert-string s) (php/mb_str_pad s len " " php/STR_PAD_BOTH))
+  ([s len pad-str] (assert-string s) (php/mb_str_pad s len (pad-or-space pad-str) php/STR_PAD_BOTH)))

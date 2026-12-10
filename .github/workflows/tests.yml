@@ -31,7 +31,7 @@ jobs:
     outputs:
       slow: ${{ steps.scope.outputs.affected }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -69,7 +69,7 @@ jobs:
           - os: macos-latest
             php: '8.6'
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-phel
         with:
           php-version: ${{ matrix.php }}
@@ -79,6 +79,18 @@ jobs:
 
       - name: Run integration tests to the compiler itself
         run: composer run-script test-integration
+
+      # A test must write only to a temp directory or an ignored path. CI is
+      # the clean checkout where a leftover shows.
+      - name: Check that the tests left the checkout clean
+        if: ${{ !cancelled() }}
+        run: |
+          leftovers="$(git status --porcelain --untracked-files=all)"
+          if [ -n "$leftovers" ]; then
+            echo "::error::The tests changed or added files in the checkout"
+            echo "$leftovers"
+            exit 1
+          fi
 
   core-tests:
     name: Core tests on PHP ${{ matrix.php }} (${{ matrix.os }})
@@ -91,7 +103,7 @@ jobs:
         os: [ ubuntu-latest, macos-latest ]
         php: [ '8.6' ]
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-phel
         with:
           php-version: ${{ matrix.php }}
@@ -107,6 +119,18 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 ./bin/phel test tests/phel/core/update-literal-fn.phel
 
+      # A test must write only to a temp directory or an ignored path. CI is
+      # the clean checkout where a leftover shows.
+      - name: Check that the tests left the checkout clean
+        if: ${{ !cancelled() }}
+        run: |
+          leftovers="$(git status --porcelain --untracked-files=all)"
+          if [ -n "$leftovers" ]; then
+            echo "::error::The tests changed or added files in the checkout"
+            echo "$leftovers"
+            exit 1
+          fi
+
   # `optimizationLevel` defaults to 0, so without this job nothing in CI ever
   # runs `CallInliner` or `TailCallRewriter`. That is how -O2 came to fail five
   # core tests on main while every check stayed green (#3126). The level is a
@@ -119,7 +143,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-phel
         with:
           php-version: '8.6'
@@ -143,7 +167,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
@@ -206,7 +230,7 @@ jobs:
     outputs:
       affected: ${{ steps.scope.outputs.affected }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Needed to resolve both frozen benchmark revisions.
           fetch-depth: 0
@@ -328,7 +352,7 @@ jobs:
     name: Bash tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-phel
 
       - name: Run Bashunit tests
@@ -382,7 +406,7 @@ jobs:
             drop: infection/infection brianium/paratest
             integration: test-integration:serial
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-phel
 
       - name: Drop dev-only tools that constrain symfony/console

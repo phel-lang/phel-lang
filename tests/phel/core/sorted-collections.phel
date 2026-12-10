@@ -234,3 +234,171 @@
   (is (roundtrip-ok? (key-roundtrip [1] '(1) ["A"])) "an equal list finds a vector key beside a string")
   (is (roundtrip-ok? (key-roundtrip "A" "A" [[1]])) "a string key beside a vector")
   (is (= ["A" [1]] (vec (keys (sorted-map [1] :vector "A" :text)))) "a collection key sorts after a string"))
+
+;; ---- keys of different kinds (#4125) ----
+
+(deftest test-sorted-collections-refuse-keys-of-another-kind
+  (is (thrown-with-msg? InvalidArgumentException #"Cannot compare :keyword with :number" (sorted-set :a 1))
+      "a keyword and a number have no order")
+  (is (thrown? InvalidArgumentException (sorted-set true 1 2)) "a boolean and a number have no order")
+  (is (thrown? InvalidArgumentException (sorted-set :a 'a)) "a keyword and a symbol have no order")
+  (is (thrown? InvalidArgumentException (sorted-set {1 2} "{1 3}")) "a map and a string have no order")
+  (is (thrown? InvalidArgumentException (sorted-set {1 2} {1 3})) "two unequal maps have no order")
+  (is (thrown? InvalidArgumentException (sorted-map :a 1 "a" 2)) "sorted-map refuses the same pairs"))
+
+(deftest test-a-refused-insert-keeps-the-collection
+  (let [s (sorted-set 1 2)
+        m (sorted-map 1 :a 2 :b)]
+    (is (thrown? InvalidArgumentException (conj s :a)) "conj refuses another kind")
+    (is (= [1 2] (vec s)) "the set is unchanged")
+    (is (thrown? InvalidArgumentException (assoc m "a" :c)) "assoc refuses another kind")
+    (is (= {1 :a, 2 :b} m) "the map is unchanged")))
+
+(deftest test-a-lookup-with-another-kind-finds-nothing
+  (let [s (sorted-set 1 2)
+        m (sorted-map 1 :a 2 :b)]
+    (is (nil? (get m :k)) "get gives nil")
+    (is (= :none (get m :k :none)) "get gives the default")
+    (is (not (contains? m "a")) "contains? on a map is false")
+    (is (not (contains? s :a)) "contains? on a set is false")
+    (is (identical? m (dissoc m :k)) "dissoc keeps the map")
+    (is (identical? s (disj s :a)) "disj keeps the set")
+    (is (not= (sorted-set 1) #{:a}) "a sorted set is unequal to a set of another kind")
+    (is (not= #{:a} (sorted-set 1)) "in both argument orders")
+    (is (not= (sorted-map 1 2) {:a 2}) "a sorted map is unequal to a map with keys of another kind")))
+
+(deftest test-sorted-collections-keep-every-key-they-can-order
+  (is (= [nil false true] (vec (sorted-set true nil false))) "nil sorts first")
+  (is (= 2 (count (sorted-set nil 0))) "nil and 0 are two keys")
+  (is (= 2 (count (sorted-set nil ""))) "nil and the empty string are two keys")
+  (is (= [1 42N] (vec (sorted-set 42N 1))) "an int and a big int order by value")
+  (is (= 2 (count (sorted-set 9007199254740993N 9007199254740992.0))) "a float does not merge with a bigger big int")
+  (is (= [0.33333333333333332M 0.33333333333333333M 1/3]
+         (vec (sorted-set 1/3 0.33333333333333333M 0.33333333333333332M)))
+      "decimals and ratios order exactly")
+  (is (= 1 (count (sorted-set 1.0M 1.00M))) "decimals of different scale are one key")
+  (is (= [:b :c :a/z] (vec (sorted-set :a/z :c :b))) "keywords without a namespace sort first")
+  (is (= [1 [1]] (vec (sorted-set [1] 1))) "a vector sorts after a number")
+  (let [k {:a 1}]
+    (hash k)
+    (is (= 1 (count (conj (sorted-set k) {:a 1}))) "a hashed map key is found by an equal map")))
+
+(deftest test-sorted-collections-keep-strings-of-equal-value-apart
+  (is (= 2 (count (sorted-set "10" "1e1"))) "two strings of equal value are two keys")
+  (is (= ["10" "1e1" "9"] (vec (sorted-set "9" "1e1" "10"))) "strings order by bytes")
+  (is (= 2 (count (sorted-set (keyword "10") (keyword "1e1")))) "so do keyword names")
+  (is (= :b (get (sorted-map "10" :a "1e1" :b) "1e1")) "each key keeps its value"))
+
+(deftest test-sorted-collections-take-plain-values-only-when-equal
+  (let [a  (atom 1)
+        d1 (new \DateTime "2020-01-01")
+        d2 (new \DateTime "2021-01-01")]
+    (is (thrown-with-msg? InvalidArgumentException #"Cannot compare :atom with :atom" (sorted-set (atom 1) (atom 1)))
+        "two atoms holding equal values have no order")
+    (is (= 1 (count (sorted-set a a))) "one atom twice is one key")
+    (is (thrown? InvalidArgumentException (sorted-set (fn [] 1) (fn [] 2))) "two fns have no order")
+    (is (= [d1 d2] (vec (sorted-set d2 d1))) "dates keep their order")
+    (is (= 1 (count (sorted-set (php-indexed-array 1 2) (php-indexed-array 1 2)))) "equal PHP arrays are one key")
+    (is (not (contains? (sorted-set a) (atom 1))) "a lookup with another atom finds nothing")
+    (is (nil? (get (sorted-map a 1) (atom 1))) "get with another atom gives nil")
+    (is (not= (sorted-set a) #{(atom 1)}) "a sorted set of an atom is unequal to a set of another atom")
+    (is (= 1 (count (disj (sorted-set a) (atom 1)))) "disj with another atom keeps the set")
+    (is (= 1 (count (dissoc (sorted-map a 1) (atom 1)))) "dissoc with another atom keeps the map")
+    (is (thrown? InvalidArgumentException (sorted-set (future 1) (future 1))) "two futures have no order")))
+
+(deftest test-transient-sorted-collections-follow-the-same-order
+  (is (= 2 (count (persistent! (conj! (transient (sorted-set "10")) "1e1"))))
+      "a transient keeps strings of equal value apart")
+  (let [t (transient (sorted-set (atom 1)))]
+    (is (not (contains? t (atom 1))) "a lookup with another atom finds nothing")
+    (is (thrown-with-msg? InvalidArgumentException "Cannot compare :atom with :atom" (conj! t (atom 1)))
+        "conj! of another atom throws")))
+
+(def- natural-order-test-var 1)
+
+(deftest test-the-natural-order-agrees-with-compare
+  (let [a      (atom 1)
+        f      (fn [] 1)
+        sample [nil false true -1 0 1.5 1/3 0.5M 42N "" "a" "b" "10" "9" "1e1" " 1"
+                :a :b :ns/a (keyword "10") (keyword "1e1") 'a 'ns/a (symbol "10") (symbol "1e1")
+                {:a 1} {:a 2} #{1} (parse-uuid "00000000-0000-0000-0000-00000000000a")
+                (parse-uuid "00000000-0000-0000-0000-00000000000A") (parse-uuid "00000000-0000-0000-0000-00000000000b")
+                a (atom 1) f (fn [] 2) (var natural-order-test-var) (var natural-order-test-var)
+                (delay 1) (volatile! 1) (ex-info "m" {}) (php/constant "\\RoundingMode::HalfEven")
+                (new \DateTime "2020-01-01") (new \DateTimeImmutable "2020-01-01") (new \DateTime "2021-01-01")
+                (new \stdClass) (php-indexed-array 1 2) (php-indexed-array 1 2) (php-indexed-array "1" 2)]]
+    (doseq [x sample
+            y sample]
+      (let [c (try (compare x y) (catch InvalidArgumentException e (.getMessage e)))]
+        (cond
+          (string? c) (is (thrown-with-msg? InvalidArgumentException c (sorted-set x y))
+                          (str "refuses " (pr-str x) " and " (pr-str y) " with " c))
+          (neg? c)    (is (= [x y] (vec (sorted-set y x))) (str (pr-str x) " before " (pr-str y)))
+          (pos? c)    (is (= [y x] (vec (sorted-set x y))) (str (pr-str y) " before " (pr-str x)))
+          :else       (is (= 1 (count (sorted-set x y))) (str (pr-str x) " and " (pr-str y) " are one key")))))))
+
+;; Where the natural order and `compare` differ on purpose: a vector, list or
+;; seq against another kind, at any depth, and the same instance as a key.
+
+(deftest test-compare-refuses-a-nested-sequential-against-another-kind
+  (is (thrown-with-msg? InvalidArgumentException "Cannot compare :sequential with :number"
+                        (compare [[1] 2] [3 [4]])))
+  (is (thrown-with-msg? InvalidArgumentException "Cannot compare :number with :sequential"
+                        (compare [3 [4]] [[1] 2])))
+  (is (thrown-with-msg? InvalidArgumentException "Cannot compare :sequential with :keyword"
+                        (compare '(1 (2)) [1 :a]))))
+
+(deftest test-a-sorted-set-orders-a-nested-sequential-after-another-kind
+  (is (= [[3 [4]] [[1] 2]] (vec (sorted-set [[1] 2] [3 [4]]))))
+  (is (= [[1 :a] '(1 (2))] (vec (sorted-set '(1 (2)) [1 :a])))))
+
+(deftest test-compare-walks-the-same-vector-twice
+  (let [v [(transient [])]]
+    (is (thrown? InvalidArgumentException (compare v v))
+        "the transient element is compared with itself and refused")))
+
+(deftest test-a-sorted-set-holds-the-same-vector-once-without-walking-it
+  (let [v [(transient [])]]
+    (is (= 1 (count (conj (sorted-set v) v))))))
+
+(deftest test-compare-and-the-natural-order-agree-inside-sequences
+  (doseq [[x y] [[[1 "a" :k] [1 "a" :l]]
+                 [[1 2] [1 2 3]]
+                 ['(1 2) [1 3]]
+                 [[nil 1] [0 1]]
+                 [[[1 2] [3]] [[1 2] [4]]]
+                 [[1.5 1/3] [1.5 0.5M]]
+                 [(map inc [1 2]) [2 4]]]]
+    (let [c (compare x y)]
+      (is (= c (- (compare y x))) (str (pr-str x) " and " (pr-str y) " are antisymmetric"))
+      (is (= (if (neg? c) [x y] [y x]) (vec (sorted-set x y)))
+          (str (pr-str x) " and " (pr-str y) " order alike")))))
+
+(deftest test-compare-walks-every-sequential-type
+  (is (= -1 (compare (first {:a 1}) [:a 2])) "a map entry")
+  (is (= 0 (compare (first {:a 1}) [:a 1])))
+  (is (= 1 (compare (conj (queue) 1 3) [1 2])) "a queue")
+  (is (= -1 (compare (cons 1 '(2)) (map inc [1 2]))) "a cons against a lazy seq")
+  (is (= 0 (compare (eduction (map inc) [1 2]) [2 3])) "an eduction")
+  (is (= -1 (compare (lazy-seq nil) [1])) "an empty seq before a longer one"))
+
+(defstruct natural-order-point [x y])
+
+(deftest test-compare-treats-structs-and-sorted-collections-as-maps-and-sets
+  (is (= 0 (compare (natural-order-point 1 2) (natural-order-point 1 2))))
+  (is (thrown-with-msg? InvalidArgumentException "Cannot compare :map with :map"
+                        (compare (natural-order-point 1 2) {:x 1 :y 3})))
+  (is (= 0 (compare (sorted-map :a 1) {:a 1})))
+  (is (= 0 (compare #{1 2} (sorted-set 2 1))))
+  (is (thrown-with-msg? InvalidArgumentException "Cannot compare :set with :set"
+                        (compare (sorted-set 1) #{2})))
+  (is (thrown-with-msg? InvalidArgumentException "Cannot compare :map with :set"
+                        (compare (sorted-map :a 1) (sorted-set :a)))))
+
+(deftest test-compare-names-both-transient-classes
+  (is (thrown-with-msg? InvalidArgumentException
+                        "Cannot compare Phel\\Lang\\Collections\\Vector\\TransientVector with Phel\\Lang\\Collections\\HashSet\\TransientHashSet: transient collections are not comparable"
+                        (compare (transient []) (transient #{})))))
+
+(deftest test-compare-stops-at-the-first-difference-of-an-infinite-eduction
+  (is (= -1 (compare (eduction (map inc) (range)) [1 2 4]))))

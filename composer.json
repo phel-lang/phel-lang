@@ -50,6 +50,10 @@
         "rector/rector": "^2.6.7",
         "vimeo/psalm": "^7.24"
     },
+    "suggest": {
+        "ext-pcov": "Line coverage for `phel test --coverage`",
+        "ext-xdebug": "Line coverage for `phel test --coverage`, when pcov is not loaded"
+    },
     "autoload": {
         "psr-4": {
             "Phel\\": "src/php/"
@@ -102,25 +106,24 @@
         ],
         "test": "@test-all",
         "test-all": [
-            "@test-quality",
-            "@test-compiler",
-            "@test-core"
+            "Composer\\Config::disableProcessTimeout",
+            "@php tools/run-stages.php test-quality test-compiler test-core"
         ],
         "test-commit": [
-            "@test-quality",
-            "@test-unit",
-            "@test-core"
+            "Composer\\Config::disableProcessTimeout",
+            "@php tools/run-stages.php test-quality test-unit test-core"
         ],
         "test-all:fresh": [
             "@static-clear-cache",
             "@test-all"
         ],
         "test-compiler": [
-            "./vendor/bin/phpunit --testsuite=unit --log-junit=data/log-junit.xml",
-            "./vendor/bin/paratest --testsuite=integration --runner=WrapperRunner"
+            "Composer\\Config::disableProcessTimeout",
+            "@php tools/run-stages.php test-unit:junit test-integration"
         ],
         "test-compiler:coverage": "XDEBUG_MODE=coverage ./vendor/bin/phpunit --testsuite=unit,integration --coverage-html=data/coverage-html --coverage-xml=data/coverage-xml --log-junit=data/coverage-xml/junit.xml",
         "test-unit": "./vendor/bin/phpunit --testsuite=unit",
+        "test-unit:junit": "./vendor/bin/phpunit --testsuite=unit --log-junit=data/log-junit.xml",
         "test-integration": "./vendor/bin/paratest --testsuite=integration --runner=WrapperRunner",
         "test-integration:serial": "./vendor/bin/phpunit --testsuite=integration",
         "test-agents": "./tools/validate-agents.sh",
@@ -128,13 +131,11 @@
         "test-core": "php ./bin/phel test --parallel=auto",
         "test-core:serial": "php ./bin/phel test",
         "test-quality": [
-            "@csrun",
-            "@psalm",
-            "@phpstan",
-            "@rector",
-            "@validate-config"
+            "Composer\\Config::disableProcessTimeout",
+            "@php tools/run-stages.php csrun psalm phpstan rector validate-config check-hooks"
         ],
         "validate-config": "./bin/phel validate:config",
+        "check-hooks": "./tools/git-hooks/check.sh",
         "create-pr": "./tools/create-pr"
     }
 }

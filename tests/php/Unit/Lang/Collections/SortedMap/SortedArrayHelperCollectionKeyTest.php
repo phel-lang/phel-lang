@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Lang\Collections\SortedMap;
 
+use InvalidArgumentException;
 use Phel\Lang\BigInt;
 use Phel\Lang\Collections\LazySeq\LazySeq;
 use Phel\Lang\Collections\SortedMap\PersistentSortedMap;
@@ -11,28 +12,30 @@ use Phel\Lang\Collections\SortedMap\SortedArrayHelper;
 use Phel\Lang\Equalizer;
 use Phel\Lang\Hasher;
 use Phel\Lang\Keyword;
-use Phel\Lang\NamedInterface;
 use Phel\Lang\TypeFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use function count;
 use function is_array;
-use function is_float;
-use function is_nan;
+use function is_int;
 use function is_string;
+use function preg_replace;
 
 final class SortedArrayHelperCollectionKeyTest extends TestCase
 {
     /**
-     * Keywords are written as `:name` strings. Within a family a keyword and a
-     * number never meet at the same position: that order predates collection keys.
+     * Keywords are written as `:name` strings. Within a family a number never
+     * meets a string or a keyword at the same position: those pairs have no
+     * order and throw (#4125).
      */
     private const array FAMILIES = [
-        'flat' => [[], [1], [1, 2], [1, 2, 3], [1, 3], [2], [0, 5, 5, 5], ['a'], ['a', 'b']],
+        'flat' => [[], [1], [1, 2], [1, 2, 3], [1, 3], [2], [0, 5, 5, 5]],
+        'flat strings' => [[], ['a'], ['a', 'b'], ['b'], ['b', 'a']],
         'nested first' => [[], [[]], [[1, 2]], [[1, 2], 3], [[1, 3]], [[1], 3], [[1]]],
         'nested deep' => [[], [1, []], [1, [2]], [1, [2, [3]]], [1, [2, [4]]], [1, [2, [3, 1]]]],
-        'mixed positions' => [[], [1], [2], [[5]], [[1]], [1, [2]], [1, 2], [[5], 1], ['a'], ['a', [1]], ['[5]']],
+        'mixed positions' => [[], [1], [2], [[5]], [[1]], [1, [2]], [1, 2], [[5], 1]],
+        'strings and collections' => [[], ['a'], ['a', [1]], ['[5]'], [['c']], [['a'], 'b']],
         'names' => [[], [':a'], [':b'], [[5]], [[1]], [':a', [1]], [':a', ':b'], [':b', [':a']]],
     ];
 
@@ -148,42 +151,54 @@ final class SortedArrayHelperCollectionKeyTest extends TestCase
     }
 
     /**
-     * Pairs where neither side is sequential keep the order of `main`: names by
-     * full name, NaN last, everything else by `<=>`. A change here is a change
-     * of that order, not of collection keys. `<=>` raises a notice when it casts
-     * a keyword or a map to a number, as on `main`.
+     * Pairs where neither side is sequential follow the kind rules of
+     * `compare` (#4125): numbers by exact value, equal maps or sets as 0, and
+     * any other pair of kinds throws, in both argument orders.
+     *
+     * @param int|string $expected the sign of compare(a, b), or the message it throws
      */
     #[DataProvider('provideNonSequentialPairs')]
-    public function test_a_non_sequential_pair_compares_as_on_main(mixed $a, mixed $b): void
+    public function test_a_non_sequential_pair_follows_the_kind_rules(mixed $a, mixed $b, int|string $expected): void
     {
-        $sign = static fn(int $c): int => $c <=> 0;
+        if (is_int($expected)) {
+            self::assertSame($expected, SortedArrayHelper::defaultCompare($a, $b) <=> 0);
+            self::assertSame(-$expected, SortedArrayHelper::defaultCompare($b, $a) <=> 0);
 
-        self::assertSame($sign($this->mainCompare($a, $b)), $sign(@SortedArrayHelper::defaultCompare($a, $b)));
-        self::assertSame($sign($this->mainCompare($b, $a)), $sign(@SortedArrayHelper::defaultCompare($b, $a)));
+            return;
+        }
+
+        foreach ([[$a, $b], [$b, $a]] as $index => [$left, $right]) {
+            try {
+                SortedArrayHelper::defaultCompare($left, $right);
+                self::fail('expected the pair to throw');
+            } catch (InvalidArgumentException $e) {
+                self::assertSame($index === 0 ? $expected : $this->swapKinds($expected), $e->getMessage());
+            }
+        }
     }
 
     /**
-     * @return iterable<string, array{mixed, mixed}>
+     * @return iterable<string, array{mixed, mixed, int|string}>
      */
     public static function provideNonSequentialPairs(): iterable
     {
-        $types = new TypeFactory(new Hasher(), new Equalizer());
+        $types = new TypeFactory();
         $map = $types->persistentMapFromArray([Keyword::create('a'), 1]);
         $hashedMap = $types->persistentMapFromArray([Keyword::create('a'), 1]);
         $hashedMap->hash();
 
-        yield 'BigInt and int' => [BigInt::fromInt(42), 1];
-        yield 'BigInt and equal int' => [BigInt::fromInt(42), 42];
-        yield 'BigInt and float' => [BigInt::fromInt(42), 1.5];
-        yield 'map and string' => [$map, 'A'];
-        yield 'map and int' => [$map, 1];
-        yield 'equal maps, one hashed' => [$map, $hashedMap];
-        yield 'set and set' => [$types->persistentHashSetFromArray([1]), $types->persistentHashSetFromArray([2])];
-        yield 'keyword and int' => [Keyword::create('a'), 1];
-        yield 'keyword and string' => [Keyword::create('a'), 'a'];
-        yield 'keyword and keyword' => [Keyword::create('a'), Keyword::create('b')];
-        yield 'bool and int' => [true, 2];
-        yield 'NaN and BigInt' => [NAN, BigInt::fromInt(1)];
+        yield 'BigInt and int' => [BigInt::fromInt(42), 1, 1];
+        yield 'BigInt and equal int' => [BigInt::fromInt(42), 42, 0];
+        yield 'BigInt and float' => [BigInt::fromInt(42), 1.5, 1];
+        yield 'map and string' => [$map, 'A', 'Cannot compare :map with :string'];
+        yield 'map and int' => [$map, 1, 'Cannot compare :map with :number'];
+        yield 'equal maps, one hashed' => [$map, $hashedMap, 0];
+        yield 'set and set' => [$types->persistentHashSetFromArray([1]), $types->persistentHashSetFromArray([2]), 'Cannot compare :set with :set'];
+        yield 'keyword and int' => [Keyword::create('a'), 1, 'Cannot compare :keyword with :number'];
+        yield 'keyword and string' => [Keyword::create('a'), 'a', 'Cannot compare :keyword with :string'];
+        yield 'keyword and keyword' => [Keyword::create('a'), Keyword::create('b'), -1];
+        yield 'bool and int' => [true, 2, 'Cannot compare :bool with :number'];
+        yield 'NaN and BigInt' => [NAN, BigInt::fromInt(1), 1];
     }
 
     /**
@@ -274,19 +289,9 @@ final class SortedArrayHelperCollectionKeyTest extends TestCase
         return $result;
     }
 
-    private function mainCompare(mixed $a, mixed $b): int
+    private function swapKinds(string $message): string
     {
-        if ($a instanceof NamedInterface && $b instanceof NamedInterface) {
-            return $a->getFullName() <=> $b->getFullName();
-        }
-
-        $aIsNan = is_float($a) && is_nan($a);
-        $bIsNan = is_float($b) && is_nan($b);
-        if ($aIsNan || $bIsNan) {
-            return $aIsNan <=> $bIsNan;
-        }
-
-        return @($a <=> $b);
+        return preg_replace('/^Cannot compare (:\\w+) with (:\\w+)$/', 'Cannot compare $2 with $1', $message) ?? $message;
     }
 
     private static function referenceCompare(mixed $a, mixed $b): int

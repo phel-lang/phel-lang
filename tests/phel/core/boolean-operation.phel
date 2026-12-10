@@ -464,5 +464,88 @@
 
 (deftest test-compare-queues-and-transients
   (is (= 0 (compare (conj (queue) 1 2) [1 2])) "a queue compares element-wise")
+  (is (= 0 (compare (eduction (map inc) [1 2]) [2 3])) "an eduction compares element-wise")
   (is (thrown? InvalidArgumentException (compare (transient [1]) (transient [1])))
       "transient collections are not comparable"))
+
+(deftest test-compare-numbers-by-exact-value
+  (is (= 0 (compare 1.0M 1.00M)) "decimals of different scale are equal")
+  (is (= 1 (compare 1.5M 1)) "a decimal compares with an int")
+  (is (= -1 (compare 1/3 0.5M)) "a ratio compares with a decimal")
+  (is (= 1 (compare 1/3 0.33333333333333333M)) "a ratio compares with a decimal exactly")
+  (is (= 1 (compare 9007199254740993 9007199254740992.0)) "a float does not round the int it is compared with")
+  (is (= 1 (compare 9007199254740993N 9007199254740992.0)) "a float does not round the big int it is compared with")
+  (is (= 1 (compare 0.1 1/10)) "the float 0.1 is above 1/10")
+  (is (= 0 (compare ##NaN ##NaN)) "NaN equals itself")
+  (is (= 1 (compare ##NaN ##Inf)) "NaN sorts after infinity")
+  (is (= -1 (compare 1 ##NaN)) "a number sorts before NaN")
+  (is (php/is_nan (last (sort [##NaN 1 0.5]))) "sort puts NaN last"))
+
+(def- compare-test-var 1)
+
+(deftest test-compare-strings-and-names-by-bytes
+  (is (= -1 (compare "10" "9")) "numeric strings compare by bytes, not value")
+  (is (= -1 (compare "10" "1e1")) "strings of equal value are not equal")
+  (is (= 1 (compare "1a" "10")) "a letter sorts after a digit")
+  (is (= -1 (compare " 1" "1")) "a leading space is a character")
+  (is (= -1 (compare "Z" "a")) "uppercase sorts before lowercase")
+  (is (= -1 (compare (keyword "10") (keyword "1e1"))) "keyword names compare by bytes")
+  (is (= -1 (compare (keyword "10" "a") (keyword "9" "a"))) "keyword namespaces compare by bytes")
+  (is (= -1 (compare (symbol "10") (symbol "1e1"))) "symbol names compare by bytes")
+  (is (= -1 (compare (symbol "10" "a") (symbol "9" "a"))) "symbol namespaces compare by bytes"))
+
+(deftest test-compare-uuids-by-their-string
+  (let [a (parse-uuid "00000000-0000-0000-0000-00000000000a")
+        b (parse-uuid "00000000-0000-0000-0000-00000000000b")]
+    (is (= -1 (compare a b)) "UUIDs order by their string")
+    (is (= 0 (compare a (parse-uuid "00000000-0000-0000-0000-00000000000A"))) "case does not matter")
+    (is (thrown-with-msg? InvalidArgumentException "Cannot compare :uuid with :string"
+                          (compare a "00000000-0000-0000-0000-00000000000a"))
+        "a UUID and its string have no order")))
+
+(deftest test-compare-plain-values-only-when-equal
+  (let [a (atom 1)
+        f (fn [] 1)
+        g (fn [] 2)]
+    (is (= 0 (compare a a)) "an atom equals itself")
+    (is (thrown-with-msg? InvalidArgumentException "Cannot compare :atom with :atom" (compare a (atom 1)))
+        "two atoms holding equal values have no order")
+    (is (= 0 (compare f f)) "a fn equals itself")
+    (is (thrown-with-msg? InvalidArgumentException "Cannot compare :function with :function" (compare f g))
+        "two fns have no order")
+    (is (thrown? InvalidArgumentException (compare g f)) "in either argument order")
+    (is (thrown-with-msg? InvalidArgumentException "Cannot compare :atom with :function" (compare a f))
+        "an atom and a fn have no order")
+    (is (= 0 (compare (var compare-test-var) (var compare-test-var))) "two handles of one var are equal")
+    (is (thrown? InvalidArgumentException (compare (delay 1) (delay 1))) "two delays have no order")
+    (is (thrown? InvalidArgumentException (compare (volatile! 1) (volatile! 1))) "two volatiles have no order")
+    (is (thrown? InvalidArgumentException (compare (ex-info "m" {}) (ex-info "m" {}))) "two errors have no order")
+    (is (= 0 (compare (php/constant "\\RoundingMode::HalfEven") (php/constant "\\RoundingMode::HalfEven")))
+        "an enum case equals itself")
+    (is (thrown? InvalidArgumentException
+                 (compare (php/constant "\\RoundingMode::HalfEven") (php/constant "\\RoundingMode::HalfOdd")))
+        "two enum cases have no order")
+    (is (thrown-with-msg? InvalidArgumentException "Cannot compare :php/object with :php/object"
+                          (compare (new \stdClass) (new \stdClass)))
+        "two objects have no order")
+    (is (thrown? InvalidArgumentException (sort [f g])) "sort refuses two fns")))
+
+(deftest test-compare-dates-keep-their-order
+  (is (= -1 (compare (new \DateTime "2020-01-01") (new \DateTimeImmutable "2021-01-01")))
+      "a date and an immutable date order by time")
+  (is (= 0 (compare (new \DateTime "2020-01-01") (new \DateTime "2020-01-01"))) "dates at one instant compare 0")
+  (is (thrown? InvalidArgumentException (compare (new \DateTime "2020-01-01") (new \stdClass)))
+      "a date and another object have no order"))
+
+(deftest test-compare-php-arrays-only-when-equal
+  (is (= 0 (compare (php-indexed-array 1 2) (php-indexed-array 1 2))) "equal PHP arrays")
+  (is (thrown-with-msg? InvalidArgumentException "Cannot compare :php/array with :php/array"
+                        (compare (php-indexed-array 1) (php-indexed-array 2)))
+      "unequal PHP arrays have no order")
+  (is (thrown? InvalidArgumentException (compare (php-indexed-array 1) (php-indexed-array "1")))
+      "arrays that are == but not = have no order")
+  (is (thrown? InvalidArgumentException
+               (compare (php-associative-array "a" 1 "b" 2) (php-associative-array "b" 2 "a" 1)))
+      "the same entries in another order are not =")
+  (is (thrown? InvalidArgumentException (sort [(php-indexed-array 2) (php-indexed-array 1)]))
+      "sort refuses unequal PHP arrays"))

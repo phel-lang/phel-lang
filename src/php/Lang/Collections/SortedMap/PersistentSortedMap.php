@@ -105,7 +105,7 @@ final class PersistentSortedMap extends AbstractPersistentMap
 
     public function contains($key): bool
     {
-        return SortedArrayHelper::binarySearch($this->array, $key, $this->effectiveComparator) >= 0;
+        return SortedArrayHelper::lookup($this->array, $key, $this->effectiveComparator, !$this->userComparator instanceof Closure) >= 0;
     }
 
     #[NoDiscard('the result is a new instance, the receiver is unchanged')]
@@ -145,7 +145,7 @@ final class PersistentSortedMap extends AbstractPersistentMap
     #[NoDiscard('the result is a new instance, the receiver is unchanged')]
     public function remove($key): self
     {
-        $idx = SortedArrayHelper::binarySearch($this->array, $key, $this->effectiveComparator);
+        $idx = SortedArrayHelper::lookup($this->array, $key, $this->effectiveComparator, !$this->userComparator instanceof Closure);
 
         if ($idx < 0) {
             return $this;
@@ -162,7 +162,7 @@ final class PersistentSortedMap extends AbstractPersistentMap
 
     public function find($key)
     {
-        $idx = SortedArrayHelper::binarySearch($this->array, $key, $this->effectiveComparator);
+        $idx = SortedArrayHelper::lookup($this->array, $key, $this->effectiveComparator, !$this->userComparator instanceof Closure);
         if ($idx < 0) {
             return null;
         }

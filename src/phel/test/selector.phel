@@ -1,5 +1,6 @@
 (ns phel.test.selector
-  (:require phel.string :as s))
+  (:require phel.string :as s)
+  (:use Phel.Lang.RegexDelimiter))
 
 ;; Pure test-selection helpers used by `phel.test/run-tests` to filter the
 ;; set of test vars that will actually be invoked for a run. All functions
@@ -158,19 +159,19 @@
 ;; ---------------------------------------------------------------------------
 
 (defn- compile-filter-regex
-  "Wraps a user-supplied regex body in PCRE delimiters when it is not already a `/.../` pattern. Treats bare fragments as substring matchers."
+  "Uses slash-delimited patterns as given and treats bare fragments as literal substrings."
   [pattern]
-  ;; Byte-oriented length and slicing: the delimiter positions are passed to
-  ;; `php/substr`.
   (if (and (string? pattern)
-           (> (php/strlen pattern) 1)
-           (= (php/substr pattern 0 1) "/")
-           (= (php/substr pattern (- (php/strlen pattern) 1) 1) "/"))
+           (php/str_starts_with pattern "/")
+           (or (and (php/> (php/strlen pattern) 1)
+                    (php/str_ends_with pattern "/"))
+               (and (php/str_ends_with pattern "/u")
+                    (php/=== 1 (RegexDelimiter/matchWrappedShape pattern)))))
     pattern
     (str "/" (php/preg_quote pattern "/") "/")))
 
 (defn name-matches?
-  "Returns `true` when `pattern` (a PCRE `/.../` string or a plain substring) matches `test-name`."
+  "Returns `true` when `pattern` (a slash-delimited PCRE pattern or a plain substring) matches `test-name`."
   {:example "(name-matches? \"add-\" \"test-add-one\")"
    :see-also ["matches-filter?"]}
   [pattern test-name]

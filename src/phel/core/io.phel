@@ -29,23 +29,26 @@
 
 (defn re-pattern
   "Returns a PCRE pattern string from `s`. A string already wrapped in matching
-  non-alphanumeric delimiters, such as `\"/a/\"` or `\"#a#\"`, is returned
-  unchanged; `phel.string/replace` reads it as a regex only when the delimiter
-  is `/` and no unescaped `/` is inside, so `\"#a#\"` and `\"/a/b/\"` replace as
-  literal text there. Any other string is wrapped in `/` delimiters with each
-  unescaped `/` escaped, as a regex literal is, so `(re-pattern \"a/b\")`
-  matches `a/b`. A body ending in a lone backslash would escape the closing
-  `/`, so it throws `InvalidArgumentException`; any other invalid body is
-  wrapped as given and PCRE reports it when the pattern is used. `\"\"` and
-  `\"//\"` give the empty regex `\"/(?:)/\"`."
-  {:example "(re-pattern \"\\\\d+\") ; => \"/\\\\d+/\""
+  non-alphanumeric delimiters, such as `\"/a/\"` or `\"#a#\"`, is returned unchanged.
+  So is a UTF-8 regex literal such as `\"/a/u\"`. `phel.string/replace` treats
+  `\"#a#\"` and `\"/a/b/\"` as literal text.
+
+  For a pattern body, this function escapes inner slashes and adds `/` delimiters
+  and the PCRE `u` flag. For example, `(re-pattern \"a/b\")` matches `a/b`.
+  A lone trailing backslash would escape the closing delimiter, so the function
+  throws `InvalidArgumentException`. PCRE reports other invalid bodies when the
+  pattern is used. `\"\"` and `\"//\"` give the empty regex `\"/(?:)/u\"`."
+  {:example "(re-pattern \"\\\\d+\") ; => \"/\\\\d+/u\""
    :see-also ["re-find" "re-matches" "re-seq"]}
   [s]
   ;; Byte-oriented length and slicing: the delimiter checks consume byte indexes.
   (let [len (php/strlen s)]
     (cond
       ;; `//` reads as a literal string in `phel.string/replace` (#4026).
-      (php/=== "//" s) "/(?:)/"
+      (php/=== "//" s) (RegexDelimiter/wrap "")
+      (and (php/str_ends_with s "/u")
+           (php/=== 1 (RegexDelimiter/matchWrappedShape s)))
+      s
       (and (php/>= len 2)
            (= (php/substr s 0 1) (php/substr s -1))
            (not (php/ctype_alnum (php/substr s 0 1))))

@@ -5,60 +5,68 @@ declare(strict_types=1);
 namespace Phel\Lang\Collections\SortedMap;
 
 use Closure;
-use Phel\Lang\Collections\SequentialEquality;
-use Phel\Lang\IteratorUnwrapper;
-use Phel\Lang\NamedInterface;
-use Traversable;
+use InvalidArgumentException;
+use Phel\Lang\Comparison;
+use Phel\Lang\Keyword;
+use Phel\Lang\NumericOperations;
 
 use function count;
 use function is_float;
 use function is_int;
 use function is_nan;
-use function is_object;
+use function is_string;
+use function strcmp;
 
 /**
  * Shared binary search and comparator logic for sorted collections.
  */
 final class SortedArrayHelper
 {
+    /** Every int up to 2^53 is a float, so PHP's int-float `<=>` is exact there. */
+    private const int EXACT_FLOAT_INT = 9007199254740992;
+
     /** @var (Closure(mixed, mixed): int)|null */
     private static ?Closure $defaultComparator = null;
 
     /**
-     * Default comparator: two sequential collections by their elements, a
-     * sequential collection after any other value, keywords and symbols by
-     * full name, everything else via spaceship operator.
+     * Default comparator: the order of `compare`, owned by {@see Comparison},
+     * except that a sequential key sorts after any other kind (#4111). A pair
+     * without an order throws `InvalidArgumentException` instead of merging
+     * the two keys. Only the fast paths for the common key types live here.
      */
     public static function defaultCompare(mixed $a, mixed $b): int
     {
-        if (is_object($a)) {
-            if ($a instanceof NamedInterface && $b instanceof NamedInterface) {
-                return $a->getFullName() <=> $b->getFullName();
+        if (is_int($a)) {
+            if (is_int($b)) {
+                return $a <=> $b;
             }
 
-            $order = self::sequentialOrder($a, $b);
-            if ($order !== null) {
-                return $order;
+            if (is_float($b)) {
+                return $a <= self::EXACT_FLOAT_INT && $a >= -self::EXACT_FLOAT_INT && !is_nan($b)
+                    ? $a <=> $b
+                    : NumericOperations::compareExact($a, $b);
             }
-        } elseif (is_object($b)) {
-            $order = self::sequentialOrder($a, $b);
-            if ($order !== null) {
-                return $order;
+        } elseif (is_string($a)) {
+            if (is_string($b)) {
+                return strcmp($a, $b) <=> 0;
             }
+        } elseif (is_float($a)) {
+            if (is_float($b) && !is_nan($a) && !is_nan($b)) {
+                return $a <=> $b;
+            }
+
+            if (is_int($b) && $b <= self::EXACT_FLOAT_INT && $b >= -self::EXACT_FLOAT_INT && !is_nan($a)) {
+                return $a <=> $b;
+            }
+
+            if (is_float($b) || is_int($b)) {
+                return NumericOperations::compareExact($a, $b);
+            }
+        } elseif ($a instanceof Keyword && $b instanceof Keyword) {
+            return $a->compareTo($b);
         }
 
-        // PHP's `NAN <=> x` is 1 for every operand (even NaN itself), which is
-        // not a total order, so the binary search can never relocate an
-        // existing NaN and sorted collections end up storing duplicates. Match
-        // Java `Double.compare` / Clojure `compare`: NaN equals itself and
-        // orders after every other value, restoring a total order.
-        $aIsNan = is_float($a) && is_nan($a);
-        $bIsNan = is_float($b) && is_nan($b);
-        if ($aIsNan || $bIsNan) {
-            return $aIsNan <=> $bIsNan;
-        }
-
-        return $a <=> $b;
+        return Comparison::compareSequentialLast($a, $b);
     }
 
     /**
@@ -95,6 +103,10 @@ final class SortedArrayHelper
      */
     public static function adaptForBinarySearch(Closure $comparator): Closure
     {
+        if ($comparator === self::$defaultComparator) {
+            return $comparator;
+        }
+
         return static function (mixed $a, mixed $b) use ($comparator): int {
             $result = $comparator($a, $b);
             if (is_int($result)) {
@@ -142,54 +154,22 @@ final class SortedArrayHelper
     }
 
     /**
-     * Element by element, a shorter prefix first. A loop over the elements and
-     * recursion only into nested collections, so a long list cannot overflow
-     * the stack.
+     * {@see self::binarySearch()} for a read. Under the natural order a key
+     * that cannot be compared with the stored keys is absent, as inserting it
+     * would have thrown, so `get`, `contains?`, `dissoc` and `=` answer instead
+     * of throwing. A user comparator's errors still reach the caller.
      *
-     * @param Traversable<mixed> $a
-     * @param Traversable<mixed> $b
+     * @internal for the sorted map and its transient, outside the public API
+     *
+     * @param array<int, mixed>          $array
+     * @param Closure(mixed, mixed): int $comparator
      */
-    private static function compareSequential(Traversable $a, Traversable $b): int
+    public static function lookup(array $array, mixed $key, Closure $comparator, bool $naturalOrder): int
     {
-        $left = IteratorUnwrapper::unwrap($a);
-        $right = IteratorUnwrapper::unwrap($b);
-        $left->rewind();
-        $right->rewind();
-
-        while (true) {
-            $leftValid = $left->valid();
-            $rightValid = $right->valid();
-            if (!$leftValid || !$rightValid) {
-                return $leftValid <=> $rightValid;
-            }
-
-            $cmp = self::defaultCompare($left->current(), $right->current());
-            if ($cmp !== 0) {
-                return $cmp;
-            }
-
-            $left->next();
-            $right->next();
+        try {
+            return self::binarySearch($array, $key, $comparator);
+        } catch (InvalidArgumentException $invalidArgumentException) {
+            return $naturalOrder ? -1 : throw $invalidArgumentException;
         }
-    }
-
-    /**
-     * On two objects `<=>` compares private fields such as a hash cache, and
-     * against a scalar it casts or prints the object, so a list or vector would
-     * order by its internal state. Null when neither side is sequential.
-     */
-    private static function sequentialOrder(mixed $a, mixed $b): ?int
-    {
-        $aIsSequential = SequentialEquality::isSequential($a);
-        $bIsSequential = SequentialEquality::isSequential($b);
-        if ($aIsSequential && $bIsSequential) {
-            return $a === $b ? 0 : self::compareSequential($a, $b);
-        }
-
-        if ($aIsSequential || $bIsSequential) {
-            return $aIsSequential ? 1 : -1;
-        }
-
-        return null;
     }
 }

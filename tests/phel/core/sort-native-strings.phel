@@ -3,22 +3,33 @@
 
 ;; `sort` with no comparator sorts an all-string collection natively, the way
 ;; it already did for an all-int one. The order has to stay exactly what
-;; `compare` produces, and the interesting part is that PHP's `<=>` compares
-;; two numeric strings *numerically*.
+;; `compare` produces: byte order, as `strcmp` gives, so two numeric strings
+;; order by their characters, not their value, as in Clojure (#4148).
 
-(deftest test-numeric-strings-sort-numerically
-  ;; The reason the fast path uses the default SORT_REGULAR and not
-  ;; SORT_STRING. Lexicographically these would be ["1" "10" "100" "2" "9"].
-  (is (= ["1" "2" "9" "10" "100"] (sort ["10" "9" "2" "100" "1"]))
-      "numeric strings order by value, not lexically")
-  ;; "7" and "007" compare equal numerically, so their relative order is
-  ;; whatever PHP's sort leaves; it is the same before and after this change.
-  (is (= ["7" "007" "8" "08"] (sort ["8" "08" "7" "007"]))
-      "leading zeros compare equal and keep PHP's tie order")
-  (is (= ["99" "1e2" "100"] (sort ["1e2" "100" "99"]))
-      "exponent notation is read as a number")
-  (is (= ["-10" "-1" "2"] (sort ["-1" "-10" "2"]))
-      "negative numeric strings"))
+(def- awkward-strings
+  ["" " " "0" "00" "007" "1" " 1" "1 " "1.0" "1e0" "1e1" "10" "100" "2" "9" "1a"
+   "a" "A" ":" "-1" "-10" "+1" ".5" "\t2" "é" "9a" "-" "INF" "NAN" "0x1A" "ab"
+   (str "a" (php/chr 0)) (str "a" (php/chr 0) "b") "a"])
+
+(deftest test-numeric-strings-sort-by-bytes
+  (is (= ["1" "10" "100" "2" "9"] (sort ["10" "9" "2" "100" "1"]))
+      "numeric strings order by their characters, not their value")
+  (is (= ["007" "08" "7" "8"] (sort ["8" "08" "7" "007"]))
+      "leading zeros are characters too")
+  (is (= ["100" "1e2" "99"] (sort ["1e2" "100" "99"]))
+      "exponent notation is not read as a number")
+  (is (= ["-1" "-10" "2"] (sort ["-1" "-10" "2"]))
+      "a prefix sorts first")
+  (is (= ["10" "1e1"] (sort ["1e1" "10"])) "strings of equal value stay apart")
+  (is (= [" 1" "1"] (sort ["1" " 1"])) "a leading space is a character"))
+
+(deftest test-the-native-path-orders-as-compare-does
+  (is (= (sort (fn [a b] (compare a b)) awkward-strings) (sort awkward-strings))
+      "the native sort and a sort through compare agree")
+  (doseq [a awkward-strings
+          b awkward-strings]
+    (is (= (php/<=> (php/strcmp a b) 0) (compare a b))
+        (str "compare orders " (pr-str a) " and " (pr-str b) " as strcmp does"))))
 
 (deftest test-plain-strings
   (is (= ["apple" "banana" "cherry"] (sort ["banana" "apple" "cherry"])) "words")
@@ -47,7 +58,7 @@
   ;; The fast path must only apply when no comparator was supplied.
   (is (= ["c" "b" "a"] (sort (fn [a b] (compare b a)) ["a" "c" "b"]))
       "a reversing comparator is not bypassed")
-  (is (= ["10" "9" "2"] (sort (fn [a b] (compare b a)) ["2" "10" "9"]))
+  (is (= ["9" "2" "10"] (sort (fn [a b] (compare b a)) ["2" "10" "9"]))
       "and applies to numeric strings too")
   (is (= ["a" "bb" "ccc"] (sort-by count ["ccc" "a" "bb"]))
       "sort-by is unaffected"))

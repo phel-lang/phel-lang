@@ -18,9 +18,12 @@
 
 (deftest test-string-keys
   (is (= ["a" "b" "c"] (sort-by identity ["b" "a" "c"])) "identity over strings")
-  ;; PHP's `<=>` compares numeric strings by value, and `compare` agrees, so
-  ;; the native path has to preserve that rather than ordering lexically.
-  (is (= ["2" "9" "10"] (sort-by identity ["10" "9" "2"])) "numeric strings order by value"))
+  ;; `compare` orders strings by bytes (#4148), so the native path has to sort
+  ;; them as strings, not let PHP read two numeric strings as numbers.
+  (is (= ["10" "2" "9"] (sort-by identity ["10" "9" "2"])) "numeric strings order by their characters")
+  (let [ks ["1e1" "10" "9" " 1" "1" "007" "7" "-1" "-10" "a" "A" "" (str "a" (php/chr 0)) (str "a" (php/chr 0) "b")]]
+    (is (= (sort-by identity (fn [a b] (compare a b)) ks) (sort-by identity ks))
+        "the native path and a sort through compare agree")))
 
 (deftest test-ties-keep-input-order
   ;; What the position column exists for: `array_multisort` gives no guarantee
@@ -30,6 +33,11 @@
   (is (= ["c" "bb" "aa"] (sort-by count ["bb" "aa" "c"])) "equal keys keep input order")
   (is (= [:a :b :c :d] (sort-by (fn [_] 0) [:a :b :c :d])) "every key equal keeps the whole order")
   (is (= [1 1 2 2] (sort-by identity [2 1 2 1])) "duplicate keys and values"))
+
+(deftest test-plain-keys-follow-compare
+  (is (thrown? InvalidArgumentException (sort-by (fn [_] (atom 1)) [1 2])) "two atom keys have no order")
+  (is (= [:old :new] (map second (sort-by first [[(new \DateTime "2021-01-01") :new] [(new \DateTime "2020-01-01") :old]])))
+      "date keys keep their order"))
 
 (deftest test-keys-that-must-not-take-the-native-path
   (is (= [1 2 3] (sort-by (fn [x] (php/* 1.5 x)) [1 2 3])) "float keys use the comparator")

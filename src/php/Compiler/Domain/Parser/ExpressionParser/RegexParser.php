@@ -13,7 +13,7 @@ use function sprintf;
 
 /**
  * Parses regex literal tokens (#"pattern") into StringNode values
- * containing PCRE-compatible delimited patterns ("/pattern/").
+ * containing PCRE-compatible delimited patterns ("/pattern/u").
  *
  * @internal
  */

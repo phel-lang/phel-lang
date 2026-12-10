@@ -18,12 +18,12 @@ final class RegexParserTest extends TestCase
 {
     public function test_parse_delimits_the_pattern(): void
     {
-        self::assertSame('/a\/b"c/', $this->parse('#"a/b\"c"')->getValue());
+        self::assertSame('/a\/b"c/u', $this->parse('#"a/b\"c"')->getValue());
     }
 
     public function test_parse_spells_the_empty_pattern_with_an_empty_group(): void
     {
-        self::assertSame('/(?:)/', $this->parse('#""')->getValue());
+        self::assertSame('/(?:)/u', $this->parse('#""')->getValue());
     }
 
     #[DataProvider('slashBackslashRuns')]
@@ -32,7 +32,7 @@ final class RegexParserTest extends TestCase
         $backslashes = str_repeat('\\', $count);
         $pattern = $this->parse('#"' . $backslashes . '/"')->getValue();
 
-        self::assertSame('/' . $backslashes . ($count % 2 === 0 ? '\\' : '') . '//', $pattern);
+        self::assertSame('/' . $backslashes . ($count % 2 === 0 ? '\\' : '') . '//u', $pattern);
         self::assertMatchesRegularExpression($pattern, str_repeat('\\', intdiv($count, 2)) . '/');
         self::assertDoesNotMatchRegularExpression($pattern, 'no match');
     }

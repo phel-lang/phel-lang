@@ -1365,7 +1365,7 @@ final class ReaderTest extends TestCase
     public function test_regex_literal(): void
     {
         self::assertSame(
-            '/\d+/',
+            '/\d+/u',
             $this->read('#"\d+"'),
         );
     }
@@ -1482,7 +1482,7 @@ final class ReaderTest extends TestCase
     {
         BuiltinTagHandlers::registerAll(TagRegistry::getInstance());
 
-        self::assertSame('/[a-z]+/', $this->read('#regex "[a-z]+"'));
+        self::assertSame('/[a-z]+/u', $this->read('#regex "[a-z]+"'));
     }
 
     public function test_regex_tagged_literal_rejects_non_string(): void

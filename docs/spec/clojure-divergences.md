@@ -77,7 +77,8 @@ compares them structurally.
 
 | Function | Behaviour |
 |---|---|
-| `compare` | vectors, lists, map entries and seqs (`range`, `map`, `lazy-seq` results included) compare element-wise, shorter prefix first, and with each other: `(compare (range 3) [0 1 2])` is `0`. Two equal sets or maps compare `0`; unequal ones throw, as in Clojure. Comparing across *kinds* still throws, and so do transients. Two infinite seqs that agree never return, as with `=` |
+| `compare` | vectors, lists, map entries, eductions and seqs (`range`, `map`, `lazy-seq` results included) compare element-wise, shorter prefix first, and with each other: `(compare (range 3) [0 1 2])` is `0`. Two equal sets or maps compare `0`; unequal ones throw, as in Clojure. Comparing across *kinds* still throws, and so do transients. Two infinite seqs that agree never return, as with `=`. Numbers compare by exact value, so `(compare 9007199254740993 9007199254740992.0)` is `1` where Clojure rounds through the double and gives `0`, and NaN equals itself and sorts after every other number where Clojure gives `0` against anything. Strings compare by their UTF-8 bytes, which is code point order; Clojure compares UTF-16 code units, so a character above U+FFFF sorts differently against one from U+E000 to U+FFFF. UUIDs compare by their lowercase string, where Java's `UUID.compareTo` compares the two halves as signed numbers. Atoms, fns, vars, PHP objects and PHP arrays compare `0` when `=` and throw otherwise, so two PHP arrays with the same elements compare `0` where two Java arrays only equal themselves; two `DateTimeInterface` values compare by time |
+| `sorted-map`, `sorted-set` | the default comparator is `compare`, except that a vector, list or seq key sorts after every other kind instead of throwing: `(sorted-set [1] 1)` is `#{1 [1]}`. `get`, `contains?`, `dissoc`, `disj` and `=` with a key that cannot be compared with the stored ones find nothing where Clojure throws `ClassCastException`. Inserting such a key still throws |
 | `<`, `>`, `<=`, `>=` | accept any non-`nil` values and compare them with PHP's operators. Strings compare lexicographically, `(< "a" "b")` is `true`, but two numeric strings compare as numbers, so `(< "10" "9")` is `false`. Keywords and collections get an order with no meaning, `(< :a :d)` is `false`, and mixing kinds follows PHP's rules. A ratio or big number against a non-number throws, and so does `nil` |
 | `min`, `max` | strings compare lexicographically; `nil` is still rejected |
 | `min-key`, `max-key` | strings, vectors, maps and sets are comparable, so a value comes back instead of a throw |
@@ -419,27 +420,24 @@ Java throws `IllegalArgumentException`: a lone `"$"`, `"$n"`, `"${n"`, `"${}"`,
 "$")` is `"$b"`.
 
 A regex is a string here (see `Pattern objects` below), so these functions
-decide from the shape of a string `match` whether it is a regex. Only a string
-a regex literal could produce counts: it starts with `/`, ends with an
-unescaped `/`, has no unescaped `/` in between, and is longer than `//`. Any
-other string replaces literally, so `"//"` and `"/usr/local/"` do, and the
-empty regex is the string `"/(?:)/"`, which `#""`, `#"(?:)"`, `#regex ""`,
-`(re-pattern "")` and `(re-pattern "//")` all give. `#"..."`, `#regex` and a
-pattern `re-pattern` wraps itself escape every unescaped `/` inside it, so what
-they build always has this shape. `re-pattern` returns an already-delimited
-string unchanged, and `replace` reads it as a regex only when its delimiter is
-`/` and it has the shape above: `(re-pattern "#a#")` and `(re-pattern "/a/b/")`
-come back as is, and `replace` matches them as the literal text `#a#` and
-`/a/b/`. A string such as
-`"/local/"` stays ambiguous: it is the same value as `#"local"`, so it is a
-regex, where Clojure would replace the text `/local/`. Replace such a string
-literally with `(php/str_replace "/local/" "/opt/" s)`
+use the shape of `match` to decide whether it is a regex. A regex starts with
+`/`, has a nonempty body with each inner `/` escaped, and ends with `/` or
+`/u`. Strings such as `"//"` and `"/usr/local/"` replace literally.
+`"/local/"` is ambiguous and counts as a regex. Use
+`(php/str_replace "/local/" "/opt/" s)` to replace that text literally
 ([#4026](https://github.com/phel-lang/phel-lang/issues/4026)).
 
-What remains: joining delimited patterns as strings, such as `(str #"a" #"/b")`
-giving `"/a//\/b/"`, builds a string with an inner `/`, which `replace` reads
-literally and the `re-*` functions fail on (PHP warning, then nil). Join the
-pattern bodies and pass them to `re-pattern` instead.
+Regex literals, `#regex` and bodies wrapped by `re-pattern` use the PCRE `u`
+flag. The flag matches UTF-8 code points and gives shorthands such as `\w`
+Unicode semantics. Use an explicit pattern string such as `"/./"` to match
+bytes. `re-pattern` returns matching-delimiter strings such as `"#a#"` or
+`"/a/b/"` unchanged. Both replace literally because they lack the shape
+above. `#""`, `#"(?:)"`, `#regex ""`, `(re-pattern "")` and
+`(re-pattern "//")` all produce the empty regex `"/(?:)/u"`.
+
+Concatenating delimited patterns, as in `(str #"a" #"/b")`, leaves extra
+delimiters inside the result. Join the pattern bodies and pass them to
+`re-pattern` instead.
 
 ## 9. Calls
 
@@ -508,7 +506,7 @@ pinned in this repository instead: `tests/phel/core/control-structures.phel`
 | `special-symbol?` | Phel does not recognise the JVM special-symbol set |
 | Class objects (`string?` on a class) | classes are represented as strings |
 | refs and agents | not implemented: `ref` and `agent` do not resolve, so `add-watch` takes an atom or a var |
-| Pattern objects | a regex literal is a PHP pattern string, so `(= #"a" #"a")` is `true` (matches Basilisp) and `string?` is true for it. Which string a literal compiles to is not promised. `phel.string/replace` reads a string as a regex only when it has a literal's shape (see "Regex replacement strings follow PHP"). A distinct regex type is proposed for 2.0 ([#4027](https://github.com/phel-lang/phel-lang/issues/4027)) |
+| Pattern objects | a regex literal is a PHP pattern string, so `(= #"a" #"a")` is `true` (matches Basilisp) and `string?` is true for it. Which string a literal compiles to is not promised. `phel.string/replace` reads a string as a regex when it has the slash-delimited shape described above (see "Regex replacement strings follow PHP"). A distinct regex type is proposed for 2.0 ([#4027](https://github.com/phel-lang/phel-lang/issues/4027)) |
 | `deftype` and `defrecord` names as class objects | the name is the positional constructor fn, so `(Point 1 2)` builds one, as every `defstruct` user relies on. In a class position it reads as the class: `(new Point 1 2)`, `(instance? Point p)` and `(php/instanceof p Point)` work. As a value it stays the fn ([#3959](https://github.com/phel-lang/phel-lang/issues/3959)) |
 | record extension map | a record holds only its fields. `(assoc r :z 1)` throws `InvalidArgumentException` and `(map->R {:a 1 :z 2})` ignores `:z`; Clojure keeps the extra key in the record's extension map. `map->R` keeps ignoring it because code passes wider maps, such as database rows. For the same reason `phel.walk` turns a struct into a hash map when a walker returns a key that is not a field: `(postwalk-replace {:x :z} (point 1 2))` is the hash map `{:x 1 :y 2 :z 1}`, where Clojure returns a record with `:z` in its extension map ([#3959](https://github.com/phel-lang/phel-lang/issues/3959) [#4040](https://github.com/phel-lang/phel-lang/issues/4040)) |
 | `:extend-via-metadata` order | a metadata implementation wins over every other one. Clojure tries an inline `deftype`/`reify` method first; Phel registers inline methods the same way as `extend-type`, so it cannot tell them apart ([#3959](https://github.com/phel-lang/phel-lang/issues/3959)) |

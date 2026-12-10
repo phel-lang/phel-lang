@@ -119,8 +119,9 @@ The same applies to these individual methods on otherwise public classes:
 `ExistingPaths::reportMissing()`, `CpuCountDetector::fromEnv()`,
 `PhelProjectDirectory::{cacheDirOverride,dirOverride,isAbsolutePath}()`,
 `ClassNotFoundHint::javaClassHint()`,
-`FrameworkNamespaces::{clojureTarget,isPhel}()`, `ChunkedSeq::__clone()` and
-`PersistentList::detachRest()`.
+`FrameworkNamespaces::{clojureTarget,isPhel}()`, `ChunkedSeq::__clone()`,
+`PersistentList::detachRest()`, `SortedArrayHelper::lookup()` and
+`Comparison::compareSequentialLast()`.
 
 A list whose length is a multiple of 1024 is a `ReleaseAnchorList`, the cell that
 frees a long list without recursion, so `class` and `get_class` name it. Test for

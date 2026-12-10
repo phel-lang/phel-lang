@@ -121,6 +121,10 @@
   (is (not (selector/matches-filter? ["/^test-/"] "other-test"))
       "anchored regex respects position"))
 
+(deftest test-filter-matches-a-utf8-regex-literal
+  (is (selector/name-matches? #"^test-.$" "test-é"))
+  (is (not (selector/name-matches? #"^test-.$" "test-ab"))))
+
 (deftest test-matches-filter-or-semantics
   (is (selector/matches-filter? ["add" "sub"] "test-sub")
       "any matching filter passes")

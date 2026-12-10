@@ -237,6 +237,15 @@
   (is (= "foo  " (s/pad-right "foo" 5 "")))
   (is (= " foo " (s/pad-both "foo" 5 ""))))
 
+(deftest test-pad-counts-characters
+  (is (= "..čevapi" (s/pad-left "čevapi" 8 ".")) "a multibyte input is padded to len characters")
+  (is (= "Šibenik..." (s/pad-right "Šibenik" 10 ".")) "pad-right counts characters")
+  (is (= " é " (s/pad-both "é" 3)) "pad-both counts characters")
+  (is (= "ččfoo" (s/pad-left "foo" 5 "č")) "a multibyte pad string fills whole characters")
+  (is (= "foočć" (s/pad-right "foo" 5 "čć")) "a multi-character pad string is cut by character")
+  (is (= "čevapi" (s/pad-left "čevapi" 6)) "an input already len characters long is unchanged")
+  (is (= 8 (count (s/pad-left "čevapi" 8))) "the result has len characters"))
+
 ;; `n`/`k`/`i` are bound (not literals) so the compile-time string-param tag
 ;; check doesn't fire; this exercises the runtime guard the way the
 ;; clojure-test-suite does (values flow in through an `are` binding).
