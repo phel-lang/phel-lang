@@ -322,6 +322,18 @@ function test_init_replaces_a_dangling_pre_commit_symlink() {
     assert_contains "Replacing pre-commit: it pointed at $TEMP_DIR/moved-away/tools/git-hooks/pre-commit.sh, which no longer exists." "$output"
 }
 
+function test_init_keeps_a_pre_commit_symlink_into_another_checkout() {
+    local hooks="$TEMP_DIR/work/.git/hooks"
+    mkdir -p "$TEMP_DIR/elsewhere/tools/git-hooks"
+    printf '#!/bin/bash\necho other\n' > "$TEMP_DIR/elsewhere/tools/git-hooks/pre-commit.sh"
+    rm -f "$hooks/pre-commit"
+    ln -s "$TEMP_DIR/elsewhere/tools/git-hooks/pre-commit.sh" "$hooks/pre-commit"
+
+    (cd "$TEMP_DIR/work" && ./tools/git-hooks/init.sh >/dev/null 2>&1)
+
+    assert_equals "$TEMP_DIR/elsewhere/tools/git-hooks/pre-commit.sh" "$(readlink "$hooks/pre-commit")"
+}
+
 function test_init_replaces_a_dangling_symlink_of_a_copied_hook() {
     local hooks="$TEMP_DIR/work/.git/hooks"
     rm -f "$hooks/post-merge"
@@ -366,6 +378,26 @@ function test_check_is_silent_for_a_foreign_hook() {
     rm -f "$hooks/pre-commit"
     printf '#!/bin/bash\necho lint\n' > "$hooks/pre-commit"
     chmod +x "$hooks/pre-commit"
+
+    assert_empty "$(cd "$TEMP_DIR/work" && CI= ./tools/git-hooks/check.sh 2>&1)"
+}
+
+function test_check_with_a_shared_hooks_path_does_not_suggest_init() {
+    mkdir -p "$TEMP_DIR/shared-hooks"
+    _git config core.hooksPath "$TEMP_DIR/shared-hooks"
+    local output
+
+    output="$(cd "$TEMP_DIR/work" && CI= ./tools/git-hooks/check.sh 2>&1)"
+
+    assert_contains "pre-commit hook is not installed" "$output"
+    assert_contains "call tools/git-hooks/pre-commit.sh from a pre-commit hook there" "$output"
+    assert_not_contains "init.sh to install" "$output"
+}
+
+function test_check_finds_a_hook_in_a_shared_hooks_path() {
+    mkdir -p "$TEMP_DIR/shared-hooks"
+    printf '#!/bin/bash\necho lint\n' > "$TEMP_DIR/shared-hooks/pre-commit"
+    _git config core.hooksPath "$TEMP_DIR/shared-hooks"
 
     assert_empty "$(cd "$TEMP_DIR/work" && CI= ./tools/git-hooks/check.sh 2>&1)"
 }

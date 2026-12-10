@@ -91,7 +91,7 @@ Start with tests for the changed behavior and its affected integration path. Bro
 | Compiler fixture | `./vendor/bin/phpunit --testsuite=integration --filter=fixture-stem` | Generate expected PHP from the actual output |
 | Compiler test group | `composer test-compiler` | PHPUnit unit + integration |
 | Standard library test group | `composer test-core` | Phel core tests |
-| Quality checks | `composer test-quality` | Formatter, static analysis and config; use affected checks when isolating a change |
+| Quality checks | `composer test-quality` | Formatter, static analysis, config and a warning for a dead pre-commit hook; use affected checks when isolating a change |
 | Full gate | `COMPOSER_PROCESS_TIMEOUT=0 composer test` | Run when broader coverage is needed |
 
 See the [testing docs](https://phel-lang.org/documentation/testing/) for more on the Phel test framework.
