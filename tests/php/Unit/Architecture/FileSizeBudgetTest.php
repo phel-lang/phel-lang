@@ -41,7 +41,7 @@ final class FileSizeBudgetTest extends TestCase
      * @var array<string, array{int, string}>
      */
     private const array OVER_BUDGET = [
-        'src/php/Lang/Collections/LazySeq/LazySeq.php' => [1111, 'hot path: the release fast path stays inline (Lang module rule) and so do the generator thunks (measured, see the comment in fromGenerator); #4160 shares the release queue and stops there'],
+        'src/php/Lang/Collections/LazySeq/LazySeq.php' => [962, 'the release fast path and generator thunks stay inline to avoid calls per link; ReleaseQueueTrait shares the cold path'],
         'src/php/Config/PhelConfig.php' => [777, 'kept: one frozen public value object, where each of 23 options costs a constant, a getter, a documented wither and a wire key; a split only adds public traits'],
         'src/php/Compiler/Domain/Analyzer/TypeAnalyzer/Simplification/CallInliner.php' => [728, 'predates the budget (#4153)'],
         'src/php/Compiler/Domain/Analyzer/TypeAnalyzer/SpecialForm/NsSymbol.php' => [700, 'predates the budget (#4153)'],
