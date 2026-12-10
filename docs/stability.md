@@ -110,6 +110,8 @@ These Shared and Lang classes are internal despite their namespace:
 - `Phel\Shared\Exceptions\SourceMappedErrorHandler`
 - `Phel\Lang\RegexDelimiter`
 - `Phel\Lang\Collections\LinkedList\ReleaseAnchorList`
+- `Phel\Lang\Collections\ReleaseErrors`
+- `Phel\Lang\Collections\LazySeq\ReleaseQueueTrait`
 - `Phel\Lang\Collections\LazySeq\ArrayBlock`
 
 The same applies to these individual methods on otherwise public classes:
