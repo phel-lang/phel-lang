@@ -27,6 +27,7 @@ use function get_debug_type;
 use function is_bool;
 use function is_float;
 use function is_int;
+use function is_nan;
 use function is_string;
 use function sprintf;
 
@@ -35,6 +36,9 @@ use function sprintf;
  */
 final class SortedArrayHelper
 {
+    /** Every int up to 2^53 is a float, so PHP's int-float `<=>` is exact there. */
+    private const int EXACT_FLOAT_INT = 9007199254740992;
+
     /** @var (Closure(mixed, mixed): int)|null */
     private static ?Closure $defaultComparator = null;
 
@@ -43,8 +47,9 @@ final class SortedArrayHelper
      * keys of the same kind by value: numbers exactly, NaN last, keywords and
      * symbols by namespace then name, equal maps or sets as 0. Two sequential
      * collections compare by their elements, after any other kind (#4111).
-     * Any other pair of kinds throws `InvalidArgumentException`, so a sorted
-     * collection never drops a key it cannot order.
+     * Any other pair of kinds throws `InvalidArgumentException` instead of
+     * merging the two keys. Strings and other PHP values still use `<=>`, as
+     * `compare` does.
      */
     public static function defaultCompare(mixed $a, mixed $b): int
     {
@@ -52,12 +57,32 @@ final class SortedArrayHelper
             if (is_int($b)) {
                 return $a <=> $b;
             }
+
+            if (is_float($b)) {
+                return $a <= self::EXACT_FLOAT_INT && $a >= -self::EXACT_FLOAT_INT && !is_nan($b)
+                    ? $a <=> $b
+                    : NumericOperations::compareExact($a, $b);
+            }
         } elseif (is_string($a)) {
             if (is_string($b)) {
                 return $a <=> $b;
             }
+        } elseif (is_float($a)) {
+            if (is_float($b) && !is_nan($a) && !is_nan($b)) {
+                return $a <=> $b;
+            }
+
+            if (is_int($b) && $b <= self::EXACT_FLOAT_INT && $b >= -self::EXACT_FLOAT_INT && !is_nan($a)) {
+                return $a <=> $b;
+            }
+
+            if (is_float($b) || is_int($b)) {
+                return NumericOperations::compareExact($a, $b);
+            }
         } elseif ($a instanceof Keyword && $b instanceof Keyword) {
             return $a->compareTo($b);
+        } elseif ($a instanceof Symbol && $b instanceof Symbol) {
+            return self::compareNames($a, $b);
         }
 
         return self::compareKinds($a, $b);
@@ -148,6 +173,8 @@ final class SortedArrayHelper
      * that cannot be compared with the stored keys is absent, as inserting it
      * would have thrown, so `get`, `contains?`, `dissoc` and `=` answer instead
      * of throwing. A user comparator's errors still reach the caller.
+     *
+     * @internal for the sorted map and its transient, outside the public API
      *
      * @param array<int, mixed>          $array
      * @param Closure(mixed, mixed): int $comparator

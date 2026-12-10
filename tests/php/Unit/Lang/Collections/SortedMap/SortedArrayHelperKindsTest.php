@@ -317,8 +317,8 @@ final class SortedArrayHelperKindsTest extends TestCase
 
         return [
             null, false, true,
-            -1, 0, 1, 9007199254740992, 9007199254740993,
-            -0.0, 1.0, 1.5, 9007199254740992.0, INF, -INF, NAN,
+            -9007199254740993, -9007199254740992, -1, 0, 1, 9007199254740992, 9007199254740993,
+            -9007199254740992.0, -0.0, 1.0, 1.5, 9007199254740992.0, INF, -INF, NAN,
             BigInt::fromInt(1), BigInt::fromString('9007199254740993'), BigInt::fromString('100000000000000000000'),
             Ratio::create(1, 3), Ratio::create(3, 2),
             BigDecimal::fromString('0.33333333333333332'), BigDecimal::fromString('0.33333333333333333'),

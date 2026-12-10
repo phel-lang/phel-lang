@@ -276,11 +276,16 @@ final class NumericOperations
             return $a <=> $b;
         }
 
-        NumericCoercion::ensureNumeric($a);
-        NumericCoercion::ensureNumeric($b);
-
         $aIsFloat = is_float($a);
         $bIsFloat = is_float($b);
+        if (!$aIsFloat && !is_int($a)) {
+            NumericCoercion::ensureNumeric($a);
+        }
+
+        if (!$bIsFloat && !is_int($b)) {
+            NumericCoercion::ensureNumeric($b);
+        }
+
         if ($aIsFloat || $bIsFloat) {
             $aIsNan = $aIsFloat && is_nan($a);
             $bIsNan = $bIsFloat && is_nan($b);

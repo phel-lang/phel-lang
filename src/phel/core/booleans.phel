@@ -632,9 +632,10 @@
   `BigInt`, `BigDecimal`), so a float never rounds the other side, and NaN
   equals itself and sorts after every other number. Vectors, lists and seqs
   compare element-wise, so a shorter prefix sorts first. Equal maps or sets
-  compare 0. Sorted maps and sets order their keys the same way. Throws
-  `InvalidArgumentException` for unequal maps or sets, and when `x` and `y`
-  come from mutually incomparable categories (e.g. `(compare 1 [])`)."
+  compare 0. Throws `InvalidArgumentException` for unequal maps or sets, and
+  when `x` and `y` come from mutually incomparable categories (e.g.
+  `(compare 1 [])`). Sorted maps and sets order their keys the same way,
+  except that a vector, list or seq key sorts after a key of any other kind."
   {:example "(compare 1 2) ; => -1\n(compare :a :a) ; => 0"
    :see-also ["<=>" "sort" "sort-by"]}
   ^int [x y]

@@ -842,7 +842,6 @@ final class Phel\Lang\Collections\SortedMap\SortedArrayHelper
   public static function adaptForBinarySearch(Closure $comparator): Closure
   public static function binarySearch(array $array, mixed $key, Closure $comparator): int
   public static function defaultCompare(mixed $a, mixed $b): int
-  public static function lookup(array $array, mixed $key, Closure $comparator, bool $naturalOrder): int
   public static function resolveComparator(?callable $comparator): Closure
 
 final class Phel\Lang\Collections\SortedMap\TransientSortedMap implements Phel\Lang\Collections\Map\TransientMapInterface

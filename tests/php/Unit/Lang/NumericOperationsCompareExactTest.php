@@ -7,6 +7,7 @@ namespace PhelTest\Unit\Lang;
 use InvalidArgumentException;
 use Phel\Lang\BigDecimal;
 use Phel\Lang\BigInt;
+use Phel\Lang\Collections\SortedMap\SortedArrayHelper;
 use Phel\Lang\NumericOperations;
 use Phel\Lang\Ratio;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -33,6 +34,19 @@ final class NumericOperationsCompareExactTest extends TestCase
     }
 
     /**
+     * Sorted maps and sets take shortcuts for ints and floats; they must give
+     * the same answer.
+     *
+     * @param -1|0|1 $expected
+     */
+    #[DataProvider('provideOrderedPairs')]
+    public function test_the_natural_order_of_sorted_collections_agrees(mixed $a, mixed $b, int $expected): void
+    {
+        self::assertSame($expected, SortedArrayHelper::defaultCompare($a, $b) <=> 0);
+        self::assertSame(-$expected, SortedArrayHelper::defaultCompare($b, $a) <=> 0);
+    }
+
+    /**
      * @return iterable<string, array{mixed, mixed, -1|0|1}>
      */
     public static function provideOrderedPairs(): iterable
@@ -41,7 +55,11 @@ final class NumericOperationsCompareExactTest extends TestCase
         yield 'equal ints' => [7, 7, 0];
         yield 'int and equal BigInt' => [42, BigInt::fromInt(42), 0];
         yield 'int and equal float' => [1, 1.0, 0];
+        yield 'int at 2^53 and the float at it' => [9007199254740992, 9007199254740992.0, 0];
         yield 'int above 2^53 and the float below it' => [9007199254740993, 9007199254740992.0, 1];
+        yield 'int at -2^53 and the float at it' => [-9007199254740992, -9007199254740992.0, 0];
+        yield 'int below -2^53 and the float above it' => [-9007199254740993, -9007199254740992.0, -1];
+        yield 'float and int above 2^53' => [9007199254740992.0, 9007199254740993, -1];
         yield 'BigInt above 2^53 and the float below it' => [BigInt::fromString('9007199254740993'), 9007199254740992.0, 1];
         yield 'largest int and 2^63 as float' => [PHP_INT_MAX, 9.2233720368547758E18, -1];
         yield 'smallest int and -2^63 as float' => [PHP_INT_MIN, -9.2233720368547758E18, 0];

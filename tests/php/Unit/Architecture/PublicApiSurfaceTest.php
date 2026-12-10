@@ -8,6 +8,7 @@ use Phel\Compiler\Application\Analyzer;
 use Phel\Compiler\Application\Lexer;
 use Phel\Compiler\CompilerFactory;
 use Phel\Lang\Collections\LinkedList\PersistentList;
+use Phel\Lang\Collections\SortedMap\SortedArrayHelper;
 use Phel\Run\Infrastructure\Command\ReplCommand;
 use Phel\Run\RunFacade;
 use Phel\Run\RunProvider;
@@ -155,6 +156,7 @@ final class PublicApiSurfaceTest extends TestCase
             ['class' => FrameworkNamespaces::class, 'method' => 'clojureTarget'],
             ['class' => FrameworkNamespaces::class, 'method' => 'isPhel'],
             ['class' => PersistentList::class, 'method' => 'detachRest'],
+            ['class' => SortedArrayHelper::class, 'method' => 'lookup'],
         ];
 
         $rendered = $surface->render();
