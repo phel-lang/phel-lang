@@ -52,7 +52,6 @@ final class FileSizeBudgetTest extends TestCase
         'src/php/Run/Domain/Agent/TomlMcpConfigEditor.php' => [663, 'predates the budget (#4153)'],
         'src/php/Compiler/Domain/Analyzer/TypeAnalyzer/SpecialForm/InvokeSymbol.php' => [630, 'predates the budget (#4153)'],
         'src/php/Lang/NumericOperations.php' => [609, 'predates the budget (#4153)'],
-        'tests/php/Integration/Compiler/Reader/ReaderTest.php' => [1630, 'predates the budget; split tracked in #4166'],
         'tests/php/Benchmark/Phel/CoreSeqBench.php' => [1143, 'predates the budget (#4153)'],
         'tests/php/Integration/Nrepl/NreplServerTest.php' => [1039, 'predates the budget (#4153)'],
         'tests/php/Unit/Lang/Collections/LazySeq/LazySeqReleaseTest.php' => [1037, 'predates the budget (#4153)'],
