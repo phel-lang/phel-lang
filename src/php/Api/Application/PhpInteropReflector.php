@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Phel\Api\Application;
 
-use BackedEnum;
 use Phel\Api\Transfer\PhpInteropClass;
 use Phel\Api\Transfer\PhpInteropSignature;
 use Phel\Api\Transfer\PhpInteropType;
@@ -27,13 +26,11 @@ use PHPStan\PhpDocParser\Parser\TokenIterator;
 use PHPStan\PhpDocParser\Parser\TypeParser;
 use PHPStan\PhpDocParser\ParserConfig;
 use ReflectionClass;
-use ReflectionClassConstant;
 use ReflectionException;
 use ReflectionFunction;
 use ReflectionIntersectionType;
 use ReflectionMethod;
 use ReflectionNamedType;
-use ReflectionParameter;
 use ReflectionProperty;
 use ReflectionType;
 use ReflectionUnionType;
@@ -51,20 +48,12 @@ use function implode;
 use function in_array;
 use function interface_exists;
 use function is_array;
-use function is_bool;
 use function is_file;
-use function is_float;
-use function is_int;
-use function is_string;
 use function ltrim;
-use function preg_replace;
-use function preg_split;
-use function rtrim;
 use function sprintf;
 use function str_starts_with;
 use function strtolower;
 use function substr;
-use function trim;
 
 /**
  * Reflection-backed catalog for PHP interop completion, hover, and signature
@@ -79,9 +68,13 @@ final class PhpInteropReflector
     /** @var list<class-string>|null */
     private ?array $classmapCache = null;
 
+    private readonly PhpReflectionRenderer $renderer;
+
     public function __construct(
         private readonly ?string $projectRoot = null,
-    ) {}
+    ) {
+        $this->renderer = new PhpReflectionRenderer();
+    }
 
     /**
      * Public instance methods and properties of a class, prefix-filtered.
@@ -129,7 +122,7 @@ final class PhpInteropReflector
                 $completions[] = new Completion(
                     label: $property->getName(),
                     kind: Completion::KIND_LOCAL,
-                    detail: $this->renderType($property->getType()) . ' property',
+                    detail: $this->renderer->renderType($property->getType()) . ' property',
                 );
             }
         }
@@ -194,7 +187,7 @@ final class PhpInteropReflector
                 $completions[] = new Completion(
                     label: '$' . $property->getName(),
                     kind: Completion::KIND_VARIABLE,
-                    detail: $this->renderType($property->getType()) . ' static property',
+                    detail: $this->renderer->renderType($property->getType()) . ' static property',
                 );
             }
         }
@@ -432,11 +425,11 @@ final class PhpInteropReflector
             sprintf(
                 '%s(%s)%s',
                 $function,
-                $this->renderParameters($reflection->getParameters()),
-                $this->renderReturn($reflection->getReturnType()),
+                $this->renderer->renderParameters($reflection->getParameters()),
+                $this->renderer->renderReturn($reflection->getReturnType()),
             ),
-            $this->parameterLabels($reflection->getParameters()),
-            $this->cleanDoc($reflection->getDocComment()),
+            $this->renderer->parameterLabels($reflection->getParameters()),
+            $this->renderer->cleanDoc($reflection->getDocComment()),
         );
     }
 
@@ -493,9 +486,9 @@ final class PhpInteropReflector
         }
 
         return new PhpInteropSignature(
-            $this->renderConstant($constant),
+            $this->renderer->renderConstant($constant),
             [],
-            $this->cleanDoc($constant->getDocComment()),
+            $this->renderer->cleanDoc($constant->getDocComment()),
         );
     }
 
@@ -514,10 +507,10 @@ final class PhpInteropReflector
 
         return new PhpInteropClass(
             $reflection->getName(),
-            $this->classKind($reflection),
+            $this->renderer->classKind($reflection),
             $parent === false ? null : $parent->getName(),
             $reflection->getInterfaceNames(),
-            $this->cleanDoc($reflection->getDocComment()),
+            $this->renderer->cleanDoc($reflection->getDocComment()),
             $this->methodSignatureInfo($class, '__construct'),
         );
     }
@@ -534,10 +527,10 @@ final class PhpInteropReflector
             return null;
         }
 
-        $type = $this->renderType($property->getType());
+        $type = $this->renderer->renderType($property->getType());
         $label = ($type === '' ? '' : $type . ' ') . '$' . $property->getName();
 
-        return new PhpInteropSignature($label, [], $this->cleanDoc($property->getDocComment()));
+        return new PhpInteropSignature($label, [], $this->renderer->cleanDoc($property->getDocComment()));
     }
 
     /**
@@ -598,10 +591,10 @@ final class PhpInteropReflector
             return null;
         }
 
-        $type = $this->renderType($property->getType());
+        $type = $this->renderer->renderType($property->getType());
         $label = ($type === '' ? '' : $type . ' ') . '$' . $property->getName();
 
-        return new PhpInteropSignature($label, [], $this->cleanDoc($property->getDocComment()));
+        return new PhpInteropSignature($label, [], $this->renderer->cleanDoc($property->getDocComment()));
     }
 
     /**
@@ -740,140 +733,17 @@ final class PhpInteropReflector
         return new Completion(
             label: $method->getName(),
             kind: Completion::KIND_MACRO,
-            detail: $this->renderMethod($method),
+            detail: $this->renderer->renderMethod($method),
         );
     }
 
     private function methodInfo(ReflectionMethod $method): PhpInteropSignature
     {
         return new PhpInteropSignature(
-            $this->renderMethod($method),
-            $this->parameterLabels($method->getParameters()),
-            $this->cleanDoc($method->getDocComment()),
+            $this->renderer->renderMethod($method),
+            $this->renderer->parameterLabels($method->getParameters()),
+            $this->renderer->cleanDoc($method->getDocComment()),
         );
-    }
-
-    private function renderMethod(ReflectionMethod $method): string
-    {
-        return sprintf(
-            '%s(%s)%s',
-            $method->getName(),
-            $this->renderParameters($method->getParameters()),
-            $this->renderReturn($method->getReturnType()),
-        );
-    }
-
-    /**
-     * @param list<ReflectionParameter> $parameters
-     */
-    private function renderParameters(array $parameters): string
-    {
-        return implode(', ', $this->parameterLabels($parameters));
-    }
-
-    /**
-     * One `type $name` label per parameter, each a substring of the rendered
-     * method/function label so an editor can highlight the active argument.
-     *
-     * @param list<ReflectionParameter> $parameters
-     *
-     * @return list<string>
-     */
-    private function parameterLabels(array $parameters): array
-    {
-        $labels = [];
-        foreach ($parameters as $parameter) {
-            $type = $this->renderType($parameter->getType());
-            $name = ($parameter->isVariadic() ? '...$' : '$') . $parameter->getName();
-            $labels[] = $type === '' ? $name : $type . ' ' . $name;
-        }
-
-        return $labels;
-    }
-
-    /**
-     * A raw `getDocComment()` result as plain text (delimiters and leading `*`
-     * stripped), or an empty string when there is none. Internal PHP symbols
-     * rarely carry doc comments, so this is usually empty for them.
-     */
-    private function cleanDoc(string|false $doc): string
-    {
-        if ($doc === false) {
-            return '';
-        }
-
-        $lines = preg_split('/\r?\n/', $doc) ?: [];
-        $cleaned = [];
-        foreach ($lines as $line) {
-            $line = trim($line);
-            $line = preg_replace('#^/\*\*+#', '', $line) ?? $line;
-            $line = preg_replace('#\*+/$#', '', $line) ?? $line;
-            $line = preg_replace('#^\*\s?#', '', $line) ?? $line;
-            $cleaned[] = rtrim($line);
-        }
-
-        return trim(implode("\n", $cleaned));
-    }
-
-    private function renderReturn(?ReflectionType $type): string
-    {
-        $rendered = $this->renderType($type);
-
-        return $rendered === '' ? '' : ': ' . $rendered;
-    }
-
-    private function renderType(?ReflectionType $type): string
-    {
-        if ($type instanceof ReflectionNamedType) {
-            return ($type->allowsNull() && $type->getName() !== 'null' && $type->getName() !== 'mixed' ? '?' : '')
-                . $type->getName();
-        }
-
-        if ($type instanceof ReflectionType) {
-            return $type->__toString();
-        }
-
-        return '';
-    }
-
-    /**
-     * @param ReflectionClass<object> $reflection
-     */
-    private function classKind(ReflectionClass $reflection): string
-    {
-        return match (true) {
-            $reflection->isInterface() => 'interface',
-            $reflection->isEnum() => 'enum',
-            $reflection->isTrait() => 'trait',
-            $reflection->isAbstract() => 'abstract class',
-            $reflection->isFinal() => 'final class',
-            default => 'class',
-        };
-    }
-
-    private function renderConstant(ReflectionClassConstant $constant): string
-    {
-        if ($constant->isEnumCase()) {
-            $value = $constant->getValue();
-            $suffix = $value instanceof BackedEnum ? ' = ' . $this->renderConstantValue($value->value) : '';
-
-            return 'case ' . $constant->getName() . $suffix;
-        }
-
-        $rendered = $this->renderConstantValue($constant->getValue());
-
-        return 'const ' . $constant->getName() . ($rendered === '' ? '' : ' = ' . $rendered);
-    }
-
-    private function renderConstantValue(mixed $value): string
-    {
-        return match (true) {
-            is_string($value) => '"' . $value . '"',
-            is_bool($value) => $value ? 'true' : 'false',
-            $value === null => 'null',
-            is_int($value), is_float($value) => (string) $value,
-            default => '',
-        };
     }
 
     /**
