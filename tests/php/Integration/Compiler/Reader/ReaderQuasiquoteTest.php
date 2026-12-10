@@ -199,27 +199,6 @@ final class ReaderQuasiquoteTest extends TestCase
         self::assertTrue($l1->equals($l2));
     }
 
-    public function test_quasiquote_with_tilde_unquote(): void
-    {
-        $comma = $this->read('`(foo ~bar)', true);
-        $tilde = $this->read('`(foo ~bar)', true);
-        self::assertTrue($comma->equals($tilde));
-    }
-
-    public function test_quasiquote_with_tilde_unquote_splicing(): void
-    {
-        $comma = $this->read('`(foo ~@bar)', true);
-        $tilde = $this->read('`(foo ~@bar)', true);
-        self::assertTrue($comma->equals($tilde));
-    }
-
-    public function test_quasiquote_map_with_tilde_quote_unquote(): void
-    {
-        $comma = $this->read("`{:actual ~'error}", true);
-        $tilde = $this->read("`{:actual ~'error}", true);
-        self::assertTrue($comma->equals($tilde));
-    }
-
     public function test_quasiquote_map_matches_issue_1201_shape(): void
     {
         // Faithful reproduction of the `success-opts#` map from issue #1201:
@@ -250,20 +229,6 @@ final class ReaderQuasiquoteTest extends TestCase
     {
         $l1 = $this->read('(apply phel.core/list (phel.core/concat (phel.core/list (quote foo__1)) (phel.core/list (quote bar__2)) (phel.core/list (quote foo__1))))', true);
         $l2 = $this->read('`(foo# bar# foo#)', true);
-        self::assertTrue($l1->equals($l2));
-    }
-
-    public function test_quasiquote_auto_gensym_hash_suffix(): void
-    {
-        $l1 = $this->read('(apply phel.core/list (phel.core/concat (phel.core/list (quote foo__1)) (phel.core/list (quote bar__2))))', true);
-        $l2 = $this->read('`(foo# bar#)', true);
-        self::assertTrue($l1->equals($l2));
-    }
-
-    public function test_quasiquote_auto_gensym_hash_suffix_cached_value(): void
-    {
-        $l1 = $this->read('(apply phel.core/list (phel.core/concat (phel.core/list (quote foo__1)) (phel.core/list (quote foo__1))))', true);
-        $l2 = $this->read('`(foo# foo#)', true);
         self::assertTrue($l1->equals($l2));
     }
 
