@@ -32,7 +32,7 @@ Install dependencies with `composer install` before PHP/Phel tooling if `vendor/
 | `unit` / `integration` | `composer test-unit` / `composer test-integration` (integration uses paratest) |
 | `compiler` | `composer test-compiler`: PHP unit and integration suites |
 | `core` | `composer test-core`: Phel workers; `composer test-core:serial` runs serially |
-| `quality` | `composer test-quality`: formatter dry run, Psalm, PHPStan, Rector and config validation |
+| `quality` | `composer test-quality`: formatter dry run, Psalm, PHPStan, Rector, config validation and a warning when the pre-commit hook is missing or dead |
 | `all` | `COMPOSER_PROCESS_TIMEOUT=0 composer test`: quality, compiler and core, matching CI |
 | Formatting fixes | `composer fix`: Rector then CS Fixer; prefer explicit changed paths when isolating a change |
 | `bench` | `composer phpbench`; select affected subjects and follow `.agnostic-ai/skills/benchmark/SKILL.md` |

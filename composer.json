@@ -136,9 +136,11 @@
             "@psalm",
             "@phpstan",
             "@rector",
-            "@validate-config"
+            "@validate-config",
+            "@check-hooks"
         ],
         "validate-config": "./bin/phel validate:config",
+        "check-hooks": "./tools/git-hooks/check.sh",
         "create-pr": "./tools/create-pr"
     }
 }
