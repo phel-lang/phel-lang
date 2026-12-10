@@ -5,34 +5,16 @@ declare(strict_types=1);
 namespace Phel\Lang\Collections\SortedMap;
 
 use Closure;
-use DateTimeInterface;
 use InvalidArgumentException;
-use Phel\Lang\BigDecimal;
-use Phel\Lang\BigInt;
-use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
-use Phel\Lang\Collections\HashSet\TransientHashSetInterface;
-use Phel\Lang\Collections\Map\PersistentMapInterface;
-use Phel\Lang\Collections\Map\TransientMapInterface;
-use Phel\Lang\Collections\SequentialEquality;
-use Phel\Lang\Collections\Vector\TransientVectorInterface;
-use Phel\Lang\Equalizer;
-use Phel\Lang\IteratorUnwrapper;
+use Phel\Lang\Comparison;
 use Phel\Lang\Keyword;
 use Phel\Lang\NumericOperations;
-use Phel\Lang\PhelType;
-use Phel\Lang\Ratio;
-use Phel\Lang\Symbol;
-use Phel\Lang\UUID;
-use Traversable;
 
 use function count;
-use function get_debug_type;
-use function is_bool;
 use function is_float;
 use function is_int;
 use function is_nan;
 use function is_string;
-use function sprintf;
 use function strcmp;
 
 /**
@@ -46,16 +28,11 @@ final class SortedArrayHelper
     /** @var (Closure(mixed, mixed): int)|null */
     private static ?Closure $defaultComparator = null;
 
-    private static ?Equalizer $equalizer = null;
-
     /**
-     * Default comparator, the order of `compare` (#4125): `nil` first, then two
-     * keys of the same kind by value: numbers exactly, NaN last, strings by
-     * bytes, keywords and symbols by namespace then name, UUIDs by their string,
-     * and equal maps, sets or other values as 0 (#4148). Two sequential
-     * collections compare by their elements, after any other kind (#4111).
-     * Any other pair throws `InvalidArgumentException` instead of merging the
-     * two keys.
+     * Default comparator: the order of `compare`, owned by {@see Comparison},
+     * except that a sequential key sorts after any other kind (#4111). A pair
+     * without an order throws `InvalidArgumentException` instead of merging
+     * the two keys. Only the fast paths for the common key types live here.
      */
     public static function defaultCompare(mixed $a, mixed $b): int
     {
@@ -87,11 +64,9 @@ final class SortedArrayHelper
             }
         } elseif ($a instanceof Keyword && $b instanceof Keyword) {
             return $a->compareTo($b);
-        } elseif ($a instanceof Symbol && $b instanceof Symbol) {
-            return self::compareSymbols($a, $b);
         }
 
-        return self::compareKinds($a, $b);
+        return Comparison::compareSequentialLast($a, $b);
     }
 
     /**
@@ -196,180 +171,5 @@ final class SortedArrayHelper
         } catch (InvalidArgumentException $invalidArgumentException) {
             return $naturalOrder ? -1 : throw $invalidArgumentException;
         }
-    }
-
-    /**
-     * Element by element, a shorter prefix first. A loop over the elements and
-     * recursion only into nested collections, so a long list cannot overflow
-     * the stack.
-     *
-     * @param Traversable<mixed> $a
-     * @param Traversable<mixed> $b
-     */
-    private static function compareSequential(Traversable $a, Traversable $b): int
-    {
-        $left = IteratorUnwrapper::unwrap($a);
-        $right = IteratorUnwrapper::unwrap($b);
-        $left->rewind();
-        $right->rewind();
-
-        while (true) {
-            $leftValid = $left->valid();
-            $rightValid = $right->valid();
-            if (!$leftValid || !$rightValid) {
-                return $leftValid <=> $rightValid;
-            }
-
-            $cmp = self::defaultCompare($left->current(), $right->current());
-            if ($cmp !== 0) {
-                return $cmp;
-            }
-
-            $left->next();
-            $right->next();
-        }
-    }
-
-    /**
-     * On two objects `<=>` compares private fields such as a hash cache, and
-     * against a scalar it casts or prints the object, so a list or vector would
-     * order by its internal state. Null when neither side is sequential.
-     */
-    private static function sequentialOrder(mixed $a, mixed $b): ?int
-    {
-        $aIsSequential = SequentialEquality::isSequential($a);
-        $bIsSequential = SequentialEquality::isSequential($b);
-        if ($aIsSequential && $bIsSequential) {
-            return $a === $b ? 0 : self::compareSequential($a, $b);
-        }
-
-        if ($aIsSequential || $bIsSequential) {
-            return $aIsSequential ? 1 : -1;
-        }
-
-        return null;
-    }
-
-    /**
-     * Every pair the fast paths of {@see self::defaultCompare()} leave: two
-     * strings, two keywords or two symbols never get here.
-     */
-    private static function compareKinds(mixed $a, mixed $b): int
-    {
-        if ($a === null) {
-            return $b === null ? 0 : -1;
-        }
-
-        if ($b === null) {
-            return 1;
-        }
-
-        $order = self::sequentialOrder($a, $b);
-        if ($order !== null) {
-            return $order;
-        }
-
-        $kind = self::kindOf($a);
-        if ($kind !== self::kindOf($b)) {
-            throw self::incomparable($kind, self::kindOf($b));
-        }
-
-        if ($kind === 'number') {
-            return NumericOperations::compareExact($a, $b);
-        }
-
-        if ($a instanceof UUID && $b instanceof UUID) {
-            return strcmp($a->value(), $b->value()) <=> 0;
-        }
-
-        if ($a instanceof PersistentMapInterface || $a instanceof PersistentHashSetInterface) {
-            return $a->equals($b) ? 0 : throw self::incomparable($kind, $kind);
-        }
-
-        if ($kind === 'transient') {
-            throw new InvalidArgumentException(sprintf(
-                'Cannot compare %s with %s: transient collections are not comparable',
-                get_debug_type($a),
-                get_debug_type($b),
-            ));
-        }
-
-        if ($kind === 'bool') {
-            return $a <=> $b;
-        }
-
-        return self::compareOther($a, $b);
-    }
-
-    /**
-     * Values of no Phel kind (atoms, fns, vars, PHP objects and arrays) compare
-     * 0 when `=` and have no order otherwise, except two dates, which keep PHP's
-     * (#4148).
-     */
-    private static function compareOther(mixed $a, mixed $b): int
-    {
-        if ($a instanceof DateTimeInterface && $b instanceof DateTimeInterface) {
-            return $a <=> $b;
-        }
-
-        if ((self::$equalizer ??= new Equalizer())->equals($a, $b)) {
-            return 0;
-        }
-
-        throw new InvalidArgumentException(sprintf(
-            'Cannot compare :%s with :%s',
-            PhelType::nameOf($a),
-            PhelType::nameOf($b),
-        ));
-    }
-
-    /**
-     * The order of {@see Keyword::compareTo()}: a symbol without a namespace
-     * first, then by namespace, then by name.
-     */
-    private static function compareSymbols(Symbol $a, Symbol $b): int
-    {
-        $namespaceA = $a->getNamespace();
-        $namespaceB = $b->getNamespace();
-        if ($namespaceA !== $namespaceB) {
-            if ($namespaceA === null) {
-                return -1;
-            }
-
-            if ($namespaceB === null) {
-                return 1;
-            }
-
-            return strcmp($namespaceA, $namespaceB) <=> 0;
-        }
-
-        return strcmp($a->getName(), $b->getName()) <=> 0;
-    }
-
-    /**
-     * The kinds of `compare`: values of two different kinds have no order.
-     * `nil` and sequential collections are handled before this.
-     */
-    private static function kindOf(mixed $value): string
-    {
-        return match (true) {
-            is_bool($value) => 'bool',
-            is_int($value), is_float($value), $value instanceof BigInt, $value instanceof Ratio, $value instanceof BigDecimal => 'number',
-            is_string($value) => 'string',
-            $value instanceof Keyword => 'keyword',
-            $value instanceof Symbol => 'symbol',
-            $value instanceof PersistentMapInterface => 'map',
-            $value instanceof PersistentHashSetInterface => 'set',
-            $value instanceof UUID => 'uuid',
-            $value instanceof TransientVectorInterface,
-            $value instanceof TransientMapInterface,
-            $value instanceof TransientHashSetInterface => 'transient',
-            default => 'other',
-        };
-    }
-
-    private static function incomparable(string $kindA, string $kindB): InvalidArgumentException
-    {
-        return new InvalidArgumentException(sprintf('Cannot compare :%s with :%s', $kindA, $kindB));
     }
 }

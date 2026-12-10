@@ -990,6 +990,9 @@ interface Phel\Lang\Collections\Vector\TransientVectorInterface implements Array
   public function pop(): Phel\Lang\Collections\Vector\TransientVectorInterface
   public function update(int $i, mixed $value): Phel\Lang\Collections\Vector\TransientVectorInterface
 
+final class Phel\Lang\Comparison
+  public static function compare(mixed $a, mixed $b): int
+
 interface Phel\Lang\ConcatInterface
   public function concat($xs)
 

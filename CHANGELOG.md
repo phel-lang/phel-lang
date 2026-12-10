@@ -82,7 +82,7 @@ Compiler:
 
 Runtime:
 
-- PHP API for the order of `compare`: `Phel\Lang\NumericOperations::compareExact()` compares two numbers by exact value and `Phel\Lang\Keyword::compareTo()` orders two keywords. `Phel\Lang\NumericCoercion::toExactRational()` lifts a number, a float included, to the rational it holds exactly. (#4125)
+- PHP API for the order of `compare`: the new public class `Phel\Lang\Comparison` gives it for any two values with `Comparison::compare()`. `Phel\Lang\NumericOperations::compareExact()` compares two numbers by exact value and `Phel\Lang\Keyword::compareTo()` orders two keywords. `Phel\Lang\NumericCoercion::toExactRational()` lifts a number, a float included, to the rational it holds exactly. (#4125 #4151)
 - `qualified-ident?`, `boolean-array`, `byte-array`, `char-array`, `ns-name` and `the-ns`, as in Clojure. A char array holds one-character strings. A namespace is its name as a string, so `(ns-name (find-ns "phel.core"))` is the symbol `phel.core`, and `the-ns` throws `InvalidArgumentException` for a name that is not loaded. (#3960 #3986)
 
 Tooling:

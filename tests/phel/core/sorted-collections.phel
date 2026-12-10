@@ -336,3 +336,40 @@
           (neg? c)    (is (= [x y] (vec (sorted-set y x))) (str (pr-str x) " before " (pr-str y)))
           (pos? c)    (is (= [y x] (vec (sorted-set x y))) (str (pr-str y) " before " (pr-str x)))
           :else       (is (= 1 (count (sorted-set x y))) (str (pr-str x) " and " (pr-str y) " are one key")))))))
+
+;; Where the natural order and `compare` differ on purpose: a vector, list or
+;; seq against another kind, at any depth, and the same instance as a key.
+
+(deftest test-compare-refuses-a-nested-sequential-against-another-kind
+  (is (thrown-with-msg? InvalidArgumentException "Cannot compare :sequential with :number"
+                        (compare [[1] 2] [3 [4]])))
+  (is (thrown-with-msg? InvalidArgumentException "Cannot compare :number with :sequential"
+                        (compare [3 [4]] [[1] 2])))
+  (is (thrown-with-msg? InvalidArgumentException "Cannot compare :sequential with :keyword"
+                        (compare '(1 (2)) [1 :a]))))
+
+(deftest test-a-sorted-set-orders-a-nested-sequential-after-another-kind
+  (is (= [[3 [4]] [[1] 2]] (vec (sorted-set [[1] 2] [3 [4]]))))
+  (is (= [[1 :a] '(1 (2))] (vec (sorted-set '(1 (2)) [1 :a])))))
+
+(deftest test-compare-walks-the-same-vector-twice
+  (let [v [(transient [])]]
+    (is (thrown? InvalidArgumentException (compare v v))
+        "the transient element is compared with itself and refused")))
+
+(deftest test-a-sorted-set-holds-the-same-vector-once-without-walking-it
+  (let [v [(transient [])]]
+    (is (= 1 (count (conj (sorted-set v) v))))))
+
+(deftest test-compare-and-the-natural-order-agree-inside-sequences
+  (doseq [[x y] [[[1 "a" :k] [1 "a" :l]]
+                 [[1 2] [1 2 3]]
+                 ['(1 2) [1 3]]
+                 [[nil 1] [0 1]]
+                 [[[1 2] [3]] [[1 2] [4]]]
+                 [[1.5 1/3] [1.5 0.5M]]
+                 [(map inc [1 2]) [2 4]]]]
+    (let [c (compare x y)]
+      (is (= c (- (compare y x))) (str (pr-str x) " and " (pr-str y) " are antisymmetric"))
+      (is (= (if (neg? c) [x y] [y x]) (vec (sorted-set x y)))
+          (str (pr-str x) " and " (pr-str y) " order alike")))))
