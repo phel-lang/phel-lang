@@ -16,6 +16,11 @@ The full gate is `composer test` → `test-all`: `test-quality` (cs-fixer, psalm
 phpstan, rector), `test-compiler` (unit + integration), `test-core`. It reuses the
 psalm/phpstan result caches; `composer test-all:fresh` clears them first.
 
+The gate, `test-commit`, `test-compiler` and `test-quality` go through
+`tools/run-stages.php`: every stage runs even after an earlier one fails, and a
+closing `Stages:` summary names each as passed or failed. The exit code is 1
+when any stage failed; the summary shows the code each stage returned.
+
 `test-core` wall-clock swings with the compiled-PHP cache: a cold first run after
 a checkout pays the full compile. That compile is most of the cost, and workers
 split it: cold, serial takes ~49 s and `--parallel=auto` ~9 s. So `test-core`
