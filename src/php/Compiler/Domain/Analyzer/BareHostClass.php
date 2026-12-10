@@ -77,7 +77,9 @@ final class BareHostClass
 
     public static function fromUseAlias(Symbol $alias, Symbol $form, NodeEnvironmentInterface $env): PhpClassNameNode|PhpVarNode
     {
-        $alias = $alias->copyLocationFrom($form);
+        // A copy: the alias target is shared by every use in the namespace, and
+        // the default aliases by every compile in the process.
+        $alias = (clone $alias)->copyLocationFrom($form);
         $target = ltrim($alias->getName(), '\\');
         if ($alias->getNamespace() === null && preg_match(self::ALL_CAPS, $target) === 1 && !PhpClassLike::exists($target)) {
             return new PhpVarNode($env, $alias->getName(), $form->getStartLocation());

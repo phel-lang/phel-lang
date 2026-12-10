@@ -61,6 +61,15 @@ Process-wide singleton in `Domain/Analyzer/Environment/GlobalEnvironmentRegistry
 - Build mode counts a redefinition only within one `compileString` (`GlobalEnvironment::enterCompileUnit()`), because builds recompile loaded namespaces. A name the registry already held is not claimed, so `declare` stays redefinable.
 - `phpClasses` maps, per namespace, each lowercased munged class a `defstruct*`, `defexception*`, `defenum*` or `definterface*` emits to its claiming name; a second name raises `DuplicateDefinitionException::forPhpClass`. Interactive mode keeps the check (the same name may reclaim); analysis mode (lint, `phel analyze`, LSP) skips it. Every `ns` form clears its namespace; `snapshot()`/`restore()` carry it so a failed nREPL eval rolls back its claim.
 
+## Static state
+
+`CompilerStaticStateTest` lists every static property of the module with its kind; a new one fails until it is listed. Prefer an instance field wired through the Factory. The kinds:
+
+- shared instance: a stateless object kept to spare an allocation (the five warners in `Analyzer/Environment`). It must stay without fields.
+- memo: worked out once from inputs a running process does not change (`BundledSymbolIndex`, `DefaultLangAliasesRegistrar`, `FixedAritySlots`, `PhelCoreCall`, path normalization in `DeprecationWarnings`). A memo of objects is shared: copy before changing one, as `BareHostClass::fromUseAlias` does before stamping a location on an alias symbol.
+- scope: a depth or stack restored in a `finally` (`ReferCheckScope`, `TypeTagGuard`, the mute and recording frames of `DeprecationWarnings`).
+- resettable: process-wide state with a public static reset (`DeprecationWarnings::reset`, `CompilerWarnings::reset`, `ErrorNotice::reset`, `RequireEvaluator::clearCache`, `GlobalEnvironmentSingleton::reset`, `DebugLineTap::disable`). `PerTestCompilerStateExtension` runs the first three before every PHPUnit test. The global environment is not reset between tests: a test that needs a clean one calls `GlobalEnvironmentSingleton::initializeNew()` in `setUp`. `RequireEvaluator`'s cache returns the stored value for code it has already evaluated, without running it again (#4171).
+
 ## Namespace encoding
 
 The analyzer works in dot form (`Munge::encodeRegistryKey`); emission of PHP namespaces and class FQNs goes through `Munge::encodePhpNs`.

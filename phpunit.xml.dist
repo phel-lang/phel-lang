@@ -30,6 +30,7 @@
     </php>
     <extensions>
         <bootstrap class="PhelTest\Support\PerTestGacelaCacheExtension"/>
+        <bootstrap class="PhelTest\Support\PerTestCompilerStateExtension"/>
     </extensions>
     <testsuites>
         <testsuite name="integration">
