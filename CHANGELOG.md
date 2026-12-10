@@ -52,6 +52,8 @@ Runtime:
 - **BREAKING**: `phel.http-client` accepts only `http` and `https` URLs, rejects invalid headers and throws after 20 redirects. A cross-origin redirect keeps only content-negotiation headers, so credentials such as `x-api-key` no longer follow it. (#3531 #3687)
 - **BREAKING**: `phel.json/encode` keeps keyword and symbol namespaces and throws `JsonException` when two keys encode to the same JSON key. `encode` and `decode` throw `JsonException` with PHP's message on any PHP error, such as `NAN`, invalid UTF-8, malformed JSON or too deep nesting, where they returned `false` or nil and `phel.http/json-response` sent a `200` with an empty body. Wrap the call in `try` where bad input is expected. (#3855 #3856)
 - **BREAKING**: Keywords carry no metadata, as in Clojure: `with-meta` and `vary-meta` on a keyword throw `InvalidArgumentException` naming it, and `^:a :k` in source is a reader error. `(meta :k)` stays nil. Keep the metadata on the map or symbol that holds the keyword. (#3998)
+- **BREAKING**: `sorted-map` and `sorted-set` order keys as `compare` does and throw `InvalidArgumentException` for two keys of different kinds instead of dropping one: `(sorted-set :a 1)` throws `Cannot compare :keyword with :number`, and so do a keyword and a symbol, a boolean and a number, or two unequal maps. `nil` sorts first, and a keyword or symbol without a namespace sorts before one with a namespace, so `(sorted-set :b :a/z)` is `#{:b :a/z}`. `get`, `contains?`, `dissoc` and `=` with a key of another kind find nothing. Pass your own comparator to `sorted-set-by` or `sorted-map-by` to mix kinds. (#4125)
+- **BREAKING**: `compare`, `sort` and sorted collections compare numbers by exact value. A `BigDecimal` compares with any number, a float never rounds the other side, so `(compare 9007199254740993 9007199254740992.0)` is `1`, and NaN equals itself and sorts after every other number. `<`, `>` and `==` are unchanged. (#4125)
 
 Tooling:
 
@@ -78,6 +80,7 @@ Compiler:
 
 Runtime:
 
+- PHP API for the order of `compare`: `Phel\Lang\NumericOperations::compareExact()` compares two numbers by exact value and `Phel\Lang\Keyword::compareTo()` orders two keywords. `Phel\Lang\NumericCoercion::toExactRational()` lifts a number, a float included, to the rational it holds exactly, and `Phel\Lang\Collections\SortedMap\SortedArrayHelper::lookup()` searches a sorted array without throwing for a key of another kind. (#4125)
 - `qualified-ident?`, `boolean-array`, `byte-array`, `char-array`, `ns-name` and `the-ns`, as in Clojure. A char array holds one-character strings. A namespace is its name as a string, so `(ns-name (find-ns "phel.core"))` is the symbol `phel.core`, and `the-ns` throws `InvalidArgumentException` for a name that is not loaded. (#3960 #3986)
 
 Tooling:
