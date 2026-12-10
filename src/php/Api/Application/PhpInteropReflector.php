@@ -8,44 +8,20 @@ use Phel\Api\Transfer\PhpInteropClass;
 use Phel\Api\Transfer\PhpInteropSignature;
 use Phel\Api\Transfer\PhpInteropType;
 use Phel\Shared\Api\Completion;
-use phpDocumentor\Reflection\Fqsen;
-use phpDocumentor\Reflection\TypeResolver;
-use phpDocumentor\Reflection\Types\ContextFactory;
-use phpDocumentor\Reflection\Types\Object_;
-use phpDocumentor\Reflection\Types\Parent_;
-use phpDocumentor\Reflection\Types\Self_;
-use phpDocumentor\Reflection\Types\Static_;
-use phpDocumentor\Reflection\Types\This;
-use PHPStan\PhpDocParser\Ast\PhpDoc\ReturnTagValueNode;
-use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
-use PHPStan\PhpDocParser\Ast\Type\ThisTypeNode;
-use PHPStan\PhpDocParser\Lexer\Lexer;
-use PHPStan\PhpDocParser\Parser\ConstExprParser;
-use PHPStan\PhpDocParser\Parser\PhpDocParser;
-use PHPStan\PhpDocParser\Parser\TokenIterator;
-use PHPStan\PhpDocParser\Parser\TypeParser;
-use PHPStan\PhpDocParser\ParserConfig;
 use ReflectionClass;
 use ReflectionException;
 use ReflectionFunction;
-use ReflectionIntersectionType;
 use ReflectionMethod;
-use ReflectionNamedType;
 use ReflectionProperty;
-use ReflectionType;
-use ReflectionUnionType;
 use Throwable;
 
 use function array_key_exists;
 use function array_keys;
-use function class_exists;
-use function count;
 use function function_exists;
 use function get_declared_classes;
 use function get_defined_functions;
 use function getcwd;
 use function implode;
-use function in_array;
 use function interface_exists;
 use function is_array;
 use function is_file;
@@ -70,10 +46,13 @@ final class PhpInteropReflector
 
     private readonly PhpReflectionRenderer $renderer;
 
+    private readonly PhpMethodReturnTypeResolver $returnTypes;
+
     public function __construct(
         private readonly ?string $projectRoot = null,
     ) {
         $this->renderer = new PhpReflectionRenderer();
+        $this->returnTypes = new PhpMethodReturnTypeResolver();
     }
 
     /**
@@ -88,7 +67,7 @@ final class PhpInteropReflector
             return $this->compositeMembers($class, $prefix);
         }
 
-        $reflection = $this->reflect($class);
+        $reflection = PhpClassReflection::find($class);
         if (!$reflection instanceof ReflectionClass) {
             return [];
         }
@@ -138,7 +117,7 @@ final class PhpInteropReflector
      */
     public function staticMembers(string $class, string $prefix = ''): array
     {
-        $reflection = $this->reflect($class);
+        $reflection = PhpClassReflection::find($class);
         if (!$reflection instanceof ReflectionClass) {
             return [];
         }
@@ -310,7 +289,7 @@ final class PhpInteropReflector
         foreach ($this->objectAlternatives($class) as $classes) {
             foreach ($classes as $name) {
                 try {
-                    $reflection = $this->reflect($name);
+                    $reflection = PhpClassReflection::find($name);
                     if (!$reflection instanceof ReflectionClass || !$reflection->hasMethod($method)) {
                         continue;
                     }
@@ -338,7 +317,7 @@ final class PhpInteropReflector
      */
     public function classExists(string $class): bool
     {
-        return $this->reflect($class) instanceof ReflectionClass;
+        return PhpClassReflection::find($class) instanceof ReflectionClass;
     }
 
     /**
@@ -347,7 +326,7 @@ final class PhpInteropReflector
      */
     public function isInstantiable(string $class): bool
     {
-        $reflection = $this->reflect($class);
+        $reflection = PhpClassReflection::find($class);
 
         return $reflection instanceof ReflectionClass && $reflection->isInstantiable();
     }
@@ -358,43 +337,7 @@ final class PhpInteropReflector
             return '';
         }
 
-        $result = PhpInteropType::fromName('');
-        foreach ($this->objectAlternatives($class) as $classes) {
-            $alternative = null;
-            foreach ($classes as $name) {
-                $reflection = $this->reflect($name);
-                if (!$reflection instanceof ReflectionClass || !$reflection->hasMethod($method)) {
-                    continue;
-                }
-
-                $reflectedMethod = $reflection->getMethod($method);
-                if ($this->isComposite($class) && (!$reflectedMethod->isPublic() || $reflectedMethod->isStatic())) {
-                    continue;
-                }
-
-                $native = $reflectedMethod->getReturnType() ?? $reflectedMethod->getTentativeReturnType();
-                $type = $native instanceof ReflectionType
-                    ? $this->nativeReturnType($native, $reflection)
-                    : PhpInteropType::fromName($this->phpDocReturnClass($reflectedMethod, $reflection));
-                if ($type->alternatives === []) {
-                    return '';
-                }
-
-                $alternative = $alternative instanceof PhpInteropType ? $alternative->intersect($type) : $type;
-            }
-
-            if ($alternative instanceof PhpInteropType) {
-                $result = $result->union($alternative);
-            }
-        }
-
-        foreach ($result->objectAlternatives() as $classes) {
-            if (array_any($classes, $this->classExists(...))) {
-                return $result->name();
-            }
-        }
-
-        return '';
+        return $this->returnTypes->resolve($class, $method, $this->isComposite($class));
     }
 
     /**
@@ -462,7 +405,7 @@ final class PhpInteropReflector
             return $method;
         }
 
-        $reflection = $this->reflect($class);
+        $reflection = PhpClassReflection::find($class);
         if (!$reflection instanceof ReflectionClass) {
             return null;
         }
@@ -498,7 +441,7 @@ final class PhpInteropReflector
      */
     public function classInfo(string $class): ?PhpInteropClass
     {
-        $reflection = $this->reflect($class);
+        $reflection = PhpClassReflection::find($class);
         if (!$reflection instanceof ReflectionClass) {
             return null;
         }
@@ -517,7 +460,7 @@ final class PhpInteropReflector
 
     private function instancePropertyInfo(string $class, string $member): ?PhpInteropSignature
     {
-        $reflection = $this->reflect($class);
+        $reflection = PhpClassReflection::find($class);
         if (!$reflection instanceof ReflectionClass || !$reflection->hasProperty($member)) {
             return null;
         }
@@ -531,46 +474,6 @@ final class PhpInteropReflector
         $label = ($type === '' ? '' : $type . ' ') . '$' . $property->getName();
 
         return new PhpInteropSignature($label, [], $this->renderer->cleanDoc($property->getDocComment()));
-    }
-
-    /**
-     * @param ReflectionClass<object> $receiver
-     */
-    private function phpDocReturnClass(ReflectionMethod $method, ReflectionClass $receiver): string
-    {
-        $comment = $method->getDocComment();
-        if ($comment === false) {
-            return '';
-        }
-
-        try {
-            $context = new ContextFactory()->createFromReflector($method);
-            $config = new ParserConfig([]);
-            $constants = new ConstExprParser($config);
-            $parser = new PhpDocParser($config, new TypeParser($config, $constants), $constants);
-            $returns = $parser->parse(new TokenIterator(new Lexer($config)->tokenize($comment)))->getTagsByName('@return');
-            if (count($returns) !== 1) {
-                return '';
-            }
-
-            $return = array_first($returns)->value;
-            if (!$return instanceof ReturnTagValueNode || (!$return->type instanceof IdentifierTypeNode && !$return->type instanceof ThisTypeNode)) {
-                return '';
-            }
-
-            $type = new TypeResolver()->resolve((string) $return->type, $context);
-            if ($type instanceof Self_ || $type instanceof Static_ || $type instanceof This || $type instanceof Parent_) {
-                return $this->namedReturnClass((string) $type, $receiver);
-            }
-
-            if ($type instanceof Object_ && $type::class === Object_::class && $type->getFqsen() instanceof Fqsen) {
-                return $this->namedReturnClass((string) $type->getFqsen(), $method->getDeclaringClass());
-            }
-        } catch (Throwable) {
-            return '';
-        }
-
-        return '';
     }
 
     /**
@@ -595,54 +498,6 @@ final class PhpInteropReflector
         $label = ($type === '' ? '' : $type . ' ') . '$' . $property->getName();
 
         return new PhpInteropSignature($label, [], $this->renderer->cleanDoc($property->getDocComment()));
-    }
-
-    /**
-     * @param ReflectionClass<object> $declaring
-     */
-    private function nativeReturnType(ReflectionType $type, ReflectionClass $declaring): PhpInteropType
-    {
-        if ($type instanceof ReflectionNamedType) {
-            $name = $this->namedReturnClass($type->getName(), $declaring);
-            $result = PhpInteropType::fromName($name === '' ? $type->getName() : $name);
-
-            return $type->allowsNull() && $type->getName() !== 'null'
-                ? $result->union(PhpInteropType::fromName('null'))
-                : $result;
-        }
-
-        $result = null;
-        if ($type instanceof ReflectionUnionType || $type instanceof ReflectionIntersectionType) {
-            foreach ($type->getTypes() as $member) {
-                $next = $this->nativeReturnType($member, $declaring);
-                if (!$result instanceof PhpInteropType) {
-                    $result = $next;
-                    continue;
-                }
-
-                $result = $type instanceof ReflectionUnionType ? $result->union($next) : $result->intersect($next);
-            }
-        }
-
-        return $result ?? PhpInteropType::fromName('');
-    }
-
-    /**
-     * @param ReflectionClass<object> $declaring
-     */
-    private function namedReturnClass(string $name, ReflectionClass $declaring): string
-    {
-        if (in_array($name, ['self', 'static', '$this'], true)) {
-            return $declaring->getName();
-        }
-
-        if ($name === 'parent') {
-            $parent = $declaring->getParentClass();
-
-            return $parent === false ? '' : $parent->getName();
-        }
-
-        return $this->reflect($name) instanceof ReflectionClass ? ltrim($name, '\\') : '';
     }
 
     private function isComposite(string $class): bool
@@ -744,23 +599,6 @@ final class PhpInteropReflector
             $this->renderer->parameterLabels($method->getParameters()),
             $this->renderer->cleanDoc($method->getDocComment()),
         );
-    }
-
-    /**
-     * @return ReflectionClass<object>|null
-     */
-    private function reflect(string $class): ?ReflectionClass
-    {
-        $name = ltrim($class, '\\');
-        try {
-            if ($name === '' || (!class_exists($name) && !interface_exists($name))) {
-                return null;
-            }
-
-            return new ReflectionClass($name);
-        } catch (Throwable) {
-            return null;
-        }
     }
 
     private function matches(string $candidate, string $prefix): bool
