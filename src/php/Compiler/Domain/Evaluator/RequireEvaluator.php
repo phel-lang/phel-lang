@@ -17,39 +17,18 @@ use function sprintf;
 /**
  * @internal
  */
-final class RequireEvaluator implements EvaluatorInterface
+final readonly class RequireEvaluator implements EvaluatorInterface
 {
     private const string TEMP_PREFIX = '__phel';
 
     private const string FILE_EXTENSION = '.php';
 
-    /**
-     * Process-local cache for compiled code.
-     * Maps MD5 hash of PHP code to the evaluated result.
-     *
-     * @var array<string, mixed>
-     */
-    private static array $processCache = [];
-
     public function __construct(
-        private readonly FilesystemFacadeInterface $filesystemFacade,
+        private FilesystemFacadeInterface $filesystemFacade,
     ) {}
 
     /**
-     * Clears the process-local memory cache.
-     * Useful for testing or resetting state between evaluations.
-     */
-    public static function clearCache(): void
-    {
-        self::$processCache = [];
-    }
-
-    /**
-     * Evaluates the code and returns the evaluated value.
-     *
-     * Uses a two-layer caching strategy:
-     * 1. Process-local memory cache (fastest, no file I/O)
-     * 2. File cache with content verification (protects against TOCTTOU attacks)
+     * Reuses the verified PHP file and executes it for every call so top-level side effects run.
      *
      * @throws CompiledCodeIsMalformedException
      * @throws FileException
@@ -59,13 +38,7 @@ final class RequireEvaluator implements EvaluatorInterface
         $phpCode = $this->buildPhpCode($code);
         $hash = md5($phpCode);
 
-        // Layer 1: Check process-local memory cache
-        if (isset(self::$processCache[$hash])) {
-            return self::$processCache[$hash];
-        }
-
-        // Layer 2: File cache with content verification (TOCTTOU protection)
-        $filename = $this->buildFilename($phpCode);
+        $filename = $this->buildFilename($hash);
 
         try {
             // Verify file exists and content matches before requiring
@@ -73,12 +46,7 @@ final class RequireEvaluator implements EvaluatorInterface
                 $this->writeFile($filename, $phpCode);
             }
 
-            $result = require $filename;
-
-            // Cache result in process-local memory for subsequent calls
-            self::$processCache[$hash] = $result;
-
-            return $result;
+            return require $filename;
         } catch (ParseError $parseError) {
             // Parse errors indicate malformed generated PHP code
             throw CompiledCodeIsMalformedException::fromThrowable($parseError);
@@ -95,14 +63,14 @@ final class RequireEvaluator implements EvaluatorInterface
             : "<?php\n" . $code;
     }
 
-    private function buildFilename(string $phpCode): string
+    private function buildFilename(string $hash): string
     {
         return sprintf(
             '%s%s%s_%s%s',
             $this->filesystemFacade->getProcessTempDir(),
             DIRECTORY_SEPARATOR,
             self::TEMP_PREFIX,
-            md5($phpCode),
+            $hash,
             self::FILE_EXTENSION,
         );
     }
