@@ -36,8 +36,8 @@ use const JSON_THROW_ON_ERROR;
  * be scored killed, and a fresh worker must take the next mutant. The runner
  * is driven from a script so the worker can get a limit small enough to keep
  * this test cheap; `phel mutate` always uses `MutateConfig::WORKER_MEMORY_LIMIT`.
- * The script reports through a file, so nothing the project or the standard
- * library prints while loading can corrupt the result.
+ * The mutation driver reports through a file, so nothing the project or the
+ * standard library prints while loading can corrupt the result.
  */
 final class WorkerMemoryLimitTest extends TestCase
 {
@@ -49,6 +49,9 @@ final class WorkerMemoryLimitTest extends TestCase
     private string $projectDir;
 
     private string $repoRoot;
+
+    /** What the last mutation driver printed: the project's own output, never the result. */
+    private string $driverStdout = '';
 
     #[Override]
     protected function setUp(): void
@@ -87,6 +90,7 @@ final class WorkerMemoryLimitTest extends TestCase
         self::assertStringContainsString('Allowed memory size', (string) $runaway['detail']);
         self::assertSame('killed', $next['verdict'], (string) $next['detail']);
         self::assertStringNotContainsString('the worker died', (string) $next['detail'], 'the replacement worker must run the tests');
+        self::assertStringContainsString('printed while loading', $this->driverStdout, 'the project must print, or this no longer proves the result survives it');
     }
 
     public function test_a_worker_never_gets_more_than_the_ceiling_the_parent_was_started_with(): void
@@ -301,7 +305,10 @@ final class WorkerMemoryLimitTest extends TestCase
         $stderr = (string) @file_get_contents($stderrFile);
         self::assertSame(0, $exitCode, $text . "\n" . $stderr);
 
-        $results = json_decode((string) @file_get_contents($resultFile), true, 512, JSON_THROW_ON_ERROR);
+        self::assertFileExists($resultFile, $text . "\n" . $stderr);
+        $this->driverStdout = $text;
+
+        $results = json_decode((string) file_get_contents($resultFile), true, 512, JSON_THROW_ON_ERROR);
         self::assertIsArray($results, $text . "\n" . $stderr);
 
         return $results;

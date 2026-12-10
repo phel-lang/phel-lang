@@ -83,7 +83,7 @@ jobs:
       # A test must write only to a temp directory or an ignored path. CI is
       # the clean checkout where a leftover shows.
       - name: Check that the tests left the checkout clean
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           leftovers="$(git status --porcelain --untracked-files=all)"
           if [ -n "$leftovers" ]; then
@@ -122,7 +122,7 @@ jobs:
       # A test must write only to a temp directory or an ignored path. CI is
       # the clean checkout where a leftover shows.
       - name: Check that the tests left the checkout clean
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           leftovers="$(git status --porcelain --untracked-files=all)"
           if [ -n "$leftovers" ]; then
