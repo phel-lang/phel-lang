@@ -122,7 +122,7 @@ final readonly class LetSymbol implements SpecialFormAnalyzerInterface
             ]),
             $bodyEnv,
         );
-        $this->bindingTypeInferrer->graftLetConstructorTypes($bindings, $bodyExpr, $env->getBoundTo());
+        $this->bindingTypeInferrer->graftLetConstructorTypes($bindings, $bodyExpr);
 
         $node = new LetNode(
             $env,

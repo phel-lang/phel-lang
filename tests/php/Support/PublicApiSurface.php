@@ -13,6 +13,7 @@ use Phel\Lang\Collections\LazySeq\ChunkedSeq;
 use Phel\Lang\Collections\LazySeq\GeneratorReleaseAnchor;
 use Phel\Lang\Collections\LazySeq\LazySeq;
 use Phel\Lang\Collections\LazySeq\MemoizedThunk;
+use Phel\Lang\Collections\LazySeq\ReleaseQueueTrait;
 use Phel\Lang\Collections\LinkedList\PersistentList;
 use Phel\Lang\Collections\LinkedList\ReleaseAnchorList;
 use Phel\Lang\Collections\ReleaseErrors;
@@ -251,6 +252,7 @@ final readonly class PublicApiSurface
             ExternalProgram::class,
             SourceMappedErrorHandler::class,
             RegexDelimiter::class,
+            ReleaseQueueTrait::class,
             ReleaseAnchorList::class,
             ReleaseErrors::class,
             ArrayBlock::class,

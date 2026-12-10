@@ -41,19 +41,13 @@ final class FileSizeBudgetTest extends TestCase
      * @var array<string, array{int, string}>
      */
     private const array OVER_BUDGET = [
-        'src/php/Lang/Collections/LazySeq/LazySeq.php' => [1111, 'hot path: the release fast path stays inline (Lang module rule) and so do the generator thunks (measured, see the comment in fromGenerator); #4160 shares the release queue and stops there'],
-        'src/php/Api/Application/PhpInteropReflector.php' => [941, 'predates the budget; split tracked in #4161'],
+        'src/php/Lang/Collections/LazySeq/LazySeq.php' => [962, 'the release fast path and generator thunks stay inline to avoid calls per link; ReleaseQueueTrait shares the cold path'],
         'src/php/Config/PhelConfig.php' => [777, 'kept: one frozen public value object, where each of 23 options costs a constant, a getter, a documented wither and a wire key; a split only adds public traits'],
-        'src/php/Compiler/Domain/Analyzer/Environment/GlobalEnvironment.php' => [774, 'predates the budget; split tracked in #4162'],
-        'src/php/Compiler/Domain/Analyzer/TypeAnalyzer/SpecialForm/BindingTypeInferrer.php' => [766, 'predates the budget; split tracked in #4163'],
         'src/php/Compiler/Domain/Analyzer/TypeAnalyzer/Simplification/CallInliner.php' => [728, 'predates the budget (#4153)'],
-        'src/php/Run/Infrastructure/Command/TestCommand.php' => [718, 'predates the budget; split tracked in #4164'],
         'src/php/Compiler/Domain/Analyzer/TypeAnalyzer/SpecialForm/NsSymbol.php' => [700, 'predates the budget (#4153)'],
         'src/php/Run/Domain/Agent/TomlMcpConfigEditor.php' => [663, 'predates the budget (#4153)'],
-        'src/php/Compiler/Domain/Analyzer/TypeAnalyzer/SpecialForm/InvokeSymbol.php' => [631, 'predates the budget (#4153)'],
+        'src/php/Compiler/Domain/Analyzer/TypeAnalyzer/SpecialForm/InvokeSymbol.php' => [630, 'predates the budget (#4153)'],
         'src/php/Lang/NumericOperations.php' => [609, 'predates the budget (#4153)'],
-        'tests/php/Unit/Compiler/Analyzer/SpecialForm/NsSymbolTest.php' => [1747, 'predates the budget; split tracked in #4165'],
-        'tests/php/Integration/Compiler/Reader/ReaderTest.php' => [1630, 'predates the budget; split tracked in #4166'],
         'tests/php/Benchmark/Phel/CoreSeqBench.php' => [1143, 'predates the budget (#4153)'],
         'tests/php/Integration/Nrepl/NreplServerTest.php' => [1039, 'predates the budget (#4153)'],
         'tests/php/Unit/Build/Application/FileEvaluatorTest.php' => [1019, 'predates the budget (#4153)'],
