@@ -16,6 +16,7 @@ Artifact-producing scripts (PHAR builder) live in [`build/`](../build/).
 | [`agent-eval.sh`](agent-eval.sh) | Run a coding agent on a scenario in an empty project, with or without the Phel skill, grade the result and print one JSON line. See [`docs/agent-metrics.md`](../docs/agent-metrics.md). | [`agent-eval-test.sh`](agent-eval-test.sh) |
 | [`agent-eval-lib.sh`](agent-eval-lib.sh) | Helpers for `agent-eval.sh` and its graders (composer.json, process-group timeout, result JSON). | - |
 | `agent-eval/scenarios/` | One folder per scenario: `prompt.md`, `grade.sh`, and the fixtures the tests use. | - |
+| [`run-stages.php`](run-stages.php) | Runs the Composer scripts it is given in order, keeps going after a failure and prints a summary. Behind `composer test`, `test-commit`, `test-compiler` and `test-quality`. | [`run-stages-test.sh`](run-stages-test.sh) |
 | `bashunit` | Vendored bashunit runner used by both `*-test.sh` files. | — |
 | `create-pr` | Helper for opening PRs from a branch. | — |
 | `git-hooks/` | Project git hooks installable into `.git/hooks/`. | — |
