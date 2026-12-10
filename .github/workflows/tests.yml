@@ -80,6 +80,18 @@ jobs:
       - name: Run integration tests to the compiler itself
         run: composer run-script test-integration
 
+      # A test must write only to a temp directory or an ignored path. CI is
+      # the clean checkout where a leftover shows.
+      - name: Check that the tests left the checkout clean
+        if: always()
+        run: |
+          leftovers="$(git status --porcelain --untracked-files=all)"
+          if [ -n "$leftovers" ]; then
+            echo "::error::The tests changed or added files in the checkout"
+            echo "$leftovers"
+            exit 1
+          fi
+
   core-tests:
     name: Core tests on PHP ${{ matrix.php }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -106,6 +118,18 @@ jobs:
       - name: Check closure references with OPcache enabled
         if: matrix.os == 'ubuntu-latest'
         run: php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 ./bin/phel test tests/phel/core/update-literal-fn.phel
+
+      # A test must write only to a temp directory or an ignored path. CI is
+      # the clean checkout where a leftover shows.
+      - name: Check that the tests left the checkout clean
+        if: always()
+        run: |
+          leftovers="$(git status --porcelain --untracked-files=all)"
+          if [ -n "$leftovers" ]; then
+            echo "::error::The tests changed or added files in the checkout"
+            echo "$leftovers"
+            exit 1
+          fi
 
   # `optimizationLevel` defaults to 0, so without this job nothing in CI ever
   # runs `CallInliner` or `TailCallRewriter`. That is how -O2 came to fail five

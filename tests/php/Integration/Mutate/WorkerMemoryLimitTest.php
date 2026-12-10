@@ -36,6 +36,8 @@ use const JSON_THROW_ON_ERROR;
  * be scored killed, and a fresh worker must take the next mutant. The runner
  * is driven from a script so the worker can get a limit small enough to keep
  * this test cheap; `phel mutate` always uses `MutateConfig::WORKER_MEMORY_LIMIT`.
+ * The script reports through a file, so nothing the project or the standard
+ * library prints while loading can corrupt the result.
  */
 final class WorkerMemoryLimitTest extends TestCase
 {
@@ -249,7 +251,7 @@ final class WorkerMemoryLimitTest extends TestCase
         use Phel\Mutate\MutateFacade;
         use Phel\Mutate\MutateFactory;
 
-        [, $phelBinary, $memoryLimit, $timeoutFactor] = $argv;
+        [, $phelBinary, $memoryLimit, $timeoutFactor, $resultFile] = $argv;
         \Phel\Shared\OptimizationLevel::pin(0);
         \Phel::bootstrap(getcwd());
 
@@ -266,26 +268,32 @@ final class WorkerMemoryLimitTest extends TestCase
 
         $runner = new MutationRunner(static fn(): MutantWorker => MutantWorker::spawn($command), $plan->loadOrder, $plan->testNamespaces, (float) $timeoutFactor);
 
+        // The result goes to a file: stdout also carries whatever the
+        // project prints while it loads.
         try {
-            echo json_encode(array_map(static fn(MutantResult $r): array => [
+            $result = array_map(static fn(MutantResult $r): array => [
                 'description' => $r->mutant->description,
                 'verdict' => $r->verdict->value,
                 'detail' => $r->detail,
-            ], $runner->run($mutants)->results), JSON_THROW_ON_ERROR);
+            ], $runner->run($mutants)->results);
         } catch (WorkerFailedException $e) {
-            echo json_encode(['error' => $e->getMessage()], JSON_THROW_ON_ERROR);
+            $result = ['error' => $e->getMessage()];
         }
+
+        file_put_contents($resultFile, json_encode($result, JSON_THROW_ON_ERROR));
         SCRIPT);
 
         $stderrFile = $this->projectDir . '/stderr.txt';
+        $resultFile = $this->projectDir . '/result.json';
         $cmd = sprintf(
-            'cd %s && php%s %s %s %s %d 2>%s',
+            'cd %s && php%s %s %s %s %d %s 2>%s',
             escapeshellarg($this->projectDir),
             implode('', array_map(static fn(string $ini): string => ' -d ' . escapeshellarg($ini), $parentIni)),
             escapeshellarg($script),
             escapeshellarg($this->repoRoot . '/bin/phel'),
             escapeshellarg($memoryLimit),
             self::TIMEOUT_FACTOR,
+            escapeshellarg($resultFile),
             escapeshellarg($stderrFile),
         );
         exec($cmd, $output, $exitCode);
@@ -293,7 +301,7 @@ final class WorkerMemoryLimitTest extends TestCase
         $stderr = (string) @file_get_contents($stderrFile);
         self::assertSame(0, $exitCode, $text . "\n" . $stderr);
 
-        $results = json_decode($text, true, 512, JSON_THROW_ON_ERROR);
+        $results = json_decode((string) @file_get_contents($resultFile), true, 512, JSON_THROW_ON_ERROR);
         self::assertIsArray($results, $text . "\n" . $stderr);
 
         return $results;
@@ -317,6 +325,10 @@ final class WorkerMemoryLimitTest extends TestCase
 
         (defn twice [x]
           (* 2 x))
+
+        ;; Loading a namespace may print, as a scratch file left in a source
+        ;; directory does. It must not reach the result the driver reports.
+        (print "printed while loading")
 
         PHEL);
         file_put_contents($this->projectDir . '/tests/app/grow_test.phel', <<<'PHEL'
