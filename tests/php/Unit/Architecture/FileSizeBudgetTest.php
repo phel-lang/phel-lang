@@ -56,7 +56,6 @@ final class FileSizeBudgetTest extends TestCase
         'tests/php/Integration/Compiler/Reader/ReaderTest.php' => [1630, 'predates the budget; split tracked in #4166'],
         'tests/php/Unit/Compiler/Parser/ExpressionParser/AtomParserTest.php' => [1274, 'predates the budget; split tracked in #4167'],
         'tests/php/Benchmark/Phel/CoreSeqBench.php' => [1143, 'predates the budget (#4153)'],
-        'tests/php/Unit/Compiler/Lexer/LexerTest.php' => [1051, 'predates the budget; split tracked in #4168'],
         'tests/php/Integration/Nrepl/NreplServerTest.php' => [1039, 'predates the budget (#4153)'],
         'tests/php/Unit/Lang/Collections/LazySeq/LazySeqReleaseTest.php' => [1037, 'predates the budget (#4153)'],
         'tests/php/Unit/Build/Application/FileEvaluatorTest.php' => [1019, 'predates the budget (#4153)'],
