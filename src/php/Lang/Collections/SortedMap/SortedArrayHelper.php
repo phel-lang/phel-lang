@@ -16,7 +16,6 @@ use Phel\Lang\Collections\SequentialEquality;
 use Phel\Lang\Collections\Vector\TransientVectorInterface;
 use Phel\Lang\IteratorUnwrapper;
 use Phel\Lang\Keyword;
-use Phel\Lang\NamedInterface;
 use Phel\Lang\NumericOperations;
 use Phel\Lang\Ratio;
 use Phel\Lang\Symbol;
@@ -82,7 +81,7 @@ final class SortedArrayHelper
         } elseif ($a instanceof Keyword && $b instanceof Keyword) {
             return $a->compareTo($b);
         } elseif ($a instanceof Symbol && $b instanceof Symbol) {
-            return self::compareNames($a, $b);
+            return self::compareSymbols($a, $b);
         }
 
         return self::compareKinds($a, $b);
@@ -181,14 +180,10 @@ final class SortedArrayHelper
      */
     public static function lookup(array $array, mixed $key, Closure $comparator, bool $naturalOrder): int
     {
-        if (!$naturalOrder) {
-            return self::binarySearch($array, $key, $comparator);
-        }
-
         try {
             return self::binarySearch($array, $key, $comparator);
-        } catch (InvalidArgumentException) {
-            return -1;
+        } catch (InvalidArgumentException $invalidArgumentException) {
+            return $naturalOrder ? -1 : throw $invalidArgumentException;
         }
     }
 
@@ -244,6 +239,10 @@ final class SortedArrayHelper
         return null;
     }
 
+    /**
+     * Every pair the fast paths of {@see self::defaultCompare()} leave: two
+     * keywords or two symbols never get here.
+     */
     private static function compareKinds(mixed $a, mixed $b): int
     {
         if ($a === null) {
@@ -268,12 +267,8 @@ final class SortedArrayHelper
             return NumericOperations::compareExact($a, $b);
         }
 
-        if ($a instanceof NamedInterface && $b instanceof NamedInterface) {
-            return self::compareNames($a, $b);
-        }
-
         if ($a instanceof PersistentMapInterface || $a instanceof PersistentHashSetInterface) {
-            return $a === $b || $a->equals($b) ? 0 : throw self::incomparable($kind, $kind);
+            return $a->equals($b) ? 0 : throw self::incomparable($kind, $kind);
         }
 
         if ($kind === 'transient') {
@@ -288,10 +283,10 @@ final class SortedArrayHelper
     }
 
     /**
-     * Namespace first, a name without one before any with one, then the name,
-     * as `compare` orders keywords and symbols.
+     * The order of {@see Keyword::compareTo()}: a symbol without a namespace
+     * first, then by namespace, then by name.
      */
-    private static function compareNames(NamedInterface $a, NamedInterface $b): int
+    private static function compareSymbols(Symbol $a, Symbol $b): int
     {
         $namespaceA = $a->getNamespace();
         $namespaceB = $b->getNamespace();
