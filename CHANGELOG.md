@@ -8,7 +8,7 @@ All notable changes to this project are documented in this file. Releases before
 
 - **BREAKING**: PHP 8.6 is the minimum supported version.
 - **BREAKING**: The compiler rejects code it used to accept with a different meaning, such as duplicate definitions, conflicting aliases, invalid bindings and malformed literals. Each case fails with a specific `PHEL` code.
-- **BREAKING**: Sequence functions and `phel.walk` read maps and structs as `[key value]` entries, and `compare` and `sort` compare seqs element by element, as in Clojure.
+- **BREAKING**: Sequence functions and `phel.walk` read maps and structs as `[key value]` entries. `compare`, `sort` and sorted collections order seqs element by element, strings by bytes and numbers exactly, and throw for values with no order instead of merging them.
 - **BREAKING**: The command line has a stable contract: invalid invocations exit 2 with the error on stderr, machine output uses 1-based columns and environment switches are strict. Documented commands, options and machine output change only in major releases.
 - **BREAKING**: `phel lint` reports every compile error, so a file that does not compile fails lint.
 - Security fixes cover generated PHP, cache cleanup, HTTP and redirects, nREPL, EDN, HTML, and the PHAR’s routing dependency.
@@ -54,6 +54,8 @@ Runtime:
 - **BREAKING**: Keywords carry no metadata, as in Clojure: `with-meta` and `vary-meta` on a keyword throw `InvalidArgumentException` naming it, and `^:a :k` in source is a reader error. `(meta :k)` stays nil. Keep the metadata on the map or symbol that holds the keyword. (#3998)
 - **BREAKING**: `sorted-map` and `sorted-set` order keys as `compare` does and throw `InvalidArgumentException` for two keys of different kinds instead of dropping one: `(sorted-set :a 1)` throws `Cannot compare :keyword with :number`, and so do a keyword and a symbol, a boolean and a number, or two unequal maps. `nil` sorts first, and a keyword or symbol without a namespace sorts before one with a namespace, so `(sorted-set :b :a/z)` is `#{:b :a/z}`. `get`, `contains?`, `dissoc` and `=` with a key of another kind find nothing. Pass your own comparator to `sorted-set-by` or `sorted-map-by` to mix kinds. (#4125)
 - **BREAKING**: `compare`, `sort` and sorted collections compare numbers by exact value. A `BigDecimal` compares with any number, a float never rounds the other side, so `(compare 9007199254740993 9007199254740992.0)` is `1`, and NaN equals itself and sorts after every other number. `<`, `>` and `==` are unchanged. (#4125)
+- **BREAKING**: `compare`, `sort`, `sort-by` and sorted collections order strings by bytes, never as numbers: `(sort ["10" "9" "2"])` is `["10" "2" "9"]`, and `"10"` and `"1e1"` are two keys of a sorted set. The names and namespaces of keywords and symbols compare the same way. `<`, `>` and `<=>` are unchanged. Sort numeric strings by value with `(sort-by parse-double xs)`. (#4148)
+- **BREAKING**: `compare`, `sort` and sorted collections take atoms, fns, vars, PHP objects and PHP arrays only when they are `=`, and throw otherwise, as for maps and sets: `(sorted-set (atom 1) (atom 1))` throws `Cannot compare :atom with :atom` instead of keeping one atom. Two `DateTimeInterface` values keep PHP's order, and UUIDs compare by their string. Sort such values with `sort-by` and a key fn. (#4148)
 
 Tooling:
 

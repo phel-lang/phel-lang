@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Lang\Collections\SortedMap;
 
 use Closure;
+use DateTimeInterface;
 use InvalidArgumentException;
 use Phel\Lang\BigDecimal;
 use Phel\Lang\BigInt;
@@ -14,11 +15,14 @@ use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\Map\TransientMapInterface;
 use Phel\Lang\Collections\SequentialEquality;
 use Phel\Lang\Collections\Vector\TransientVectorInterface;
+use Phel\Lang\Equalizer;
 use Phel\Lang\IteratorUnwrapper;
 use Phel\Lang\Keyword;
 use Phel\Lang\NumericOperations;
+use Phel\Lang\PhelType;
 use Phel\Lang\Ratio;
 use Phel\Lang\Symbol;
+use Phel\Lang\UUID;
 use Traversable;
 
 use function count;
@@ -29,6 +33,7 @@ use function is_int;
 use function is_nan;
 use function is_string;
 use function sprintf;
+use function strcmp;
 
 /**
  * Shared binary search and comparator logic for sorted collections.
@@ -41,14 +46,16 @@ final class SortedArrayHelper
     /** @var (Closure(mixed, mixed): int)|null */
     private static ?Closure $defaultComparator = null;
 
+    private static ?Equalizer $equalizer = null;
+
     /**
      * Default comparator, the order of `compare` (#4125): `nil` first, then two
-     * keys of the same kind by value: numbers exactly, NaN last, keywords and
-     * symbols by namespace then name, equal maps or sets as 0. Two sequential
+     * keys of the same kind by value: numbers exactly, NaN last, strings by
+     * bytes, keywords and symbols by namespace then name, UUIDs by their string,
+     * and equal maps, sets or other values as 0 (#4148). Two sequential
      * collections compare by their elements, after any other kind (#4111).
-     * Any other pair of kinds throws `InvalidArgumentException` instead of
-     * merging the two keys. Strings and other PHP values still use `<=>`, as
-     * `compare` does.
+     * Any other pair throws `InvalidArgumentException` instead of merging the
+     * two keys.
      */
     public static function defaultCompare(mixed $a, mixed $b): int
     {
@@ -64,7 +71,7 @@ final class SortedArrayHelper
             }
         } elseif (is_string($a)) {
             if (is_string($b)) {
-                return $a <=> $b;
+                return strcmp($a, $b) <=> 0;
             }
         } elseif (is_float($a)) {
             if (is_float($b) && !is_nan($a) && !is_nan($b)) {
@@ -121,6 +128,10 @@ final class SortedArrayHelper
      */
     public static function adaptForBinarySearch(Closure $comparator): Closure
     {
+        if ($comparator === self::$defaultComparator) {
+            return $comparator;
+        }
+
         return static function (mixed $a, mixed $b) use ($comparator): int {
             $result = $comparator($a, $b);
             if (is_int($result)) {
@@ -241,7 +252,7 @@ final class SortedArrayHelper
 
     /**
      * Every pair the fast paths of {@see self::defaultCompare()} leave: two
-     * keywords or two symbols never get here.
+     * strings, two keywords or two symbols never get here.
      */
     private static function compareKinds(mixed $a, mixed $b): int
     {
@@ -267,6 +278,10 @@ final class SortedArrayHelper
             return NumericOperations::compareExact($a, $b);
         }
 
+        if ($a instanceof UUID && $b instanceof UUID) {
+            return strcmp($a->value(), $b->value()) <=> 0;
+        }
+
         if ($a instanceof PersistentMapInterface || $a instanceof PersistentHashSetInterface) {
             return $a->equals($b) ? 0 : throw self::incomparable($kind, $kind);
         }
@@ -279,7 +294,33 @@ final class SortedArrayHelper
             ));
         }
 
-        return $a <=> $b;
+        if ($kind === 'bool') {
+            return $a <=> $b;
+        }
+
+        return self::compareOther($a, $b);
+    }
+
+    /**
+     * Values of no Phel kind (atoms, fns, vars, PHP objects and arrays) compare
+     * 0 when `=` and have no order otherwise, except two dates, which keep PHP's
+     * (#4148).
+     */
+    private static function compareOther(mixed $a, mixed $b): int
+    {
+        if ($a instanceof DateTimeInterface && $b instanceof DateTimeInterface) {
+            return $a <=> $b;
+        }
+
+        if ((self::$equalizer ??= new Equalizer())->equals($a, $b)) {
+            return 0;
+        }
+
+        throw new InvalidArgumentException(sprintf(
+            'Cannot compare :%s with :%s',
+            PhelType::nameOf($a),
+            PhelType::nameOf($b),
+        ));
     }
 
     /**
@@ -299,13 +340,10 @@ final class SortedArrayHelper
                 return 1;
             }
 
-            $order = $namespaceA <=> $namespaceB;
-            if ($order !== 0) {
-                return $order;
-            }
+            return strcmp($namespaceA, $namespaceB) <=> 0;
         }
 
-        return $a->getName() <=> $b->getName();
+        return strcmp($a->getName(), $b->getName()) <=> 0;
     }
 
     /**
@@ -322,6 +360,7 @@ final class SortedArrayHelper
             $value instanceof Symbol => 'symbol',
             $value instanceof PersistentMapInterface => 'map',
             $value instanceof PersistentHashSetInterface => 'set',
+            $value instanceof UUID => 'uuid',
             $value instanceof TransientVectorInterface,
             $value instanceof TransientMapInterface,
             $value instanceof TransientHashSetInterface => 'transient',
