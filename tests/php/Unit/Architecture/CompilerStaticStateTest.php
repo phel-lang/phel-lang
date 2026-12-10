@@ -165,8 +165,12 @@ final class CompilerStaticStateTest extends TestCase
 
             $tokens = token_get_all($contents);
             foreach ($tokens as $index => $token) {
+                // `static $x`, not `static::$x`: exactly whitespace in between.
+                $gap = $tokens[$index + 1] ?? null;
                 $next = $tokens[$index + 2] ?? null;
-                if (is_array($token) && $token[0] === T_STATIC && is_array($next) && $next[0] === T_VARIABLE) {
+                if (is_array($token) && $token[0] === T_STATIC
+                    && is_array($gap) && $gap[0] === T_WHITESPACE
+                    && is_array($next) && $next[0] === T_VARIABLE) {
                     $found[$relative . '::' . $next[1]] = true;
                 }
             }

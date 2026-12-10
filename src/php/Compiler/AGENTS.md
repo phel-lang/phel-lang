@@ -69,7 +69,7 @@ Process-wide singleton in `Domain/Analyzer/Environment/GlobalEnvironmentRegistry
 - shared instance: a stateless object kept to spare an allocation (the five warners in `Analyzer/Environment`). It must stay without fields.
 - memo: worked out once from inputs a running process does not change (`BundledSymbolIndex`, `DefaultLangAliasesRegistrar`, `FixedAritySlots`, `PhelCoreCall`, path normalization in `DeprecationWarnings`). A memo of objects is shared: copy before changing one, as `BareHostClass::fromUseAlias` does before stamping a location on an alias symbol.
 - scope: a depth or stack restored in a `finally` (`ReferCheckScope`, `TypeTagGuard`, the mute and recording frames of `DeprecationWarnings`).
-- resettable: process-wide state with a public static reset (`DeprecationWarnings::reset`, `CompilerWarnings::reset`, `ErrorNotice::reset`, `RequireEvaluator::clearCache`, `GlobalEnvironmentSingleton::reset`, `DebugLineTap::disable`). A test that changes it restores it in `tearDown`. `RequireEvaluator`'s cache returns the stored value for code it has already evaluated, without running it again (#4171).
+- resettable: process-wide state with a public static reset (`DeprecationWarnings::reset`, `CompilerWarnings::reset`, `ErrorNotice::reset`, `RequireEvaluator::clearCache`, `GlobalEnvironmentSingleton::reset`, `DebugLineTap::disable`). `PerTestCompilerStateExtension` runs the first three before every PHPUnit test; a test that changes the global environment or the tap restores it itself. `RequireEvaluator`'s cache returns the stored value for code it has already evaluated, without running it again (#4171).
 
 ## Namespace encoding
 
