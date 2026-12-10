@@ -373,3 +373,32 @@
       (is (= c (- (compare y x))) (str (pr-str x) " and " (pr-str y) " are antisymmetric"))
       (is (= (if (neg? c) [x y] [y x]) (vec (sorted-set x y)))
           (str (pr-str x) " and " (pr-str y) " order alike")))))
+
+(deftest test-compare-walks-every-sequential-type
+  (is (= -1 (compare (first {:a 1}) [:a 2])) "a map entry")
+  (is (= 0 (compare (first {:a 1}) [:a 1])))
+  (is (= 1 (compare (conj (queue) 1 3) [1 2])) "a queue")
+  (is (= -1 (compare (cons 1 '(2)) (map inc [1 2]))) "a cons against a lazy seq")
+  (is (= 0 (compare (eduction (map inc) [1 2]) [2 3])) "an eduction")
+  (is (= -1 (compare (lazy-seq nil) [1])) "an empty seq before a longer one"))
+
+(defstruct natural-order-point [x y])
+
+(deftest test-compare-treats-structs-and-sorted-collections-as-maps-and-sets
+  (is (= 0 (compare (natural-order-point 1 2) (natural-order-point 1 2))))
+  (is (thrown-with-msg? InvalidArgumentException "Cannot compare :map with :map"
+                        (compare (natural-order-point 1 2) {:x 1 :y 3})))
+  (is (= 0 (compare (sorted-map :a 1) {:a 1})))
+  (is (= 0 (compare #{1 2} (sorted-set 2 1))))
+  (is (thrown-with-msg? InvalidArgumentException "Cannot compare :set with :set"
+                        (compare (sorted-set 1) #{2})))
+  (is (thrown-with-msg? InvalidArgumentException "Cannot compare :map with :set"
+                        (compare (sorted-map :a 1) (sorted-set :a)))))
+
+(deftest test-compare-names-both-transient-classes
+  (is (thrown-with-msg? InvalidArgumentException
+                        "Cannot compare Phel\\Lang\\Collections\\Vector\\TransientVector with Phel\\Lang\\Collections\\HashSet\\TransientHashSet: transient collections are not comparable"
+                        (compare (transient []) (transient #{})))))
+
+(deftest test-compare-stops-at-the-first-difference-of-an-infinite-eduction
+  (is (= -1 (compare (eduction (map inc) (range)) [1 2 4]))))
