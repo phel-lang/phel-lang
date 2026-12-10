@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Architecture;
 
-use PhelTest\Support\PublicApiSurface;
+use Phel\Shared\Process\ExternalProgram;
 use PHPUnit\Framework\TestCase;
 
 use function array_key_exists;
 use function count;
-use function exec;
+use function dirname;
 use function file_get_contents;
 use function implode;
 use function sprintf;
@@ -23,8 +23,8 @@ use function substr_count;
  * tracked PHP file.
  *
  * The files over the budget when it was introduced are listed with their size
- * then. A listed file may shrink but not grow, and no other file may pass the
- * budget. Lines are a proxy: when a file hits the limit, split it by
+ * then. A listed file may shrink but not grow, its listed size follows it down,
+ * and no other file may pass the budget. Lines are a proxy: when a file hits the limit, split it by
  * responsibility, never by moving code to satisfy the number. An entry whose
  * split would hurt stays listed, with that reason.
  */
@@ -41,7 +41,7 @@ final class FileSizeBudgetTest extends TestCase
      * @var array<string, array{int, string}>
      */
     private const array OVER_BUDGET = [
-        'src/php/Lang/Collections/LazySeq/LazySeq.php' => [1111, 'hot path: the release logic and the generator factories stay inline (Lang module rule); #4160 shares its release queue and stops there'],
+        'src/php/Lang/Collections/LazySeq/LazySeq.php' => [1111, 'hot path: the release fast path stays inline (Lang module rule) and so do the generator thunks (measured, see the comment in fromGenerator); #4160 shares the release queue and stops there'],
         'src/php/Api/Application/PhpInteropReflector.php' => [941, 'predates the budget; split tracked in #4161'],
         'src/php/Config/PhelConfig.php' => [777, 'kept: one frozen public value object, where each of 23 options costs a constant, a getter, a documented wither and a wire key; a split only adds public traits'],
         'src/php/Compiler/Domain/Analyzer/Environment/GlobalEnvironment.php' => [774, 'predates the budget; split tracked in #4162'],
@@ -87,13 +87,21 @@ final class FileSizeBudgetTest extends TestCase
         );
     }
 
-    public function test_a_listed_file_does_not_grow(): void
+    /**
+     * Exact, in both directions: a size left too high after a file shrank
+     * would let it grow back unnoticed.
+     */
+    public function test_a_listed_file_keeps_its_listed_size(): void
     {
         $files = $this->trackedPhpFiles();
         $grown = [];
+        $shrunk = [];
         foreach (self::OVER_BUDGET as $path => [$listed]) {
-            if (($files[$path] ?? 0) > $listed) {
-                $grown[] = sprintf('%s: %d lines, listed at %d', $path, $files[$path], $listed);
+            $lines = $files[$path] ?? $listed;
+            if ($lines > $listed) {
+                $grown[] = sprintf('%s: %d lines, listed at %d', $path, $lines, $listed);
+            } elseif ($lines < $listed && $lines > self::budgetFor($path)) {
+                $shrunk[] = sprintf('%s: lower the entry from %d to %d', $path, $listed, $lines);
             }
         }
 
@@ -102,6 +110,11 @@ final class FileSizeBudgetTest extends TestCase
             $grown,
             "A file over the line budget grew. Move the new code to its own class, or\n"
             . "shrink the file elsewhere in the same change:\n  " . implode("\n  ", $grown),
+        );
+        self::assertSame(
+            [],
+            $shrunk,
+            "A file over the line budget shrank. Record it in OVER_BUDGET so it cannot grow back:\n  " . implode("\n  ", $shrunk),
         );
     }
 
@@ -134,20 +147,21 @@ final class FileSizeBudgetTest extends TestCase
 
     /**
      * Tracked files only: a checkout also holds compiled caches and generated
-     * PHP under ignored paths, which are nobody's to split.
+     * PHP under ignored paths, which are nobody's to split. A new file counts
+     * once it is staged.
      *
      * @return array<string, int> repository-relative path => line count
      */
     private function trackedPhpFiles(): array
     {
-        $root = PublicApiSurface::repositoryRoot();
-        exec(sprintf('git -C %s ls-files -- src/php tests/php 2>/dev/null', escapeshellarg($root)), $paths, $exitCode);
-        if ($exitCode !== 0 || $paths === []) {
+        $root = dirname(__DIR__, 4);
+        $result = ExternalProgram::run(['git', '-C', $root, 'ls-files', '--', 'src/php', 'tests/php']);
+        if ($result === null || $result[0] !== 0 || $result[1] === []) {
             self::markTestSkipped('The file size budget needs a git checkout to tell tracked files from generated ones.');
         }
 
         $files = [];
-        foreach ($paths as $path) {
+        foreach ($result[1] as $path) {
             if (!str_ends_with($path, '.php')) {
                 continue;
             }
