@@ -22,7 +22,7 @@ function set_up() {
     mkdir -p "$TEMP_DIR/bin"
     cat > "$TEMP_DIR/bin/composer" <<STUB
 #!/usr/bin/env bash
-stage="\${@: -1}"
+stage="\$2"
 echo "\$*" >> "$TEMP_DIR/calls.log"
 echo "\${COMPOSER_PROCESS_TIMEOUT-unset}" >> "$TEMP_DIR/timeout.log"
 echo "output of \$stage"
@@ -123,4 +123,50 @@ function test_a_timeout_set_by_the_caller_is_kept() {
     output="$(COMPOSER_PROCESS_TIMEOUT=900 php "$SCRIPT_DIR/run-stages.php" one 2>&1)"
 
     assert_equals "900" "$(cat "$TEMP_DIR/timeout.log")"
+}
+
+function test_options_are_forwarded_to_every_stage() {
+    local output status=0
+
+    output="$(_run one two --filter="it's; here" -v)" || status=$?
+
+    assert_equals "0" "$status"
+    assert_equals "run-script one -- --filter=it's; here -v
+run-script two -- --filter=it's; here -v" "$(cat "$TEMP_DIR/calls.log")"
+    assert_not_contains "--filter" "$(printf '%s\n' "$output" | sed -n '/^Stages:/,$p')"
+}
+
+function test_only_options_is_a_usage_error() {
+    local status=0
+
+    _run --filter=X >/dev/null || status=$?
+
+    assert_equals "2" "$status"
+    assert_equals "" "$(cat "$TEMP_DIR/calls.log")"
+}
+
+function test_a_stage_named_twice_is_reported_twice() {
+    local output
+
+    output="$(_run one one)"
+
+    assert_equals "2" "$(printf '%s\n' "$output" | grep -c '^  passed  one$')"
+}
+
+function test_the_composer_that_started_the_gate_runs_the_stages() {
+    local dir="$TEMP_DIR/it's here" output status=0
+    mkdir -p "$dir"
+    cat > "$dir/composer.phar" <<STUB
+<?php
+file_put_contents('$TEMP_DIR/binary.log', implode(' ', array_slice(\$argv, 1)) . "\n", FILE_APPEND);
+exit(\$argv[2] === 'two' ? 3 : 0);
+STUB
+
+    output="$(COMPOSER_BINARY="$dir/composer.phar" php "$SCRIPT_DIR/run-stages.php" one two 2>&1)" || status=$?
+
+    assert_equals "1" "$status"
+    assert_equals "run-script one
+run-script two" "$(cat "$TEMP_DIR/binary.log")"
+    assert_contains "FAILED  two (exit 3)" "$output"
+    assert_equals "" "$(cat "$TEMP_DIR/calls.log")"
 }

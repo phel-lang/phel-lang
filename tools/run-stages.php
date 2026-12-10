@@ -8,15 +8,28 @@ declare(strict_types=1);
  * stage. A Composer script list stops at its first failure, which left the
  * later stages unknown.
  *
- * Usage: php tools/run-stages.php <script>...
+ * Usage: php tools/run-stages.php <script>... [<option>...]
+ *
+ * Everything from the first argument that starts with `-` goes to every
+ * stage, as Composer does for a script list: `composer test-compiler --
+ * --filter=Foo` filters both suites.
  *
  * Exit code: 0 when every stage passed, 1 when any failed (whatever code the
  * stage itself returned, which the summary shows), 2 on a usage error.
  */
 
-$stages = \array_slice($argv, 1);
+$stages = [];
+$extraArgs = [];
+foreach (\array_slice($argv, 1) as $argument) {
+    if ($extraArgs !== [] || str_starts_with($argument, '-')) {
+        $extraArgs[] = $argument;
+    } else {
+        $stages[] = $argument;
+    }
+}
+
 if ($stages === []) {
-    fwrite(STDERR, "Usage: php tools/run-stages.php <script>...\n");
+    fwrite(STDERR, "Usage: php tools/run-stages.php <script>... [<option>...]\n");
     exit(2);
 }
 
@@ -32,22 +45,33 @@ if (getenv('COMPOSER_PROCESS_TIMEOUT') === false) {
     putenv('COMPOSER_PROCESS_TIMEOUT=0');
 }
 
-/** @var array<string, int> $results */
+$forwarded = $extraArgs === []
+    ? ''
+    : ' -- ' . implode(' ', array_map(escapeshellarg(...), $extraArgs));
+
+/** @var list<array{string, int}> $results */
 $results = [];
 foreach ($stages as $stage) {
     echo "\n> stage: {$stage}\n";
-    $exitCode = 0;
-    passthru($composer . ' run-script ' . escapeshellarg($stage), $exitCode);
-    $results[$stage] = $exitCode;
+    // The stage inherits this process's streams, so it keeps the terminal:
+    // colours and progress bars survive.
+    $process = proc_open(
+        $composer . ' run-script ' . escapeshellarg($stage) . $forwarded,
+        [STDIN, STDOUT, STDERR],
+        $pipes,
+    );
+    $results[] = [$stage, \is_resource($process) ? proc_close($process) : 1];
 }
 
-$failed = array_filter($results, static fn(int $exitCode): bool => $exitCode !== 0);
-
+$anyFailed = false;
 echo "\nStages:\n";
-foreach ($results as $stage => $exitCode) {
-    echo $exitCode === 0
-        ? "  passed  {$stage}\n"
-        : "  FAILED  {$stage} (exit {$exitCode})\n";
+foreach ($results as [$stage, $exitCode]) {
+    if ($exitCode === 0) {
+        echo "  passed  {$stage}\n";
+    } else {
+        $anyFailed = true;
+        echo "  FAILED  {$stage} (exit {$exitCode})\n";
+    }
 }
 
-exit($failed === [] ? 0 : 1);
+exit($anyFailed ? 1 : 0);
