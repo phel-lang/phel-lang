@@ -34,12 +34,12 @@ final class ComparisonTest extends TestCase
 {
     public function test_both_orders_agree_unless_a_sequential_meets_another_kind(): void
     {
-        $sample = self::sample();
+        $sample = $this->sample();
 
         foreach ($sample as $a) {
             foreach ($sample as $b) {
-                $strict = self::outcome(static fn(): int => Comparison::compare($a, $b));
-                $sequentialLast = self::outcome(static fn(): int => Comparison::compareSequentialLast($a, $b));
+                $strict = $this->outcome(static fn(): int => Comparison::compare($a, $b));
+                $sequentialLast = $this->outcome(static fn(): int => Comparison::compareSequentialLast($a, $b));
                 $label = sprintf('%s against %s', get_debug_type($a), get_debug_type($b));
 
                 if ($a !== null && $b !== null && SequentialEquality::isSequential($a) !== SequentialEquality::isSequential($b)) {
@@ -51,7 +51,7 @@ final class ComparisonTest extends TestCase
                 }
 
                 self::assertSame($strict, $sequentialLast, $label);
-                self::assertSame($sequentialLast, self::outcome(static fn(): int => SortedArrayHelper::defaultCompare($a, $b)), $label . ': the sorted fast paths');
+                self::assertSame($sequentialLast, $this->outcome(static fn(): int => SortedArrayHelper::defaultCompare($a, $b)), $label . ': the sorted fast paths');
             }
         }
     }
@@ -76,8 +76,8 @@ final class ComparisonTest extends TestCase
     #[DataProvider('provideSequentialPairs')]
     public function test_sequential_values_compare_alike_in_both_orders(mixed $a, mixed $b, int|string $expected): void
     {
-        self::assertSame($expected, self::outcome(static fn(): int => Comparison::compare($a, $b)));
-        self::assertSame($expected, self::outcome(static fn(): int => Comparison::compareSequentialLast($a, $b)));
+        self::assertSame($expected, $this->outcome(static fn(): int => Comparison::compare($a, $b)));
+        self::assertSame($expected, $this->outcome(static fn(): int => Comparison::compareSequentialLast($a, $b)));
     }
 
     public function test_a_nested_sequential_against_another_kind_differs_at_depth(): void
@@ -86,7 +86,7 @@ final class ComparisonTest extends TestCase
         $a = $vector([$vector([1]), 2]);
         $b = $vector([3, $vector([4])]);
 
-        self::assertSame('Cannot compare :sequential with :number', self::outcome(static fn(): int => Comparison::compare($a, $b)));
+        self::assertSame('Cannot compare :sequential with :number', $this->outcome(static fn(): int => Comparison::compare($a, $b)));
         self::assertSame(1, Comparison::compareSequentialLast($a, $b));
         self::assertSame(-1, Comparison::compareSequentialLast($b, $a));
     }
@@ -107,7 +107,7 @@ final class ComparisonTest extends TestCase
     /**
      * @return list<mixed>
      */
-    private static function sample(): array
+    private function sample(): array
     {
         $types = TypeFactory::getInstance();
 
@@ -131,7 +131,7 @@ final class ComparisonTest extends TestCase
     /**
      * @param callable(): int $compare
      */
-    private static function outcome(callable $compare): int|string
+    private function outcome(callable $compare): int|string
     {
         try {
             return $compare();

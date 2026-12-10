@@ -99,24 +99,49 @@ final class Comparison
             throw self::incomparable($kind, $otherKind);
         }
 
-        return match ($kind) {
-            'number' => NumericOperations::compareExact($a, $b),
-            'string' => strcmp($a, $b) <=> 0,
-            'keyword' => $a->compareTo($b),
-            'symbol' => self::compareSymbols($a, $b),
+        if ($kind === 'number') {
+            return NumericOperations::compareExact($a, $b);
+        }
+
+        if (is_string($a) && is_string($b)) {
+            return strcmp($a, $b) <=> 0;
+        }
+
+        if ($a instanceof Keyword && $b instanceof Keyword) {
+            return $a->compareTo($b);
+        }
+
+        if ($a instanceof Symbol && $b instanceof Symbol) {
+            return self::compareSymbols($a, $b);
+        }
+
+        if (SequentialEquality::isSequential($a) && SequentialEquality::isSequential($b)) {
             // The same instance is one key of a sorted collection without a
             // walk; `compare` always compares the elements.
-            'sequential' => $sequentialLast && $a === $b ? 0 : self::compareSequential($a, $b, $sequentialLast),
-            'map', 'set' => $a->equals($b) ? 0 : throw self::incomparable($kind, $kind),
-            'uuid' => strcmp($a->value(), $b->value()) <=> 0,
-            'bool' => $a <=> $b,
-            'transient' => throw new InvalidArgumentException(sprintf(
+            return $sequentialLast && $a === $b ? 0 : self::compareSequential($a, $b, $sequentialLast);
+        }
+
+        if ($a instanceof PersistentMapInterface || $a instanceof PersistentHashSetInterface) {
+            return $a->equals($b) ? 0 : throw self::incomparable($kind, $kind);
+        }
+
+        if ($a instanceof UUID && $b instanceof UUID) {
+            return strcmp($a->value(), $b->value()) <=> 0;
+        }
+
+        if ($kind === 'transient') {
+            throw new InvalidArgumentException(sprintf(
                 'Cannot compare %s with %s: transient collections are not comparable',
                 get_debug_type($a),
                 get_debug_type($b),
-            )),
-            default => self::compareOther($a, $b),
-        };
+            ));
+        }
+
+        if ($kind === 'bool') {
+            return $a <=> $b;
+        }
+
+        return self::compareOther($a, $b);
     }
 
     /**
@@ -131,13 +156,13 @@ final class Comparison
             is_string($value) => 'string',
             $value instanceof Keyword => 'keyword',
             $value instanceof Symbol => 'symbol',
-            SequentialEquality::isSequential($value) => 'sequential',
             $value instanceof PersistentMapInterface => 'map',
             $value instanceof PersistentHashSetInterface => 'set',
             $value instanceof UUID => 'uuid',
             $value instanceof TransientVectorInterface,
             $value instanceof TransientMapInterface,
             $value instanceof TransientHashSetInterface => 'transient',
+            SequentialEquality::isSequential($value) => 'sequential',
             default => 'other',
         };
     }
