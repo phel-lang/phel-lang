@@ -11,30 +11,18 @@ use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
 use Phel\Compiler\Domain\Analyzer\Exceptions\DuplicateDefinitionException;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Keyword;
-use Phel\Lang\SourceLocation;
 use Phel\Lang\Symbol;
 use Phel\Shared\BuildConstants;
 use Phel\Shared\CompilerConstants;
-use Phel\Shared\Munge;
-use Phel\Shared\ReplConstants;
-
-use function array_key_exists;
-use function array_key_last;
-use function array_pop;
-use function array_values;
-use function in_array;
-use function strtolower;
 
 /**
  * @phpstan-import-type EnvironmentSnapshot from GlobalEnvironmentInterface
+ * @phpstan-import-type DefinitionAnalysisSnapshot from DefinitionRegistry
  *
  * @phpstan-type AnalysisSnapshot array{
  *     environment: EnvironmentSnapshot,
- *     definitionLocations: array<string, array<string, SourceLocation>>,
- *     compileTimeMeta: array<string, array<string, PersistentMapInterface<mixed, mixed>>>,
- *     defFnNodes: array<string, array<string, FnNodeInterface>>,
+ *     definitions: DefinitionAnalysisSnapshot,
  *     interfaceMethods: array<string, array<string, list<string>>>,
- *     analysisOnlyDefinitions: array<string, array<string, int>>,
  * }
  *
  * @internal
@@ -42,84 +30,6 @@ use function strtolower;
 final class GlobalEnvironment implements GlobalEnvironmentInterface
 {
     private string $ns = 'user';
-
-    /** @var array<string, array<string, bool>> */
-    private array $definitions = [];
-
-    /**
-     * Where each definition was first seen, so a redefinition can name the
-     * site it collides with. Kept beside `definitions` rather than inside it:
-     * a symbol reaching `def` without a location still has to register.
-     *
-     * @var array<string, array<string, SourceLocation>>
-     */
-    private array $definitionLocations = [];
-
-    /**
-     * Compile-time metadata stash for definitions analyzed in the
-     * current session. Lets `getDefinition` return a richer map than
-     * the runtime registry can offer for forms that have not yet been
-     * evaluated (e.g. a `defn` followed by a call to it in the same
-     * file under compile-only flows).
-     *
-     * @var array<string, array<string, PersistentMapInterface<mixed, mixed>>>
-     */
-    private array $compileTimeMeta = [];
-
-    /**
-     * Compile-time AST stash for `defn` bodies analyzed in the current
-     * session, keyed by `(namespace, name)`. Populated by `DefSymbol` for
-     * both single-arity (`FnNode`) and multi-arity (`MultiFnNode`) inits;
-     * the call inliner reads the analysed body from here (selecting the
-     * matching arity) without re-analysing the source form.
-     *
-     * @var array<string, array<string, FnNodeInterface>>
-     */
-    private array $defFnNodes = [];
-
-    /** @var array<string, array<string, Symbol>> */
-    private array $refers = [];
-
-    /**
-     * Per-namespace `(:refer-clojure ...)` filter over the bare `phel.core`
-     * names. A namespace without an entry sees all of them.
-     *
-     * @var array<string, array{only: list<string>|null, exclude: list<string>}>
-     */
-    private array $coreRestrictions = [];
-
-    /** @var array<string, array<string, Symbol>> */
-    private array $requireAliases = [];
-
-    /** @var array<string, array<string, Symbol>> */
-    private array $useAliases = [];
-
-    /** @var array<string, array<string, Symbol>> */
-    private array $interfaces = [];
-
-    /**
-     * Method names declared by each `definterface`, in Phel spelling.
-     * `defstruct`/`defenum` normally read the expected method set off the
-     * generated PHP interface via reflection, but that class only exists
-     * once the `definterface` form has been emitted AND evaluated. A
-     * compile-only pass (linter, `phel analyze`, LSP) never evaluates, so
-     * this stash is the reflection-free fallback.
-     *
-     * @var array<string, array<string, list<string>>>
-     */
-    private array $interfaceMethods = [];
-
-    /**
-     * The name that claimed each PHP class a struct, exception, enum or
-     * interface emits, keyed by the lowercased class because PHP class names
-     * ignore case. Cleared by each `ns` form, so reloading a file whose
-     * namespace is already loaded starts from that file alone. Analysis mode
-     * skips it, as it skips duplicate `def`s: re-reading a source is not a
-     * redefinition.
-     *
-     * @var array<string, array<string, Symbol>>
-     */
-    private array $phpClasses = [];
 
     private int $allowPrivateAccessCounter = 0;
 
@@ -141,35 +51,18 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
 
     private bool $namespaceRejected = false;
 
-    /**
-     * Names each open compile defined that had no runtime value yet, innermost
-     * last: a `ns` form compiles the files it requires while its own compile
-     * is still open. A name an earlier load already set is left out, so a
-     * `declare` reading back that value stays redefinable.
-     *
-     * @var array<int, array<string, array<string, true>>>
-     */
-    private array $compileUnits = [];
-
-    /**
-     * Names an analysis pass defined that had no definition before it, with
-     * the pass. The pass never evaluates them, so the next pass over the same
-     * namespace drops the macros among them that nothing evaluated since: a
-     * long-lived process (LSP, api-daemon) would otherwise keep expanding a
-     * `defmacro` the source no longer has. Another namespace still sees them
-     * until then, and other names stay, because a file pulled in by `load`
-     * and linted on its own resolves the `defn`s of the file that loads it.
-     *
-     * @var array<string, array<string, int>>
-     */
-    private array $analysisOnlyDefinitions = [];
-
     private ?BundledNamespaceResolverInterface $bundledNamespaceResolver = null;
+
+    private readonly NamespaceImportTable $imports;
+
+    private readonly DefinitionRegistry $definitionRegistry;
 
     private readonly SymbolResolver $symbolResolver;
 
     public function __construct()
     {
+        $this->imports = new NamespaceImportTable();
+        $this->definitionRegistry = new DefinitionRegistry();
         $this->symbolResolver = new SymbolResolver(
             $this,
             new MagicConstantResolver(),
@@ -181,20 +74,8 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
 
     public function forgetNamespace(string $namespace): void
     {
-        unset(
-            $this->definitions[$namespace],
-            $this->definitionLocations[$namespace],
-            $this->compileTimeMeta[$namespace],
-            $this->defFnNodes[$namespace],
-            $this->refers[$namespace],
-            $this->coreRestrictions[$namespace],
-            $this->requireAliases[$namespace],
-            $this->useAliases[$namespace],
-            $this->interfaces[$namespace],
-            $this->interfaceMethods[$namespace],
-            $this->phpClasses[$namespace],
-            $this->analysisOnlyDefinitions[$namespace],
-        );
+        $this->definitionRegistry->forget($namespace);
+        $this->imports->forget($namespace);
     }
 
     public function getNs(): string
@@ -207,7 +88,7 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
         $this->ns = $ns;
 
         if ($this->isAnalysisMode()) {
-            $this->forgetMacrosOfEarlierPasses($ns);
+            $this->definitionRegistry->forgetMacrosOfEarlierPasses($ns, $this->analysisPass);
         }
     }
 
@@ -223,37 +104,7 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
 
     public function addDefinition(string $namespace, Symbol $name, bool $allowRedefinition = false): void
     {
-        $this->initializeNamespace($namespace);
-
-        if ($this->shouldThrowOnDuplicateDefinition($namespace, $name)) {
-            if ($allowRedefinition) {
-                // `defonce` semantics: keep the existing binding,
-                // do not overwrite, do not raise.
-                return;
-            }
-
-            throw DuplicateDefinitionException::forSymbol(
-                $namespace,
-                $name,
-                $this->definitionLocations[$namespace][$name->getName()] ?? null,
-            );
-        }
-
-        if ($this->isAnalysisMode() && !isset($this->definitions[$namespace][$name->getName()])) {
-            $this->analysisOnlyDefinitions[$namespace][$name->getName()] = $this->analysisPass;
-        }
-
-        $this->definitions[$namespace][$name->getName()] = true;
-
-        $innermost = array_key_last($this->compileUnits);
-        if ($innermost !== null && !Phel::hasDefinition($namespace, $name->getName())) {
-            $this->compileUnits[$innermost][$namespace][$name->getName()] = true;
-        }
-
-        $startLocation = $name->getStartLocation();
-        if ($startLocation instanceof SourceLocation) {
-            $this->definitionLocations[$namespace][$name->getName()] = $startLocation;
-        }
+        $this->definitionRegistry->addDefinition($namespace, $name, $allowRedefinition, $this->isAnalysisMode(), $this->analysisPass);
     }
 
     /**
@@ -261,37 +112,27 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
      */
     public function setCompileTimeMeta(string $namespace, Symbol $name, PersistentMapInterface $meta): void
     {
-        $this->compileTimeMeta[$namespace][$name->getName()] = $meta;
+        $this->definitionRegistry->setCompileTimeMeta($namespace, $name, $meta);
     }
 
     public function setDefFnNode(string $namespace, Symbol $name, FnNodeInterface $node): void
     {
-        $this->defFnNodes[$namespace][$name->getName()] = $node;
+        $this->definitionRegistry->setDefFnNode($namespace, $name, $node);
     }
 
     public function getDefFnNode(string $namespace, Symbol $name): ?FnNodeInterface
     {
-        return $this->defFnNodes[$namespace][$name->getName()] ?? null;
+        return $this->definitionRegistry->getDefFnNode($namespace, $name);
     }
 
     public function addCompiledDefinitions(array $namesByNamespace): void
     {
-        foreach ($namesByNamespace as $namespace => $names) {
-            foreach ($names as $name) {
-                $this->definitions[$namespace][$name] ??= true;
-            }
-        }
+        $this->definitionRegistry->addCompiledDefinitions($namesByNamespace);
     }
 
     public function hasDefinition(string $namespace, Symbol $name): bool
     {
-        return (
-            isset($this->definitions[$namespace][$name->getName()])
-            || Phel::isDefined(
-                $this->mungeEncodeNs($namespace),
-                $name->getName(),
-            )
-        );
+        return $this->definitionRegistry->hasDefinition($namespace, $name);
     }
 
     /**
@@ -299,33 +140,7 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
      */
     public function getDefinition(string $namespace, Symbol $name): ?PersistentMapInterface
     {
-        if (!$this->hasDefinition($namespace, $name)) {
-            return null;
-        }
-
-        $key = $name->getName();
-        $registryMeta = Phel::getDefinitionMetaData($this->mungeEncodeNs($namespace), $key);
-        $compileMeta = $this->compileTimeMeta[$namespace][$key] ?? null;
-
-        if ($registryMeta instanceof PersistentMapInterface) {
-            // Runtime meta wins because forms like `:inline` carry an
-            // evaluated callable that the analyzer-time map only has
-            // as a source-form `(fn ...)` list. The compile-time-only
-            // `:param-tags` channel is folded back in so the static
-            // type checker has its inputs even after the def has been
-            // evaluated into the registry.
-            if ($compileMeta instanceof PersistentMapInterface) {
-                return $this->mergeCompileTimeChannels($registryMeta, $compileMeta);
-            }
-
-            return $registryMeta;
-        }
-
-        if ($compileMeta instanceof PersistentMapInterface) {
-            return $compileMeta;
-        }
-
-        return Phel::map();
+        return $this->definitionRegistry->getDefinition($namespace, $name);
     }
 
     /**
@@ -335,7 +150,7 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
      */
     public function addRequireAlias(string $inNamespace, Symbol $name, Symbol $fullName): void
     {
-        $this->requireAliases[$inNamespace][$name->getName()] = $fullName;
+        $this->imports->addRequireAlias($inNamespace, $name, $fullName);
     }
 
     /**
@@ -344,7 +159,7 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
      */
     public function hasRequireAlias(string $inNamespace, Symbol $name): bool
     {
-        return isset($this->requireAliases[$inNamespace][$name->getName()]);
+        return $this->imports->hasRequireAlias($inNamespace, $name);
     }
 
     /**
@@ -353,7 +168,7 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
      */
     public function addUseAlias(string $inNamespace, Symbol $alias, Symbol $fullName): void
     {
-        $this->useAliases[$inNamespace][$alias->getName()] = $fullName;
+        $this->imports->addUseAlias($inNamespace, $alias, $fullName);
     }
 
     /**
@@ -361,57 +176,42 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
      */
     public function hasUseAlias(string $inNamespace, Symbol $alias): bool
     {
-        return isset($this->useAliases[$inNamespace][$alias->getName()]);
+        return $this->imports->hasUseAlias($inNamespace, $alias);
     }
 
     public function addRefer(string $inNamespace, Symbol $fnName, Symbol $ns): void
     {
-        $this->refers[$inNamespace][$fnName->getName()] = $ns;
+        $this->imports->addRefer($inNamespace, $fnName, $ns);
     }
 
     public function getRefers(string $namespace): array
     {
-        return $this->refers[$namespace] ?? [];
+        return $this->imports->getRefers($namespace);
     }
 
     public function setCoreRestriction(string $namespace, ?array $restriction): void
     {
-        if ($restriction === null) {
-            unset($this->coreRestrictions[$namespace]);
-
-            return;
-        }
-
-        $this->coreRestrictions[$namespace] = $restriction;
+        $this->imports->setCoreRestriction($namespace, $restriction);
     }
 
     public function getCoreRestriction(string $namespace): ?array
     {
-        return $this->coreRestrictions[$namespace] ?? null;
+        return $this->imports->getCoreRestriction($namespace);
     }
 
     public function isCoreNameReferred(string $namespace, string $name): bool
     {
-        $restriction = $this->coreRestrictions[$namespace] ?? null;
-        if ($restriction === null) {
-            return true;
-        }
-
-        if (in_array($name, $restriction['exclude'], true)) {
-            return false;
-        }
-
-        return $restriction['only'] === null || in_array($name, $restriction['only'], true);
+        return $this->imports->isCoreNameReferred($namespace, $name);
     }
 
     public function getRequireAliases(string $namespace): array
     {
-        return $this->requireAliases[$namespace] ?? [];
+        return $this->imports->getRequireAliases($namespace);
     }
 
     public function getUseAliases(string $namespace): array
     {
-        return $this->useAliases[$namespace] ?? [];
+        return $this->imports->getUseAliases($namespace);
     }
 
     /**
@@ -419,7 +219,7 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
      */
     public function getInterfaces(string $namespace): array
     {
-        return $this->interfaces[$namespace] ?? [];
+        return $this->imports->getInterfaces($namespace);
     }
 
     public function resolveAsSymbol(Symbol $name, NodeEnvironment $env): ?Symbol
@@ -439,11 +239,7 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
 
     public function resolveAlias(string $alias): ?string
     {
-        if (isset($this->requireAliases[$this->ns][$alias])) {
-            return $this->requireAliases[$this->ns][$alias]->getName();
-        }
-
-        return null;
+        return $this->imports->resolveAlias($this->ns, $alias);
     }
 
     public function addLevelToAllowPrivateAccess(): void
@@ -463,12 +259,12 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
 
     public function enterCompileUnit(): void
     {
-        $this->compileUnits[] = [];
+        $this->definitionRegistry->enterCompileUnit();
     }
 
     public function leaveCompileUnit(): void
     {
-        array_pop($this->compileUnits);
+        $this->definitionRegistry->leaveCompileUnit();
     }
 
     public function enterAnalysisMode(): void
@@ -516,11 +312,7 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
 
     public function addInterface(string $namespace, Symbol $name): void
     {
-        if (!array_key_exists($namespace, $this->interfaces)) {
-            $this->interfaces[$namespace] = [];
-        }
-
-        $this->interfaces[$namespace][$name->getName()] = $name;
+        $this->imports->addInterface($namespace, $name);
     }
 
     /**
@@ -528,7 +320,7 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
      */
     public function setInterfaceMethods(string $namespace, Symbol $name, array $methodNames): void
     {
-        $this->interfaceMethods[$namespace][$name->getName()] = $methodNames;
+        $this->imports->setInterfaceMethods($namespace, $name, $methodNames);
     }
 
     /**
@@ -536,32 +328,24 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
      */
     public function getInterfaceMethods(string $namespace, Symbol $name): ?array
     {
-        return $this->interfaceMethods[$namespace][$name->getName()] ?? null;
+        return $this->imports->getInterfaceMethods($namespace, $name);
     }
 
     public function addPhpClass(string $namespace, Symbol $name): void
     {
-        if ($this->isAnalysisMode()) {
-            return;
+        if (!$this->isAnalysisMode()) {
+            $this->imports->addPhpClass($namespace, $name);
         }
-
-        $phpName = strtolower(new Munge()->encode($name->getName()));
-        $claimedBy = $this->phpClasses[$namespace][$phpName] ?? $name;
-        if ($claimedBy->getName() !== $name->getName()) {
-            throw DuplicateDefinitionException::forPhpClass($namespace, $name, $claimedBy);
-        }
-
-        $this->phpClasses[$namespace][$phpName] = $name;
     }
 
     public function clearPhpClasses(string $namespace): void
     {
-        unset($this->phpClasses[$namespace]);
+        $this->imports->clearPhpClasses($namespace);
     }
 
     public function getPhpClasses(string $namespace): array
     {
-        return array_values($this->phpClasses[$namespace] ?? []);
+        return $this->imports->getPhpClasses($namespace);
     }
 
     /**
@@ -571,13 +355,8 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
     {
         return [
             'ns' => $this->ns,
-            'definitions' => $this->definitions,
-            'refers' => $this->refers,
-            'coreRestrictions' => $this->coreRestrictions,
-            'requireAliases' => $this->requireAliases,
-            'useAliases' => $this->useAliases,
-            'interfaces' => $this->interfaces,
-            'phpClasses' => $this->phpClasses,
+            'definitions' => $this->definitionRegistry->snapshot(),
+            ...$this->imports->snapshot(),
         ];
     }
 
@@ -587,13 +366,8 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
     public function restore(array $snapshot): void
     {
         $this->ns = $snapshot['ns'];
-        $this->definitions = $snapshot['definitions'];
-        $this->refers = $snapshot['refers'];
-        $this->coreRestrictions = $snapshot['coreRestrictions'];
-        $this->requireAliases = $snapshot['requireAliases'];
-        $this->useAliases = $snapshot['useAliases'];
-        $this->interfaces = $snapshot['interfaces'];
-        $this->phpClasses = $snapshot['phpClasses'];
+        $this->definitionRegistry->restore($snapshot['definitions']);
+        $this->imports->restore($snapshot);
     }
 
     public function getAllDefinitions(): array
@@ -601,13 +375,13 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
         $symbols = [];
 
         $sources = [
-            $this->definitions[$this->ns] ?? [],
-            $this->definitions[CompilerConstants::PHEL_CORE_NAMESPACE] ?? [],
-            $this->refers[$this->ns] ?? [],
-            $this->requireAliases[$this->ns] ?? [],
-            $this->useAliases[$this->ns] ?? [],
-            $this->interfaces[$this->ns] ?? [],
-            $this->interfaces[CompilerConstants::PHEL_CORE_NAMESPACE] ?? [],
+            $this->definitionRegistry->definitionsIn($this->ns),
+            $this->definitionRegistry->definitionsIn(CompilerConstants::PHEL_CORE_NAMESPACE),
+            $this->imports->getRefers($this->ns),
+            $this->imports->getRequireAliases($this->ns),
+            $this->imports->getUseAliases($this->ns),
+            $this->imports->getInterfaces($this->ns),
+            $this->imports->getInterfaces(CompilerConstants::PHEL_CORE_NAMESPACE),
             Phel::getDefinitionInNamespace($this->mungeEncodeNs($this->ns)),
             Phel::getDefinitionInNamespace($this->mungeEncodeNs(CompilerConstants::PHEL_CORE_NAMESPACE)),
         ];
@@ -623,45 +397,7 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
 
     public function getPublicDefinitionNames(string $namespace): array
     {
-        $names = [
-            ...array_keys($this->definitions[$namespace] ?? []),
-            ...array_keys(Phel::getDefinitionInNamespace($this->mungeEncodeNs($namespace))),
-        ];
-
-        $public = [];
-        foreach ($names as $name) {
-            $meta = $this->getDefinition($namespace, Symbol::create((string) $name));
-            if ($meta instanceof PersistentMapInterface && $meta[Keyword::create('private')] === true) {
-                continue;
-            }
-
-            $public[(string) $name] = true;
-        }
-
-        return array_keys($public);
-    }
-
-    /**
-     * Folds the compile-time-only `:param-tags` static-checker channel
-     * into the registry meta read at call sites, leaving every other
-     * key on the registry side untouched.
-     *
-     * @param PersistentMapInterface<mixed, mixed> $registryMeta
-     * @param PersistentMapInterface<mixed, mixed> $compileMeta
-     *
-     * @return PersistentMapInterface<mixed, mixed>
-     */
-    private function mergeCompileTimeChannels(
-        PersistentMapInterface $registryMeta,
-        PersistentMapInterface $compileMeta,
-    ): PersistentMapInterface {
-        $key = Keyword::create('param-tags');
-        $value = $compileMeta->find($key);
-        if ($value !== null) {
-            return $registryMeta->put($key, $value);
-        }
-
-        return $registryMeta;
+        return $this->definitionRegistry->getPublicDefinitionNames($namespace);
     }
 
     /**
@@ -671,11 +407,8 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
     {
         return [
             'environment' => $this->snapshot(),
-            'definitionLocations' => $this->definitionLocations,
-            'compileTimeMeta' => $this->compileTimeMeta,
-            'defFnNodes' => $this->defFnNodes,
-            'interfaceMethods' => $this->interfaceMethods,
-            'analysisOnlyDefinitions' => $this->analysisOnlyDefinitions,
+            'definitions' => $this->definitionRegistry->snapshotForAnalysis(),
+            'interfaceMethods' => $this->imports->snapshotInterfaceMethods(),
         ];
     }
 
@@ -685,70 +418,8 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
     private function restoreAnalysisSnapshot(array $snapshot): void
     {
         $this->restore($snapshot['environment']);
-        $this->definitionLocations = $snapshot['definitionLocations'];
-        $this->compileTimeMeta = $snapshot['compileTimeMeta'];
-        $this->defFnNodes = $snapshot['defFnNodes'];
-        $this->interfaceMethods = $snapshot['interfaceMethods'];
-        $this->analysisOnlyDefinitions = $snapshot['analysisOnlyDefinitions'];
-    }
-
-    private function forgetMacrosOfEarlierPasses(string $namespace): void
-    {
-        foreach ($this->analysisOnlyDefinitions[$namespace] ?? [] as $name => $pass) {
-            if ($pass === $this->analysisPass) {
-                continue;
-            }
-
-            unset($this->analysisOnlyDefinitions[$namespace][$name]);
-
-            $meta = $this->compileTimeMeta[$namespace][$name] ?? null;
-            $isMacro = $meta instanceof PersistentMapInterface && $meta->find(Keyword::create('macro')) === true;
-            if (!$isMacro || Phel::hasDefinition($this->mungeEncodeNs($namespace), $name)) {
-                continue;
-            }
-
-            unset(
-                $this->definitions[$namespace][$name],
-                $this->definitionLocations[$namespace][$name],
-                $this->compileTimeMeta[$namespace][$name],
-                $this->defFnNodes[$namespace][$name],
-            );
-        }
-    }
-
-    private function initializeNamespace(string $namespace): void
-    {
-        if (!array_key_exists($namespace, $this->definitions)) {
-            $this->definitions[$namespace] = [];
-        }
-    }
-
-    private function shouldThrowOnDuplicateDefinition(string $namespace, Symbol $name): bool
-    {
-        // The gate used to be `*repl-mode*`, which only `phel repl` sets, so
-        // `phel eval` and the nREPL server raised on a re-definition the same
-        // prompt accepts (#2896). `*interactive-mode*` is what all three set.
-        if ($this->isAnalysisMode()
-            || Phel::getDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::INTERACTIVE_MODE)
-            || $namespace === CompilerConstants::PHEL_CORE_NAMESPACE
-        ) {
-            return false;
-        }
-
-        $symbolName = $name->getName();
-
-        if (!isset($this->definitions[$namespace][$symbolName])) {
-            return false;
-        }
-
-        if (Phel::getDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, BuildConstants::BUILD_MODE)) {
-            $innermost = array_key_last($this->compileUnits);
-            if ($innermost === null || !isset($this->compileUnits[$innermost][$namespace][$symbolName])) {
-                return false;
-            }
-        }
-
-        return Phel::hasDefinition($namespace, $symbolName);
+        $this->definitionRegistry->restoreAnalysisSnapshot($snapshot['definitions']);
+        $this->imports->restoreInterfaceMethods($snapshot['interfaceMethods']);
     }
 
     private function addInternalBuildModeDefinition(): void
