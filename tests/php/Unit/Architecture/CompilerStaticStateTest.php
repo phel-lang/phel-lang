@@ -17,6 +17,7 @@ use ReflectionProperty;
 use function array_diff;
 use function array_keys;
 use function implode;
+use function in_array;
 use function is_array;
 use function sprintf;
 use function str_replace;
@@ -155,23 +156,38 @@ final class CompilerStaticStateTest extends TestCase
         $found = [];
         foreach ($this->phpFilesIn('src/php/Compiler') as $relative => $contents) {
             $class = 'Phel\\Compiler\\' . str_replace(['/', '.php'], ['\\', ''], $relative);
-            if (class_exists($class) || interface_exists($class) || trait_exists($class) || enum_exists($class)) {
-                foreach (new ReflectionClass($class)->getProperties(ReflectionProperty::IS_STATIC) as $property) {
-                    if ($property->getDeclaringClass()->getName() === $class) {
-                        $found[$relative . '::$' . $property->getName()] = true;
-                    }
+            self::assertTrue(
+                class_exists($class) || interface_exists($class) || trait_exists($class) || enum_exists($class),
+                $relative . ' does not declare ' . $class . ', so its static properties cannot be read.',
+            );
+            foreach (new ReflectionClass($class)->getProperties(ReflectionProperty::IS_STATIC) as $property) {
+                if ($property->getDeclaringClass()->getName() === $class) {
+                    $found[$relative . '::$' . $property->getName()] = true;
                 }
             }
 
+            // `static $x` or `static $x, $y;` in a function body. `static::$x`,
+            // `static fn` and a typed property stop at their first other token.
             $tokens = token_get_all($contents);
             foreach ($tokens as $index => $token) {
-                // `static $x`, not `static::$x`: exactly whitespace in between.
-                $gap = $tokens[$index + 1] ?? null;
-                $next = $tokens[$index + 2] ?? null;
-                if (is_array($token) && $token[0] === T_STATIC
-                    && is_array($gap) && $gap[0] === T_WHITESPACE
-                    && is_array($next) && $next[0] === T_VARIABLE) {
-                    $found[$relative . '::' . $next[1]] = true;
+                if (!is_array($token) || $token[0] !== T_STATIC) {
+                    continue;
+                }
+
+                for ($i = $index + 1; isset($tokens[$i]); ++$i) {
+                    $next = $tokens[$i];
+                    if (is_array($next) && in_array($next[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)) {
+                        continue;
+                    }
+
+                    if (is_array($next) && $next[0] === T_VARIABLE) {
+                        $found[$relative . '::' . $next[1]] = true;
+                        continue;
+                    }
+
+                    if ($next !== ',') {
+                        break;
+                    }
                 }
             }
         }
