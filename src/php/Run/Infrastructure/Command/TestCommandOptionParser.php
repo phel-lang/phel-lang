@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Run\Infrastructure\Command;
 
+use Closure;
 use InvalidArgumentException;
 use Phel\Lang\ProfilerHookInterface;
 use Phel\Lang\Registry;
@@ -13,7 +14,10 @@ use Phel\Shared\PhelProjectDirectory;
 use Phel\Shared\Process\CpuCountDetector;
 use Phel\Shared\ScalarCoercion;
 use Phel\Shared\StandardError;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
 use function array_diff;
@@ -26,11 +30,6 @@ use function sprintf;
 use function strtolower;
 
 /**
- * Parses and coerces the `test` command's CLI options into the runtime
- * `$options` array and the parallelism decision. {@see TestCommand} declares
- * the options (using the constants here) and orchestrates the run; all the
- * input reading, validation, and coercion lives in this stateless collaborator.
- *
  * @internal
  */
 final readonly class TestCommandOptionParser
@@ -79,7 +78,144 @@ final readonly class TestCommandOptionParser
 
     public const string OPT_FAIL_ON_FOCUS = 'fail-on-focus';
 
+    public const string OPT_COVERAGE = 'coverage';
+
+    public const string OPT_COVERAGE_OUTPUT = 'coverage-output';
+
     private const string LAST_FAILED_FILENAME = 'last-failed.txt';
+
+    /**
+     * @param Closure(): list<string> $namespaces
+     */
+    public static function addOptionsTo(Command $command, Closure $namespaces): void
+    {
+        $command->addArgument(
+            self::ARG_PATHS,
+            InputArgument::IS_ARRAY | InputArgument::OPTIONAL,
+            'The file paths that you want to test.',
+            [],
+            $namespaces,
+        )->addOption(
+            self::OPT_FILTER,
+            'f',
+            InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY,
+            "Regex or substring matched against test names. Repeatable; matches are OR'd.",
+            [],
+        )->addOption(
+            self::OPT_TESTDOX,
+            null,
+            InputOption::VALUE_NONE,
+            'Report test execution progress in TestDox format. Shortcut for --reporter=testdox.',
+        )->addOption(
+            self::OPT_FAIL_FAST,
+            null,
+            InputOption::VALUE_NONE,
+            'Stop running tests after the first failure or error.',
+        )->addOption(
+            self::OPT_REPORTER,
+            null,
+            InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY,
+            'Reporter to emit test events through. Repeatable. Built-ins: default, testdox, dot, tap, junit-xml, github (workflow-command annotations; added next to the default one when GITHUB_ACTIONS is set).',
+            [],
+            self::BUILT_IN_REPORTERS,
+        )->addOption(
+            self::OPT_OUTPUT,
+            'o',
+            InputOption::VALUE_REQUIRED,
+            'Write the junit-xml reporter to a file instead of stdout.',
+        )->addOption(
+            self::OPT_INCLUDE,
+            null,
+            InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY,
+            "Tag name (e.g. integration). Only tests carrying this tag run. Repeatable; tags are OR'd.",
+            [],
+        )->addOption(
+            self::OPT_EXCLUDE,
+            null,
+            InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY,
+            'Tag name (e.g. slow). Tests carrying this tag are skipped. Repeatable; wins over --include.',
+            [],
+        )->addOption(
+            self::OPT_NS,
+            null,
+            InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY,
+            "Namespace glob (e.g. phel.http.*). Repeatable; globs are OR'd. `*` matches one segment, `**` any.",
+            [],
+            $namespaces,
+        )->addOption(
+            self::OPT_LIST,
+            null,
+            InputOption::VALUE_NONE,
+            'List discovered tests after applying filters/selectors. Does not run them.',
+        )->addOption(
+            self::OPT_LAST_FAILED,
+            null,
+            InputOption::VALUE_NONE,
+            'Re-run only tests that failed on the previous run. Reads `<phel-dir>/last-failed.txt` from the current project. Combine with --repeat to hammer flaky tests.',
+        )->addOption(
+            self::OPT_SLOWEST,
+            null,
+            InputOption::VALUE_REQUIRED,
+            'Print the N slowest tests after the summary. 0 disables.',
+            0,
+        )->addOption(
+            self::OPT_REPEAT,
+            null,
+            InputOption::VALUE_REQUIRED,
+            'Run the selected tests N times in a row. Useful for catching flaky tests. Must be >= 1.',
+            1,
+        )->addOption(
+            self::OPT_SEED,
+            null,
+            InputOption::VALUE_REQUIRED,
+            'Integer seed for the test-order RNG. Printed at the start of every randomized run so failures can be reproduced.',
+        )->addOption(
+            self::OPT_RANDOM_ORDER,
+            null,
+            InputOption::VALUE_NONE,
+            'Shuffle the order of tests within each namespace. Uses --seed when provided, otherwise picks a fresh random seed.',
+        )->addOption(
+            self::OPT_PARALLEL,
+            null,
+            InputOption::VALUE_REQUIRED,
+            'Run namespaces in parallel using subprocess workers. Accepts an integer worker count, "auto" (CPU detection capped at 8), or "max" (every core the kernel reports, uncapped). Auto-disabled for --reporter=tap, --list, or when a profiler hook is installed.',
+            null,
+            ['auto', 'max'],
+        )->addOption(
+            self::OPT_TIMEOUT,
+            null,
+            InputOption::VALUE_REQUIRED,
+            'With --parallel: seconds one namespace may run. A namespace past the limit is stopped and reported as an error naming the last test that started; the rest of the run continues. No limit by default.',
+        )->addOption(
+            self::OPT_WATCH,
+            null,
+            InputOption::VALUE_NONE,
+            'Re-run the selected tests whenever a .phel file (or phel-config.php) under the project source/test directories changes. Press Ctrl+C to stop.',
+        )->addOption(
+            self::OPT_FAIL_ON_FOCUS,
+            null,
+            InputOption::VALUE_NONE,
+            'Exit non-zero when the run was narrowed by a ^:focus test (always the case when the CI environment variable is set).',
+        )->addOption(
+            self::OPT_CHANGED,
+            null,
+            InputOption::VALUE_OPTIONAL,
+            'Run only the test namespaces affected by changed files: the tests of the changed namespaces and of everything that requires them. Without a value: the uncommitted changes, or the changes since the merge base with the default branch when the tree is clean. With a value: `git diff <ref>`. Untracked files count.',
+            false,
+        )->addOption(
+            self::OPT_COVERAGE,
+            null,
+            InputOption::VALUE_OPTIONAL,
+            'Collect line coverage (via pcov or xdebug) mapped back to .phel sources. Value is the format: "text" (default), "clover", "html", or "per-test". "html" writes a static report to var/coverage/ (override with "html:<dir>"). "per-test" writes JSON with the lines each test executed and the tests behind each line.',
+            false,
+            ['text', 'clover', 'html', 'per-test'],
+        )->addOption(
+            self::OPT_COVERAGE_OUTPUT,
+            null,
+            InputOption::VALUE_REQUIRED,
+            'Write the coverage report to a file instead of stdout (use with --coverage=clover for CI). With --coverage=html the value is the report directory.',
+        );
+    }
 
     /**
      * @return array<string, mixed>

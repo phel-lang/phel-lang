@@ -47,7 +47,6 @@ final class FileSizeBudgetTest extends TestCase
         'src/php/Compiler/Domain/Analyzer/Environment/GlobalEnvironment.php' => [774, 'predates the budget; split tracked in #4162'],
         'src/php/Compiler/Domain/Analyzer/TypeAnalyzer/SpecialForm/BindingTypeInferrer.php' => [766, 'predates the budget; split tracked in #4163'],
         'src/php/Compiler/Domain/Analyzer/TypeAnalyzer/Simplification/CallInliner.php' => [728, 'predates the budget (#4153)'],
-        'src/php/Run/Infrastructure/Command/TestCommand.php' => [718, 'predates the budget; split tracked in #4164'],
         'src/php/Compiler/Domain/Analyzer/TypeAnalyzer/SpecialForm/NsSymbol.php' => [700, 'predates the budget (#4153)'],
         'src/php/Run/Domain/Agent/TomlMcpConfigEditor.php' => [663, 'predates the budget (#4153)'],
         'src/php/Compiler/Domain/Analyzer/TypeAnalyzer/SpecialForm/InvokeSymbol.php' => [631, 'predates the budget (#4153)'],
