@@ -53,7 +53,6 @@ final class FileSizeBudgetTest extends TestCase
         'src/php/Compiler/Domain/Analyzer/TypeAnalyzer/SpecialForm/InvokeSymbol.php' => [631, 'predates the budget (#4153)'],
         'src/php/Lang/NumericOperations.php' => [609, 'predates the budget (#4153)'],
         'tests/php/Unit/Compiler/Analyzer/SpecialForm/NsSymbolTest.php' => [1747, 'predates the budget; split tracked in #4165'],
-        'tests/php/Integration/Compiler/Reader/ReaderTest.php' => [1630, 'predates the budget; split tracked in #4166'],
         'tests/php/Unit/Compiler/Parser/ExpressionParser/AtomParserTest.php' => [1274, 'predates the budget; split tracked in #4167'],
         'tests/php/Benchmark/Phel/CoreSeqBench.php' => [1143, 'predates the budget (#4153)'],
         'tests/php/Unit/Compiler/Lexer/LexerTest.php' => [1051, 'predates the budget; split tracked in #4168'],
