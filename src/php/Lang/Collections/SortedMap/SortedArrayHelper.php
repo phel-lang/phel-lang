@@ -5,60 +5,86 @@ declare(strict_types=1);
 namespace Phel\Lang\Collections\SortedMap;
 
 use Closure;
+use InvalidArgumentException;
+use Phel\Lang\BigDecimal;
+use Phel\Lang\BigInt;
+use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
+use Phel\Lang\Collections\HashSet\TransientHashSetInterface;
+use Phel\Lang\Collections\Map\PersistentMapInterface;
+use Phel\Lang\Collections\Map\TransientMapInterface;
 use Phel\Lang\Collections\SequentialEquality;
+use Phel\Lang\Collections\Vector\TransientVectorInterface;
 use Phel\Lang\IteratorUnwrapper;
-use Phel\Lang\NamedInterface;
+use Phel\Lang\Keyword;
+use Phel\Lang\NumericOperations;
+use Phel\Lang\Ratio;
+use Phel\Lang\Symbol;
 use Traversable;
 
 use function count;
+use function get_debug_type;
+use function is_bool;
 use function is_float;
 use function is_int;
 use function is_nan;
-use function is_object;
+use function is_string;
+use function sprintf;
 
 /**
  * Shared binary search and comparator logic for sorted collections.
  */
 final class SortedArrayHelper
 {
+    /** Every int up to 2^53 is a float, so PHP's int-float `<=>` is exact there. */
+    private const int EXACT_FLOAT_INT = 9007199254740992;
+
     /** @var (Closure(mixed, mixed): int)|null */
     private static ?Closure $defaultComparator = null;
 
     /**
-     * Default comparator: two sequential collections by their elements, a
-     * sequential collection after any other value, keywords and symbols by
-     * full name, everything else via spaceship operator.
+     * Default comparator, the order of `compare` (#4125): `nil` first, then two
+     * keys of the same kind by value: numbers exactly, NaN last, keywords and
+     * symbols by namespace then name, equal maps or sets as 0. Two sequential
+     * collections compare by their elements, after any other kind (#4111).
+     * Any other pair of kinds throws `InvalidArgumentException` instead of
+     * merging the two keys. Strings and other PHP values still use `<=>`, as
+     * `compare` does.
      */
     public static function defaultCompare(mixed $a, mixed $b): int
     {
-        if (is_object($a)) {
-            if ($a instanceof NamedInterface && $b instanceof NamedInterface) {
-                return $a->getFullName() <=> $b->getFullName();
+        if (is_int($a)) {
+            if (is_int($b)) {
+                return $a <=> $b;
             }
 
-            $order = self::sequentialOrder($a, $b);
-            if ($order !== null) {
-                return $order;
+            if (is_float($b)) {
+                return $a <= self::EXACT_FLOAT_INT && $a >= -self::EXACT_FLOAT_INT && !is_nan($b)
+                    ? $a <=> $b
+                    : NumericOperations::compareExact($a, $b);
             }
-        } elseif (is_object($b)) {
-            $order = self::sequentialOrder($a, $b);
-            if ($order !== null) {
-                return $order;
+        } elseif (is_string($a)) {
+            if (is_string($b)) {
+                return $a <=> $b;
             }
+        } elseif (is_float($a)) {
+            if (is_float($b) && !is_nan($a) && !is_nan($b)) {
+                return $a <=> $b;
+            }
+
+            if (is_int($b) && $b <= self::EXACT_FLOAT_INT && $b >= -self::EXACT_FLOAT_INT && !is_nan($a)) {
+                return $a <=> $b;
+            }
+
+            if (is_float($b) || is_int($b)) {
+                return NumericOperations::compareExact($a, $b);
+            }
+        } elseif ($a instanceof Keyword && $b instanceof Keyword) {
+            return $a->compareTo($b);
+        } elseif ($a instanceof Symbol && $b instanceof Symbol) {
+            return self::compareSymbols($a, $b);
         }
 
-        // PHP's `NAN <=> x` is 1 for every operand (even NaN itself), which is
-        // not a total order, so the binary search can never relocate an
-        // existing NaN and sorted collections end up storing duplicates. Match
-        // Java `Double.compare` / Clojure `compare`: NaN equals itself and
-        // orders after every other value, restoring a total order.
-        $aIsNan = is_float($a) && is_nan($a);
-        $bIsNan = is_float($b) && is_nan($b);
-        if ($aIsNan || $bIsNan) {
-            return $aIsNan <=> $bIsNan;
-        }
-
-        return $a <=> $b;
+        return self::compareKinds($a, $b);
     }
 
     /**
@@ -142,6 +168,26 @@ final class SortedArrayHelper
     }
 
     /**
+     * {@see self::binarySearch()} for a read. Under the natural order a key
+     * that cannot be compared with the stored keys is absent, as inserting it
+     * would have thrown, so `get`, `contains?`, `dissoc` and `=` answer instead
+     * of throwing. A user comparator's errors still reach the caller.
+     *
+     * @internal for the sorted map and its transient, outside the public API
+     *
+     * @param array<int, mixed>          $array
+     * @param Closure(mixed, mixed): int $comparator
+     */
+    public static function lookup(array $array, mixed $key, Closure $comparator, bool $naturalOrder): int
+    {
+        try {
+            return self::binarySearch($array, $key, $comparator);
+        } catch (InvalidArgumentException $invalidArgumentException) {
+            return $naturalOrder ? -1 : throw $invalidArgumentException;
+        }
+    }
+
+    /**
      * Element by element, a shorter prefix first. A loop over the elements and
      * recursion only into nested collections, so a long list cannot overflow
      * the stack.
@@ -191,5 +237,100 @@ final class SortedArrayHelper
         }
 
         return null;
+    }
+
+    /**
+     * Every pair the fast paths of {@see self::defaultCompare()} leave: two
+     * keywords or two symbols never get here.
+     */
+    private static function compareKinds(mixed $a, mixed $b): int
+    {
+        if ($a === null) {
+            return $b === null ? 0 : -1;
+        }
+
+        if ($b === null) {
+            return 1;
+        }
+
+        $order = self::sequentialOrder($a, $b);
+        if ($order !== null) {
+            return $order;
+        }
+
+        $kind = self::kindOf($a);
+        if ($kind !== self::kindOf($b)) {
+            throw self::incomparable($kind, self::kindOf($b));
+        }
+
+        if ($kind === 'number') {
+            return NumericOperations::compareExact($a, $b);
+        }
+
+        if ($a instanceof PersistentMapInterface || $a instanceof PersistentHashSetInterface) {
+            return $a->equals($b) ? 0 : throw self::incomparable($kind, $kind);
+        }
+
+        if ($kind === 'transient') {
+            throw new InvalidArgumentException(sprintf(
+                'Cannot compare %s with %s: transient collections are not comparable',
+                get_debug_type($a),
+                get_debug_type($b),
+            ));
+        }
+
+        return $a <=> $b;
+    }
+
+    /**
+     * The order of {@see Keyword::compareTo()}: a symbol without a namespace
+     * first, then by namespace, then by name.
+     */
+    private static function compareSymbols(Symbol $a, Symbol $b): int
+    {
+        $namespaceA = $a->getNamespace();
+        $namespaceB = $b->getNamespace();
+        if ($namespaceA !== $namespaceB) {
+            if ($namespaceA === null) {
+                return -1;
+            }
+
+            if ($namespaceB === null) {
+                return 1;
+            }
+
+            $order = $namespaceA <=> $namespaceB;
+            if ($order !== 0) {
+                return $order;
+            }
+        }
+
+        return $a->getName() <=> $b->getName();
+    }
+
+    /**
+     * The kinds of `compare`: values of two different kinds have no order.
+     * `nil` and sequential collections are handled before this.
+     */
+    private static function kindOf(mixed $value): string
+    {
+        return match (true) {
+            is_bool($value) => 'bool',
+            is_int($value), is_float($value), $value instanceof BigInt, $value instanceof Ratio, $value instanceof BigDecimal => 'number',
+            is_string($value) => 'string',
+            $value instanceof Keyword => 'keyword',
+            $value instanceof Symbol => 'symbol',
+            $value instanceof PersistentMapInterface => 'map',
+            $value instanceof PersistentHashSetInterface => 'set',
+            $value instanceof TransientVectorInterface,
+            $value instanceof TransientMapInterface,
+            $value instanceof TransientHashSetInterface => 'transient',
+            default => 'other',
+        };
+    }
+
+    private static function incomparable(string $kindA, string $kindB): InvalidArgumentException
+    {
+        return new InvalidArgumentException(sprintf('Cannot compare :%s with :%s', $kindA, $kindB));
     }
 }

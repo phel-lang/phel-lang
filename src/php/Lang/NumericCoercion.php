@@ -6,6 +6,10 @@ namespace Phel\Lang;
 
 use InvalidArgumentException;
 
+use function abs;
+use function floor;
+use function get_debug_type;
+use function is_finite;
 use function is_float;
 use function is_int;
 use function sprintf;
@@ -21,6 +25,10 @@ use function sprintf;
  */
 final class NumericCoercion
 {
+    private const float TWO_POW_53 = 9007199254740992.0;
+
+    private const float TWO_POW_63 = 9223372036854775808.0;
+
     /**
      * @phpstan-assert int|float|BigInt|Ratio|BigDecimal $value
      *
@@ -114,6 +122,35 @@ final class NumericCoercion
         );
     }
 
+    /**
+     * Lifts a finite number to the rational it holds exactly. A float maps to
+     * its binary value, not to the shortest decimal that prints it, so
+     * `0.1` lifts to `3602879701896397/36028797018963968`. Throws on `NaN`/`Inf`.
+     */
+    public static function toExactRational(mixed $value): BigInt|int|Ratio
+    {
+        if (is_int($value) || $value instanceof BigInt || $value instanceof Ratio) {
+            return $value;
+        }
+
+        if ($value instanceof BigDecimal) {
+            $scale = $value->scale();
+            $power = BigInt::fromInt(10)->pow(abs($scale));
+
+            return $scale >= 0
+                ? Ratio::create($value->mantissa(), $power)
+                : self::collapseBigInt($value->mantissa()->multiply($power));
+        }
+
+        if (is_float($value) && is_finite($value)) {
+            return self::floatToExactRational($value);
+        }
+
+        throw new InvalidArgumentException(
+            sprintf('Cannot lift %s to an exact rational', get_debug_type($value)),
+        );
+    }
+
     public static function collapseBigInt(BigInt $value): BigInt|int
     {
         return $value->fitsInPhpInt() ? $value->toInt() : $value;
@@ -158,5 +195,35 @@ final class NumericCoercion
         throw new InvalidArgumentException(
             sprintf('Cannot truncate %s to an integer', get_debug_type($value)),
         );
+    }
+
+    /**
+     * Doubling and halving a float only move its exponent, so both loops are
+     * exact: a fraction doubles until it is a whole numerator over `2^n`, and a
+     * whole number beyond the int range halves until it fits, then shifts back.
+     */
+    private static function floatToExactRational(float $value): BigInt|int|Ratio
+    {
+        if (floor($value) !== $value) {
+            $exponent = 0;
+            do {
+                $value *= 2.0;
+                ++$exponent;
+            } while (floor($value) !== $value);
+
+            return Ratio::create((int) $value, BigInt::fromInt(2)->pow($exponent));
+        }
+
+        if ($value >= -self::TWO_POW_63 && $value < self::TWO_POW_63) {
+            return (int) $value;
+        }
+
+        $exponent = 0;
+        while (abs($value) >= self::TWO_POW_53) {
+            $value /= 2.0;
+            ++$exponent;
+        }
+
+        return BigInt::fromInt((int) $value)->multiply(BigInt::fromInt(2)->pow($exponent));
     }
 }

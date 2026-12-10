@@ -117,6 +117,34 @@ final class Keyword extends AbstractType implements IdenticalInterface, FnInterf
         return $this->name;
     }
 
+    /**
+     * The order of `compare` and of sorted collections: a keyword without a
+     * namespace first, then by namespace, then by name.
+     */
+    public function compareTo(self $other): int
+    {
+        if ($this === $other) {
+            return 0;
+        }
+
+        if ($this->namespace !== $other->namespace) {
+            if ($this->namespace === null) {
+                return -1;
+            }
+
+            if ($other->namespace === null) {
+                return 1;
+            }
+
+            $order = $this->namespace <=> $other->namespace;
+            if ($order !== 0) {
+                return $order;
+            }
+        }
+
+        return $this->name <=> $other->name;
+    }
+
     public function hash(): int
     {
         return $this->hash;

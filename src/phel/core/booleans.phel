@@ -12,6 +12,7 @@
 (use Phel.Lang.Collections.Vector.PersistentVectorInterface)
 (use Phel.Lang.Collections.Vector.TransientVectorInterface)
 (use Phel.Lang.ContainsInterface)
+(use Phel.Lang.Eduction)
 (use Phel.Lang.Hasher)
 (use Phel.Lang.IdenticalInterface)
 (use Phel.Lang.Keyword)
@@ -528,13 +529,15 @@
   (or (php/is_int x)
       (php/is_float x)
       (php/instanceof x Ratio)
-      (php/instanceof x BigInt)))
+      (php/instanceof x BigInt)
+      (php/instanceof x BigDecimal)))
 
 (defn- comparable-sequential?
   [x]
   (or (php/instanceof x SeqInterface)
       (php/instanceof x MapEntry)
-      (php/instanceof x PersistentQueue)))
+      (php/instanceof x PersistentQueue)
+      (php/instanceof x Eduction)))
 
 (defn- transient-collection?
   [x]
@@ -606,7 +609,7 @@
     (compare-sequential x y)
 
     (= category :number)
-    (NumericOperations/compare x y)
+    (NumericOperations/compareExact x y)
 
     (or (= category :map) (= category :set))
     (compare-unordered category x y)
@@ -625,11 +628,14 @@
   greater than `y`.
 
   `nil` is less than every non-nil value and equal to itself. Numbers are
-  compared across the numeric tower (int, float, `Ratio`, `BigInt`,
-  `BigDecimal`). Vectors, lists and seqs compare element-wise, so a shorter
-  prefix sorts first. Equal maps or sets compare 0. Throws
-  `InvalidArgumentException` for unequal maps or sets, and when `x` and `y`
-  come from mutually incomparable categories (e.g. `(compare 1 [])`)."
+  compared by exact value across the numeric tower (int, float, `Ratio`,
+  `BigInt`, `BigDecimal`), so a float never rounds the other side, and NaN
+  equals itself and sorts after every other number. Vectors, lists and seqs
+  compare element-wise, so a shorter prefix sorts first. Equal maps or sets
+  compare 0. Throws `InvalidArgumentException` for unequal maps or sets, and
+  when `x` and `y` come from mutually incomparable categories (e.g.
+  `(compare 1 [])`). Sorted maps and sets order their keys the same way,
+  except that a vector, list or seq key sorts after a key of any other kind."
   {:example "(compare 1 2) ; => -1\n(compare :a :a) ; => 0"
    :see-also ["<=>" "sort" "sort-by"]}
   ^int [x y]
