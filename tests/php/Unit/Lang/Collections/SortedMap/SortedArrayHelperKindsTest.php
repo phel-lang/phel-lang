@@ -119,6 +119,83 @@ final class SortedArrayHelperKindsTest extends TestCase
         yield 'a vector after a number' => [[1, TypeFactory::getInstance()->persistentVectorFromArray([1])]];
     }
 
+    /**
+     * @param list<mixed> $keys  keys of one kind, in order
+     * @param mixed       $probe a key `=` or numerically equal to `$keys[$index]`, built another way
+     */
+    #[DataProvider('provideEqualKeysOfAnotherShape')]
+    public function test_a_key_is_found_replaced_and_removed_through_an_equal_key_of_another_shape(array $keys, int $index, mixed $probe): void
+    {
+        $types = TypeFactory::getInstance();
+
+        foreach ([$keys, array_reverse($keys)] as $insertionOrder) {
+            $kvs = [];
+            foreach ($insertionOrder as $key) {
+                $kvs[] = $key;
+                $kvs[] = 'v';
+            }
+
+            $map = $types->persistentSortedMapFromArray($kvs);
+            $set = $types->persistentSortedSetFromArray($insertionOrder);
+
+            self::assertTrue($set->contains($probe));
+            self::assertSame('v', $map->find($probe));
+
+            $replaced = $map->put($probe, 'w');
+            self::assertCount(count($keys), $replaced);
+            self::assertSame('w', $replaced->find($keys[$index]));
+
+            $removed = $map->remove($probe);
+            self::assertCount(count($keys) - 1, $removed);
+            self::assertFalse($removed->contains($keys[$index]));
+            self::assertCount(count($keys) - 1, $set->remove($probe));
+        }
+    }
+
+    /**
+     * @return iterable<string, array{list<mixed>, int, mixed}>
+     */
+    public static function provideEqualKeysOfAnotherShape(): iterable
+    {
+        $types = TypeFactory::getInstance();
+        $numbers = [0.5, BigDecimal::fromString('1.5'), BigInt::fromString('100000000000000000000')];
+        $hashedMap = $types->persistentMapFromArray([Keyword::create('a'), 1]);
+        $hashedMap->hash();
+
+        yield 'a big int found by an equal big int' => [$numbers, 2, unserialize(serialize(BigInt::fromString('100000000000000000000')))];
+        yield 'a decimal found by one of another scale' => [$numbers, 1, BigDecimal::fromString('1.50')];
+        yield 'a float found by an equal ratio' => [$numbers, 0, Ratio::create(1, 2)];
+        yield 'an int found by an equal big int' => [[1, 42, 100], 1, BigInt::fromInt(42)];
+        yield 'a keyword found by a restored keyword' => [[Keyword::create('a'), Keyword::create('a', 'ns'), Keyword::create('b', 'ns')], 1, unserialize(serialize(Keyword::create('a', 'ns')))];
+        yield 'a map found by an equal hashed map' => [[$types->persistentMapFromArray([Keyword::create('a'), 1])], 0, $hashedMap];
+        yield 'a vector found by an equal list' => [[$types->persistentVectorFromArray([1]), $types->persistentVectorFromArray([1, 2])], 1, $types->persistentListFromArray([1, 2])];
+    }
+
+    /**
+     * The issue's case: `(sorted-set 1)` and `(sorted-set 1.0)` are `=` but hash
+     * differently. As keys they compare 0, and neither has an order against
+     * `(sorted-set 2)`, so no hash decides which side of it they land on.
+     */
+    public function test_set_keys_compare_by_equality_not_by_hash(): void
+    {
+        $types = TypeFactory::getInstance();
+        $one = $types->persistentSortedSetFromArray([1]);
+        $oneFloat = $types->persistentSortedSetFromArray([1.0]);
+        $two = $types->persistentSortedSetFromArray([2]);
+
+        self::assertSame(0, SortedArrayHelper::defaultCompare($one, $oneFloat));
+        self::assertSame(0, SortedArrayHelper::defaultCompare($oneFloat, $one));
+
+        foreach ([[$one, $two], [$two, $one], [$oneFloat, $two], [$two, $oneFloat]] as [$a, $b]) {
+            try {
+                SortedArrayHelper::defaultCompare($a, $b);
+                self::fail('expected unequal sets to throw');
+            } catch (InvalidArgumentException $invalidArgumentException) {
+                self::assertSame('Cannot compare :set with :set', $invalidArgumentException->getMessage());
+            }
+        }
+    }
+
     public function test_a_sorted_set_finds_an_equal_hashed_map(): void
     {
         $types = TypeFactory::getInstance();
@@ -254,7 +331,10 @@ final class SortedArrayHelperKindsTest extends TestCase
             Symbol::create('a'), Symbol::create('b'), Symbol::create('ns/a'),
             $types->persistentMapFromArray([]), $types->persistentMapFromArray([Keyword::create('a'), 1]), $hashedMap,
             unserialize(serialize($hashedMap)), $types->persistentMapFromArray([Keyword::create('a'), 2]),
+            $types->persistentMapFromArray([1, Keyword::create('a')]),
+            $types->persistentMapFromArray([Keyword::create('a'), [1]]), $types->persistentMapFromArray([Keyword::create('a'), [2]]),
             $types->persistentHashSetFromArray([1]), $hashedSet, $types->persistentHashSetFromArray([2]),
+            $types->persistentSortedSetFromArray([1]), $types->persistentSortedSetFromArray([2]),
             $types->persistentVectorFromArray([1]), $types->persistentVectorFromArray([1, 2]),
             $types->persistentListFromArray([1]), $types->persistentVectorFromArray([2]),
             unserialize(serialize($types->persistentVectorFromArray([1, 2]))),
