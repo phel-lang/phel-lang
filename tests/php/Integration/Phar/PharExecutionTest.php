@@ -8,6 +8,7 @@ use Phar;
 use PharFileInfo;
 use PhelTest\Support\RemoveDirTrait;
 use PhelTest\Support\Subprocess;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RecursiveIteratorIterator;
 
@@ -399,6 +400,63 @@ PHP,
         $result = $this->runPhar(['doctor']);
 
         self::assertStringNotContainsString('phar://', $result['stdout']);
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string}>
+     */
+    public static function projectLoaders(): iterable
+    {
+        yield 'default' => ['vendor', null];
+        yield 'configured directory' => ['deps', null];
+        yield 'named loader' => ['vendor', 'PhelDemo'];
+        yield 'disabled directory' => ['', null];
+    }
+
+    #[DataProvider('projectLoaders')]
+    public function test_phar_uses_the_configured_project_autoloader(string $vendor, ?string $suffix): void
+    {
+        $src = $this->tempProjectDir . '/src';
+        mkdir($src);
+        file_put_contents($src . '/Sample.php', '<?php namespace Host; final class Sample {public static function get(): int {return 42;}}');
+        file_put_contents(
+            $this->tempProjectDir . '/phel-config.php',
+            "<?php return new \\Phel\\Config\\PhelConfig()->withVendorDir('{$vendor}')->withMainPhelNamespace('app.main')->withBuildDestDir('dist/app');",
+        );
+        $config = ['vendor-dir' => $vendor === '' ? 'vendor' : $vendor];
+        if ($suffix !== null) {
+            $config['autoloader-suffix'] = $suffix;
+        }
+
+        file_put_contents($this->tempProjectDir . '/composer.json', json_encode([
+            'autoload' => ['psr-4' => ['Host\\' => 'src/']],
+            'config' => $config,
+        ], JSON_THROW_ON_ERROR));
+        $dump = Subprocess::run(['composer', 'dump-autoload', '--no-plugins', '--no-scripts'], $this->tempProjectDir);
+        self::assertSame(0, $dump->exitCode, $dump->stderr);
+
+        if ($vendor === '') {
+            $eval = $this->runPharInDir($src, ['eval', '(php/class_exists "Host\\\\Sample")']);
+            self::assertSame(0, $eval['exit'], $eval['stderr']);
+            self::assertSame('false', trim($eval['stdout']));
+            self::assertStringContainsString('Project autoloader: disabled', $this->runPharInDir($src, ['doctor'])['stdout']);
+            return;
+        }
+
+        $eval = $this->runPharInDir($src, ['eval', '(Host.Sample/get)']);
+        self::assertSame(0, $eval['exit'], $eval['stderr']);
+        self::assertSame('42', trim($eval['stdout']));
+        $doctor = $this->runPharInDir($src, ['doctor']);
+        self::assertStringContainsString("{$vendor}/autoload.php loaded", $doctor['stdout']);
+
+        if ($vendor === 'deps') {
+            file_put_contents($src . '/main.phel', "(ns app.main)\n(println (Host.Sample/get))\n");
+            $build = $this->runPhar(['build']);
+            self::assertSame(0, $build['exit'], $build['stderr']);
+            $run = Subprocess::run([PHP_BINARY, '../dist/app/index.php'], $src);
+            self::assertSame(0, $run->exitCode, $run->stderr);
+            self::assertSame('42', trim($run->stdout));
+        }
     }
 
     public function test_phar_doctor_reports_the_install_and_vendored_libraries(): void

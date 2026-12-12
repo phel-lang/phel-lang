@@ -42,12 +42,12 @@ final readonly class InstallationReport
      */
     public function lines(): array
     {
-        return [
-            sprintf(' - Phel: %s from %s (%s)', ltrim($this->version, 'v'), $this->mode->label(), $this->location),
-            $this->autoloaderLine(),
-            ...$this->libraryLines(),
-            ...$this->conflictLines(),
-        ];
+        $runtime = sprintf(' - Phel: %s from %s (%s)', ltrim($this->version, 'v'), $this->mode->label(), $this->location);
+        if ($this->vendorName === '') {
+            return [$runtime, ' - Project autoloader: disabled'];
+        }
+
+        return [$runtime, $this->autoloaderLine(), ...$this->libraryLines(), ...$this->conflictLines()];
     }
 
     private function autoloaderLine(): string

@@ -287,7 +287,12 @@ class Phel
 
     private static function loadProjectAutoloader(string $projectRoot): void
     {
-        $vendor = $projectRoot . '/vendor';
+        $directory = ScalarCoercion::toString(Config::getInstance()->get(PhelConfig::VENDOR_DIR, 'vendor'), 'vendor');
+        if ($directory === '') {
+            return;
+        }
+
+        $vendor = $projectRoot . '/' . $directory;
         $autoload = $vendor . '/autoload.php';
         $initializer = $vendor . '/composer/autoload_real.php';
         if (!is_file($autoload) || !is_file($initializer)) {
@@ -296,7 +301,7 @@ class Phel
 
         // A checkout of the same Phel revision can have the PHAR's own initializer.
         $source = file_get_contents($initializer);
-        if ($source === false || !preg_match('/class\s+(ComposerAutoloaderInit[a-f0-9]+)/', $source, $matches)
+        if ($source === false || !preg_match('/^\s*class\s+(ComposerAutoloaderInit[a-zA-Z0-9_\x80-\xff]+)\s*\{/m', $source, $matches)
             || class_exists($matches[1], false)) {
             return;
         }
