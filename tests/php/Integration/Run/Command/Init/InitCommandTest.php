@@ -112,7 +112,8 @@ final class InitCommandTest extends TestCase
 
         $text = $output->fetch();
         self::assertStringContainsString('phel run src/main.phel', $text);
-        self::assertStringNotContainsString('php ', $text);
+        self::assertStringContainsString('php out/index.php', $text);
+        self::assertStringNotContainsString('php ', str_replace('php out/index.php', '', $text));
         self::assertStringContainsString('phel completion', $text);
     }
 

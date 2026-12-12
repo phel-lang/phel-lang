@@ -43,7 +43,7 @@ Non-facade edge, **Config**: `BuildConfig` and `Domain/Compile/Output/EntryPoint
 
 ## Version stamping
 
-- `EntryPointPhpFile` emits `\Phel::assertBuiltWith(...)` after Composer autoloading and before bootstrap, then `\Phel::setupRuntimeArgs(...)`.
+- `EntryPointPhpFile` copies the generating PHAR beside the entry point when building from an archive. It emits `\Phel::assertBuiltWith(...)` after Composer autoloading and before bootstrap, then `\Phel::setupRuntimeArgs(...)`.
 - Built files and exported wrappers carry `VersionResolver::current()` (dev commit suffix included) and refuse another runtime version. Generated calls to internals are no cross-version ABI.
 - `BuildConfig::getLockedPhelVersion()` / `getLockedPhelReference()` read the Composer lock so `BuildCommand` warns on a different Phel. Dev dependencies compare by source or dist commit, not branch; an unknown reference is no mismatch.
 
