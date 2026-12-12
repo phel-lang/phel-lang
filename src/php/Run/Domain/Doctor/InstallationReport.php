@@ -112,11 +112,10 @@ final readonly class InstallationReport
             }
 
             $lines[] = sprintf(
-                ' - <comment>WARN</comment> %s %s in %s/ differs from the %s bundled in phel.phar. Classes load from phel.phar first, so your code gets %s.',
+                ' - <comment>WARN</comment> %s %s in %s/ differs from the %s bundled in phel.phar. The PHAR loader takes priority for classes that Composer startup has not already loaded.',
                 $name,
                 $package->labelAgainst($bundled),
                 $this->vendorName,
-                $bundled->labelAgainst($package),
                 $bundled->labelAgainst($package),
             );
         }

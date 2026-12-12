@@ -19,12 +19,16 @@ use Phel\Run\RunFacade;
 use Phel\Shared\PhelProjectDirectory;
 use Phel\Shared\ScalarCoercion;
 use Phel\Shared\VersionResolver;
+use ReflectionClass;
 use RuntimeException;
 use Throwable;
 
+use function defined;
+use function dirname;
 use function in_array;
 use function ini_get;
 use function is_array;
+use function sprintf;
 
 /**
  * @internal use \Phel instead
@@ -306,11 +310,55 @@ class Phel
             return;
         }
 
+        $before = self::declaredTypes();
         $loader = require $autoload;
         if ($loader instanceof ClassLoader) {
             $loader->unregister();
             $loader->register(false);
         }
+
+        // Composer runs autoload.files before we can restore the bundled loader's priority.
+        $root = dirname(__DIR__, 2);
+        $bundled = ClassLoader::getRegisteredLoaders()[$root . '/vendor'] ?? null;
+        if (!$bundled instanceof ClassLoader) {
+            return;
+        }
+
+        $added = array_diff(self::declaredTypes(), $before);
+        $names = array_change_key_case(array_flip($added));
+        foreach ($bundled->getClassMap() as $type => $_) {
+            $index = $names[strtolower($type)] ?? null;
+            if ($index === null) {
+                continue;
+            }
+
+            $reflection = new ReflectionClass($added[$index]);
+            $file = $reflection->getFileName();
+            if ($file !== false && str_starts_with($file, $root . '/') && strcasecmp($reflection->getName(), $type) === 0) {
+                continue;
+            }
+
+            $warning = sprintf(
+                'Phel warning: Composer startup loaded %s from %s before the bundled copy. Remove conflicting declarations from autoload.files or run "composer config prepend-autoloader false" and "composer dump-autoload".',
+                $type,
+                $file === false ? $reflection->getName() : $file,
+            );
+            if (defined('STDERR')) {
+                fwrite(STDERR, $warning . PHP_EOL);
+            } else {
+                error_log($warning);
+            }
+
+            return;
+        }
+    }
+
+    /**
+     * @return list<class-string>
+     */
+    private static function declaredTypes(): array
+    {
+        return [...get_declared_classes(), ...get_declared_interfaces(), ...get_declared_traits()];
     }
 
     /**

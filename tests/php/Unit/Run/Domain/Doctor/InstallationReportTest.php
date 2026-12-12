@@ -79,6 +79,7 @@ final class InstallationReportTest extends TestCase
         ));
 
         self::assertStringContainsString('symfony/console 7.1.0 in vendor/ differs from the 7.3.0 bundled in phel.phar', $text);
+        self::assertStringContainsString('Composer startup has not already loaded', $text);
         self::assertStringNotContainsString('psr/log', $text);
         self::assertStringNotContainsString('acme/only-here', $text);
     }
