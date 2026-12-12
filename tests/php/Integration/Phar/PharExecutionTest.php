@@ -459,6 +459,55 @@ PHP,
         }
     }
 
+    public function test_project_startup_cannot_silently_replace_a_bundled_class(): void
+    {
+        $root = $this->tempProjectDir;
+        file_put_contents($root . '/RouteNotFoundException.php', <<<'PHP'
+<?php namespace Symfony\Component\Routing\Exception;
+final class RouteNotFoundException extends \RuntimeException {}
+PHP);
+        file_put_contents($root . '/startup.php', <<<'PHP'
+<?php
+file_put_contents(__DIR__ . '/starts', '1', FILE_APPEND);
+class_exists(\Symfony\Component\Routing\Exception\RouteNotFoundException::class);
+PHP);
+        $probe = '(.getFileName (ReflectionClass. "Symfony\\\\Component\\\\Routing\\\\Exception\\\\RouteNotFoundException"))';
+        foreach ([true, false] as $prepend) {
+            file_put_contents($root . '/composer.json', json_encode([
+                'autoload' => [
+                    'files' => ['startup.php'],
+                    'psr-4' => ['Symfony\\Component\\Routing\\Exception\\' => './'],
+                ],
+                'config' => ['prepend-autoloader' => $prepend],
+            ], JSON_THROW_ON_ERROR));
+            $dump = Subprocess::run(['composer', 'dump-autoload', '--no-plugins', '--no-scripts'], $root);
+            self::assertSame(0, $dump->exitCode, $dump->stderr);
+            $eval = $this->runPhar(['eval', $probe]);
+            self::assertSame(0, $eval['exit'], $eval['stderr']);
+            if ($prepend) {
+                self::assertStringNotContainsString('phar://', $eval['stdout']);
+                self::assertStringContainsString('RouteNotFoundException', $eval['stderr']);
+                self::assertStringContainsString('composer config prepend-autoloader false', $eval['stderr']);
+                self::assertStringContainsString('composer dump-autoload', $eval['stderr']);
+                $doctor = $this->runPhar(['doctor']);
+                self::assertStringContainsString('RouteNotFoundException', $doctor['stderr']);
+            } else {
+                self::assertStringContainsString('phar://', $eval['stdout']);
+                self::assertStringNotContainsString('RouteNotFoundException', $eval['stderr']);
+            }
+        }
+
+        self::assertSame('111', file_get_contents($root . '/starts'));
+
+        file_put_contents($root . '/startup.php', <<<'PHP'
+<?php class_alias(RuntimeException::class, \Symfony\Component\Routing\Exception\RouteNotFoundException::class);
+PHP);
+        $alias = $this->runPhar(['eval', '(+ 1 2)']);
+        self::assertSame('3', trim($alias['stdout']));
+        self::assertStringContainsString('RouteNotFoundException', $alias['stderr']);
+        self::assertStringContainsString('autoload.files', $alias['stderr']);
+    }
+
     public function test_phar_doctor_reports_the_install_and_vendored_libraries(): void
     {
         $vendor = $this->tempProjectDir . '/vendor';
