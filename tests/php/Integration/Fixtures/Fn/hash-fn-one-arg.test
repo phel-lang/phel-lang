@@ -1,6 +1,6 @@
 --PHEL--
 #(php/+ % %)
 --PHP--
-(function($__short_fn_1_1) {
-  return ($__short_fn_1_1 + $__short_fn_1_1);
+(function($__phel_short_fn_1_1) {
+  return ($__phel_short_fn_1_1 + $__phel_short_fn_1_1);
 });

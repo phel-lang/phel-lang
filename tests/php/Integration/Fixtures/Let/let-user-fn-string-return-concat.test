@@ -33,9 +33,9 @@
 
     public function __invoke(string $name): string {
       static $__phel_call_0;
-      /** @var string $g_1 */
-      $g_1 = ($__phel_call_0 ??= \Phel::getDefinition("user", "make-greeting"))->__invoke($name);
-      return ($g_1 . $g_1);
+      /** @var string $__phel_local_1 */
+      $__phel_local_1 = ($__phel_call_0 ??= \Phel::getDefinition("user", "make-greeting"))->__invoke($name);
+      return ($__phel_local_1 . $__phel_local_1);
     }
   },
   static fn() => \Phel::locationMeta(

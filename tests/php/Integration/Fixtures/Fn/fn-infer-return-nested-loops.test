@@ -6,18 +6,18 @@
       (recur (loop [inner outer] (if (php/<= inner 1) inner (recur (php/- inner 1))))))))
 --PHP--
 (function(int $n) {
-  $outer_1 = $n;
+  $__phel_local_1 = $n;
   while (true) {
-    if ((($outer_1 <= 0))) {
-      return $outer_1;
+    if ((($__phel_local_1 <= 0))) {
+      return $__phel_local_1;
     } else {
-      $outer_1 = (function() use($n,$outer_1) {
-        $inner_2 = $outer_1;
+      $__phel_local_1 = (function() use($n,$__phel_local_1) {
+        $__phel_local_2 = $__phel_local_1;
         while (true) {
-          if ((($inner_2 <= 1))) {
-            return $inner_2;
+          if ((($__phel_local_2 <= 1))) {
+            return $__phel_local_2;
           } else {
-            $inner_2 = ($inner_2 - 1);
+            $__phel_local_2 = ($__phel_local_2 - 1);
             continue;
 
           }

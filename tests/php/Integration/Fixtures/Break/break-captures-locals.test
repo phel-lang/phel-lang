@@ -1,11 +1,11 @@
 --PHEL--
 (let [x 1 y 2] (break))
 --PHP--
-/** @var int $x_1 */
-$x_1 = 1;
-/** @var int $y_2 */
-$y_2 = 2;
+/** @var int $__phel_local_1 */
+$__phel_local_1 = 1;
+/** @var int $__phel_local_2 */
+$__phel_local_2 = 2;
 (\Phel::breakpoint(\Phel::map(
-  "x", $x_1,
-  "y", $y_2
+  "x", $__phel_local_1,
+  "y", $__phel_local_2
 )));

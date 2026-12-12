@@ -99,15 +99,15 @@ final class ForeachSymbolTest extends TestCase
         Symbol::resetGen();
         $env = NodeEnvironment::empty();
         $bodyEnv = $env
-            ->withLocalAndShadow(Symbol::create('x'), Symbol::createGenerated('x_1'))
+            ->withLocalAndShadow(Symbol::create('x'), Symbol::createGenerated('__phel_local_1'))
             ->withDisallowRecurFrame();
 
         self::assertEquals(
             new ForeachNode(
                 $env,
-                new DoNode($bodyEnv, [], new LocalVarNode($bodyEnv, Symbol::createGenerated('x_1'))),
+                new DoNode($bodyEnv, [], new LocalVarNode($bodyEnv, Symbol::createGenerated('__phel_local_1'))),
                 new VectorNode($env->withExpressionContext(), []),
-                Symbol::createGenerated('x_1'),
+                Symbol::createGenerated('__phel_local_1'),
             ),
             $this->analyze($list),
         );
@@ -145,17 +145,17 @@ final class ForeachSymbolTest extends TestCase
         Symbol::resetGen();
         $env = NodeEnvironment::empty();
         $bodyEnv = $env
-            ->withLocalAndShadow(Symbol::create('value'), Symbol::createGenerated('value_1'))
-            ->withLocalAndShadow(Symbol::create('key'), Symbol::createGenerated('key_2'))
+            ->withLocalAndShadow(Symbol::create('value'), Symbol::createGenerated('__phel_local_1'))
+            ->withLocalAndShadow(Symbol::create('key'), Symbol::createGenerated('__phel_local_2'))
             ->withDisallowRecurFrame();
 
         self::assertEquals(
             new ForeachNode(
                 $env,
-                new DoNode($bodyEnv, [], new LocalVarNode($bodyEnv, Symbol::createGenerated('key_2'))),
+                new DoNode($bodyEnv, [], new LocalVarNode($bodyEnv, Symbol::createGenerated('__phel_local_2'))),
                 new MapNode($env->withExpressionContext(), []),
-                Symbol::createGenerated('value_1'),
-                Symbol::createGenerated('key_2'),
+                Symbol::createGenerated('__phel_local_1'),
+                Symbol::createGenerated('__phel_local_2'),
             ),
             $this->analyze($list),
         );

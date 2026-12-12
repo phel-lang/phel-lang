@@ -2,6 +2,6 @@
 (fn [^int x] (let [y x] y))
 --PHP--
 (function(int $x): int {
-  $y_1 = $x;
-  return $y_1;
+  $__phel_local_1 = $x;
+  return $__phel_local_1;
 });

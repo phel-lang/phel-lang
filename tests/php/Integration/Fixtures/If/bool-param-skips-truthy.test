@@ -10,19 +10,19 @@
 
 });(function($x) {
   static $__phel_const_0, $__phel_const_1;
-  /** @var bool $b_1 */
-  $b_1 = is_int($x);
-  return ($b_1 !== null && $b_1 !== false ? ($__phel_const_0 ??= \Phel\Lang\Keyword::create("a")) : ($__phel_const_1 ??= \Phel\Lang\Keyword::create("b")));
+  /** @var bool $__phel_local_1 */
+  $__phel_local_1 = is_int($x);
+  return ($__phel_local_1 !== null && $__phel_local_1 !== false ? ($__phel_const_0 ??= \Phel\Lang\Keyword::create("a")) : ($__phel_const_1 ??= \Phel\Lang\Keyword::create("b")));
 
 });(function($x) {
   static $__phel_const_0, $__phel_const_1;
-  /** @var bool $b_2 */
-  $b_2 = $x;
-  return ($b_2 !== null && $b_2 !== false ? ($__phel_const_0 ??= \Phel\Lang\Keyword::create("a")) : ($__phel_const_1 ??= \Phel\Lang\Keyword::create("b")));
+  /** @var bool $__phel_local_2 */
+  $__phel_local_2 = $x;
+  return ($__phel_local_2 !== null && $__phel_local_2 !== false ? ($__phel_const_0 ??= \Phel\Lang\Keyword::create("a")) : ($__phel_const_1 ??= \Phel\Lang\Keyword::create("b")));
 
 });(function($x) {
   static $__phel_const_0, $__phel_const_1;
-  $b_3 = $x;
-  return ($b_3 !== null && $b_3 !== false ? ($__phel_const_0 ??= \Phel\Lang\Keyword::create("a")) : ($__phel_const_1 ??= \Phel\Lang\Keyword::create("b")));
+  $__phel_local_3 = $x;
+  return ($__phel_local_3 !== null && $__phel_local_3 !== false ? ($__phel_const_0 ??= \Phel\Lang\Keyword::create("a")) : ($__phel_const_1 ??= \Phel\Lang\Keyword::create("b")));
 
 });

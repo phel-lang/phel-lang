@@ -3,8 +3,8 @@
 --PHP--
 (function($v): bool {
   static $__phel_call_0, $__phel_call_1;
-  /** @var int $a_1 */
-  $a_1 = count($v);
-  $b_2 = (\is_int($a_1) && \is_int($__phel_guard_3 = $a_1 + 1) ? $__phel_guard_3 : ($__phel_call_0 ??= \Phel::fnSlot("phel.core", "+"))->invokeArity2($a_1, 1));
-  return (\is_scalar($b_2) ? ($b_2 < 10) : ($__phel_call_1 ??= \Phel::fnSlot("phel.core", "<"))->invokeArity2($b_2, 10));
+  /** @var int $__phel_local_1 */
+  $__phel_local_1 = count($v);
+  $__phel_local_2 = (\is_int($__phel_local_1) && \is_int($__phel_guard_3 = $__phel_local_1 + 1) ? $__phel_guard_3 : ($__phel_call_0 ??= \Phel::fnSlot("phel.core", "+"))->invokeArity2($__phel_local_1, 1));
+  return (\is_scalar($__phel_local_2) ? ($__phel_local_2 < 10) : ($__phel_call_1 ??= \Phel::fnSlot("phel.core", "<"))->invokeArity2($__phel_local_2, 10));
 });

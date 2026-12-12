@@ -5,8 +5,8 @@
 --PHP--
 try {
   (1 + 1);
-} catch (\Exception $e_1) {
-  throw $e_1;
+} catch (\Exception $__phel_local_1) {
+  throw $__phel_local_1;
 } finally {
   (1 + 1);
 }

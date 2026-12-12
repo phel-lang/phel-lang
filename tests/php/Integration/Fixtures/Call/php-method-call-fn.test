@@ -1,5 +1,5 @@
 --PHEL--
 (.getTimestamp (new \DateTimeImmutable))
 --PHP--
-$target_1 = (new \DateTimeImmutable());
-$target_1->getTimestamp();
+$__phel_target_1 = (new \DateTimeImmutable());
+$__phel_target_1->getTimestamp();

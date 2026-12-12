@@ -118,11 +118,11 @@ final class LetSymbolTest extends TestCase
                 [],
                 new DoNode(
                     $env->withLocals([$this->intTagged('a')])
-                        ->withShadowedLocal($this->intTagged('a'), $this->withIntTag(Symbol::createGenerated('a_1'))),
+                        ->withShadowedLocal($this->intTagged('a'), $this->withIntTag(Symbol::createGenerated('__phel_local_1'))),
                     [],
                     new LiteralNode(
                         $env->withLocals([$this->intTagged('a')])
-                            ->withShadowedLocal($this->intTagged('a'), $this->withIntTag(Symbol::createGenerated('a_1'))),
+                            ->withShadowedLocal($this->intTagged('a'), $this->withIntTag(Symbol::createGenerated('__phel_local_1'))),
                         null,
                     ),
                 ),

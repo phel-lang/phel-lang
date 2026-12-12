@@ -68,7 +68,7 @@ final class AnalyzeSymbol
             return new LocalVarNode($env, $shadowedVar, $read->getStartLocation());
         }
 
-        return new LocalVarNode($env, $local, $read->getStartLocation(), $env->findLocal($local->getName()));
+        return new LocalVarNode($env, $local, $read->getStartLocation(), $env->findLocal($local));
     }
 
     private function createGlobalResolve(Symbol $symbol, NodeEnvironmentInterface $env): AbstractNode

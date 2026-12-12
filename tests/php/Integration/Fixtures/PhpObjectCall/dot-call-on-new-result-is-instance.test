@@ -1,5 +1,5 @@
 --PHEL--
 (.format (new \DateTimeImmutable "2024-03-10") "Y")
 --PHP--
-$target_1 = (new \DateTimeImmutable("2024-03-10"));
-$target_1->format("Y");
+$__phel_target_1 = (new \DateTimeImmutable("2024-03-10"));
+$__phel_target_1->format("Y");

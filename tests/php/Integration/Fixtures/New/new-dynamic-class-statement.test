@@ -1,10 +1,10 @@
 --PHEL--
 (let [cls "\\DateTimeImmutable"] (new cls) :done)
 --PHP--
-/** @var string $cls_1 */
-$cls_1 = "\\DateTimeImmutable";
-$target_2 = $cls_1;
-if (!is_string($target_2) && !is_object($target_2)) {
-throw new \InvalidArgumentException(sprintf("new expects a class name or object, %s given (%s)", get_debug_type($target_2), var_export($target_2, true)));
+/** @var string $__phel_local_1 */
+$__phel_local_1 = "\\DateTimeImmutable";
+$__phel_target_2 = $__phel_local_1;
+if (!is_string($__phel_target_2) && !is_object($__phel_target_2)) {
+throw new \InvalidArgumentException(sprintf("new expects a class name or object, %s given (%s)", get_debug_type($__phel_target_2), var_export($__phel_target_2, true)));
 }
-new $target_2();
+new $__phel_target_2();

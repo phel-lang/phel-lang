@@ -151,8 +151,8 @@ final readonly class QualifiedMemberExpander
      */
     private function instanceMethodValue(Symbol $symbol, string $method): PersistentListInterface
     {
-        $receiver = Symbol::gen('receiver_')->copyLocationFrom($symbol);
-        $args = Symbol::gen('args_')->copyLocationFrom($symbol);
+        $receiver = Symbol::gen()->copyLocationFrom($symbol);
+        $args = Symbol::gen()->copyLocationFrom($symbol);
 
         $callable = Phel::list([
             Symbol::create(Symbol::NAME_PHP_CALLABLE)->copyLocationFrom($symbol),

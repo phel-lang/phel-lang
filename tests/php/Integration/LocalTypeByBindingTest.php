@@ -54,7 +54,7 @@ final class LocalTypeByBindingTest extends TestCase
             str_replace('OUTER', 'outer', self::FORM),
             new CompileOptions()->setSource('local-type-name'),
         )->getPhpCode();
-        self::assertSame(1, preg_match('/\$(x_\d+) = \S+::vector\(/', $php, $match));
+        self::assertSame(1, preg_match('/\$(__phel_local_\d+) = \S+::vector\(/', $php, $match));
 
         return $match[1];
     }

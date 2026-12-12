@@ -2,8 +2,8 @@
 (let [o [1 2]]
   (fn [^string o] (count o)))
 --PHP--
-/** @var \Phel\Lang\Collections\Vector\PersistentVectorInterface $o_1 */
-$o_1 = \Phel::vector([1, 2]);
+/** @var \Phel\Lang\Collections\Vector\PersistentVectorInterface $__phel_local_1 */
+$__phel_local_1 = \Phel::vector([1, 2]);
 (function(string $o): int {
   return mb_strlen($o);
 });

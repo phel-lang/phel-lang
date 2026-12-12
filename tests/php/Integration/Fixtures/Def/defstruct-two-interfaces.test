@@ -39,20 +39,20 @@ final class my_type_with_two_interfaces extends \Phel\Lang\Collections\Struct\Ab
 
   public function foo() {
     $v = $this->v;
-    $this_1 = $this;
+    $__phel_local_1 = $this;
     return $v;
   }
 
   public function bar($a, $b) {
     $v = $this->v;
     static $__phel_call_0;
-    $this_2 = $this;
+    $__phel_local_2 = $this;
     return ($__phel_call_0 ??= \Phel::fnSlot("phel.core", "+"))->invokeArity3($a, $b, $v);
   }
 
   public function foobar() {
-    $this_3 = $this;
-    return (is_string($this_3) ? $this_3::foo() : $this_3->foo());
+    $__phel_local_3 = $this;
+    return (is_string($__phel_local_3) ? $__phel_local_3::foo() : $__phel_local_3->foo());
   }
 }
 }

@@ -4,7 +4,7 @@
 (function($f) {
   try {
     return ($f)();
-  } catch (\Exception $e_1) {
-    return ($e_1->getMessage());
+  } catch (\Exception $__phel_local_1) {
+    return ($__phel_local_1->getMessage());
   }
 });

@@ -1,5 +1,5 @@
 --PHEL--
 (.modify (new \DateTime) "9 msec")
 --PHP--
-$target_1 = (new \DateTime());
-$target_1->modify("9 msec");
+$__phel_target_1 = (new \DateTime());
+$__phel_target_1->modify("9 msec");

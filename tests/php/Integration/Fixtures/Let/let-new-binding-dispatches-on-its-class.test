@@ -4,7 +4,7 @@
     (.deref acc)))
 --PHP--
 (function($i) {
-  /** @var \Phel\Lang\Volatile $acc_1 */
-  $acc_1 = (new \Phel\Lang\Volatile($i));
-  return ($acc_1->deref());
+  /** @var \Phel\Lang\Volatile $__phel_local_1 */
+  $__phel_local_1 = (new \Phel\Lang\Volatile($i));
+  return ($__phel_local_1->deref());
 });

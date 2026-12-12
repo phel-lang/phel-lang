@@ -125,7 +125,7 @@ final readonly class CallEmitter implements NodeEmitterInterface
     private function emitReferenceAssignmentReturn(CallNode $node, PhpVarNode $fnNode): void
     {
         // PHP 8.6 OPcache pass 5 corrupts a directly returned reference assignment.
-        $resultSym = Symbol::gen('reference_assignment_');
+        $resultSym = Symbol::gen('__phel_reference_assignment_');
         $location = $node->getStartSourceLocation();
         $this->outputEmitter->emitPhpVariable($resultSym, $location);
         $this->outputEmitter->emitStr(' = ', $location);
@@ -179,8 +179,8 @@ final readonly class CallEmitter implements NodeEmitterInterface
             return;
         }
 
-        $valueSym = Symbol::gen('instanceof_value_');
-        $classSym = Symbol::gen('instanceof_class_');
+        $valueSym = Symbol::gen('__phel_instanceof_value_');
+        $classSym = Symbol::gen('__phel_instanceof_class_');
 
         $this->outputEmitter->emitFnWrapPrefix($node->getEnv(), $node->getStartSourceLocation());
 

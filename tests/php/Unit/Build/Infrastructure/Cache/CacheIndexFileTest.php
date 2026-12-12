@@ -34,6 +34,17 @@ final class CacheIndexFileTest extends TestCase
         self::assertSame([], $this->index()->load());
     }
 
+    public function test_indices_with_colliding_generated_locals_are_recompiled(): void
+    {
+        mkdir($this->cacheDir, 0o700, true);
+        file_put_contents($this->cacheDir . '/compiled-index.php', '<?php return ' . var_export([
+            'version' => '1.14:test',
+            'entries' => ['/a.phel' => $this->entry('a')],
+        ], true) . ';');
+
+        self::assertSame([], $this->index()->load());
+    }
+
     public function test_indices_without_use_alias_origin_are_recompiled(): void
     {
         mkdir($this->cacheDir, 0o777, true);

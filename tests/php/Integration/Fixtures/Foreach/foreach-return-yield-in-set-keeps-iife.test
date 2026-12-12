@@ -5,9 +5,9 @@
 --PHP--
 (function($coll) {
   return (function() use($coll) {
-    foreach (\Phel\Lang\Seq::toIterable($coll) as $__phel_1_2) {
-      $x_3 = $__phel_1_2;
-      \Phel::set([yield $x_3]);
+    foreach (\Phel\Lang\Seq::toIterable($coll) as $__phel_local_2) {
+      $__phel_local_3 = $__phel_local_2;
+      \Phel::set([yield $__phel_local_3]);
     }
     return null;
   })();
