@@ -120,6 +120,7 @@ Public PHP API:
 
 Compilation and startup:
 
+- The PHAR precompiles the test reporter and its dependencies to reduce startup time and memory on the first `phel test` run. (#4200)
 - Warm `phel run` and `phel test` skip source directory scans. Projects with files missing an `ns` form start about twice as fast. (#3699 #3629)
 - Keyword dispatch in `case` statements runs about 6.5x faster. Built code filters integers with `even?` in about 9.5% less time. Anonymous functions capture only the locals they use. (#3884 #3885 #4095 #3880)
 - Generated PHP grows linearly with nested calls on unknown receiver types. Twelve calls compile to under 1 KB, down from 336 KB. (#4085)

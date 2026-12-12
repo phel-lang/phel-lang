@@ -208,6 +208,10 @@ PHP, $this->pharPath], $this->tempProjectDir);
         $build = $this->runPharInDir($app, ['build']);
         self::assertSame(0, $build['exit'], $build['stderr']);
 
+        foreach (['string.php', 'test/selector.php', 'test.php'] as $file) {
+            self::assertFileExists($app . '/out/phel/' . $file);
+        }
+
         $moved = $this->tempProjectDir . '/moved';
         rename($app, $moved);
         file_put_contents($this->tempProjectDir . '/phel-config.php', '<?php throw new RuntimeException("Wrong project");');
@@ -254,49 +258,55 @@ PHP,
         self::assertSame($after, $this->opcodeCachePaths('new'));
     }
 
-    public function test_phar_test_parallel_runs_without_re_nulling_bundled_core(): void
+    /**
+     * @return iterable<string, array{list<string>}>
+     */
+    public static function provideTestModes(): iterable
     {
-        // Regression #2672: from the PHAR the long-lived parallel worker
-        // re-evaluated bundled phel.core, re-nulling its forward-declared defs
-        // (map/seq/nil?) — every worker died "__invoke() on null", 0 tests.
-        $projectDir = $this->tempProjectDir . '/fresh-parallel';
-        mkdir($projectDir, 0755, true);
+        yield 'serial' => [[]];
+        yield 'parallel' => [['--parallel=2']];
+    }
 
-        $init = $this->runPharInDir($projectDir, ['init', '--no-interaction']);
-        self::assertSame(
-            0,
-            $init['exit'],
-            sprintf("phel init failed.\nstdout:\n%s\nstderr:\n%s", $init['stdout'], $init['stderr']),
-        );
+    /**
+     * @param list<string> $options
+     */
+    #[DataProvider('provideTestModes')]
+    public function test_bundled_reporter_preserves_assertions_and_source_locations(array $options): void
+    {
+        $app = $this->tempProjectDir . '/app';
+        mkdir($app);
+        $init = $this->runPharInDir($app, ['init', '--no-interaction']);
+        self::assertSame(0, $init['exit'], $init['stderr']);
 
-        $test = $this->runPharInDir($projectDir, ['test', '--parallel=2']);
-        $combined = $test['stdout'] . $test['stderr'];
+        for ($run = 0; $run < 2; ++$run) {
+            $test = $this->runPharInDir($app, ['test', ...$options]);
+            $output = $test['stdout'] . $test['stderr'];
+            self::assertSame(0, $test['exit'], $output);
+            self::assertStringNotContainsString('__invoke() on null', $output);
+            self::assertMatchesRegularExpression('/Passed:\s+2\b/', $test['stdout']);
+            self::assertMatchesRegularExpression('/Error:\s+0\b/', $test['stdout']);
+            if ($options !== []) {
+                self::assertStringContainsString('across 2 parallel worker(s)', $test['stdout']);
+            }
+        }
 
-        self::assertSame(
-            0,
-            $test['exit'],
-            sprintf(
-                "phel test --parallel from PHAR must pass.\nstdout:\n%s\nstderr:\n%s",
-                $test['stdout'],
-                $test['stderr'],
-            ),
-        );
-        self::assertStringNotContainsString(
-            '__invoke() on null',
-            $combined,
-            'a worker re-evaluating bundled phel.core would re-null map/seq/nil? (#2672)',
-        );
-        self::assertMatchesRegularExpression(
-            '/across 2 parallel worker\(s\)/',
-            $test['stdout'],
-            'must fan out to workers, not silently fall back to serial',
-        );
-        self::assertMatchesRegularExpression(
-            '/Passed:\s+[1-9]/',
-            $test['stdout'],
-            'workers must actually run tests, not report 0 (the #2672 symptom)',
-        );
-        self::assertMatchesRegularExpression('/Error:\s+0/', $test['stdout']);
+        file_put_contents($app . '/tests/failure_test.phel', <<<'PHEL'
+(ns app.failure-test (:require phel.test :refer [deftest is]))
+(deftest expected-failure (is (= 1 2)))
+PHEL);
+        $failure = $this->runPharInDir($app, ['test', ...$options]);
+        self::assertSame(1, $failure['exit'], $failure['stderr']);
+        self::assertStringContainsString('FAIL expected-failure (failure_test.phel:2)', $failure['stdout']);
+        self::assertMatchesRegularExpression('/Passed:\s+2\b/', $failure['stdout']);
+        self::assertMatchesRegularExpression('/Failed:\s+1\b/', $failure['stdout']);
+    }
+
+    public function test_phar_bundles_the_test_reporter_and_its_dependencies(): void
+    {
+        $archive = new Phar($this->pharPath);
+        foreach (['string.php', 'test/selector.php', 'test.php'] as $file) {
+            self::assertTrue(isset($archive['src/phel/' . $file]), $file);
+        }
     }
 
     public function test_phar_stdlib_names_its_sources_inside_the_phar(): void
