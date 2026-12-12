@@ -173,6 +173,30 @@ final class PharExecutionTest extends TestCase
         );
     }
 
+    public function test_a_phar_build_runs_after_moving_without_composer(): void
+    {
+        $app = $this->tempProjectDir . '/app';
+        mkdir($app);
+        self::assertSame(0, $this->runPharInDir($app, ['init', '--no-interaction'])['exit']);
+        $build = $this->runPharInDir($app, ['build']);
+        self::assertSame(0, $build['exit'], $build['stderr']);
+
+        $moved = $this->tempProjectDir . '/moved';
+        rename($app, $moved);
+        file_put_contents($this->tempProjectDir . '/phel-config.php', '<?php throw new RuntimeException("Wrong project");');
+        $run = Subprocess::run([PHP_BINARY, $moved . '/out/index.php'], $this->tempProjectDir);
+        self::assertSame(0, $run->exitCode, $run->stderr);
+        self::assertSame('Hello, Phel!', trim($run->stdout));
+
+        $archives = glob($moved . '/out/phel-runtime-*.phar');
+        self::assertCount(1, $archives);
+        unlink($archives[0]);
+        $missing = Subprocess::run([PHP_BINARY, 'out/index.php'], $moved);
+        self::assertNotSame(0, $missing->exitCode);
+        self::assertStringContainsString('phel build', $missing->stderr);
+        self::assertStringNotContainsString('Failed to open stream', $missing->stderr);
+    }
+
     public function test_phar_test_parallel_runs_without_re_nulling_bundled_core(): void
     {
         // Regression #2672: from the PHAR the long-lived parallel worker
