@@ -14,6 +14,7 @@ Part of the Shared module (`.agnostic-ai/rules/module-shared.md`). Pure or read-
 - `OpcacheReexec::decide()` decides whether `bin/phel` should `pcntl_exec` itself with a file cache; the exec itself stays in `bin/phel`. `OpcacheReexecDecision::withUserIniFlags()` puts user flags **before** Phel's, so PHP's last-wins `-d` keeps `opcache.enable_cli` / `file_cache` / `file_cache_only` authoritative.
 - `UserIniFlags::extract()` recovers the user's `-d`/`-n`/`-c` flags from `ProcessCommandLine::current()` (OS argv: PHP strips interpreter flags from `$_SERVER['argv']`); returns `[]` when the two argv views are ambiguous.
 - `OpcacheWorkerFlags::forFileCache()` returns `[]` without OPcache or a cache dir: PHP aborts at startup on an empty `opcache.file_cache`. Used by the re-exec and Run's test workers.
+- `OpcacheFileCache::runtimeDirectory()` separates CLI and worker caches by PHAR content hash. Source installs keep the base directory.
 - `OpcacheFileCache` layout: `<file_cache>/<32-char system id><absolute source path>.bin`, so a PHAR source yields a `<id>phar:` entry.
 - `OpcacheFileCachePruner::clearContents()` empties the dir without removing it (PHP aborts when `opcache.file_cache` is missing). Symlinked dirs are unlinked, never descended.
 

@@ -90,6 +90,7 @@ final class OpcacheFileCacheTest extends TestCase
 
         $this->plantBin(self::CURRENT_ID, '/opt/app/bin/phel');
         $this->plantBin(self::CURRENT_ID . 'phar:', '///opt/app/phel.phar/bin/phel');
+        mkdir($this->cacheDir . '/phar-' . str_repeat('a', 32));
         $this->plantBin(self::FOREIGN_ID, '/opt/app/bin/phel');
         $this->plantBin(self::FOREIGN_ID . 'phar:', '///opt/app/phel.phar/bin/phel');
 

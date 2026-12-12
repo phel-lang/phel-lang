@@ -96,7 +96,7 @@ final class OpcacheReexec
         // file_cache already set is one loop guard (the child inherits the
         // flag); the breadcrumb is the belt-and-suspenders one that holds even
         // if a build fails to read that flag back.
-        if ($optedOut || !$pcntlAvailable || $fileCacheConfigured || $reexecAlreadyDone || $compilesNothing) {
+        if (!$opcacheLoaded || $optedOut || !$pcntlAvailable || $fileCacheConfigured || $reexecAlreadyDone || $compilesNothing) {
             return new OpcacheReexecDecision(false, []);
         }
 
@@ -109,7 +109,8 @@ final class OpcacheReexec
             return new OpcacheReexecDecision(false, []);
         }
 
-        $flags = OpcacheWorkerFlags::forFileCache($opcacheLoaded, $fileCacheDir);
+        $fileCacheDir = OpcacheFileCache::runtimeDirectory($fileCacheDir);
+        $flags = OpcacheWorkerFlags::forFileCache(true, $fileCacheDir);
         if ($flags === []) {
             return new OpcacheReexecDecision(false, []);
         }
@@ -124,7 +125,7 @@ final class OpcacheReexec
         $flags[] = '-d';
         $flags[] = 'opcache.file_cache_only=1';
 
-        return new OpcacheReexecDecision(true, $flags);
+        return new OpcacheReexecDecision(true, $flags, $fileCacheDir);
     }
 
     /**

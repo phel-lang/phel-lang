@@ -44,7 +44,6 @@ function maybeReexecWithOpcacheFileCache(string $appRootDir): void
         exit(2);
     }
 
-    $fileCacheDir = PhelProjectDirectory::opcachePath($appRootDir);
     $invocation = array_values(array_map('strval', (array) ($_SERVER['argv'] ?? [])));
     $compilesNothing = OpcacheReexec::compilesNothing($invocation);
     $decision = OpcacheReexec::decide(
@@ -52,7 +51,7 @@ function maybeReexecWithOpcacheFileCache(string $appRootDir): void
         fileCacheConfigured: (string) ini_get('opcache.file_cache') !== '',
         optedOut: $optedOut,
         pcntlAvailable: function_exists('pcntl_exec'),
-        fileCacheDir: $fileCacheDir,
+        fileCacheDir: PhelProjectDirectory::opcachePath($appRootDir),
         reexecAlreadyDone: getenv(OpcacheReexec::REEXEC_DONE_ENV) !== false,
         compilesNothing: $compilesNothing,
         isMacOs: PHP_OS_FAMILY === 'Darwin',
@@ -75,6 +74,7 @@ function maybeReexecWithOpcacheFileCache(string $appRootDir): void
 
     $scriptArgv = array_values(array_map('strval', $argv));
 
+    $fileCacheDir = $decision->fileCacheDir;
     if (!is_dir($fileCacheDir) && !@mkdir($fileCacheDir, 0o755, true) && !is_dir($fileCacheDir)) {
         return;
     }
@@ -123,7 +123,7 @@ function pruneOpcacheFileCache(string $appRootDir): void
         return;
     }
 
-    $fileCache = new OpcacheFileCache(PhelProjectDirectory::opcachePath($appRootDir));
+    $fileCache = new OpcacheFileCache(OpcacheFileCache::runtimeDirectory(PhelProjectDirectory::opcachePath($appRootDir)));
     $systemId = $fileCache->detectSystemId(__FILE__);
     if ($systemId === '') {
         return;

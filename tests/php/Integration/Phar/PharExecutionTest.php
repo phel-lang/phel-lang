@@ -12,6 +12,9 @@ use PHPUnit\Framework\TestCase;
 use RecursiveIteratorIterator;
 
 use function dirname;
+use function extension_loaded;
+use function function_exists;
+use function ini_get;
 use function sprintf;
 use function str_contains;
 use function str_ends_with;
@@ -195,6 +198,36 @@ final class PharExecutionTest extends TestCase
         self::assertNotSame(0, $missing->exitCode);
         self::assertStringContainsString('phel build', $missing->stderr);
         self::assertStringNotContainsString('Failed to open stream', $missing->stderr);
+    }
+
+    public function test_replacing_the_archive_separates_both_opcode_caches(): void
+    {
+        if (!extension_loaded('Zend OPcache') || !function_exists('pcntl_exec') || ini_get('opcache.file_cache') !== '') {
+            self::markTestSkipped('Requires CLI re-execution and a Phel-managed OPcache.');
+        }
+
+        $archive = $this->tempProjectDir . '/cli.phar';
+        copy($this->pharPath, $archive);
+        $this->pharPath = $archive;
+        file_put_contents($this->tempProjectDir . '/cache_test.phel', <<<'PHEL_WRAP'
+        (ns cache-test (:require phel.test :refer [deftest is]))
+        (deftest cache
+          (is (pos? (php/file_put_contents "worker.txt" (str (php/ini_get "opcache.file_cache") "|" (if (php/defined "PHEL_REPLACED") "new" "old"))))))
+        PHEL_WRAP);
+        $before = $this->opcodeCachePaths('old');
+        $replace = Subprocess::run([
+            PHP_BINARY, '-d', 'phar.readonly=0', '-r',
+            <<<'PHP'
+$p = new Phar($argv[1]);
+$p['bin/phel'] = str_replace('declare(strict_types=1);', 'declare(strict_types=1); define("PHEL_REPLACED", true);', $p['bin/phel']->getContent());
+PHP,
+            $archive,
+        ], $this->tempProjectDir);
+        self::assertSame(0, $replace->exitCode, $replace->stderr);
+        $after = $this->opcodeCachePaths('new');
+        self::assertNotSame($before[0], $after[0]);
+        self::assertNotSame($before[1], $after[1]);
+        self::assertSame($after, $this->opcodeCachePaths('new'));
     }
 
     public function test_phar_test_parallel_runs_without_re_nulling_bundled_core(): void
@@ -409,6 +442,31 @@ final class PharExecutionTest extends TestCase
         // No raw PHP fatal / stack-trace noise.
         self::assertStringNotContainsString('Uncaught', $combined);
         self::assertStringNotContainsString('Stack trace', $combined);
+    }
+
+    /**
+     * @return array{string, string}
+     */
+    private function opcodeCachePaths(string $expected): array
+    {
+        $cli = Subprocess::run(
+            [PHP_BINARY, $this->pharPath, 'eval', '(str (php/ini_get "opcache.file_cache") "|" (if (php/defined "PHEL_REPLACED") "new" "old"))'],
+            $this->tempProjectDir,
+            env: ['PHEL_OPCACHE_REEXEC' => '1', 'PHEL_NO_OPCACHE_REEXEC' => '0'] + getenv(),
+        );
+        self::assertSame(0, $cli->exitCode, $cli->stderr);
+        $test = Subprocess::run([PHP_BINARY, $this->pharPath, 'test', '--parallel=2', 'cache_test.phel'], $this->tempProjectDir);
+        self::assertSame(0, $test->exitCode, $test->stderr . $test->stdout);
+        $worker = $this->tempProjectDir . '/worker.txt';
+        $workerPath = (string) file_get_contents($worker);
+        unlink($worker);
+        [$cliPath, $cliMarker] = explode('|', trim(trim($cli->stdout), '"'));
+        [$workerPath, $workerMarker] = explode('|', $workerPath);
+        self::assertSame($expected, $cliMarker);
+        self::assertSame($expected, $workerMarker);
+        self::assertNotSame('', $workerPath);
+        self::assertNotSame('', $cliPath);
+        return [$cliPath, $workerPath];
     }
 
     /**
