@@ -51,6 +51,7 @@ Equality and sorting:
 
 Strings and regular expressions:
 
+- **BREAKING**: `phel.string/join` prints booleans as `true` and `false`. To keep PHP’s `1` and empty string, convert booleans with `php/strval` before joining. (#4186)
 - **BREAKING**: `phel.string/split` and `split-lines` drop trailing empty strings. Pass a negative limit to `split` to keep them, as in `(phel.string/split s #"\r?\n" -1)`. An empty pattern adds no leading empty string. (#3963)
 - **BREAKING**: Regex literals, `#regex` and patterns wrapped by `re-pattern` match Unicode code points and reject invalid UTF-8. Use a delimited pattern without `u`, such as `"/./"`, to match bytes. (#4136)
 - **BREAKING**: `replace` and `replace-first` treat replacements literally for plain string matches. Regex matches support `${name}` and throw `OutOfBoundsException` for missing groups. Use `re-quote-replacement` for literal `$` and `\`, or `php/str_replace` to match a regex-shaped string literally. (#4011 #4044 #4026)
