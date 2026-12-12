@@ -108,17 +108,15 @@ This is a convenience function for converting strings to character sequences. Pr
   (assert-string s)
   (Phel/vector (php/mb_str_split s)))
 
-(defn- join-parts [coll]
-  (let [parts (to-array coll)]
-    (if (or (php/in_array true parts true) (php/in_array false parts true))
-      (php/array_map (fn [x] (if (boolean? x) (str x) x)) parts)
-      parts)))
-
 (defn join
   "Joins the elements of coll with an optional separator. Booleans print as true and false, and nil contributes an empty string."
   {:example "(join \", \" [\"apple\" \"banana\" \"cherry\"]) ; => \"apple, banana, cherry\""}
-  ([coll] (php/implode "" (join-parts coll)))
-  ([separator coll] (php/implode separator (join-parts coll))))
+  ([coll] (join "" coll))
+  ([separator coll]
+   (let [parts (to-array coll)]
+     (if (or (php/in_array true parts true) (php/in_array false parts true))
+       (php/implode separator (php/array_map (fn [x] (if (boolean? x) (str x) x)) parts))
+       (php/implode separator parts)))))
 
 (defn subs
   "Returns the substring of s from start (inclusive) to end (exclusive). Like core `subs`, except that a nil `start` reads as 0 and a nil or false `end` as the end of s."
