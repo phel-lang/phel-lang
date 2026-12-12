@@ -27,6 +27,9 @@ final class PharBuilder
     private const array BUNDLED_STDLIB_PATHS = [
         'core.phel',
         'core/',
+        'string.phel',
+        'test/selector.phel',
+        'test.phel',
     ];
     private string $root;
     private string $pharFile;
@@ -368,7 +371,7 @@ final class PharBuilder
         // for the bundled subset only.
         $byHash = [];
         foreach ($this->iteratePhpFiles($srcPhelDir, 'phel') as $absSrc) {
-            $relative = substr($absSrc, \strlen($srcPhelDir) + 1);
+            $relative = str_replace('\\', '/', substr($absSrc, \strlen($srcPhelDir) + 1));
             if ($this->isBundledStdlibSource($relative)) {
                 $byHash[md5((string) file_get_contents($absSrc))] = $relative;
             }

@@ -108,7 +108,7 @@ The incremental check is mtime-only, so `ProjectCompiler` writes a marker per se
 
 - Before the cache, `FileEvaluator::evalFile` `require_once`s a `BuiltFilePreamble`-marked `<name>.php` next to the source. Use `require_once`, not `require`: a second load must not re-null forward-declared defs.
 - Reuse it only when its version stamp matches; otherwise compile. `BuiltFilePreamble::isPresent()` stays tolerant for source-map recognition.
-- The PHAR ships `phel.core` this way (`build/build-phar.php::addPrecompiledStdlibSiblings`). Bundle a namespace only with its full transitive `(:require ...)` closure (FILE-mode output `require_once`s dependency siblings).
+- The PHAR ships `phel.core`, `phel.string`, `phel.test.selector` and `phel.test` this way (`build/build-phar.php::addPrecompiledStdlibSiblings`). Bundle a namespace only with its full transitive `(:require ...)` closure (FILE-mode output `require_once`s dependency siblings).
 - Disabled, with the emitted `(load ...)` `.php` preference, under `*build-mode*`, so `phel build` recompiles and harvests the stdlib. `PhelSourceLoader::load` keeps an outer build mode across every `(load ...)`.
 
 ## `--timing` and `--report`
