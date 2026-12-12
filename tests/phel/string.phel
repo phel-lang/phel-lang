@@ -197,6 +197,19 @@
   (is (= nil (s/index-of "" "a")) "empty haystack with a needle returns nil")
   (is (= 0 (s/index-of "" "")) "empty haystack and empty needle match at index 0"))
 
+(deftest test-last-index-of-match-start
+  (is (= 1 (s/last-index-of "banana" "an" 1)))
+  (is (= 1 (s/last-index-of "banaxx" "an" 1)))
+  (is (= 1 (s/last-index-of "banana" "an" 2)))
+  (is (= 0 (s/last-index-of "aaa" "aa" 0)))
+  (is (= 0 (s/last-index-of "é日é日" "é日" 0)))
+  (is (= 0 (s/last-index-of "é日xx" "é日" 0)))
+  (is (nil? (s/last-index-of "banana" "an" 0)))
+  (is (= 1 (s/last-index-of "banana" "an" -4)))
+  (is (= 1 (s/last-index-of "abc" "" 1)))
+  (is (= 3 (s/last-index-of "abc" "" 10)))
+  (is (= 0 (s/last-index-of "" "" 0))))
+
 (deftest test-last-index-of-edge-cases
   (is (= 3 (s/last-index-of "abc" "")) "empty needle is found at the string length")
   (is (= nil (s/last-index-of "ab" "abc")) "needle longer than s returns nil")

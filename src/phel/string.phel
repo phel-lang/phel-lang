@@ -606,12 +606,9 @@ This is a convenience function for converting strings to character sequences. Pr
        result))))
 
 (defn last-index-of
-  "Returns the index of the last occurrence of value in s, or nil if not found. The optional from-index sets the upper bound for the match; a negative from-index counts back from the end of s."
+  "Returns the index of the last occurrence of value in s, or nil if not found. The optional from-index sets the last allowed starting index; a negative from-index counts back from the end of s."
   {:example "(last-index-of \"hello world world\" \"world\") ; => 12"
    :see-also ["index-of" "contains?"]}
-  ;; Without a from-index the upper bound is the end of the string, so the
-  ;; last match always satisfies it and neither the bound nor the re-search
-  ;; over a prefix is needed.
   ([s value]
    (assert-string s)
    (let [result (php/mb_strrpos s value 0)]
@@ -620,20 +617,15 @@ This is a convenience function for converting strings to character sequences. Pr
        result)))
   ([s value from-index]
    (assert-string s)
-   (let [max-index (dec (php/mb_strlen s))
-         requested (or from-index max-index)
-         clamped   (min (php/abs requested) max-index)
-         bound     (if (< requested 0) (- max-index clamped) clamped)
-         result    (php/mb_strrpos s value 0)]
+   (let [length    (php/mb_strlen s)
+         requested (or from-index length)
+         bound     (if (< requested 0)
+                     (max 0 (+ (dec length) requested))
+                     (min requested length))
+         result    (php/mb_strrpos s value (- bound length))]
      (if (php/=== result false)
        nil
-       (if (<= result bound)
-         result
-         (let [prefix        (php/mb_substr s 0 (php/+ bound 1))
-               bounded-match (php/mb_strrpos prefix value 0)]
-           (if (php/=== bounded-match false)
-             nil
-             bounded-match)))))))
+       result))))
 
 (defn split-lines
   "Splits s on \\n or \\r\\n. Trailing empty lines are not returned."
