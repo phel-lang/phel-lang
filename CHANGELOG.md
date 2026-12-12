@@ -34,7 +34,7 @@ Reader and compiler:
 Collections and lazy sequences:
 
 - **BREAKING**: Sequence functions and `phel.walk` see each map or struct entry as a `[key value]` vector. Use `(vals m)` for values alone. In `walk`, return a pair, a map or nil for each entry. (#3556 #3570 #3567 #3555 #4040)
-- **BREAKING**: `rest` and nonempty `next` on PHP arrays return vectors of values and discard keys. Use `to-php-array` before passing the result to PHP array functions. (#4070)
+- **BREAKING**: `rest` and nonempty `next` on PHP arrays return vectors of values and discard keys. Use `to-array` to pass the remaining values to PHP array functions. (#4070)
 - **BREAKING**: `peek` returns the first element of a sequence view and `empty` returns `()` with its metadata. Use `(peek v)` on the vector itself or `last` for the final element. (#4056)
 - **BREAKING**: Generator-backed sequences such as `take`, `range` and `mapcat` read their source on demand. Errors and dynamic bindings take effect on first read, though `mapcat` checks its collection at the call site. `lazy-cat` evaluates each argument once when needed, so bind it in a `let` to evaluate it earlier. `line-seq`, `file-seq`, `csv-seq` and `read-file-lazy` still start reading at the call site. (#3960 #4058)
 - **BREAKING**: Handle failures when reading a lazy sequence. A later read retries a `lazy-seq` body, but a failed generator throws `RuntimeException` without retrying. Reading a sequence from its own body throws `LogicException`. (#4057)
