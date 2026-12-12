@@ -7,10 +7,12 @@ namespace PhelTest\Unit\Shared\Printer;
 use Generator;
 use Phel\Lang\Collections\LazySeq\ChunkedSeq;
 use Phel\Lang\Collections\LazySeq\Cons;
+use Phel\Lang\Collections\LazySeq\GeneratorReleaseAnchor;
 use Phel\Lang\Collections\LazySeq\LazySeq;
 use Phel\Lang\TypeFactory;
 use Phel\Shared\Printer\Printer;
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
 use RuntimeException;
 use Throwable;
 
@@ -82,6 +84,18 @@ final class RealizedOnlyPrinterTest extends TestCase
 
         $this->assertSame('(0 1 2 3 ...)', $this->printer->print($seq));
         $this->assertSame($pulled, $calls);
+    }
+
+    public function test_an_unread_anchored_chunked_seq_prints_without_running_its_generator(): void
+    {
+        $calls = 0;
+        GeneratorReleaseAnchor::$untilAnchor = 1;
+        $seq = ChunkedSeq::fromGenerator($this->types()->getHasher(), $this->types()->getEqualizer(), $this->failingAt(100, $calls));
+        $this->assertInstanceOf(GeneratorReleaseAnchor::class, new ReflectionProperty(ChunkedSeq::class, 'pending')->getValue($seq));
+
+        $this->assertSame('(...)', $this->printer->print($seq));
+        $this->assertSame(0, $calls);
+        $this->assertInstanceOf(GeneratorReleaseAnchor::class, new ReflectionProperty(ChunkedSeq::class, 'pending')->getValue($seq));
     }
 
     public function test_a_fully_realized_seq_prints_whole(): void

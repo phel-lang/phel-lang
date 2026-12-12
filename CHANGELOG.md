@@ -146,7 +146,7 @@ Reader and compiler:
 
 Collections and values:
 
-- Lazy sequences realize elements on demand and share results across metadata copies. `cons`, `conj` and `into` can prepend without reading the tail. `range` accepts ratios and big numbers, `nth` honors its fallback on empty inputs and `run!` stops at `reduced`. (#3960 #4012 #4028 #4029 #4035 #4036 #4054 #4058 #4070 #3806 #3678 #3557 #4007 #4030)
+- Lazy sequences realize elements on demand and share results across metadata copies. Releasing 100,000 nested unread `take` or `drop` sequences keeps PHP running. `cons`, `conj` and `into` can prepend without reading the tail. `range` accepts ratios and big numbers, `nth` honors its fallback on empty inputs and `run!` stops at `reduced`. (#3960 #4012 #4028 #4029 #4035 #4036 #4054 #4058 #4070 #3806 #3678 #3557 #4007 #4030 #4033)
 - Map entries and queues support sequential operations and nested `flatten`. Use `pop` to keep a queue. Pattern matching, schema checks, coercion and test diffs recognize sequence views. Converting a lazy sequence to a vector, list or set reads it in full. (#4009 #4037 #4056)
 - Maps find colliding keys with nil values. Structs accept string lookups and keep correct hashes after `assoc`. `pop` works across vector boundaries and preserves metadata, as do vector `replace` and `doall`. (#3804 #3672 #3673 #3677 #3674 #3675 #3680 #4046 #4053 #4082)
 - `phel.walk` preserves metadata, queues and sorted comparators. Structs keep their type unless you rewrite keys, which produces a map with both old and new keys. It traverses lazy sequences in full, so use finite inputs. `empty` keeps the comparator of a sorted map or set. (#4040 #4034)

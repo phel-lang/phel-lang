@@ -10,6 +10,7 @@ use Phel\Balance\BalanceFacade;
 use Phel\Fiber\FiberFacade;
 use Phel\Lang\Collections\LazySeq\ArrayBlock;
 use Phel\Lang\Collections\LazySeq\ChunkedSeq;
+use Phel\Lang\Collections\LazySeq\GeneratorReleaseAnchor;
 use Phel\Lang\Collections\LazySeq\LazySeq;
 use Phel\Lang\Collections\LazySeq\MemoizedThunk;
 use Phel\Lang\Collections\LazySeq\ReleaseQueueTrait;
@@ -255,6 +256,7 @@ final readonly class PublicApiSurface
             ReleaseAnchorList::class,
             ReleaseErrors::class,
             ArrayBlock::class,
+            GeneratorReleaseAnchor::class,
         ], true);
     }
 
@@ -275,6 +277,7 @@ final readonly class PublicApiSurface
             LazySeq::class . '::realizedCell',
             LazySeq::class . '::realizedValue',
             ChunkedSeq::class . '::realizedStep',
+            ChunkedSeq::class . '::__clone',
             MemoizedThunk::class . '::isRealized',
             LazySeq::class . '::__destruct',
             MemoizedThunk::class . '::__destruct',

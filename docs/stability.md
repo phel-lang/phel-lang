@@ -113,13 +113,14 @@ These Shared and Lang classes are internal despite their namespace:
 - `Phel\Lang\Collections\ReleaseErrors`
 - `Phel\Lang\Collections\LazySeq\ReleaseQueueTrait`
 - `Phel\Lang\Collections\LazySeq\ArrayBlock`
+- `Phel\Lang\Collections\LazySeq\GeneratorReleaseAnchor`
 
 The same applies to these individual methods on otherwise public classes:
 `OptimizationLevel::pin()`, `NoColor::followOutput()`,
 `ExistingPaths::reportMissing()`, `CpuCountDetector::fromEnv()`,
 `PhelProjectDirectory::{cacheDirOverride,dirOverride,isAbsolutePath}()`,
 `ClassNotFoundHint::javaClassHint()`,
-`FrameworkNamespaces::{clojureTarget,isPhel}()`,
+`FrameworkNamespaces::{clojureTarget,isPhel}()`, `ChunkedSeq::__clone()`,
 `PersistentList::detachRest()`, `SortedArrayHelper::lookup()` and
 `Comparison::compareSequentialLast()`.
 

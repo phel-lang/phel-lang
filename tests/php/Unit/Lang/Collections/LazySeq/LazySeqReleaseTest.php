@@ -34,6 +34,8 @@ use function set_time_limit;
  */
 final class LazySeqReleaseTest extends TestCase
 {
+    use LazySeqReleaseFixtures;
+
     private ModuloHasher $hasher;
 
     private SimpleEqualizer $equalizer;
@@ -196,29 +198,6 @@ final class LazySeqReleaseTest extends TestCase
         $seq = LazySeq::fromGenerator($this->hasher, $this->equalizer, $this->ints(10, new ArrayObject()));
         for ($i = 0; $i < 100_000; ++$i) {
             $seq = LazySeq::fromGenerator($this->hasher, $this->equalizer, $this->mapInc($seq));
-        }
-
-        $this->assertFalse($seq->isRealized());
-
-        unset($seq);
-
-        $this->addToAssertionCount(1);
-    }
-
-    /**
-     * Known limit (#4033): an unread generator seq keeps its generator, which
-     * holds the seq it reads from, and that chain is still freed recursively.
-     * Measured on macOS with an 8 MB stack: it crashes between 20,000 and
-     * 40,000 levels, and between 5,000 and 10,000 inside a fiber.
-     */
-    #[RunInSeparateProcess]
-    public function test_nested_unread_take_wrappers_are_released(): void
-    {
-        $this->markTestSkipped('Releasing deeply nested unread take wrappers still recurses (#4033).');
-
-        $seq = ChunkedSeq::fromGenerator($this->hasher, $this->equalizer, $this->ints(10, new ArrayObject()));
-        for ($i = 0; $i < 100_000; ++$i) {
-            $seq = ChunkedSeq::fromGenerator($this->hasher, $this->equalizer, $this->take(5, $seq));
         }
 
         $this->assertFalse($seq->isRealized());
@@ -848,23 +827,6 @@ final class LazySeqReleaseTest extends TestCase
     }
 
     /**
-     * @param ArrayObject<int, string> $log
-     *
-     * @return Generator<int, int|object>
-     */
-    private function ints(int $n, ArrayObject $log, ?object $last = null): Generator
-    {
-        for ($i = 0; $i < $n - 1; ++$i) {
-            yield $i;
-        }
-
-        // The last element is the marker, so it is freed with the end of the
-        // chain, not when the generator finishes. A given `$last` takes its
-        // place, to close a cycle through the seq.
-        yield $last ?? $this->marker($log);
-    }
-
-    /**
      * The marker first, so it is freed with the head of the chain, then ints,
      * then an error in place of the last element, holding `$holder`.
      *
@@ -888,57 +850,6 @@ final class LazySeqReleaseTest extends TestCase
                 parent::__construct('boom');
             }
         };
-    }
-
-    /**
-     * @param ArrayObject<int, string> $log
-     *
-     * @return Generator<int, int>
-     */
-    private function suspendOnRelease(ArrayObject $log): Generator
-    {
-        $marker = $this->marker($log);
-        try {
-            for ($i = 0; ; ++$i) {
-                yield $i;
-            }
-        } finally {
-            $log[] = 'suspended';
-            Fiber::suspend();
-            $log[] = 'resumed';
-            unset($marker);
-        }
-    }
-
-    /**
-     * @param iterable<int, int> $source
-     *
-     * @return Generator<int, int>
-     */
-    private function mapInc(iterable $source): Generator
-    {
-        foreach ($source as $value) {
-            yield $value + 1;
-        }
-    }
-
-    /**
-     * @param iterable<int, int> $source
-     *
-     * @return Generator<int, int>
-     */
-    private function take(int $n, iterable $source): Generator
-    {
-        if ($n <= 0) {
-            return;
-        }
-
-        foreach ($source as $value) {
-            yield $value;
-            if (--$n === 0) {
-                return;
-            }
-        }
     }
 
     /**
@@ -1005,33 +916,4 @@ final class LazySeqReleaseTest extends TestCase
         return $seq;
     }
 
-    /**
-     * @param ArrayObject<int, string> $log
-     */
-    private function marker(ArrayObject $log): object
-    {
-        return new readonly class($log) {
-            /**
-             * @param ArrayObject<int, string> $log
-             */
-            public function __construct(private ArrayObject $log) {}
-
-            public function __destruct()
-            {
-                $this->log[] = 'released';
-            }
-        };
-    }
-
-    private function bomb(string $message = 'boom', ?Throwable $cause = null): object
-    {
-        return new readonly class($message, $cause) {
-            public function __construct(private string $message, private ?Throwable $cause) {}
-
-            public function __destruct()
-            {
-                throw new RuntimeException($this->message, 0, $this->cause);
-            }
-        };
-    }
 }

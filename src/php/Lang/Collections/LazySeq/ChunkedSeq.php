@@ -40,19 +40,17 @@ use function sprintf;
  */
 final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countable, IteratorAggregate
 {
-    /** @var Chunk<mixed>|null */
-    private static ?Chunk $emptyChunk = null;
-
     /**
      * Set while a seq built by {@see self::fromGenerator()} has not pulled its
-     * first chunk: the generator, or for a `withMeta` copy the seq that holds
-     * it, so the generator is read once. `true` while that pull runs. If the
-     * pull threw, a text naming the error, for the `RuntimeException` every
-     * later read throws: the error itself would tie the seq to its trace.
+     * first chunk: the generator, or the anchor that holds it, or for a
+     * `withMeta` copy the seq that holds it, so the generator is read once.
+     * `true` while that pull runs. If the pull threw, a text naming the error,
+     * for the `RuntimeException` every later read throws: the error itself
+     * would tie the seq to its trace.
      *
-     * @var ChunkedSeq<T>|Generator<int, T>|string|true|null
+     * @var ChunkedSeq<T>|Generator<int, T>|GeneratorReleaseAnchor|string|true|null
      */
-    private Generator|self|string|true|null $pending = null;
+    private Generator|self|GeneratorReleaseAnchor|string|true|null $pending = null;
 
     private int $pendingChunkSize = 0;
 
@@ -68,6 +66,16 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
         private ?MemoizedThunk $thunk,
         private readonly ?PersistentMapInterface $meta = null,
     ) {}
+
+    /**
+     * @internal called by PHP when cloning the sequence
+     */
+    public function __clone()
+    {
+        if ($this->pending instanceof GeneratorReleaseAnchor) {
+            $this->pending = $this->pending->copyFor($this);
+        }
+    }
 
     /**
      * Creates a ChunkedSeq from a Generator, realizing elements in chunks.
@@ -89,10 +97,13 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
         ?PersistentMapInterface $meta = null,
     ): self {
         /** @var Chunk<TValue> $empty an empty chunk holds no value of any type */
-        $empty = self::$emptyChunk ??= new Chunk([]);
+        static $empty = new Chunk([]);
         $seq = new self($hasher, $equalizer, $empty, null, $meta);
         $seq->pending = $generator;
         $seq->pendingChunkSize = $chunkSize;
+        if (--GeneratorReleaseAnchor::$untilAnchor === 0) {
+            $seq->pending = GeneratorReleaseAnchor::hold($generator, $seq);
+        }
 
         return $seq;
     }
@@ -521,6 +532,15 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
             $this->pending = null;
             $this->chunk = $pending->chunk;
             $this->thunk = $pending->thunk;
+
+            return;
+        }
+
+        if ($pending instanceof GeneratorReleaseAnchor) {
+            /** @var Generator<int, T> $generator the anchor holds the generator this seq was built from */
+            $generator = $pending->disarm();
+            $this->pending = $generator;
+            $this->start();
 
             return;
         }

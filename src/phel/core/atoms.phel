@@ -248,13 +248,10 @@ Returns the new value after the swap."
 ;; For loop
 ;; --------
 
-(defn- lazy-seq-from-generator
-  "Wraps a PHP Generator in a ChunkedSeq, which pulls nothing until first read and then realizes elements in batches."
+(defmacro- lazy-seq-from-generator
+  "Wraps a PHP generator without pulling its first value."
   [generator]
-  (ChunkedSeq/fromGenerator
-   (new Hasher)
-   (new Equalizer)
-   generator))
+  `(ChunkedSeq/fromGenerator (new Hasher) (new Equalizer) ~generator))
 
 (defn range
   "Creates a lazy sequence of numbers. With no arguments returns an infinite sequence starting at 0. With one argument returns (0..n). With two (start..end). With three (start..end step). Note: the infinite sequence is bounded by PHP_INT_MAX."
