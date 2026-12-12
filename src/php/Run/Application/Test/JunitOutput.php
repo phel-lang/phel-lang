@@ -21,6 +21,10 @@ final class JunitOutput
             return;
         }
 
+        if (DIRECTORY_SEPARATOR === '\\' && preg_match('~^/[a-z]:/~i', $localPath)) {
+            $localPath = substr($localPath, 1);
+        }
+
         $parent = dirname($localPath);
         if (!is_dir($parent) || is_dir($path) || !is_writable(file_exists($path) ? $path : $parent)) {
             throw new JunitOutputException($path);
