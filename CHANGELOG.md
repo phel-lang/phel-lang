@@ -177,7 +177,7 @@ Builds and installation:
 Commands and tests:
 
 - `phel balance --fix` refuses a prefix missing its form. `phel run` handles global options and `--`, `eval` rejects blank input and `config` shows environment overrides. `profile` tracks fibers and reports write failures. `phel doc` finds bare names and accepts short namespace names. (#3537 #3689 #3814 #3695 #3525 #3816 #3815 #3910 #3817 #3645 #3656 #3563 #3577 #3931)
-- Test, benchmark and mutation discovery report invalid test namespaces with the file and error. `thrown-with-msg?` accepts regexes and exceptions outside `is` count as errors. Serial and parallel JUnit reports include failure messages and escape invalid XML characters. (#3931 #3813 #3537 #3627 #3642 #3525 #3526 #3696 #3992)
+- Test, benchmark and mutation discovery report invalid test namespaces with the file and error. `thrown-with-msg?` accepts regexes and exceptions outside `is` count as errors. Serial and parallel JUnit reports include failure messages and escape invalid XML characters. A failed report write exits 2 and names the file. (#4199 #3931 #3813 #3537 #3627 #3642 #3525 #3526 #3696 #3992)
 - `phel mutate` limits each worker to 3 GB and replaces workers that hit the limit. (#4094)
 - On Windows, `test` and `mutate` discover tests without explicit paths. Builds and editor tools accept mixed separators, and `phel explain` preserves backslashes. Cache cleanup removes directory links without touching their targets. Coverage respects source directories and formatter exclusions match relative paths. (#4078 #4090 #4107 #4114 #4115 #4116 #4117)
 

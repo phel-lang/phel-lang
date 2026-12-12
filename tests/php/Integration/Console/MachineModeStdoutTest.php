@@ -204,6 +204,48 @@ final class MachineModeStdoutTest extends TestCase
      * @param list<string> $extraArgs
      */
     #[DataProvider('provideJunitRuns')]
+    public function test_junit_rejects_an_invalid_destination_before_loading_tests(array $extraArgs): void
+    {
+        $paths = ['missing/report.xml', 'tests/app', 'phel-config.php/report.xml'];
+        if (DIRECTORY_SEPARATOR === '/') {
+            $paths[] = 'file://' . self::$projectDir . '/missing/report.xml';
+        }
+
+        foreach ($paths as $path) {
+            $result = $this->phel(['test', '--reporter=junit-xml', ...$extraArgs, '-o', $path, 'printing/app/prints_test.phel']);
+            self::assertSame(2, $result->exitCode, $result->stderr . $result->stdout);
+            self::assertSame('', $result->stdout);
+            self::assertStringContainsString($path, $result->stderr);
+            self::assertStringContainsString('JUnit', $result->stderr);
+            self::assertStringNotContainsString('Warning', $result->stderr);
+        }
+    }
+
+    /**
+     * @param list<string> $extraArgs
+     */
+    #[DataProvider('provideJunitRuns')]
+    public function test_junit_reports_a_write_failure_after_tests_start(array $extraArgs): void
+    {
+        $mode = $extraArgs === [] ? 'serial' : 'parallel';
+        $path = $mode . '.xml';
+        $file = "broken/app/{$mode}_test.phel";
+        file_put_contents(
+            self::$projectDir . '/' . $file,
+            "(ns app.{$mode}-test (:require phel.test :refer [deftest is]))\n(deftest report (is (php/mkdir \"{$path}\")))\n",
+        );
+        $result = $this->phel(['test', '--reporter=junit-xml', ...$extraArgs, '-o', $path, $file]);
+        self::assertDirectoryExists(self::$projectDir . '/' . $path);
+        self::assertSame(2, $result->exitCode, $result->stderr . $result->stdout);
+        self::assertStringContainsString($path, $result->stderr);
+        self::assertStringContainsString('JUnit', $result->stderr);
+        self::assertStringNotContainsString('Warning', $result->stderr);
+    }
+
+    /**
+     * @param list<string> $extraArgs
+     */
+    #[DataProvider('provideJunitRuns')]
     public function test_junit_xml_reports_a_test_file_that_does_not_compile_on_stderr(array $extraArgs): void
     {
         $result = $this->phel(['test', '--reporter=junit-xml', ...$extraArgs, 'broken/app/passes_test.phel', 'broken/app/broken_test.phel']);
