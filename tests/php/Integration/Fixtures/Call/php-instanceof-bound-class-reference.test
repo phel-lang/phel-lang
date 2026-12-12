@@ -3,15 +3,15 @@
 (let [PHPChildT RecursiveArrayIterator]
   (php/instanceof (new PHPChildT (php/array)) PHPChildT))
 --PHP--
-$PHPChildT_1 = \RecursiveArrayIterator::class;
-(function() use($PHPChildT_1) {
-  $instanceof_value_2 = (function() use($PHPChildT_1) {
-    $target_4 = $PHPChildT_1;
-    if (!is_string($target_4) && !is_object($target_4)) {
-    throw new \InvalidArgumentException(sprintf("new expects a class name or object, %s given (%s)", get_debug_type($target_4), var_export($target_4, true)));
+$__phel_local_1 = \RecursiveArrayIterator::class;
+(function() use($__phel_local_1) {
+  $__phel_instanceof_value_2 = (function() use($__phel_local_1) {
+    $__phel_target_4 = $__phel_local_1;
+    if (!is_string($__phel_target_4) && !is_object($__phel_target_4)) {
+    throw new \InvalidArgumentException(sprintf("new expects a class name or object, %s given (%s)", get_debug_type($__phel_target_4), var_export($__phel_target_4, true)));
     }
-    return new $target_4(array());
+    return new $__phel_target_4(array());
   })();
-  $instanceof_class_3 = $PHPChildT_1;
-  return $instanceof_value_2 instanceof $instanceof_class_3;
+  $__phel_instanceof_class_3 = $__phel_local_1;
+  return $__phel_instanceof_value_2 instanceof $__phel_instanceof_class_3;
 })();

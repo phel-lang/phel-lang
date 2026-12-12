@@ -6,14 +6,14 @@
       e (str false)]
   [a b c d e])
 --PHP--
-/** @var string $a_1 */
-$a_1 = "";
-/** @var string $b_2 */
-$b_2 = "hello";
-/** @var string $c_3 */
-$c_3 = "a-1-true";
-/** @var string $d_4 */
-$d_4 = "";
-/** @var string $e_5 */
-$e_5 = "false";
-\Phel::vector([$a_1, $b_2, $c_3, $d_4, $e_5]);
+/** @var string $__phel_local_1 */
+$__phel_local_1 = "";
+/** @var string $__phel_local_2 */
+$__phel_local_2 = "hello";
+/** @var string $__phel_local_3 */
+$__phel_local_3 = "a-1-true";
+/** @var string $__phel_local_4 */
+$__phel_local_4 = "";
+/** @var string $__phel_local_5 */
+$__phel_local_5 = "false";
+\Phel::vector([$__phel_local_1, $__phel_local_2, $__phel_local_3, $__phel_local_4, $__phel_local_5]);

@@ -2,6 +2,6 @@
 (let [o (new \stdClass)]
   (php/oset (.-name o) "test"))
 --PHP--
-/** @var \stdClass $o_1 */
-$o_1 = (new \stdClass());
-$o_1->name = "test";
+/** @var \stdClass $__phel_local_1 */
+$__phel_local_1 = (new \stdClass());
+$__phel_local_1->name = "test";

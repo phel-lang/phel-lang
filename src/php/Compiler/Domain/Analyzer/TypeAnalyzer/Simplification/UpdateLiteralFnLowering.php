@@ -157,7 +157,7 @@ final readonly class UpdateLiteralFnLowering
         $params = $fn->getParams();
         $fresh = [];
         foreach ($params as $param) {
-            $fresh[$param->getName()] = Symbol::gen($param->getName() . '_');
+            $fresh[$param->getName()] = Symbol::gen('__phel_local_');
         }
 
         $body = new ParamRenamer($fresh)->rename($fn->getBody());
@@ -170,8 +170,8 @@ final readonly class UpdateLiteralFnLowering
         $statements = $body instanceof DoNode ? $body->getStmts() : [];
 
         $expressionEnv = $env->withExpressionContext();
-        $targetSym = Symbol::gen('ds_');
-        $keySym = Symbol::gen('k_');
+        $targetSym = Symbol::gen('__phel_ds_');
+        $keySym = Symbol::gen('__phel_k_');
 
         $bindings = [
             new BindingNode($env, $targetSym, $targetSym, $target, $location),
@@ -180,7 +180,7 @@ final readonly class UpdateLiteralFnLowering
 
         $extraSyms = [];
         foreach ($extraArgs as $arg) {
-            $extraSym = Symbol::gen('x_');
+            $extraSym = Symbol::gen('__phel_x_');
             $extraSyms[] = $extraSym;
             $bindings[] = new BindingNode($env, $extraSym, $extraSym, $arg, $location);
         }

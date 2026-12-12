@@ -5,10 +5,10 @@
     [(.deref o) f]))
 --PHP--
 (function(): \Phel\Lang\Collections\Vector\PersistentVectorInterface {
-  /** @var \Phel\Lang\Volatile $o_1 */
-  $o_1 = (new \Phel\Lang\Volatile(1));
-  $f_2 = (function($o) {
+  /** @var \Phel\Lang\Volatile $__phel_local_1 */
+  $__phel_local_1 = (new \Phel\Lang\Volatile(1));
+  $__phel_local_2 = (function($o) {
     return (is_string($o) ? $o::deref() : $o->deref());
   });
-  return \Phel::vector([($o_1->deref()), $f_2]);
+  return \Phel::vector([($__phel_local_1->deref()), $__phel_local_2]);
 });

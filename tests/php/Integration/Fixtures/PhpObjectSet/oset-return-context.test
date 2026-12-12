@@ -2,7 +2,7 @@
 (fn [] (php/oset (.-name (new \stdClass)) "test"))
 --PHP--
 (function() {
-  $target_1 = (new \stdClass());
-  $target_1->name = "test";
-  return $target_1;
+  $__phel_target_1 = (new \stdClass());
+  $__phel_target_1->name = "test";
+  return $__phel_target_1;
 });

@@ -4,6 +4,6 @@
     (.count x)))
 --PHP--
 (function($c) {
-  $x_1 = ($c !== null && $c !== false ? (new \ArrayObject()) : null);
-  return (is_string($x_1) ? $x_1::count() : $x_1->count());
+  $__phel_local_1 = ($c !== null && $c !== false ? (new \ArrayObject()) : null);
+  return (is_string($__phel_local_1) ? $__phel_local_1::count() : $__phel_local_1->count());
 });

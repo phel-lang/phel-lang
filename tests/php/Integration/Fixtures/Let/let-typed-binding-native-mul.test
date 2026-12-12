@@ -2,7 +2,7 @@
 (fn [^float x] (let [^float a 2.0] (* a x)))
 --PHP--
 (function(float $x) {
-  /** @var float $a_1 */
-  $a_1 = 2.0;
-  return ($a_1 * $x);
+  /** @var float $__phel_local_1 */
+  $__phel_local_1 = 2.0;
+  return ($__phel_local_1 * $x);
 });

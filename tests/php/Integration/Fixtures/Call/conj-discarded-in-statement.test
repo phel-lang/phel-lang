@@ -2,8 +2,8 @@
 (fn [] (let [v []] (conj v 1) v))
 --PHP--
 (function(): \Phel\Lang\Collections\Vector\PersistentVectorInterface {
-  /** @var \Phel\Lang\Collections\Vector\PersistentVectorInterface $v_1 */
-  $v_1 = \Phel::vector([]);
-  (void) ($v_1->append(1));
-  return $v_1;
+  /** @var \Phel\Lang\Collections\Vector\PersistentVectorInterface $__phel_local_1 */
+  $__phel_local_1 = \Phel::vector([]);
+  (void) ($__phel_local_1->append(1));
+  return $__phel_local_1;
 });

@@ -16,10 +16,10 @@ require_once __DIR__ . '/phel/core.php';
   "*ns*",
   "test"
 );
-/** @var \Phel\Lang\Collections\Map\PersistentMapInterface $__phel_1_3 */
-$__phel_1_3 = \Phel::map(
+/** @var \Phel\Lang\Collections\Map\PersistentMapInterface $__phel_local_3 */
+$__phel_local_3 = \Phel::map(
   \Phel\Lang\Keyword::create("a", "my"), 5
 );
-$__phel_2_4 = (($__phel_1_3)[(\Phel\Lang\Keyword::create("a", "my"))] ?? null);
-$a_5 = $__phel_2_4;
-$a_5;
+$__phel_local_4 = (($__phel_local_3)[(\Phel\Lang\Keyword::create("a", "my"))] ?? null);
+$__phel_local_5 = $__phel_local_4;
+$__phel_local_5;

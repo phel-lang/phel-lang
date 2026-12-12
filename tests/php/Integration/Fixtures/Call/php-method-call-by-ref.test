@@ -1,8 +1,8 @@
 --PHEL--
 (let [x 1 o (new \ArrayObject)] (.offsetSet o 0 (php/ref x)))
 --PHP--
-/** @var int $x_1 */
-$x_1 = 1;
-/** @var \ArrayObject $o_2 */
-$o_2 = (new \ArrayObject());
-($o_2->offsetSet(0, $x_1));
+/** @var int $__phel_local_1 */
+$__phel_local_1 = 1;
+/** @var \ArrayObject $__phel_local_2 */
+$__phel_local_2 = (new \ArrayObject());
+($__phel_local_2->offsetSet(0, $__phel_local_1));

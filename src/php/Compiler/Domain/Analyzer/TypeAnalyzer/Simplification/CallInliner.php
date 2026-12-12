@@ -278,7 +278,7 @@ final readonly class CallInliner
             $name = $param->getName();
 
             if ($this->shouldBind($arg, $name, $ret)) {
-                $shadow = Symbol::gen($name . '_')->copyLocationFrom($param);
+                $shadow = Symbol::gen('__phel_local_')->copyLocationFrom($param);
                 $bindings[] = new BindingNode($env, $param, $shadow, $arg, $callLocation);
                 $paramMap[$name] = new LocalVarNode($env, $shadow, $callLocation);
                 $scopeEnv = $scopeEnv->withMergedLocals([$shadow]);
@@ -607,7 +607,7 @@ final readonly class CallInliner
                 return null;
             }
 
-            $shadow = Symbol::gen($binding->getShadow()->getName() . '_')->copyLocationFrom($binding->getShadow());
+            $shadow = Symbol::gen('__phel_local_')->copyLocationFrom($binding->getShadow());
             $bindings[] = new BindingNode($ctx->targetEnv(), $binding->getSymbol(), $shadow, $init, $ctx->loc);
             $paramMap[$binding->getShadow()->getName()] = new LocalVarNode($ctx->env, $shadow, $ctx->loc);
             $scopeEnv = $scopeEnv->withMergedLocals([$shadow]);

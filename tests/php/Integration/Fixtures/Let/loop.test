@@ -3,16 +3,16 @@
        sum 0]
   (if (php/<= n 0) sum (recur (php/- n 1) (php/+ sum n))))
 --PHP--
-$n_1 = 10;
-$sum_2 = 0;
+$__phel_local_1 = 10;
+$__phel_local_2 = 0;
 while (true) {
-  if ((($n_1 <= 0))) {
-    $sum_2;
+  if ((($__phel_local_1 <= 0))) {
+    $__phel_local_2;
   } else {
-    $__phel_3 = ($n_1 - 1);
-    $__phel_4 = ($sum_2 + $n_1);
-    $n_1 = $__phel_3;
-    $sum_2 = $__phel_4;
+    $__phel_3 = ($__phel_local_1 - 1);
+    $__phel_4 = ($__phel_local_2 + $__phel_local_1);
+    $__phel_local_1 = $__phel_3;
+    $__phel_local_2 = $__phel_4;
     continue;
 
   }

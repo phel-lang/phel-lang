@@ -5,11 +5,11 @@
   "user",
   "x",
   (function() {
-    /** @var int $x_1 */
-    $x_1 = 1;
-    /** @var int $y_2 */
-    $y_2 = 2;
-    return ($x_1 + $y_2);
+    /** @var int $__phel_local_1 */
+    $__phel_local_1 = 1;
+    /** @var int $__phel_local_2 */
+    $__phel_local_2 = 2;
+    return ($__phel_local_1 + $__phel_local_2);
   })(),
   static fn() => \Phel::locationMeta(\Phel::location("Let/let-expr.test", 1, 0), \Phel::location("Let/let-expr.test", 1, 35))
 );

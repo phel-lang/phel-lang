@@ -133,6 +133,7 @@ Collections:
 
 Reader and compiler:
 
+- Locals such as `o_1` and `target-1` keep their values when the compiler creates temporary variables. (#4110)
 - Character literals handle Unicode and surrogate pairs. Generated PHP preserves invalid UTF-8 bytes in strings. The reader handles shebangs, spaced prefixes, interior `#`, quasiquoted sets and slashes in regexes. (#3708 #3711 #3664 #3714 #3713 #3801 #3799 #3800 #4042)
 - Numeric literals and constant folding preserve precision beyond native integer bounds. (#3665 #3676 #3706 #3852 #3854 #3853)
 - The reader rejects invalid namespaces, excessive nesting, oversized numbers and placeholders beyond `%255`. EDN rejects code-only forms and malformed symbols. (#3668 #3522 GHSA-7g2f-94mh-xm4c)

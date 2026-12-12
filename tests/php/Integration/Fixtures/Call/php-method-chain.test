@@ -1,8 +1,8 @@
 --PHEL--
 (.format (.modify (new \DateTimeImmutable) "+1 day") "Y-m-d")
 --PHP--
-$target_1 = (function() {
-  $target_2 = (new \DateTimeImmutable());
-  return $target_2->modify("+1 day");
+$__phel_target_1 = (function() {
+  $__phel_target_2 = (new \DateTimeImmutable());
+  return $__phel_target_2->modify("+1 day");
 })();
-$target_1->format("Y-m-d");
+$__phel_target_1->format("Y-m-d");

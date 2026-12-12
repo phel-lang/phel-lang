@@ -2,8 +2,8 @@
 (fn [g] (let [a g b (throw (new \Exception "x"))] b))
 --PHP--
 (function($g) {
-  $b_2 = (function() use($g) {
+  $__phel_local_2 = (function() use($g) {
     throw (new \Exception("x"));
   })();
-  return $b_2;
+  return $__phel_local_2;
 });

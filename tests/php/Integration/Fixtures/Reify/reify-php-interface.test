@@ -2,20 +2,20 @@
 (let [n 1]
   (reify \JsonSerializable (jsonSerialize [this] n)))
 --PHP--
-/** @var int $n_1 */
-$n_1 = 1;
-$reify__2_4 = new class($n_1) implements \JsonSerializable, \Phel\Lang\MetaInterface {
+/** @var int $__phel_local_1 */
+$__phel_local_1 = 1;
+$__phel_local_4 = new class($__phel_local_1) implements \JsonSerializable, \Phel\Lang\MetaInterface {
   private ?\Phel\Lang\Collections\Map\PersistentMapInterface $__phelMeta = null;
-  private $n_1;
+  private $__phel_local_1;
 
-  public function __construct($n_1) {
-    $this->n_1 = $n_1;
+  public function __construct($__phel_local_1) {
+    $this->__phel_local_1 = $__phel_local_1;
   }
 
   public function jsonSerialize(): mixed {
-    $n_1 = $this->n_1;
-    $this_5 = $this;
-    return $n_1;
+    $__phel_local_1 = $this->__phel_local_1;
+    $__phel_local_5 = $this;
+    return $__phel_local_1;
   }
 
   public function getMeta(): ?\Phel\Lang\Collections\Map\PersistentMapInterface {
@@ -29,5 +29,5 @@ $reify__2_4 = new class($n_1) implements \JsonSerializable, \Phel\Lang\MetaInter
     return $copy;
   }
 };
-$class__3_6 = get_class($reify__2_4);
-$reify__2_4;
+$__phel_local_6 = get_class($__phel_local_4);
+$__phel_local_4;

@@ -1,5 +1,5 @@
 --PHEL--
 (let [o (new \ArrayObject)] (php/callable o getArrayCopy))
 --PHP--
-$o_1 = (new \ArrayObject());
-(($o_1)->getArrayCopy(...));
+$__phel_local_1 = (new \ArrayObject());
+(($__phel_local_1)->getArrayCopy(...));

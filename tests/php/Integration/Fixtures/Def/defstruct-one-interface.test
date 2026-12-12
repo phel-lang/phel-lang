@@ -29,14 +29,14 @@ final class my_type_with_one_interface extends \Phel\Lang\Collections\Struct\Abs
 
   public function foo_bar() {
     $v = $this->v;
-    $this_1 = $this;
+    $__phel_local_1 = $this;
     return $v;
   }
 
   public function bar($a, $b) {
     $v = $this->v;
     static $__phel_call_0;
-    $this_2 = $this;
+    $__phel_local_2 = $this;
     return ($__phel_call_0 ??= \Phel::fnSlot("phel.core", "+"))->invokeArity3($a, $b, $v);
   }
 }
