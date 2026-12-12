@@ -16,7 +16,7 @@ Pipeline: Lexer (`TokenStream`) → Parser (`FileNode`) → Reader (`ReaderResul
 - `readFormsBestEffort(code, source)`: top-level forms of a buffer mid-edit (`Application/BestEffortFormReader`). Never throws: a parse failure ends the stream, a read failure skips the form. The generator's `getReturn()` is `true` when something was dropped.
 - `rejectSupersededForms(form)`: for callers that read forms outside `CodeCompiler`/`EvalCompiler` (diagnostics rule).
 - `withoutDeprecations` reads a source without reporting notices; `withoutReferChecks` skips PHEL013 (`ReferCheckScope`) for a scan that reads only `ns` forms; `replayDeprecations` raises a cache hit's recorded notices.
-- `forgetProjectNamespaces(retainedNamespaces)` drops compiler and registry state outside the given stdlib list, plus the eval memo, for saved-source daemon analysis.
+- `forgetProjectNamespaces(retainedNamespaces)` drops compiler and registry state outside the given stdlib list for saved-source daemon analysis.
 - `findSimilarNames` is the one "did you mean" ranking (`SymbolSuggestionProvider`), shared with Build and Lint.
 
 ## Dependencies
@@ -69,7 +69,7 @@ Process-wide singleton in `Domain/Analyzer/Environment/GlobalEnvironmentRegistry
 - shared instance: a stateless object kept to spare an allocation (the five warners in `Analyzer/Environment`). It must stay without fields.
 - memo: worked out once from inputs a running process does not change (`BundledSymbolIndex`, `DefaultLangAliasesRegistrar`, `FixedAritySlots`, `PhelCoreCall`, path normalization in `DeprecationWarnings`). A memo of objects is shared: copy before changing one, as `BareHostClass::fromUseAlias` does before stamping a location on an alias symbol.
 - scope: a depth or stack restored in a `finally` (`ReferCheckScope`, `TypeTagGuard`, the mute and recording frames of `DeprecationWarnings`).
-- resettable: process-wide state with a public static reset (`DeprecationWarnings::reset`, `CompilerWarnings::reset`, `ErrorNotice::reset`, `RequireEvaluator::clearCache`, `GlobalEnvironmentSingleton::reset`, `DebugLineTap::disable`). `PerTestCompilerStateExtension` runs the first three before every PHPUnit test. The global environment is not reset between tests: a test that needs a clean one calls `GlobalEnvironmentSingleton::initializeNew()` in `setUp`. `RequireEvaluator`'s cache returns the stored value for code it has already evaluated, without running it again (#4171).
+- resettable: process-wide state with a public static reset (`DeprecationWarnings::reset`, `CompilerWarnings::reset`, `ErrorNotice::reset`, `GlobalEnvironmentSingleton::reset`, `DebugLineTap::disable`). `PerTestCompilerStateExtension` runs the first three before every PHPUnit test. The global environment is not reset between tests: a test that needs a clean one calls `GlobalEnvironmentSingleton::initializeNew()` in `setUp`.
 
 ## Namespace encoding
 

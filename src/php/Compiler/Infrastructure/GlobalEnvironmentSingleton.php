@@ -8,7 +8,6 @@ use Phel;
 use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentRegistry;
 use Phel\Compiler\Domain\Analyzer\Exceptions\GlobalEnvironmentAlreadyInitializedException;
-use Phel\Compiler\Domain\Evaluator\RequireEvaluator;
 
 /**
  * Static accessor preserved for the compiled-PHP ABI: the emitter writes
@@ -64,7 +63,6 @@ final class GlobalEnvironmentSingleton
     public static function initializeNew(): GlobalEnvironmentInterface
     {
         Phel::clear();
-        RequireEvaluator::clearCache();
 
         return GlobalEnvironmentRegistry::createFresh();
     }

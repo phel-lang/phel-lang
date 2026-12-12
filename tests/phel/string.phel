@@ -179,6 +179,16 @@
     (is (= nil (s/last-index-of sb "ｚ" 100)))
     (is (= nil (s/last-index-of sb "ｚ" -10)))))
 
+(deftest test-index-of-offset-bounds
+  (is (nil? (s/index-of "abc" "c" 3)))
+  (is (nil? (s/index-of "aé日" "日" 99)))
+  (is (= 3 (s/index-of "abc" "" 3)))
+  (is (= 0 (s/index-of "abc" "a" -3)))
+  (is (= 0 (s/index-of "é日" "é" -10)))
+  (is (= 1 (s/index-of "é日" "日" -1)))
+  (is (= 0 (s/index-of "" "" -1)))
+  (is (nil? (s/index-of "" "a" 1))))
+
 (deftest test-index-of-edge-cases
   (is (= 0 (s/index-of "abc" "")) "empty needle is found at index 0")
   (is (= nil (s/index-of "ab" "abc")) "needle longer than s returns nil")
@@ -186,6 +196,19 @@
   (is (= 2 (s/index-of "abc" "c" 2)) "from-index at the last char still matches")
   (is (= nil (s/index-of "" "a")) "empty haystack with a needle returns nil")
   (is (= 0 (s/index-of "" "")) "empty haystack and empty needle match at index 0"))
+
+(deftest test-last-index-of-match-start
+  (is (= 1 (s/last-index-of "banana" "an" 1)))
+  (is (= 1 (s/last-index-of "banaxx" "an" 1)))
+  (is (= 1 (s/last-index-of "banana" "an" 2)))
+  (is (= 0 (s/last-index-of "aaa" "aa" 0)))
+  (is (= 0 (s/last-index-of "é日é日" "é日" 0)))
+  (is (= 0 (s/last-index-of "é日xx" "é日" 0)))
+  (is (nil? (s/last-index-of "banana" "an" 0)))
+  (is (= 1 (s/last-index-of "banana" "an" -4)))
+  (is (= 1 (s/last-index-of "abc" "" 1)))
+  (is (= 3 (s/last-index-of "abc" "" 10)))
+  (is (= 0 (s/last-index-of "" "" 0))))
 
 (deftest test-last-index-of-edge-cases
   (is (= 3 (s/last-index-of "abc" "")) "empty needle is found at the string length")
@@ -339,6 +362,15 @@
     (is (= (s/pad-right h 20 " ") (s/pad-right h 20)))
     (is (= (s/pad-both h 21 " ") (s/pad-both h 21)))
     (is (= (s/split h "/\\s+/" 0) (s/split h "/\\s+/")))))
+
+(deftest test-join-booleans
+  (is (= "truefalse" (s/join [true false])))
+  (is (= "true,false,,:a" (s/join "," [true false nil :a])))
+  (is (= "1|true|0|false|" (s/join "|" [1 true 0 false nil])))
+  (let [calls  (atom 0)
+        values (map (fn [x] (swap! calls inc) (even? x)) [2 3])]
+    (is (= "true,false" (s/join "," values)))
+    (is (= 2 @calls))))
 
 (deftest test-join-arities
   (is (= "abc" (s/join ["a" "b" "c"])))

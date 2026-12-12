@@ -36,7 +36,6 @@ final class RequireEvaluatorTest extends TestCase
         Gacela::bootstrap(__DIR__);
         $this->filesystem = new FilesystemFacade();
         $this->evaluator = new RequireEvaluator($this->filesystem);
-        RequireEvaluator::clearCache();
     }
 
     protected function tearDown(): void

@@ -14,6 +14,7 @@ use PhelTest\Support\Subprocess;
 use PhelTest\Unit\Lang\Collections\ModuloHasher;
 use PhelTest\Unit\Lang\Collections\SimpleEqualizer;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 use RuntimeException;
@@ -297,10 +298,6 @@ final class GeneratorReleaseAnchorTest extends TestCase
         $this->assertSame([['released']], $fiberLog->getArrayCopy());
     }
 
-    /**
-     * A shutdown function registered by another runs after the first shutdown
-     * mark, which then registers itself again, so seqs dropped there are freed.
-     */
     public function test_unread_seqs_dropped_in_a_nested_shutdown_function_are_freed(): void
     {
         $process = Subprocess::run([PHP_BINARY, '-d', 'memory_limit=-1', '-r', <<<'PHP'
@@ -455,7 +452,9 @@ final class GeneratorReleaseAnchorTest extends TestCase
         }
     }
 
-    public function test_exit_in_a_shutdown_callback_leaves_a_live_seq_readable(): void
+    #[TestWith(['before'])]
+    #[TestWith(['after'])]
+    public function test_exit_in_a_shutdown_callback_leaves_a_live_seq_readable(string $order): void
     {
         $process = Subprocess::run([PHP_BINARY, '-r', <<<'PHP'
         require $argv[1];
@@ -464,15 +463,21 @@ final class GeneratorReleaseAnchorTest extends TestCase
         use Phel\Lang\Hasher;
 
         final class Held { public static ChunkedSeq $seq; }
+        $stop = static function (): void { exit(); };
+        if ($argv[2] === 'before') {
+            register_shutdown_function($stop);
+        }
         Held::$seq = ChunkedSeq::fromGenerator(new Hasher(), new Equalizer(), (static function (): Generator {
             yield 1;
             yield 2;
         })());
 
-        register_shutdown_function(static function (): void { exit(); });
+        if ($argv[2] === 'after') {
+            register_shutdown_function($stop);
+        }
         ob_start(static fn (string $buffer): string => $buffer . 'first=' . Held::$seq->first() . "\n");
         echo "buffered\n";
-        PHP, dirname(__DIR__, 6) . '/vendor/autoload.php']);
+        PHP, dirname(__DIR__, 6) . '/vendor/autoload.php', $order]);
 
         $this->assertSame(0, $process->exitCode, $process->stderr);
         $this->assertStringStartsWith("buffered\nfirst=", $process->stdout);

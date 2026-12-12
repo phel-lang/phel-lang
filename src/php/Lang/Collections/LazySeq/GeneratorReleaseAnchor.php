@@ -15,7 +15,6 @@ use WeakReference;
 
 use function array_pop;
 use function gc_status;
-use function register_shutdown_function;
 
 /**
  * Holds the generator of about one in 64 seqs that
@@ -45,16 +44,10 @@ use function register_shutdown_function;
  *   release or the next anchor built. PHP runs a destructor once, so a nest in
  *   a garbage cycle has spent anchors after a collection and frees recursively,
  *   as before this class.
- * - Once the shutdown functions are done, generators are kept until the process
- *   ends. The mark that decides it waits while seqs are still built or released,
- *   so seqs released in a shutdown function that another one registered are freed
- *   as they go. A chain of shutdown functions whose first ones build no seq can
- *   still end the wait early: seqs released in a later one are then kept.
+ * - Once PHP starts destructing live anchors, generators are kept until exit.
  * - An error thrown by a destructor during a drain that building an anchor ran
  *   waits for the next release, possibly in another fiber, and is lost if the
  *   process ends before one.
- * - A shutdown function registered before the first anchor can call `exit()`
- *   before the hook marks shutdown.
  * - A fatal error, such as running out of memory, skips destructors, so a deep
  *   nest still alive then is freed recursively at shutdown and can crash.
  *
@@ -82,35 +75,33 @@ final class GeneratorReleaseAnchor
 
     private static ?Throwable $deferredError = null;
 
-    private static bool $shutdownHooked = false;
-
-    private static bool $shuttingDown = false;
-
     private static bool $destructorPass = false;
-
-    private static bool $activeSinceMark = false;
 
     private static int $gapState = 0;
 
     /**
-     * @param Generator<mixed, mixed>|null $generator
+     * @param Generator<mixed, mixed>|null     $generator
+     * @param WeakReference<ChunkedSeq<mixed>> $owner
      */
     private function __construct(
         private ?Generator $generator,
+        private readonly WeakReference $owner,
     ) {}
 
     public function __destruct()
     {
-        // PHP also destructs live anchors at shutdown, and cycle members during a
-        // collection, which another destructor can still save. Keeping a second
-        // reference takes nothing away, so it is safe on both.
         $generator = $this->generator;
         if (!$generator instanceof Generator) {
             return;
         }
 
-        self::$activeSinceMark = true;
-        if (self::$shuttingDown || gc_status()['running']) {
+        // On a normal release PHP clears the owner's weak references before freeing its properties.
+        $collecting = gc_status()['running'];
+        if (!$collecting && $this->owner->get() !== null) {
+            self::$destructorPass = true;
+        }
+
+        if (self::$destructorPass || $collecting) {
             self::$kept[] = $generator;
 
             return;
@@ -139,20 +130,10 @@ final class GeneratorReleaseAnchor
 
     /**
      * @param Generator<mixed, mixed> $generator
+     * @param ChunkedSeq<mixed>       $owner
      */
-    public static function hold(Generator $generator): self
+    public static function hold(Generator $generator, ChunkedSeq $owner): self
     {
-        if (!self::$shutdownHooked) {
-            self::$shutdownHooked = true;
-            // Stop detaching generators before later shutdown callbacks can exit.
-            register_shutdown_function(static function (): void {
-                self::$shuttingDown = true;
-                self::$activeSinceMark = true;
-                register_shutdown_function(self::markShutdown(...));
-            });
-        }
-
-        self::$activeSinceMark = true;
         // How many builds until the next anchor: 32 to 95, from the top bits of a
         // full-period generator. A fixed period could lock onto a loop that builds
         // that many seqs per nesting level and never anchor its nest.
@@ -168,7 +149,15 @@ final class GeneratorReleaseAnchor
             }
         }
 
-        return new self($generator);
+        return new self($generator, WeakReference::create($owner));
+    }
+
+    /**
+     * @param ChunkedSeq<mixed> $owner
+     */
+    public function copyFor(ChunkedSeq $owner): self
+    {
+        return new self($this->generator, WeakReference::create($owner));
     }
 
     /**
@@ -187,23 +176,6 @@ final class GeneratorReleaseAnchor
         $this->generator = null;
 
         return $generator;
-    }
-
-    /**
-     * Marks PHP's destructor pass, which comes after every shutdown function. While
-     * seqs are still built or released, a shutdown function another one registered
-     * may follow, so this registers itself again to stay last.
-     */
-    private static function markShutdown(): void
-    {
-        if (self::$activeSinceMark) {
-            self::$activeSinceMark = false;
-            register_shutdown_function(self::markShutdown(...));
-
-            return;
-        }
-
-        self::$destructorPass = true;
     }
 
     /**

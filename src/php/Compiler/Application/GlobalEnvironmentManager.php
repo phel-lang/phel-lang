@@ -8,7 +8,6 @@ use Phel;
 use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentManagerInterface;
 use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentRegistry;
-use Phel\Compiler\Domain\Evaluator\RequireEvaluator;
 use Phel\Lang\Registry;
 use Phel\Shared\Munge;
 
@@ -54,7 +53,6 @@ final class GlobalEnvironmentManager implements GlobalEnvironmentManagerInterfac
         }
 
         $registry->restore($snapshot);
-        RequireEvaluator::clearCache();
     }
 
     public function reset(): void
@@ -75,7 +73,6 @@ final class GlobalEnvironmentManager implements GlobalEnvironmentManagerInterfac
     public function initializeNew(): GlobalEnvironmentInterface
     {
         Phel::clear();
-        RequireEvaluator::clearCache();
 
         return GlobalEnvironmentRegistry::createFresh();
     }

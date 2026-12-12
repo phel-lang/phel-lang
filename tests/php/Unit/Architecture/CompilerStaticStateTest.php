@@ -7,7 +7,6 @@ namespace PhelTest\Unit\Architecture;
 use Phel\Compiler\Domain\Deprecation\DeprecationWarnings;
 use Phel\Compiler\Domain\Diagnostic\CompilerWarnings;
 use Phel\Compiler\Domain\Diagnostic\ErrorNotice;
-use Phel\Compiler\Domain\Evaluator\RequireEvaluator;
 use Phel\Compiler\Infrastructure\GlobalEnvironmentSingleton;
 use Phel\Compiler\Infrastructure\Service\DebugLineTap;
 use PHPUnit\Framework\TestCase;
@@ -73,7 +72,6 @@ final class CompilerStaticStateTest extends TestCase
         'Domain/Diagnostic/ErrorNotice.php::$stream' => [self::RESETTABLE, ErrorNotice::class . '::reset'],
         // Maps compiled code to the value it returned: evaluating the same code
         // again runs nothing, side effects included (#4171).
-        'Domain/Evaluator/RequireEvaluator.php::$processCache' => [self::RESETTABLE, RequireEvaluator::class . '::clearCache'],
         'Domain/Analyzer/Environment/GlobalEnvironmentRegistry.php::$instance' => [self::RESETTABLE, GlobalEnvironmentSingleton::class . '::reset'],
         'Infrastructure/Service/DebugLineTap.php::$instance' => [self::RESETTABLE, DebugLineTap::class . '::disable'],
     ];

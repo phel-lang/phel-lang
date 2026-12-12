@@ -799,6 +799,25 @@ EOF
     assert_contains "## 🐛 Fixed" "$result"
 }
 
+function test_release_notes_keep_the_final_bullet_at_end_of_file() {
+    local changelog_file="$TEMP_DIR/CHANGELOG.md"
+    local ending
+    for ending in '' $'\n'; do
+        printf '## [1.0.0]\n\n- Only%s' "$ending" > "$changelog_file"
+        assert_same "- Only" "$(build_release_notes_body "1.0.0" "$changelog_file")"
+
+        printf '## [1.0.0]\n\n### Fixed\n\n- First\n- Last%s' "$ending" > "$changelog_file"
+        assert_same $'## 🐛 Fixed\n\n- First\n- Last' "$(build_release_notes_body "1.0.0" "$changelog_file")"
+    done
+}
+
+function test_release_notes_fall_back_for_empty_or_missing_sections() {
+    local changelog_file="$TEMP_DIR/CHANGELOG.md"
+    printf '## [1.0.0]\n\n' > "$changelog_file"
+    assert_same "Release v1.0.0" "$(build_release_notes_body "1.0.0" "$changelog_file")"
+    assert_same "Release v1.0.1" "$(build_release_notes_body "1.0.1" "$changelog_file")"
+}
+
 function test_extract_release_notes_keeps_the_blank_line_before_a_sub_label() {
     local changelog_file="$TEMP_DIR/CHANGELOG.md"
     cat > "$changelog_file" << 'EOF'
