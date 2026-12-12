@@ -179,6 +179,16 @@
     (is (= nil (s/last-index-of sb "ｚ" 100)))
     (is (= nil (s/last-index-of sb "ｚ" -10)))))
 
+(deftest test-index-of-offset-bounds
+  (is (nil? (s/index-of "abc" "c" 3)))
+  (is (nil? (s/index-of "aé日" "日" 99)))
+  (is (= 3 (s/index-of "abc" "" 3)))
+  (is (= 0 (s/index-of "abc" "a" -3)))
+  (is (= 0 (s/index-of "é日" "é" -10)))
+  (is (= 1 (s/index-of "é日" "日" -1)))
+  (is (= 0 (s/index-of "" "" -1)))
+  (is (nil? (s/index-of "" "a" 1))))
+
 (deftest test-index-of-edge-cases
   (is (= 0 (s/index-of "abc" "")) "empty needle is found at index 0")
   (is (= nil (s/index-of "ab" "abc")) "needle longer than s returns nil")
