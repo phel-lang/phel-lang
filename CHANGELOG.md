@@ -154,7 +154,7 @@ Collections and values:
 
 Strings and data formats:
 
-- String lookup, `last`, `peek` and padding count characters, including multibyte ones. `(get "héllo" 1)` returns `"é"`. Invalid indexes return the fallback. `index-of` honors offsets at both ends of a string. (#4135 #4134 #4133 #4184)
+- String lookup, `last`, `peek` and padding count characters, including multibyte ones. `(get "héllo" 1)` returns `"é"`. Invalid indexes return the fallback. `index-of` honors offsets at both ends of a string and `last-index-of` includes matches starting at the bound. (#4135 #4134 #4133 #4184 #4185)
 - Regex functions preserve unmatched groups as nil and find later alternatives. `replace` and `replace-first` look up matches in maps, sets and keywords. `parse-long` returns nil outside the integer range. (#3809 #3810 #3980 #3857)
 - `pr-str` and `str` preserve float precision. `pr-str` handles special floats, control characters, resources and cycles. Both `pr-str` and EDN output leave `$` unescaped. (#3707 #3712 #3705 #3524 #3710 #3680 #3537 #4010)
 - `phel.edn/read-string` accepts options first or last, supports `:default` and lets readers override `#uuid` and `#inst`. With options first, supply `:eof` to handle end of input. `read-string-all` continues past nil. (#3964)
