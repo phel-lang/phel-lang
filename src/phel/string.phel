@@ -589,9 +589,6 @@ This is a convenience function for converting strings to character sequences. Pr
   "Returns the index of the first occurrence of value in s, or nil if not found. The optional from-index sets where the search begins; a negative from-index counts back from the end of s."
   {:example "(index-of \"hello world\" \"world\") ; => 6"
    :see-also ["last-index-of" "contains?"]}
-  ;; Offset 0 needs none of the clamping below, and the clamp was the bulk of
-  ;; what a two-argument call cost: `mb_strlen` plus the `max`/`min` pair, to
-  ;; arrive back at 0.
   ([s value]
    (assert-string s)
    (let [result (php/mb_strpos s value 0)]
@@ -601,11 +598,8 @@ This is a convenience function for converting strings to character sequences. Pr
   ([s value from-index]
    (assert-string s)
    (let [requested (or from-index 0)
-         ;; Clamp to a valid mb_strpos offset: (dec (mb_strlen s)) is -1 for an
-         ;; empty string, which would otherwise raise a ValueError instead of
-         ;; yielding nil.
-         clamped   (max 0 (min (php/abs requested) (dec (php/mb_strlen s))))
-         offset    (if (< requested 0) (* clamped -1) clamped)
+         length    (php/mb_strlen s)
+         offset    (max (- length) (min requested length))
          result    (php/mb_strpos s value offset)]
      (if (= result false)
        nil
