@@ -251,7 +251,7 @@ HELP);
         $output->writeln('');
         $output->writeln('Checking storage:');
 
-        $fileCache = new OpcacheFileCache(PhelProjectDirectory::opcachePath($projectRoot));
+        $fileCache = new OpcacheFileCache(OpcacheFileCache::runtimeDirectory(PhelProjectDirectory::opcachePath($projectRoot)));
         if (!$fileCache->exists()) {
             $output->writeln(' - OPcache file cache: <info>OK</info> not created yet');
 

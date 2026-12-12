@@ -18,6 +18,7 @@ final readonly class OpcacheReexecDecision
     public function __construct(
         public bool $shouldReexec,
         public array $flags,
+        public string $fileCacheDir = '',
     ) {}
 
     /**
@@ -49,6 +50,6 @@ final readonly class OpcacheReexecDecision
             return $this;
         }
 
-        return new self($this->shouldReexec, [...$userIniFlags, ...$this->flags]);
+        return new self($this->shouldReexec, [...$userIniFlags, ...$this->flags], $this->fileCacheDir);
     }
 }

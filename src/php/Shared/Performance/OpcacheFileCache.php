@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Phel\Shared\Performance;
 
 use FilesystemIterator;
+use Phar;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
 
 use function is_dir;
 use function is_file;
+use function is_string;
 use function scandir;
 use function sort;
 use function str_starts_with;
@@ -40,6 +42,19 @@ final readonly class OpcacheFileCache
     public function __construct(
         private string $directory,
     ) {}
+
+    public static function runtimeDirectory(string $base): string
+    {
+        $archive = Phar::running(false);
+        if ($archive === '') {
+            return $base;
+        }
+
+        // Rebuilding a PHAR can change the code without changing member timestamps.
+        static $hash;
+        $hash ??= @hash_file('xxh128', $archive);
+        return is_string($hash) ? $base . '/phar-' . $hash : '';
+    }
 
     public function path(): string
     {
@@ -108,7 +123,7 @@ final readonly class OpcacheFileCache
     {
         $foreign = [];
         foreach ($this->entries() as $entry) {
-            if (!str_starts_with($entry, $systemId)) {
+            if (!str_starts_with($entry, $systemId) && !str_starts_with($entry, 'phar-')) {
                 $foreign[] = $this->directory . '/' . $entry;
             }
         }
