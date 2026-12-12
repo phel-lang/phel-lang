@@ -159,6 +159,9 @@ git -C "$REPO_ROOT" ls-files -z | rsync -a --files-from=- --from0 "$REPO_ROOT/" 
 # ============================================================================
 pushd "$WORK_DIR" >/dev/null
 
+# Composer must index the same dependency files that go into the archive.
+php "$BUILD_SCRIPT" "$REPO_ROOT" --composer-config > composer.json
+
 VENDOR_CACHE_VALID=0
 if [[ $SKIP_CACHE -eq 0 ]] && [[ -d "$VENDOR_CACHE_DIR" ]] && [[ -f "$LOCK_FILE_CACHE" ]]; then
     # installed.php in the cache records the root version, so a version bump

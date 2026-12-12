@@ -166,6 +166,19 @@ final class PharBuilder
         $this->isOfficialRelease = $this->checkOfficialRelease();
     }
 
+    public function composerConfig(): string
+    {
+        $config = json_decode(file_get_contents($this->root . '/composer.json'), false, flags: JSON_THROW_ON_ERROR);
+        $config->autoload ??= new stdClass();
+        $config->autoload->{'exclude-from-classmap'} = [
+            ...($config->autoload->{'exclude-from-classmap'} ?? []),
+            ...array_map(static fn(string $dir): string => $dir . '/', array_keys($this->excludeDependencyDirs)),
+            ...array_keys($this->excludeDependencyFiles),
+        ];
+
+        return json_encode($config, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+    }
+
     public function validate(): void
     {
         if (\ini_get('phar.readonly') === '1') {
@@ -802,6 +815,11 @@ try {
     }
 
     $builder = new PharBuilder($root);
+    if (($argv[2] ?? '') === '--composer-config') {
+        echo $builder->composerConfig();
+        exit(0);
+    }
+
     $builder->build();
 
     if (!$builder->isSuccessful()) {

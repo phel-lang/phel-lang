@@ -171,7 +171,7 @@ Builds and installation:
 
 - `phel cache:clear` refuses unsafe paths and `file-seq` stops at symlink cycles. (#3532 #3702 #3960)
 - Cache writes survive interruptions and concurrent runs. Replacing a PHAR refreshes cached PHP code even when timestamps match. Same-second edits and macro changes refresh dependent namespaces. Phel reclaims temporary files after processes exit and `phel doctor` warns about a backlog. (#4201 #3537 #3564 #3553 #3698 #3700 #3690 #3864 #3883)
-- Built apps find loaded files and bundled sources away from the build machine. PHAR builds exclude untracked files and produce repeatable checksums. The PHAR bundles `symfony/routing` 8.1.12 to fix host matching. Docker images install the tagged release on amd64 and arm64. (#3697 #3528 #3542 #3527 #3549 #3701 #3536 #3882 GHSA-xqw3-x93m-887x)
+- Built apps find loaded files and bundled sources away from the build machine. PHAR builds exclude untracked files, omit unpackaged Gacela tools from the Composer classmap and produce repeatable checksums. The PHAR bundles `symfony/routing` 8.1.12 to fix host matching. Docker images install the tagged release on amd64 and arm64. (#4198 #3697 #3528 #3542 #3527 #3549 #3701 #3536 #3882 GHSA-xqw3-x93m-887x)
 - Under `phel.phar`, `phel init` uses the PHAR in its instructions and skips Composer unless you choose a template. PHAR builds include the runtime beside `out/index.php`. The PHAR keeps its bundled standard library when Composer also installs Phel. (#3899 #4195)
 - The PHAR respects `withVendorDir` and named Composer autoloaders. It warns when a Composer startup file loads a project class ahead of its bundled copy. (#4196 #4197)
 

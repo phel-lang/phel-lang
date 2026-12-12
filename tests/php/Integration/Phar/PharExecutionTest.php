@@ -177,6 +177,29 @@ final class PharExecutionTest extends TestCase
         );
     }
 
+    public function test_both_composer_maps_resolve_only_bundled_files(): void
+    {
+        $probe = Subprocess::run([PHP_BINARY, '-r', <<<'PHP'
+$root = 'phar://' . $argv[1];
+$loader = require $root . '/vendor/autoload.php';
+$map = require $root . '/vendor/composer/autoload_classmap.php';
+foreach ([$map, $loader->getClassMap()] as $classes) {
+    foreach ($classes as $class => $file) {
+        if (!str_starts_with($file, $root . '/') || !is_file($file)) {
+            fwrite(STDERR, "$class points to $file");
+            exit(1);
+        }
+    }
+}
+PHP, $this->pharPath], $this->tempProjectDir);
+        self::assertSame(0, $probe->exitCode, $probe->stderr);
+
+        $excluded = $this->runPhar(['eval', '(php/class_exists "Gacela\\\\Console\\\\Domain\\\\DtoGenerate\\\\DtoClassBuilder")']);
+        self::assertSame(0, $excluded['exit']);
+        self::assertSame('false', trim($excluded['stdout']));
+        self::assertSame('', $excluded['stderr']);
+    }
+
     public function test_a_phar_build_runs_after_moving_without_composer(): void
     {
         $app = $this->tempProjectDir . '/app';
