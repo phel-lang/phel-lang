@@ -144,7 +144,7 @@ final readonly class ParallelTestOrchestrator
             return;
         }
 
-        file_put_contents($path, $xml);
+        JunitOutput::write($path, $xml);
     }
 
     /**

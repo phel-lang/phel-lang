@@ -3,6 +3,7 @@
   (:use Phel.Lang.SourceLocationInterface)
   (:use Phel.Shared.Munge)
   (:use Phel.Command.CommandFacade)
+  (:use Phel.Run.Application.Test.JunitOutput)
   (:use Phel.Run.Domain.Test.UnknownReporterException)
   (:use Phel.Lang.Collections.LazySeq.LazySeqConfig)
   (:use Phel.Shared.Printer.Printer)
@@ -1196,7 +1197,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
   (let [xml  (junit-render state)
         path (:output-path state)]
     (if path
-      (php/file_put_contents path xml)
+      (JunitOutput/write path xml)
       (println xml))))
 
 (defn- junit-reporter
