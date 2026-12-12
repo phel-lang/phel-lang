@@ -328,16 +328,16 @@ build_release_notes_body() {
 extract_release_notes() {
     local version="$1"
     local changelog_file="$2"
-    # Extract content between version heading and next heading, skip first and last line
     local content
-    content=$(sed -n "/^## \[$version\]/,/^## \[/p" "$changelog_file" | tail -n +2)
-    # Drop the next version heading, then only the blank lines around the
-    # section: the ones inside separate a sub-label such as `Tooling:` from the
-    # list above it, and without them Markdown folds the label into that list.
-    content=$(echo "$content" | sed '$d' | trim_blank_edges)
-    # Transform h3 headers to h2 with emojis
-    content=$(format_release_notes "$content")
-    echo "$content"
+    content=$(awk -v heading="## [$version]" '
+        /^## \[/ {
+            if (found) exit
+            found = index($0, heading) == 1
+            next
+        }
+        found
+    ' "$changelog_file" | trim_blank_edges)
+    format_release_notes "$content"
 }
 
 trim_blank_edges() {
