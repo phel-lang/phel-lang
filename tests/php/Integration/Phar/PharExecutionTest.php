@@ -439,7 +439,7 @@ PHP,
             $eval = $this->runPharInDir($src, ['eval', '(php/class_exists "Host\\\\Sample")']);
             self::assertSame(0, $eval['exit'], $eval['stderr']);
             self::assertSame('false', trim($eval['stdout']));
-            self::assertStringContainsString('Project autoloader: disabled', $this->runPharInDir($src, ['doctor'])['stdout']);
+            self::assertStringContainsString('Project vendor directory: disabled', $this->runPharInDir($src, ['doctor'])['stdout']);
             return;
         }
 

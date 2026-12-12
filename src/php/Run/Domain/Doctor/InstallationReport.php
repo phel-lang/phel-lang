@@ -44,7 +44,7 @@ final readonly class InstallationReport
     {
         $runtime = sprintf(' - Phel: %s from %s (%s)', ltrim($this->version, 'v'), $this->mode->label(), $this->location);
         if ($this->vendorName === '') {
-            return [$runtime, ' - Project autoloader: disabled'];
+            return [$runtime, ' - Project vendor directory: disabled'];
         }
 
         return [$runtime, $this->autoloaderLine(), ...$this->libraryLines(), ...$this->conflictLines()];
