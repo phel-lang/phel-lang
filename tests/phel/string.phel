@@ -363,6 +363,15 @@
     (is (= (s/pad-both h 21 " ") (s/pad-both h 21)))
     (is (= (s/split h "/\\s+/" 0) (s/split h "/\\s+/")))))
 
+(deftest test-join-booleans
+  (is (= "truefalse" (s/join [true false])))
+  (is (= "true,false,,:a" (s/join "," [true false nil :a])))
+  (is (= "1|true|0|false|" (s/join "|" [1 true 0 false nil])))
+  (let [calls  (atom 0)
+        values (map (fn [x] (swap! calls inc) (even? x)) [2 3])]
+    (is (= "true,false" (s/join "," values)))
+    (is (= 2 @calls))))
+
 (deftest test-join-arities
   (is (= "abc" (s/join ["a" "b" "c"])))
   (is (= "a, b, c" (s/join ", " ["a" "b" "c"])))
