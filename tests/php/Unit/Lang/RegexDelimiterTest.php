@@ -10,6 +10,16 @@ use PHPUnit\Framework\TestCase;
 
 final class RegexDelimiterTest extends TestCase
 {
+    public function test_long_error_excerpt_ends_at_a_utf8_boundary(): void
+    {
+        $prefix = str_repeat('x', 197);
+        $problem = RegexDelimiter::delimiterProblem($prefix . '🐘\\');
+        self::assertStringContainsString('"' . $prefix . '…": it ends in a lone backslash', (string) $problem);
+
+        $exact = str_repeat('é', 100);
+        self::assertStringContainsString('"' . $exact . '…"', (string) RegexDelimiter::delimiterProblem($exact . '\\'));
+    }
+
     public static function providerWrap(): iterable
     {
         yield 'empty pattern' => ['', '/(?:)/u'];
