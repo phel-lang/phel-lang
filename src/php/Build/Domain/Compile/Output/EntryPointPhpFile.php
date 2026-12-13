@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Build\Domain\Compile\Output;
 
 use Phar;
+use Phel\Build\Domain\IO\FileContentsIoInterface;
 use Phel\Config\PhelBuildConfig;
 use Phel\Shared\VersionResolver;
 use RuntimeException;
@@ -12,7 +13,6 @@ use RuntimeException;
 use function array_splice;
 use function count;
 use function dirname;
-use function file_put_contents;
 use function sprintf;
 
 /**
@@ -24,6 +24,7 @@ final readonly class EntryPointPhpFile implements EntryPointPhpFileInterface
         private PhelBuildConfig $phelBuildConfig,
         private NamespacePathTransformer $namespacePathTransformer,
         private string $appRootDir,
+        private FileContentsIoInterface $fileIo,
     ) {}
 
     public function createFile(): void
@@ -33,7 +34,7 @@ final readonly class EntryPointPhpFile implements EntryPointPhpFileInterface
         $runtime = $archive === '' ? null : $this->copyRuntime($archive, dirname($filepath));
         $content = $this->buildMainPhpContent($runtime);
 
-        file_put_contents($filepath, $content);
+        $this->fileIo->putContents($filepath, $content);
     }
 
     private function buildMainPhpPath(): string
