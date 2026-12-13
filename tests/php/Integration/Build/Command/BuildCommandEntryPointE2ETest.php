@@ -105,14 +105,14 @@ final class BuildCommandEntryPointE2ETest extends TestCase
     }
 
     /**
-     * The entry point loads `<project>/vendor/autoload.php`; point it at this
+     * The entry point loads `<project>/deps/autoload.php`; point it at this
      * checkout's autoloader.
      */
     private function writeProjectAutoloader(): void
     {
-        mkdir($this->workspace->path('vendor'));
+        mkdir($this->workspace->path('deps'));
         file_put_contents(
-            $this->workspace->path('vendor/autoload.php'),
+            $this->workspace->path('deps/autoload.php'),
             sprintf("<?php\n\nreturn require %s;\n", var_export(dirname(__DIR__, 5) . '/vendor/autoload.php', true)),
         );
     }

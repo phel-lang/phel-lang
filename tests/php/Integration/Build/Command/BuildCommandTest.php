@@ -178,12 +178,12 @@ final class BuildCommandTest extends TestCase
         $expected = <<<'TXT'
 <?php declare(strict_types=1);
 
-require_once dirname(__DIR__) . "/vendor/autoload.php";
+require_once dirname(__DIR__, 1) . '/vendor/autoload.php';
 
 \Phel::assertBuiltWith('{{BUILD_VERSION}}');
 
 // Core fns such as read-string, eval and promise reach Phel's facades
-\Phel::bootstrap(dirname(__DIR__));
+\Phel::bootstrap(dirname(__DIR__, 1));
 
 // Normalize argv: program is $argv[0], user args are the rest
 \Phel::setupRuntimeArgs($argv[0] ?? __FILE__, array_slice($argv ?? [], 1));

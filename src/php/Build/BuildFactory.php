@@ -290,6 +290,7 @@ final class BuildFactory extends AbstractFactory
             $this->getConfig()->getPhelBuildConfig(),
             $this->createNamespacePathTransformer(),
             $this->getConfig()->getAppRootDir(),
+            $this->getConfig()->getVendorDir(),
             $this->createFileIo(),
         );
     }
