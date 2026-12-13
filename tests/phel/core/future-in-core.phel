@@ -10,8 +10,8 @@
         source   (print-str expanded)]
     (is (php/str_contains source "Phel.Lang.Future")
         "future expansion constructs a Future")
-    (is (php/str_contains source "amp\\async")
-        "future expansion delegates to amp\\async")
+    (is (php/str_contains source "php/amp.async")
+        "future expansion delegates to php/amp.async")
     (is (php/str_contains source "snapshotDynamicBindings")
         "future expansion snapshots caller bindings")))
 

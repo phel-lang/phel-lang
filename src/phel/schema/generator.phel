@@ -159,7 +159,7 @@
                           (fn [target] (schema->gen target))))))
 
 (defn schema->gen
-  "Returns a `phel\\test\\gen` generator for `schema`. Honours a
+  "Returns a `phel.test.gen` generator for `schema`. Honours a
   `{:gen <gen>}` override in the schema options when present."
   {:example "(schema->gen [:int])"
    :see-also ["schema/generate"]}
@@ -177,7 +177,7 @@
 
 (defn generate
   "Generates one random value conforming to `schema`. Accepts the same
-  `:size` and `:seed` options as `phel\\test\\gen/generate`."
+  `:size` and `:seed` options as `phel.test.gen/generate`."
   {:example "(generate :int)"
    :see-also ["schema->gen"]}
   ([schema] (generate schema {}))

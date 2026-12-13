@@ -1643,7 +1643,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
   [ns test-name each-wrap {:fn f, :meta m}]
   (try
     (each-wrap f)
-    (catch \Phel\Lang\SkipTestException e
+    (catch Phel.Lang.SkipTestException e
       (report {:type :skipped, :ns ns, :test-name test-name, :reason (.getMessage e)}))
     (catch \Throwable e
       (report {:type :error
@@ -1850,7 +1850,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
   (integer seed for the order RNG), `:random-order` (shuffle tests
   per namespace), and `:output-to-stderr` (what the tests print goes to
   stderr, so only the reporters write to stdout)."
-  {:example "(run-tests {} 'my-app\\test)"}
+  {:example "(run-tests {} 'my-app.test)"}
   [options & namespaces]
   (let [run-options (assoc options :seed-resolved (resolve-seed options))
         outer       (outer-run-state)]
