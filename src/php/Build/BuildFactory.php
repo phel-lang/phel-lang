@@ -65,6 +65,7 @@ final class BuildFactory extends AbstractFactory
             $this->createMainPhpEntryPointFile(),
             $this->getConfig(),
             $this->createSecondaryFileHarvester(),
+            $this->createFileIo(),
             $this->cacheEnvFingerprint(),
         );
     }
@@ -289,6 +290,7 @@ final class BuildFactory extends AbstractFactory
             $this->getConfig()->getPhelBuildConfig(),
             $this->createNamespacePathTransformer(),
             $this->getConfig()->getAppRootDir(),
+            $this->createFileIo(),
         );
     }
 

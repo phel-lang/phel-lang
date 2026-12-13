@@ -101,6 +101,7 @@ final class ProjectCompilerCacheEnvMarkerTest extends TestCase
                 $this->fileIo(),
                 new CompiledSecondaryStore(),
             ),
+            $this->fileIo(),
             $fingerprint,
         );
     }

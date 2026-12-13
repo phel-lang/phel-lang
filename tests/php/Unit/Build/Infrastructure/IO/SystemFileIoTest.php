@@ -45,6 +45,14 @@ final class SystemFileIoTest extends TestCase
         }
     }
 
+    public function test_write_failure_names_the_destination(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage(sys_get_temp_dir());
+
+        new SystemFileIo()->putContents(sys_get_temp_dir(), 'hello');
+    }
+
     public function test_get_contents_reads_existing_file(): void
     {
         $io = new SystemFileIo();

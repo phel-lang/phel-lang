@@ -7,6 +7,7 @@ namespace PhelTest\Unit\Build\Domain\Compile\Output;
 use Phel;
 use Phel\Build\Domain\Compile\Output\EntryPointPhpFile;
 use Phel\Build\Domain\Compile\Output\NamespacePathTransformer;
+use Phel\Build\Infrastructure\IO\SystemFileIo;
 use Phel\Config\PhelBuildConfig;
 use Phel\Shared\VersionResolver;
 use PHPUnit\Framework\TestCase;
@@ -39,6 +40,7 @@ final class EntryPointPhpFileTest extends TestCase
             $buildConfig,
             new NamespacePathTransformer(),
             $this->tempDir,
+            new SystemFileIo(),
         );
 
         $entry->createFile();
