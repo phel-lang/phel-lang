@@ -10,6 +10,7 @@ use InvalidArgumentException;
 use Override;
 use Phel\Run\Application\Bench\AbBenchException;
 use Phel\Run\Application\Bench\AbBenchRunner;
+use Phel\Run\Application\ReportFile;
 use Phel\Run\Domain\Bench\AbBenchOptions;
 use Phel\Run\Domain\QuotedNamespaceList;
 use Phel\Run\RunFacade;
@@ -171,6 +172,11 @@ final class BenchCommand extends Command
 
         if ($input->getOption(self::OPT_AB) !== null || $input->getParameterOption('--' . self::OPT_PAIRS, null, true) !== null) {
             return $this->executeAb($input, $output);
+        }
+
+        $store = $input->getOption(self::OPT_STORE);
+        if (is_string($store) && !ReportFile::canWrite($store)) {
+            return InvocationError::report($output, sprintf('Cannot write benchmark baseline to "%s".', $store));
         }
 
         $ref = $input->getOption(self::OPT_REF);

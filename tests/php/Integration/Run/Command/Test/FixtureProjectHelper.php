@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhelTest\Integration\Run\Command\Test;
 
+use PhelTest\Support\Subprocess;
 use RuntimeException;
 
 use function dirname;
@@ -76,6 +77,11 @@ final readonly class FixtureProjectHelper
     public function tearDownProject(): void
     {
         exec('rm -rf ' . escapeshellarg($this->projectDir));
+    }
+
+    public function runWithSeparateStreams(string ...$arguments): Subprocess
+    {
+        return Subprocess::run([PHP_BINARY, $this->repoRoot . '/bin/phel', ...$arguments], $this->projectDir);
     }
 
     /**

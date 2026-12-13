@@ -1,5 +1,6 @@
 (ns phel.bench
   (:use Phel)
+  (:use Phel.Run.Application.ReportFile)
   (:use Phel.Shared.Munge)
   (:require phel.string :as s))
 
@@ -248,8 +249,8 @@ normal first run, not a failure."
   (let [payload (php/array)]
     (dofor [r :in results]
       (php/aset payload (result-key r) (:mean-ns r)))
-    (php/file_put_contents path (php/json_encode payload))
-    path))
+    (let [json (php/json_encode payload)]
+      (and (string? json) (ReportFile/write path json)))))
 
 (defn- slower-than-tolerance
   "The results that regressed against the baseline by more than `tolerance`
@@ -292,8 +293,7 @@ the benchmark name), `:store` (path to write the results to as a baseline),
 percentage; when set, a benchmark slower than its baseline by more than this
 makes the run unsuccessful).
 
-Returns true when the run is within tolerance, which is always the case when no
-tolerance is set."
+Returns true when any requested baseline was saved and the run is within tolerance."
   {:example "(run-benchmarks {:revs 100} 'my-app.bench)"
    :see-also ["defbench"]}
   [options & namespaces]
@@ -305,10 +305,13 @@ tolerance is set."
       (let [baseline (baseline-map (:ref options))
             results  (for [entry :in selected] (measure entry options))]
         (render-table results baseline)
-        (when (:store options)
-          (write-baseline! (:store options) results)
-          (println)
-          (println (str "Baseline written to " (:store options))))
-        (if (:tolerance options)
-          (report-regressions! results baseline (:tolerance options))
-          true)))))
+        (if (and (:store options) (not (write-baseline! (:store options) results)))
+          (do (dbg-write (str "Cannot write benchmark baseline to \"" (:store options) "\".\n"))
+              false)
+          (do
+            (when (:store options)
+              (println)
+              (println (str "Baseline written to " (:store options))))
+            (if (:tolerance options)
+              (report-regressions! results baseline (:tolerance options))
+              true)))))))
