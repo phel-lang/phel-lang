@@ -114,6 +114,7 @@ final readonly class ProjectCompiler
 
         $optimizationLevel = $buildOptions->getOptimizationLevel() ?? $this->config->getOptimizationLevel();
         $stripSymbolMeta = $this->config->shouldStripSymbolMeta();
+        $expectSourceMap = $buildOptions->isSourceMapEnabled() && !$stripSymbolMeta;
         $buildSettingsChanged = $this->storedOptimizationLevel($dest) !== $optimizationLevel
             || $this->storedStripSymbolMeta($dest) !== $stripSymbolMeta
             || $this->storedCacheEnvFingerprint($dest) !== $this->cacheEnvFingerprint
@@ -154,7 +155,7 @@ final readonly class ProjectCompiler
 
                 if (!$buildSettingsChanged
                     && !$this->dependsOnRecompiled($info, $recompiledNamespaces)
-                    && $this->canUseCache($buildOptions, $targetFile, $info)
+                    && $this->canUseCache($buildOptions, $targetFile, $info, $expectSourceMap)
                 ) {
                     BuildFacade::enableBuildMode();
                     ob_start();
@@ -352,11 +353,17 @@ final readonly class ProjectCompiler
         BuildOptions $buildOptions,
         string $targetFile,
         NamespaceInformation $info,
+        bool $expectSourceMap,
     ): bool {
         if (!$buildOptions->isCacheEnabled()
-            || !file_exists($targetFile)
+            || !is_file($targetFile)
             || $this->getFileMtime($targetFile) !== $this->getFileMtime($info->getFile())
         ) {
+            return false;
+        }
+
+        $map = SourceMapSiblings::mapFile($targetFile);
+        if ($expectSourceMap ? !is_file($map) : file_exists($map)) {
             return false;
         }
 
