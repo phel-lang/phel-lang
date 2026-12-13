@@ -66,7 +66,7 @@
                  (string? x) x
                  (symbol? x) (str x)
                  :else       (throw (\InvalidArgumentException.
-                               (str "the-ns expects a symbol or string, got " (pr-str x)))))]
+                                     (str "the-ns expects a symbol or string, got " (pr-str x)))))]
     (or (find-ns ns-str)
         (if (= (canonical-ns ns-str) (canonical-ns *ns*))
           (display-ns ns-str)
@@ -91,7 +91,7 @@
 
 (defn remove-ns
   "Removes the namespace and all of its definitions from the registry. Use with caution. Returns nil."
-  {:example "(remove-ns \"my-app\\tmp\")"
+  {:example "(remove-ns \"my-app.tmp\")"
    :see-also ["find-ns" "create-ns"]}
   [ns-str]
   (Phel/removeNamespace (core-munge-ns ns-str))
@@ -112,7 +112,7 @@
   "Returns a hash-map of {name => value} for every definition in the
   given namespace, including private ones. Returns an empty map if the
   namespace has no definitions."
-  {:example "(ns-interns \"phel\\core\")"
+  {:example "(ns-interns \"phel.core\")"
    :see-also ["ns-publics" "intern" "find-ns"]}
   [ns-str]
   (defs->map (core-munge-ns ns-str) (constantly true)))
@@ -187,7 +187,7 @@
 (defn ns-publics
   "Returns a hash-map of {name => value} for all public definitions in the
   given namespace string. Private definitions are excluded."
-  {:example "(ns-publics \"phel\\core\") ; => {\"map\" <fn> \"filter\" <fn> ...}"
+  {:example "(ns-publics \"phel.core\") ; => {\"map\" <fn> \"filter\" <fn> ...}"
    :see-also ["ns-aliases" "ns-refers" "loaded-namespaces"]}
   [ns-str]
   (let [encoded (core-munge-ns ns-str)]

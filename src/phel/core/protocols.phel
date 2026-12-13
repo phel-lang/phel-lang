@@ -1119,7 +1119,7 @@ Equivalent to multiple `extend-type` calls."
 
   `multi-name` is the name of the multimethod defined by `defmulti`.
   When extending a multimethod from a different namespace, fully qualify
-  the multi-name (e.g. `phel\\test/assert-expr`) so the methods table is
+  the multi-name (e.g. `phel.test/assert-expr`) so the methods table is
   resolved in the multimethod's home namespace.
   `dispatch-val` is the value that triggers this method.
   `args` and `body` define the function implementation."

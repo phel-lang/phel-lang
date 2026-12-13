@@ -176,6 +176,7 @@ Builds and installation:
 - Built apps find loaded files and bundled sources away from the build machine. PHAR builds exclude untracked files, omit unpackaged Gacela tools from the Composer classmap and produce repeatable checksums. The PHAR bundles `symfony/routing` 8.1.12 to fix host matching. Docker images install the tagged release on amd64 and arm64. (#4198 #3697 #3528 #3542 #3527 #3549 #3701 #3536 #3882 GHSA-xqw3-x93m-887x)
 - Under `phel.phar`, `phel init` uses the PHAR in its instructions and skips Composer unless you choose a template. PHAR builds include the runtime beside `out/index.php`. The PHAR keeps its bundled standard library when Composer also installs Phel. (#3899 #4195)
 - Built apps and the PHAR respect `withVendorDir`. The PHAR supports named Composer autoloaders. It warns when a Composer startup file loads a project class ahead of its bundled copy. (#4212 #4196 #4197)
+- Linting the standard library with the PHAR produces no namespace separator deprecation notices. Standard library examples use dotted names. (#4221)
 
 Commands and tests:
 

@@ -5,7 +5,7 @@
 
 (defn register-on-reload
   "Registers a zero-arg function to run every time `namespace` is reloaded by the watcher. Replaces any previously registered hook with the same `name`."
-  {:example "(register-on-reload \"my-app\\core\" :refresh (fn [] (println \"reloaded\")))"}
+  {:example "(register-on-reload \"my-app.core\" :refresh (fn [] (println \"reloaded\")))"}
   [namespace name hook-fn]
   (swap! on-reload-hooks
          (fn [m]
@@ -14,13 +14,13 @@
 
 (defn clear-on-reload
   "Removes every hook registered for `namespace`."
-  {:example "(clear-on-reload \"my-app\\core\")"}
+  {:example "(clear-on-reload \"my-app.core\")"}
   [namespace]
   (swap! on-reload-hooks (fn [m] (assoc m namespace {}))))
 
 (defn run-on-reload-hooks
   "Executes every hook registered for `namespace`. Returns the number of hooks that fired."
-  {:example "(run-on-reload-hooks \"my-app\\core\")"}
+  {:example "(run-on-reload-hooks \"my-app.core\")"}
   [namespace]
   (let [entry (get (deref on-reload-hooks) namespace {})]
     (foreach [_ hook entry]

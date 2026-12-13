@@ -355,6 +355,15 @@ PHEL);
         self::assertStringNotContainsString('deprecated', $result['stdout'] . $result['stderr']);
     }
 
+    public function test_phar_lints_stdlib_without_separator_deprecations(): void
+    {
+        $result = $this->runPharInDir(dirname(__DIR__, 4), ['lint', '--no-cache', 'src/phel']);
+
+        self::assertSame(0, $result['exit'], $result['stdout'] . $result['stderr']);
+        self::assertStringContainsString('No lint issues found.', $result['stdout']);
+        self::assertStringNotContainsString('namespace separator in symbol', $result['stderr']);
+    }
+
     public function test_phar_ships_shell_completion_scripts(): void
     {
         // Regression: the PHAR build must not exclude Symfony's

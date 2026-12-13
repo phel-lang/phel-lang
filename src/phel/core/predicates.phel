@@ -440,7 +440,7 @@ A value whose metadata has a truthy `:type` returns that value instead, as in Cl
   (if (and (symbol? c) (not (contains? &env c)))
     `(php/instanceof ~x ~c)
     `(let [c# ~c]
-       (php/is_a ~x (if (php/instanceof c# \Phel\Lang\PhpClass) (.name c#) c#)))))
+       (php/is_a ~x (if (php/instanceof c# Phel.Lang.PhpClass) (.name c#) c#)))))
 
 (defn php-array?
   "Returns true if `x` is a PHP Array, false otherwise."
