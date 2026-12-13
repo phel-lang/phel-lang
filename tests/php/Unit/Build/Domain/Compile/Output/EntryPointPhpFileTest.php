@@ -40,6 +40,7 @@ final class EntryPointPhpFileTest extends TestCase
             $buildConfig,
             new NamespacePathTransformer(),
             $this->tempDir,
+            'vendor',
             new SystemFileIo(),
         );
 
@@ -59,7 +60,7 @@ final class EntryPointPhpFileTest extends TestCase
         );
         self::assertLessThan(
             strpos($contents, Phel::class . '::assertBuiltWith('),
-            strpos($contents, 'require_once dirname(__DIR__)'),
+            strpos($contents, "require_once dirname(__DIR__, 1) . '/vendor/autoload.php';"),
         );
     }
 }

@@ -24,6 +24,7 @@ final readonly class EntryPointPhpFile implements EntryPointPhpFileInterface
         private PhelBuildConfig $phelBuildConfig,
         private NamespacePathTransformer $namespacePathTransformer,
         private string $appRootDir,
+        private string $vendorDir,
         private FileContentsIoInterface $fileIo,
     ) {}
 
@@ -82,14 +83,17 @@ final readonly class EntryPointPhpFile implements EntryPointPhpFileInterface
 
     private function buildMainPhpContent(?string $runtime): string
     {
-        $autoload = $runtime === null ? 'require_once dirname(__DIR__) . "/vendor/autoload.php";' : str_replace('{{RUNTIME}}', $runtime, <<<'PHP'
+        $projectRoot = $this->projectRootExpression();
+        $vendor = $this->vendorDir === '' ? 'vendor' : rtrim($this->vendorDir, '/\\');
+        $autoload = $runtime === null
+            ? sprintf('require_once %s . %s;', $projectRoot, var_export('/' . $vendor . '/autoload.php', true))
+            : str_replace('{{RUNTIME}}', $runtime, <<<'PHP'
 $runtime = __DIR__ . '/{{RUNTIME}}';
 if (!is_file($runtime)) {
     throw new RuntimeException('Missing ' . $runtime . '. Deploy the whole output directory or run phel build again.');
 }
 require_once 'phar://' . $runtime . '/vendor/autoload.php';
 PHP);
-        $projectRoot = $runtime === null ? 'dirname(__DIR__)' : $this->projectRootExpression();
         $template = <<<'TXT'
 <?php declare(strict_types=1);
 
@@ -107,11 +111,12 @@ $compiledFile = __DIR__ . "/{{OUTPUT_MAIN_PHEL_PATH}}.php";
 
 require_once $compiledFile;
 TXT;
-        return str_replace(
-            ['{{OUTPUT_MAIN_PHEL_PATH}}', '{{BUILD_VERSION}}', '{{AUTOLOAD}}', '{{PROJECT_ROOT}}'],
-            [$this->outputMainPhelPath(), VersionResolver::current(), $autoload, $projectRoot],
-            $template,
-        );
+        return strtr($template, [
+            '{{OUTPUT_MAIN_PHEL_PATH}}' => $this->outputMainPhelPath(),
+            '{{BUILD_VERSION}}' => VersionResolver::current(),
+            '{{AUTOLOAD}}' => $autoload,
+            '{{PROJECT_ROOT}}' => $projectRoot,
+        ]);
     }
 
     private function projectRootExpression(): string
