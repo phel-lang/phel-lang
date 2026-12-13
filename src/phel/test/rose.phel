@@ -160,16 +160,16 @@
   {:example "(rose-zip [(rose-pure 1) (rose-pure 2)])"
    :see-also ["rose-bind"]}
   [trees]
-  (let [trees (into [] trees)]
-    {:root     (into [] (map rose-root trees))
-     :children (lazy-map rose-zip (shrinks-of-many trees))}))
+  (let [tree-vector (into [] trees)]
+    {:root     (into [] (map rose-root tree-vector))
+     :children (lazy-map rose-zip (shrinks-of-many tree-vector))}))
 
 ;; ----------------
 ;; Built-in shrink strategies
 ;; ----------------
 
-(defn- halves [n]
-  (loop [n n acc []]
+(defn- halves [value]
+  (loop [n value acc []]
     (let [h (php/intdiv n 2)]
       (if (= 0 h)
         acc

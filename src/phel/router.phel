@@ -320,10 +320,10 @@ Because compilation runs during macro expansion, `raw-routes` must be a literal 
         dispatch                                                                                                                                                                                                                                      (compile-dispatch (routes router) middleware)]
     (fn [request]
       (if-let [match (match-by-path router (get-in request [:uri :path]))]
-        (let [method  (-> request :method name s/lower-case keyword)
-              request (assoc-in request [:attributes :match] match)]
+        (let [method          (-> request :method name s/lower-case keyword)
+              matched-request (assoc-in request [:attributes :match] match)]
           (if-let [[handler route-data] (dispatch-lookup dispatch (:route-name match) method)]
-            (or (handler (assoc-in request [:attributes :route-data] route-data))
-                (not-acceptable request))
-            (method-not-allowed request)))
+            (or (handler (assoc-in matched-request [:attributes :route-data] route-data))
+                (not-acceptable matched-request))
+            (method-not-allowed matched-request)))
         (not-found request)))))

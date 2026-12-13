@@ -137,17 +137,17 @@
     keyword-key))
 
 (defn- merge-tag-attrs [attrs id classes]
-  (let [class-key (attr-key attrs :class "class")
-        id-key    (attr-key attrs :id "id")
-        attrs     (if classes
-                    (assoc attrs class-key
-                           (if-let [explicit-classes (get attrs class-key)]
-                             (str classes " " (class-value-to-str explicit-classes))
-                             classes))
-                    attrs)]
+  (let [class-key    (attr-key attrs :class "class")
+        id-key       (attr-key attrs :id "id")
+        with-classes (if classes
+                       (assoc attrs class-key
+                              (if-let [explicit-classes (get attrs class-key)]
+                                (str classes " " (class-value-to-str explicit-classes))
+                                classes))
+                       attrs)]
     (if id
-      (assoc attrs id-key (or (get attrs id-key) id))
-      attrs)))
+      (assoc with-classes id-key (or (get with-classes id-key) id))
+      with-classes)))
 
 (defn- content-start [element]
   (if (element-attrs? element) 2 1))
@@ -204,13 +204,13 @@
       (php/aset checked-attribute-names attr-name true))
     attr-name))
 
-(defn- ^string render-attribute [name value]
+(defn- ^string render-attribute [key value]
   (if (not value)
     ""
-    (let [attr-name (to-str name)
+    (let [attr-name (to-str key)
           name      (if (php/array_key_exists attr-name checked-attribute-names)
                       attr-name
-                      (attribute-name name))]
+                      (attribute-name key))]
       (if (true? value)
         (str " " (escape-html name) "=\"" (render-attribute-value name name) "\"")
         (str " " (escape-html name) "=\""  (render-attribute-value name value) "\"")))))

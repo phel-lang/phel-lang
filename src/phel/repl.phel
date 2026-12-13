@@ -120,8 +120,8 @@
 
 (defn- normalize-ns-str
   "Converts backslashes to dots and remaps clojure.* to phel.* when the target exists."
-  [ns-str]
-  (let [ns-str (s/replace ns-str "\\" ".")]
+  [raw-ns]
+  (let [ns-str (s/replace raw-ns "\\" ".")]
     (if-not (s/starts-with? ns-str "clojure.")
       ns-str
       (let [target (str "phel." (s/subs ns-str 8))
@@ -138,8 +138,8 @@
       (Symbol/create normalized))))
 
 (defn- require-namespace
-  [namespace alias refers]
-  (let [namespace  (normalize-require-symbol namespace)
+  [requested-ns alias refers]
+  (let [namespace  (normalize-require-symbol requested-ns)
         env        (get-global-env)
         current-ns *ns*]
     (.addRequireAlias env current-ns alias namespace)
@@ -176,10 +176,10 @@
   "Adds a use statement to the environment."
   {:example "(use DateTime :as DT) ; => DateTime"}
   [sym & args]
-  (let [sym     (unquote-sym sym)
-        options (apply hash-map args)
-        alias   (extract-alias sym options)]
-    `(use-namespace '~sym '~alias)))
+  (let [class-sym (unquote-sym sym)
+        options   (apply hash-map args)
+        alias     (extract-alias class-sym options)]
+    `(use-namespace '~class-sym '~alias)))
 
 (defn- print-colorful-str
   "Same as print-str from core, but with color."

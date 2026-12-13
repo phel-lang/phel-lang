@@ -294,8 +294,8 @@
 
 (defn- apply-opts
   "Merges per-call opts into cfg. Copies over keys whose value is non-nil so numeric zero and `false` propagate (e.g. `:max-tokens 0`), while an explicit `nil` is treated as 'leave the config alone'."
-  [cfg opts]
-  (let [opts (or opts {})]
+  [cfg overrides]
+  (let [opts (or overrides {})]
     (reduce (fn [acc k]
               (let [v (get opts k)]
                 (if (nil? v)

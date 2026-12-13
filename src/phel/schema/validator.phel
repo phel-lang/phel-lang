@@ -188,62 +188,62 @@
     ;; the vector `schema-args` returned, so `seq` would build a ChunkedSeq
     ;; over it (#3061) to walk something already random-access.
     (let [entry-count (count entries)
-          keys-ok?  (loop [i 0]
-                      (cond
-                        (php/>= i entry-count) true
-                        :else
+          keys-ok?    (loop [i 0]
+                        (cond
+                          (php/>= i entry-count) true
+                          :else
                         ;; The options position and the schema position are
                         ;; decided by the same test. `map-entry-schema` runs
                         ;; it, `map-entry-optional?` runs it again through
                         ;; `map-entry-options`, and each is a separate call.
                         ;; Once inline is enough, and this is per entry per
                         ;; validation. The two helpers stay: they are public.
-                        (let [entry     (get entries i)
-                              k         (get entry 0)
-                              has-opts? (and (>= (count entry) 3) (map? (get entry 1)))
-                              inner     (if has-opts? (get entry 2) (get entry 1))
-                              opt?      (if has-opts?
-                                          (true? (get (get entry 1) :optional))
-                                          false)]
-                          (cond
-                            (not (contains? value k))
-                            (if opt? (recur (php/+ i 1)) false)
-                            (not (valid? inner (get value k)))
-                            false
-                            :else                              (recur (php/+ i 1))))))
-          extra-ok? (if closed?
-                      (let [declared (into (hash-set) (map (fn [e] (get e 0)) entries))]
-                        (loop [ks (seq (keys value))]
-                          (cond
-                            (nil? ks)                       true
-                            (contains? declared (first ks)) (recur (next ks))
-                            :else                           false)))
-                      true)]
+                          (let [entry     (get entries i)
+                                k         (get entry 0)
+                                has-opts? (and (>= (count entry) 3) (map? (get entry 1)))
+                                inner     (if has-opts? (get entry 2) (get entry 1))
+                                opt?      (if has-opts?
+                                            (true? (get (get entry 1) :optional))
+                                            false)]
+                            (cond
+                              (not (contains? value k))
+                              (if opt? (recur (php/+ i 1)) false)
+                              (not (valid? inner (get value k)))
+                              false
+                              :else                              (recur (php/+ i 1))))))
+          extra-ok?   (if closed?
+                        (let [declared (into (hash-set) (map (fn [e] (get e 0)) entries))]
+                          (loop [ks (seq (keys value))]
+                            (cond
+                              (nil? ks)                       true
+                              (contains? declared (first ks)) (recur (next ks))
+                              :else                           false)))
+                        true)]
       (and keys-ok? extra-ok?))))
 
 (defn- validate-enum
   [value alts]
-  (loop [alts (seq alts)]
+  (loop [remaining (seq alts)]
     (cond
-      (nil? alts)            false
-      (= (first alts) value) true
-      :else                  (recur (next alts)))))
+      (nil? remaining)            false
+      (= (first remaining) value) true
+      :else                       (recur (next remaining)))))
 
 (defn- validate-and
   [value schemas]
-  (loop [schemas (seq schemas)]
+  (loop [remaining (seq schemas)]
     (cond
-      (nil? schemas)                       true
-      (not (valid? (first schemas) value)) false
-      :else                                (recur (next schemas)))))
+      (nil? remaining)                       true
+      (not (valid? (first remaining) value)) false
+      :else                                  (recur (next remaining)))))
 
 (defn- validate-or
   [value schemas]
-  (loop [schemas (seq schemas)]
+  (loop [remaining (seq schemas)]
     (cond
-      (nil? schemas)                 false
-      (valid? (first schemas) value) true
-      :else                          (recur (next schemas)))))
+      (nil? remaining)                 false
+      (valid? (first remaining) value) true
+      :else                            (recur (next remaining)))))
 
 (defn- pattern-source
   "Returns the raw regex string for a `:re` schema. Accepts either a string pattern (used verbatim) or a compiled PHP regex handle."
