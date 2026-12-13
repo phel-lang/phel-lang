@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Phel\Lang;
 
 use function addcslashes;
-use function mb_strcut;
+use function ord;
 use function rtrim;
 use function sprintf;
 use function str_contains;
@@ -72,9 +72,16 @@ final class RegexDelimiter
             return null;
         }
 
-        $excerpt = strlen($pattern) > self::EXCERPT_BYTES
-            ? mb_strcut($pattern, 0, self::EXCERPT_BYTES) . '…'
-            : $pattern;
+        $excerpt = $pattern;
+        if (strlen($pattern) > self::EXCERPT_BYTES) {
+            $end = self::EXCERPT_BYTES;
+            // Keep the first omitted byte off UTF-8 continuation bytes.
+            while ($end > 0 && (ord($pattern[$end]) & 0xC0) === 0x80) {
+                --$end;
+            }
+
+            $excerpt = substr($pattern, 0, $end) . '…';
+        }
 
         return sprintf(
             'invalid pattern "%s": it ends in a lone backslash, which escapes the closing delimiter',
