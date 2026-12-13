@@ -92,6 +92,27 @@ final class BenchCommandTest extends TestCase
         self::assertStringNotContainsString('new', $refOutput);
     }
 
+    public function test_it_rejects_a_directory_as_baseline_destination(): void
+    {
+        $path = sys_get_temp_dir();
+        $result = $this->project->runWithSeparateStreams('bench', '--store=' . $path);
+
+        self::assertSame(2, $result->exitCode, $result->stderr);
+        self::assertSame('', $result->stdout);
+        self::assertStringContainsString($path, $result->stderr);
+        self::assertStringNotContainsString('Warning', $result->stderr);
+    }
+
+    public function test_it_reports_a_failed_write_after_measurement(): void
+    {
+        $result = $this->project->runWithSeparateStreams('bench', '--store=php://input');
+
+        self::assertSame(1, $result->exitCode, $result->stderr);
+        self::assertStringContainsString('php://input', $result->stderr);
+        self::assertStringNotContainsString('Baseline written', $result->stdout);
+        self::assertStringNotContainsString('Warning', $result->stderr);
+    }
+
     public function test_it_fails_when_a_benchmark_is_slower_than_the_tolerance(): void
     {
         // A hand-written baseline rather than a stored one: a real previous run

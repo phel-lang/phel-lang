@@ -59,7 +59,7 @@ Non-facade edges:
 
 ## Bench
 
-- `BenchCommand` mirrors `TestCommand`, then `eval()`s a generated `(phel.bench/run-benchmarks ...)` form. Measurement lives in Phel so no language boundary sits in the measured region. Only a `--tolerance` regression makes the exit code fail. `json_encode` string options with `JSON_UNESCAPED_SLASHES`, else every `/` reaches the reader as `\/`.
+- `BenchCommand` mirrors `TestCommand`, then `eval()`s a generated `(phel.bench/run-benchmarks ...)` form. Measurement lives in Phel so no language boundary sits in the measured region. `ReportFile` checks destinations and byte counts for benchmarks and JUnit. An invalid `--store` path exits 2. A failed baseline write after measurement or a `--tolerance` regression exits 1. `json_encode` string options with `JSON_UNESCAPED_SLASHES`, else every `/` reaches the reader as `\/`.
 - `--ab=<ref>` never evaluates Phel in the parent and refuses to run outside the repository root. `AbBenchRunner` runs side A (detached `TemporaryWorktree`) and side B (working tree) as `phel bench --store=<tmp>` children, A then B per pair. `AbComparison`/`AbRow` (Domain, pure) decide the verdict.
 - `WorktreeVendor` must not symlink `vendor/` wholesale: Composer derives the project root from the resolved `__DIR__`, so side A would run side B's code. It links each package and copies `vendor/composer/` and `vendor/autoload.php`; a different `composer.lock` gets `composer install --no-dev`. `BenchAbCommandTest` pins this.
 - Children drop `PHEL_OPCACHE_REEXEC_DONE` so each side gets its own OPcache file cache.
