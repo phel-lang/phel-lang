@@ -312,11 +312,11 @@
   (let [s (seq coll)]
     (when s
       (NumericCoercion/ensureNumeric n)
-      (loop [i n
-             s s]
-        (if (and (> i 0) s)
-          (recur (NumericOperations/subtract i 1) (next s))
-          s)))))
+      (loop [i         n
+             remaining s]
+        (if (and (> i 0) remaining)
+          (recur (NumericOperations/subtract i 1) (next remaining))
+          remaining)))))
 
 (defn- transient-set?
   [coll]

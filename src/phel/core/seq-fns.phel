@@ -376,13 +376,13 @@ When `from` is associative, it is treated as a sequence of key-value pairs. Supp
   ([v start end]
    (when-not (php/instanceof v PersistentVectorInterface)
      (throw (new InvalidArgumentException (str "Cannot subvec on type " (type v)))))
-   (let [cnt   (count v)
-         start (subvec-index start)
-         end   (subvec-index end)]
-     (when (or (< start 0) (> end cnt) (> start end))
+   (let [cnt  (count v)
+         from (subvec-index start)
+         to   (subvec-index end)]
+     (when (or (< from 0) (> to cnt) (> from to))
        (throw (new OutOfBoundsException
-                   (str "subvec bounds [" start ", " end ") out of range for vector of count " cnt))))
-     (.slice v start (php/- end start)))))
+                   (str "subvec bounds [" from ", " to ") out of range for vector of count " cnt))))
+     (.slice v from (php/- to from)))))
 
 (defn- entries-or-self
   "What a `foreach` over `coll` has to walk to see its elements. A map or
@@ -557,21 +557,21 @@ Creates intermediate maps if they don't exist."
   ;; Fixed arities: the rest argument was allocated, counted, then unpacked
   ;; with `first` to recover what the caller passed positionally (#2973, #3021).
   ([n]
-   (let [n (if (php/is_int n) n (seq-count n))]
+   (let [limit (if (php/is_int n) n (seq-count n))]
      (fn [rf]
-       (let [nv (volatile! n)]
+       (let [nv (volatile! limit)]
          (xf-step rf (fn [result input]
-                       (let [n @nv]
-                         (when (php/> n 0) (vreset! nv (php/- n 1)))
-                         (if (php/> n 0) result (rf result input)))))))))
+                       (let [remaining @nv]
+                         (when (php/> remaining 0) (vreset! nv (php/- remaining 1)))
+                         (if (php/> remaining 0) result (rf result input)))))))))
   ([n coll]
-   (let [n (if (php/is_int n) n (seq-count n))]
+   (let [amount (if (php/is_int n) n (seq-count n))]
      (if (nil? coll)
        []
-       (let [n (if (php/< n 0) 0 n)]
-         (if (php/=== n 0)
+       (let [limit (if (php/< amount 0) 0 amount)]
+         (if (php/=== limit 0)
            coll
-           (copy-meta coll (lazy-seq-from-generator (Seq/drop n coll)))))))))
+           (copy-meta coll (lazy-seq-from-generator (Seq/drop limit coll)))))))))
 
 (defn drop-last
   "Drops the last `n` elements of `coll`. `n` defaults to `1` when omitted, matching Clojure's `(drop-last coll)` single-arity form. Returns an empty sequence when `coll` is `nil`. Works with any seqable collection including lazy sequences and ranges."
@@ -632,20 +632,20 @@ Creates intermediate maps if they don't exist."
   ;; Fixed arities: the rest argument was allocated, counted, then unpacked
   ;; with `first` to recover what the caller passed positionally (#2973, #3021).
   ([n]
-   (let [n (if (php/is_int n) n (seq-count n))]
+   (let [limit (if (php/is_int n) n (seq-count n))]
      (fn [rf]
-       (let [nv (volatile! n)]
+       (let [nv (volatile! limit)]
          (xf-step rf (fn [result input]
-                       (let [n      @nv
-                             nn     (vreset! nv (php/- n 1))
-                             result (if (php/> n 0) (rf result input) result)]
-                         (if (php/<= nn 0) (ensure-reduced result) result))))))))
+                       (let [remaining   @nv
+                             after-step  (vreset! nv (php/- remaining 1))
+                             next-result (if (php/> remaining 0) (rf result input) result)]
+                         (if (php/<= after-step 0) (ensure-reduced next-result) next-result))))))))
   ([n coll]
    (if (int? n)
-     (let [n (if (php/< n 0) 0 n)]
-       (if (php/=== n 0)
+     (let [limit (if (php/< n 0) 0 n)]
+       (if (php/=== limit 0)
          []
-         (copy-meta coll (lazy-seq-from-generator (Seq/take n coll)))))
+         (copy-meta coll (lazy-seq-from-generator (Seq/take limit coll)))))
      (if (number? n)
        (take (seq-count n) coll)
        (throw (new InvalidArgumentException (str "take expects an integer count, got " (type n))))))))
@@ -664,12 +664,12 @@ Creates intermediate maps if they don't exist."
   {:example "(take-last 3 [1 2 3 4 5]) ; => [3 4 5]"
    :see-also ["take" "drop-last"]}
   [n coll]
-  (let [n (if (php/is_int n) n (seq-count n))]
-    (when-not (or (nil? coll) (php/<= (NumericOperations/compare n 0) 0))
+  (let [limit (if (php/is_int n) n (seq-count n))]
+    (when-not (or (nil? coll) (php/<= (NumericOperations/compare limit 0) 0))
       (let [taken (if (or (php-array? coll)
                           (php/instanceof coll SliceInterface))
-                    (slice coll (NumericOperations/subtract 0 n))
-                    (take-last-buffered n coll))]
+                    (slice coll (NumericOperations/subtract 0 limit))
+                    (take-last-buffered limit coll))]
         (when-not (empty? taken) taken)))))
 
 (defn take-while
@@ -694,20 +694,20 @@ Creates intermediate maps if they don't exist."
   ;; Fixed arities: the rest argument was allocated, counted, then unpacked
   ;; with `first` to recover what the caller passed positionally (#2973, #3021).
   ([n]
-   (let [n (if (php/is_int n) n (seq-count n))]
+   (let [step (if (php/is_int n) n (seq-count n))]
      (fn [rf]
        (let [iv (volatile! -1)]
          (xf-step rf (fn [result input]
                        (let [i (vreset! iv (php/+ @iv 1))]
-                         (if (php/=== 0 (php/% i n))
+                         (if (php/=== 0 (php/% i step))
                            (rf result input) result))))))))
   ([n coll]
-   (let [n (if (php/is_int n) n (seq-count n))
-         s (seq coll)]
+   (let [step (if (php/is_int n) n (seq-count n))
+         s    (seq coll)]
      (cond
-       (nil? s)     []
-       (php/<= n 0) (copy-meta coll (lazy-seq-from-generator (Seq/repeat (first s))))
-       :else        (copy-meta coll (lazy-seq-from-generator (Seq/takeNth n coll)))))))
+       (nil? s)        []
+       (php/<= step 0) (copy-meta coll (lazy-seq-from-generator (Seq/repeat (first s))))
+       :else           (copy-meta coll (lazy-seq-from-generator (Seq/takeNth step coll)))))))
 
 (defn filter
   "Returns a lazy sequence of elements where predicate returns true. When called with pred only, returns a transducer."
@@ -905,10 +905,10 @@ Creates intermediate maps if they don't exist."
       (if s
         (do
           (NumericCoercion/ensureNumeric n)
-          (loop [i 0
-                 s s]
-            (if (and s (< i n))
-              (recur (php/+ i 1) (next s))
+          (loop [i         0
+                 remaining s]
+            (if (and remaining (< i n))
+              (recur (php/+ i 1) (next remaining))
               i)))
         0))))
 
@@ -1785,12 +1785,12 @@ If map has duplicated values, some keys will be ignored."
   [(take-while f coll) (drop-while f coll)])
 
 (defn- complete-with-buffered-chunk [rf buf result]
-  (let [chunk  @buf
-        result (if (empty? chunk)
-                 result
-                 (do (vreset! buf [])
-                     (unreduced (rf result chunk))))]
-    (rf result)))
+  (let [chunk   @buf
+        flushed (if (empty? chunk)
+                  result
+                  (do (vreset! buf [])
+                      (unreduced (rf result chunk))))]
+    (rf flushed)))
 
 ;; Marks "no prior value yet" in stateful transducers. A keyword such as
 ;; `:phel/none` could also be a real input or key and would be skipped.

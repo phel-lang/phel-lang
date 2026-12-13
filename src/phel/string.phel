@@ -71,15 +71,15 @@
       (php/=== false parts) (split-error re)
       (php/=== "" s)        [""]
       :else
-      (let [parts (if (and (php/=== "" (php/aget parts 0))
-                           (leading-zero-width-match? re s))
+      (let [fields (if (and (php/=== "" (php/aget parts 0))
+                            (leading-zero-width-match? re s))
                     ;; The skipped leading match does not count toward the limit.
-                    (php/array_slice (if limited? (php/preg_split re s (if (php/< limit php/PHP_INT_MAX) (php/+ limit 1) limit)) parts) 1)
-                    parts)]
+                     (php/array_slice (if limited? (php/preg_split re s (if (php/< limit php/PHP_INT_MAX) (php/+ limit 1) limit)) parts) 1)
+                     parts)]
         (Phel/vector (if (and (php/=== 0 limit)
-                              (php/=== "" (php/aget parts (php/- (php/count parts) 1))))
-                       (without-trailing-empties parts)
-                       parts))))))
+                              (php/=== "" (php/aget fields (php/- (php/count fields) 1))))
+                       (without-trailing-empties fields)
+                       fields))))))
 
 (defn split
   "Splits string on a regular expression, returning a vector of parts. Without a `limit`, or with 0, trailing empty strings are dropped. A positive `limit` returns at most that many parts, and a negative one keeps trailing empty strings."
@@ -393,17 +393,16 @@ This is a convenience function for converting strings to character sequences. Pr
   [s match replacement]
   (assert-string s)
   (let [pattern  (as-pattern match)
-        literal? (php/!== pattern match)
-        match    pattern]
+        literal? (php/!== pattern match)]
     (cond
       (php/is_string replacement) (if (php/=== false (php/strpbrk replacement "\$\\"))
-                                    (php/preg_replace match replacement s -1)
-                                    (string-replace literal? match replacement s -1))
-      (fn? replacement)           (php/preg_replace_callback match (fn [x]
-                                                                     (let [x (vals (php-array-to-map x))]
-                                                                       (apply replacement x))) s)
-      (ifn? replacement)          (replace-by-lookup match replacement s -1)
-      :else                       (php/preg_replace match replacement s))))
+                                    (php/preg_replace pattern replacement s -1)
+                                    (string-replace literal? pattern replacement s -1))
+      (fn? replacement)           (php/preg_replace_callback pattern (fn [groups]
+                                                                       (apply replacement (vals (php-array-to-map groups))))
+                                                             s)
+      (ifn? replacement)          (replace-by-lookup pattern replacement s -1)
+      :else                       (php/preg_replace pattern replacement s))))
 
 (defn replace-first
   "Replaces the first instance of match with replacement in s. Plain string
@@ -416,17 +415,16 @@ This is a convenience function for converting strings to character sequences. Pr
   [s match replacement]
   (assert-string s)
   (let [pattern  (as-pattern match)
-        literal? (php/!== pattern match)
-        match    pattern]
+        literal? (php/!== pattern match)]
     (cond
       (php/is_string replacement) (if (php/=== false (php/strpbrk replacement "\$\\"))
-                                    (php/preg_replace match replacement s 1)
-                                    (string-replace literal? match replacement s 1))
-      (fn? replacement)           (php/preg_replace_callback match (fn [x]
-                                                                     (let [x (vals (php-array-to-map x))]
-                                                                       (apply replacement x))) s 1)
-      (ifn? replacement)          (replace-by-lookup match replacement s 1)
-      :else                       (php/preg_replace match replacement s 1))))
+                                    (php/preg_replace pattern replacement s 1)
+                                    (string-replace literal? pattern replacement s 1))
+      (fn? replacement)           (php/preg_replace_callback pattern (fn [groups]
+                                                                       (apply replacement (vals (php-array-to-map groups))))
+                                                             s 1)
+      (ifn? replacement)          (replace-by-lookup pattern replacement s 1)
+      :else                       (php/preg_replace pattern replacement s 1))))
 
 (defn trim-newline
   "Removes all trailing newline or return characters from string."
