@@ -113,25 +113,45 @@ final class BuildCommandStripSymbolMetaTest extends TestCase
         self::assertFileDoesNotExist($this->destDir() . '/.phel-strip-symbol-meta');
     }
 
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function test_incremental_build_honors_source_map_changes(): void
+    {
+        $map = $this->destDir() . '/stripns/core.php.map';
+        touch($this->workspace->path('src-strip/stripns/core.phel'), time() - 10);
+        $config = 'phel-config-strip-off.php';
+
+        $this->shellBuild($config);
+        self::assertFileDoesNotExist($map);
+        $this->shellBuild($config, true);
+        self::assertFileExists($map);
+        $this->shellBuild($config);
+        self::assertFileDoesNotExist($map);
+        $this->shellBuild('phel-config-strip.php', true);
+        self::assertFileDoesNotExist($map);
+    }
+
     /**
      * Run `bin/phel build` in a subprocess with the given fixture config
      * installed as the workspace's phel-config.php.
      */
-    private function shellBuild(string $configFile): void
+    private function shellBuild(string $configFile, bool $maps = false): void
     {
         copy($this->workspace->path($configFile), $this->workspace->path('phel-config.php'));
 
         $phelBin = dirname(__DIR__, 5) . '/bin/phel';
         $cmd = sprintf(
-            'cd %s && php %s build --no-source-map 2>&1',
+            'cd %s && php %s build %s 2>&1',
             escapeshellarg($this->workspace->root()),
             escapeshellarg($phelBin),
+            $maps ? '--source-map' : '--no-source-map',
         );
-        $output = (string) shell_exec($cmd);
+        exec($cmd, $output, $exit);
+        self::assertSame(0, $exit, implode("\n", $output));
 
         self::assertFileExists(
             $this->destDir() . '/stripns/core.php',
-            "Build produced no primary output. Output:\n" . $output,
+            "Build produced no primary output. Output:\n" . implode("\n", $output),
         );
     }
 

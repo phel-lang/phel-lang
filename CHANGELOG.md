@@ -170,7 +170,7 @@ HTTP and HTML:
 
 Builds and installation:
 
-- `phel build` reports failed writes and retries changed files once the output is writable. (#4209)
+- `phel build` reports failed writes and retries changed files once the output is writable. Incremental builds honor `--source-map` and `--no-source-map`. (#4209 #4210)
 - `phel cache:clear` refuses unsafe paths and `file-seq` stops at symlink cycles. (#3532 #3702 #3960)
 - Cache writes survive interruptions and concurrent runs. Replacing a PHAR refreshes cached PHP code even when timestamps match. Same-second edits and macro changes refresh dependent namespaces. Phel reclaims temporary files after processes exit and `phel doctor` warns about a backlog. (#4201 #3537 #3564 #3553 #3698 #3700 #3690 #3864 #3883)
 - Built apps find loaded files and bundled sources away from the build machine. PHAR builds exclude untracked files, omit unpackaged Gacela tools from the Composer classmap and produce repeatable checksums. The PHAR bundles `symfony/routing` 8.1.12 to fix host matching. Docker images install the tagged release on amd64 and arm64. (#4198 #3697 #3528 #3542 #3527 #3549 #3701 #3536 #3882 GHSA-xqw3-x93m-887x)
