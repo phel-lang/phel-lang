@@ -7,47 +7,45 @@ All notable changes to this project are documented in this file. Releases before
 ### Highlights
 
 - **BREAKING**: Upgrade to PHP 8.6 and rebuild your apps. See the [1.0 upgrade guide](https://github.com/phel-lang/phel-lang/blob/main/docs/migration/upgrade-0.49-to-1.0.md).
-- **BREAKING**: Run `phel lint` after updating Phel. It reports every compile error, including conflicting names, malformed literals and invalid bindings.
+- **BREAKING**: Run `phel lint` after upgrading to find invalid bindings, malformed literals and conflicting names.
 - **BREAKING**: Sequence functions and `phel.walk` visit maps and structs as `[key value]` pairs. Use `vals` for values alone.
 - **BREAKING**: Sorting compares numbers exactly, strings by byte and sequences element by element. Supply a comparator for keys with no shared order.
 - **BREAKING**: Lazy sequences can now raise errors on first read. Map destructuring evaluates `:or` defaults even when the key exists.
-- **BREAKING**: Invalid commands exit 2 and machine output uses 1-based columns. The documented command-line interface now follows semantic versioning.
-- Security fixes cover generated PHP, cache cleanup, HTTP redirects, HTML, EDN, nREPL and the PHAR.
+- **BREAKING**: Invalid commands exit 2 and machine output uses 1-based columns.
+- The [stability policy](https://github.com/phel-lang/phel-lang/blob/main/docs/stability.md) covers the language, PHP embedding API and documented CLI. `phel mcp` brings evaluation, tests and docs to coding agents.
 
 ### Changed
 
-Installation and builds:
+Installation:
 
-- **BREAKING**: Composer requires PHP 8.6 or later with `filter`, `phar`, `tokenizer` and `zlib`. Enable these extensions and check that your dependencies allow `gacela-project/gacela` `^2.8`. (#3953 #3954 #3565)
-- **BREAKING**: Rebuild after upgrading Phel. Built entry points and exported PHP wrappers reject a runtime version different from the one that built them. Builds warn if the version differs from the lock file. Pass Phel bindings into PHP code that relied on their generated names. (#3519 #4110, ADR 0020)
+- **BREAKING**: PHP 8.6 or later is required, with `filter`, `phar`, `tokenizer` and `zlib`. Allow `gacela-project/gacela` `^2.8` in Composer. (#3953 #3954 #3565)
+- **BREAKING**: Rebuild apps and PHP exports after upgrading. The runtime must match the build version. Builds warn when the lock file version differs. Pass Phel bindings into PHP code that relied on their generated names. (#3519 #4110, ADR 0020)
 
 Reader and compiler:
 
-- **BREAKING**: Fix unnamed keywords, invalid regexes and malformed numbers such as `08` or `1_` (`PHEL120`). Use `fn` inside `#(...)` and keep `~` and `~@` inside quasiquotes (`PHEL210`). (#3802 #3524 #3710 #3709)
-- **BREAKING**: A semicolon starts a comment even without a preceding space. Use `(symbol "a;b")` for a symbol containing `;`. (#3958)
-- **BREAKING**: Resolve conflicting definitions, namespaces, imports, aliases and type names that differ only by case (`PHEL004`). Remove duplicate `case` constants and group protocol arities in one form such as `(m [this] [this x])` (`PHEL005`). Map and set literals reject duplicate keys (`PHEL203`). (#3703 #3649 #3524 #3718 #3568 #3607)
-- **BREAKING**: `PHEL007` flags invalid PHP references, type names, interface constants, cross-namespace definitions and overrides of built-in struct methods. Write class constants as `PDO/ATTR_ERRMODE`. Unknown lowercase type tags suggest a correction (`PHEL001`). (#3522 #3667 #3524 #3576 #3881 #3926)
-- **BREAKING**: Update tools that match `PHEL007` for special forms. The compiler distinguishes unresolved names (`PHEL001`), wrong arity (`PHEL002`), wrong value kinds (`PHEL003`) and invalid bindings (`PHEL008`). Check for extra arguments and incomplete pairs in macros such as `if-let`, `binding` and `cond->` (`PHEL005`). (#3524 #3523 #3603)
+- **BREAKING**: Fix unnamed keywords, invalid regexes and malformed numbers (`PHEL120`), such as `08` and `1_`. Use `fn` inside `#(...)` and keep `~` and `~@` inside quasiquotes (`PHEL210`). A semicolon starts a comment without preceding whitespace. Use `(symbol "a;b")` for names containing it. (#3802 #3524 #3710 #3709 #3958)
+- **BREAKING**: Resolve conflicting definitions, namespaces, imports, aliases and type names that differ only by case (`PHEL004`) and remove duplicate `case` constants, map keys and set elements (`PHEL005`, `PHEL203`). Declare protocol arities in one form, as in `(m [this] [this x])`. (#3703 #3649 #3524 #3718 #3568 #3607)
+- **BREAKING**: `PHEL007` rejects invalid PHP references, type names, interface constants, cross-namespace definitions and overrides of built-in struct methods. Write class constants as `PDO/ATTR_ERRMODE`. Unknown lowercase type tags suggest corrections (`PHEL001`). (#3522 #3667 #3524 #3576 #3881 #3926)
+- **BREAKING**: Update tools matching `PHEL007`. Unresolved names, wrong arities, wrong value kinds and invalid bindings now use `PHEL001`, `PHEL002`, `PHEL003` and `PHEL008`. Check extra arguments and incomplete pairs in `if-let`, `binding` and `cond->` (`PHEL005`). (#3524 #3523 #3603)
 - **BREAKING**: In inline `deftype` and `defrecord` methods, omit `this` from `recur`, as in `(recur (dec n))`. Inside `foreach`, `doseq`, `dotimes` or `dofor`, use an inner `loop` for `recur` (`PHEL010`). (#3959 #3524 #3523)
-- **BREAKING**: Map destructuring evaluates each bound name’s `:or` default once, even when the key exists. For side effects that should run only on a missing key, use `(if (contains? m :x) (:x m) (f))`. (#4008)
+- **BREAKING**: Map destructuring evaluates `:or` defaults once per bound name, including present keys. For missing-key side effects, use `(if (contains? m :x) (:x m) (f))`. (#4008)
 
 Collections and lazy sequences:
 
 - **BREAKING**: Sequence functions and `phel.walk` see each map or struct entry as a `[key value]` vector. Use `(vals m)` for values alone. In `walk`, return a pair, a map or nil for each entry. (#3556 #3570 #3567 #3555 #4040)
-- **BREAKING**: `rest` and nonempty `next` on PHP arrays return vectors of values and discard keys. Use `to-array` to pass the remaining values to PHP array functions. (#4070)
-- **BREAKING**: `peek` returns the first element of a sequence view and `empty` returns `()` with its metadata. Use `(peek v)` on the vector itself or `last` for the final element. (#4056)
-- **BREAKING**: Generator-backed sequences such as `take`, `range` and `mapcat` read their source on demand. Errors and dynamic bindings take effect on first read, though `mapcat` checks its collection at the call site. `lazy-cat` evaluates each argument once when needed, so bind it in a `let` to evaluate it earlier. `line-seq`, `file-seq`, `csv-seq` and `read-file-lazy` still start reading at the call site. (#3960 #4058)
-- **BREAKING**: Handle failures when reading a lazy sequence. A later read retries a `lazy-seq` body, but a failed generator throws `RuntimeException` without retrying. Reading a sequence from its own body throws `LogicException`. (#4057)
-- **BREAKING**: Multi-collection `map` and `interleave` avoid reading ahead. With one PHP iterator, `(map vector it it)` pairs each value with itself. Use `(vec it)` to take a snapshot before reuse. (#4058)
-- **BREAKING**: Sequence functions such as `take` and `drop` round ratio and big-number counts up and reject nonnumeric counts. Use `(int n)` to truncate. Give `partition` and `partition-all` positive integer sizes and `partition` a positive step. (#3566 #3680 #3925)
+- **BREAKING**: On PHP arrays, `rest` and nonempty `next` return vectors of values and discard keys. Use `to-array` for PHP calls. On sequence views, `peek` returns the first element and `empty` returns `()` with metadata. Use `(peek v)` on the vector itself or `last` for the final element. (#4070 #4056)
+- **BREAKING**: Generator-backed sequences read on demand. Errors and dynamic bindings take effect on first read (`mapcat` checks its collection at the call site). Bind a `lazy-cat` argument in `let` to evaluate it earlier. File-backed sequences still start reading at the call site (`line-seq`, `file-seq`, `csv-seq`, `read-file-lazy`). (#3960 #4058)
+- **BREAKING**: Handle errors while consuming a lazy sequence. `lazy-seq` retries a failed body. A failed generator throws `RuntimeException` on later reads. Reading a sequence from its own body throws `LogicException`. (#4057)
+- **BREAKING**: Multi-collection `map` and `interleave` read on demand. `(map vector it it)` pairs each item of one PHP iterator with itself. Use `(vec it)` to snapshot it before reuse. (#4058)
+- **BREAKING**: `take`, `drop` and related functions round ratio and big-number counts up and reject nonnumeric values. Use `(int n)` to truncate. Give `partition` and `partition-all` positive integer sizes and a positive step. (#3566 #3680 #3925)
 - **BREAKING**: `rand-int` excludes its upper bound. Use `(rand-int (inc n))` to include `n`. (#3679)
 
 Equality and sorting:
 
-- **BREAKING**: Vectors, lists, lazy sequences, queues, map entries and eductions compare and hash by their ordered elements. Convert PHP arrays with `vec` before comparing them to sequences. Use a repeatable source and transducer for eduction keys, since equality and hashing rerun the transducer. (#4043)
-- **BREAKING**: `compare`, `sort` and sorted collections compare numbers exactly across types. `(compare 9007199254740993 9007199254740992.0)` returns `1`. NaN compares equal to itself and sorts last among numbers. Keep using `<`, `>` and `==` for their existing behavior. (#4125)
-- **BREAKING**: Strings, keyword names, symbol names and namespaces sort by byte. `(sort ["10" "9" "2"])` returns `["10" "2" "9"]`. Use `(sort-by parse-double xs)` for numeric order. (#4148)
-- **BREAKING**: `compare` rejects unrelated kinds and unequal values with no natural order, such as maps, sets and atoms. Use `sort-by` or supply a comparator to `sorted-map-by` or `sorted-set-by`. By default, sorted collections put nil first and sequential keys last, with shorter matching prefixes first. Equal lists and vectors share one key. (#4125 #4148 #4111)
+- **BREAKING**: Vectors, lists, lazy sequences, queues, map entries and eductions compare and hash by ordered elements. Convert PHP arrays with `vec`. Use repeatable sources and transducers for eduction keys, since equality and hashing rerun the transducer. (#4043)
+- **BREAKING**: `compare`, `sort` and sorted collections order numbers exactly across types, including values beyond native integer precision. NaN equals itself in this ordering and sorts last among numbers. `<`, `>` and `==` keep their behavior. (#4125)
+- **BREAKING**: Strings, keyword names, symbol names and namespaces sort by byte. `(sort ["10" "9" "2"])` returns `["10" "2" "9"]`. Use `(sort-by parse-double xs)` for numeric strings. (#4148)
+- **BREAKING**: `compare` rejects unrelated kinds and unequal values with no natural order (e.g. maps, sets and atoms). Use `sort-by` with a key or `sorted-map-by` and `sorted-set-by` with a comparator. Sorted collections put nil first and sequential keys last, with shorter matching prefixes first. Equal lists and vectors share one key. (#4125 #4148 #4111)
 
 Strings and regular expressions:
 
@@ -58,51 +56,52 @@ Strings and regular expressions:
 
 Metadata and watches:
 
-- **BREAKING**: Definitions keep the original docstring in `:doc`. Read signatures from `(:arglists (meta #'f))` instead of parsing `:doc` or looking up `"arglists"`. Documentation tools still display signatures. (#3997)
-- **BREAKING**: Keywords reject metadata. Attach it to the containing map or symbol. (#3998)
-- **BREAKING**: Watch callbacks receive the original key, including its type and namespace. Use that same key to remove the watch. (#3961 #4028)
+- **BREAKING**: Definitions store the original docstring in `:doc`. Read signatures from `(:arglists (meta #'f))` instead of parsing `:doc` or reading `"arglists"`. Keywords reject metadata, so attach it to the containing map or symbol. (#3997 #3998)
+- **BREAKING**: Watch callbacks receive the original key, including type and namespace. Use that key to remove the watch. (#3961 #4028)
 - **BREAKING**: `type` identifies lazy sequences and their `next` views as `:lazy-seq`. Test with `seq?` instead of `php-object?`. (#3961 #4028)
 
 HTTP and JSON:
 
-- **BREAKING**: `phel.http` builds only HTTP and HTTPS request URIs and ignores `X-Forwarded-Proto` by default. Pass `{:trusted-proxy? true}` to `request-from-globals`, `uri-from-globals` or `request-from-globals-args` only behind a proxy that replaces the header. (#3859)
-- **BREAKING**: Use HTTP or HTTPS URLs with `phel.http-client`. It rejects invalid headers, follows at most 20 redirects and forwards only content-negotiation headers across origins. (#3531 #3687)
+- **BREAKING**: `phel.http` builds only HTTP and HTTPS request URIs and `phel.http-client` accepts only those URL schemes. The client rejects invalid headers, follows at most 20 redirects and forwards only content-negotiation headers across origins. `phel.http` ignores `X-Forwarded-Proto` by default. Enable `{:trusted-proxy? true}` in `request-from-globals`, `uri-from-globals` or `request-from-globals-args` only behind a proxy that replaces the header. (#3859 #3531 #3687)
 - **BREAKING**: `phel.json/encode` preserves keyword and symbol namespaces and rejects duplicate JSON keys. Catch `JsonException` for encoding and decoding errors, including errors in `phel.http/json-response`. (#3855 #3856)
 
 Command line:
 
-- **BREAKING**: Invalid invocations exit 2 with the error on stderr. Exit 1 means the command ran and found a problem. Set environment switches to `1`, `true`, `yes`, `on` or `0`, `false`, `no`, `off`. Empty means unset. (#3525 #3691)
-- **BREAKING**: Remove any `+ 1` from column conversions for machine output, diagnostics and deprecation notices. The language server still counts from zero. Analyze reports absolute paths in `uri` and GitHub lint reports relative paths in `file=`. (#3525 #3691)
-- **BREAKING**: `phel lint` fails on every compile error by default. Disable the new rule with `{:rules {:phel/compile-error :off}}`. For a lookup with a fallback, use `(get m k default)` to avoid `phel/arity-mismatch`. (#3524 #3621)
+- **BREAKING**: Invalid commands exit 2 with errors on stderr. Exit 1 signals a problem found by the command. Environment switches accept `1/true/yes/on` and `0/false/no/off`. Empty means unset. (#3525 #3691)
+- **BREAKING**: Machine diagnostics, deprecation notices and analyze output use 1-based columns. Remove column offsets in consumers. LSP stays 0-based. Analyze uses absolute `uri` paths and GitHub lint uses relative `file=` paths. (#3525 #3691)
+- **BREAKING**: `phel lint` fails on compile errors. Disable with `{:rules {:phel/compile-error :off}}`. Use `(get m k default)` for fallback lookups to avoid `phel/arity-mismatch`. (#3524 #3621)
 
 PHP API:
 
 - **BREAKING (PHP API)**: Import `EmitterResult`, `ReaderResult` and `BuildOptions` from `Phel\Shared`. Use `DynamicScope::hasBoundName()`, `Registry::getProfilerHook()` and `setProfilerHook()` for the now-private properties. Replace `LoadClasspath::NAMESPACE` with `LoadClasspath::NS`. (#3521 #3522, ADR 0021)
 - **BREAKING (PHP API)**: Tooling facades are internal. Implementers must accept `mixed` in `analyze()` and add `$failOnInvalidNsForm` to `getNamespaceFromDirectories()`. Check the affected interfaces for `reportWarningsAtPhelSource()`, `getProcessTempDir()`, `refreshNamespaceScans()`, `forgetProjectNamespaces()` and `withoutReferChecks()`. (#3610 #3537 #3883 #3912 #3992)
-- **BREAKING (PHP API)**: Accept any watch key in `Atom` and `PhelVar` callbacks. `PhelVarStateRegistry::getWatches()` returns a map or null. (#3961)
+- **BREAKING (PHP API)**: `Atom` and `PhelVar` callbacks must accept any watch key. `PhelVarStateRegistry::getWatches()` returns a map or null. (#3961)
 - **BREAKING (PHP API)**: Check for `Keyword` before calling `withMeta()`, which throws `InvalidArgumentException` on keywords. `getMeta()` returns null. (#3998)
 - **BREAKING (PHP API)**: Type-hint `Phel\Lang\SeqInterface` for `cons()` results. `LazySeq` and `ChunkedSeq` return a `Cons` cell. (#4035)
 - **BREAKING (PHP API)**: Replace `LazySeqEquality` with the public `Phel\Lang\Collections\SequentialEquality::isSequential()` and `equals()`. `Eduction` implements `EqualsInterface` and `HashableInterface`. (#4043)
+
+Standard library:
+
+- Standard library code and examples use dotted namespace names. Linting the library with the PHAR produces no separator deprecation notices. Backslash namespace separators remain supported through 1.x. (#4221)
 
 ### Added
 
 Language:
 
-- `ns` accepts a docstring and attribute map but discards both. Use `:refer-clojure` with `:exclude` or `:only` to control which core names are in scope. `declare` accepts several symbols, as in `(declare a b)`. (#3957 #3524)
-- Namespaced maps expand `#:foo{:bar 1}` to `{:foo/bar 1}`. Qualified keys keep their namespace and `:_/k` drops it. (#3964)
+- `ns` accepts and discards a docstring and attribute map. Use `:refer-clojure` with `:exclude` or `:only` to control core names. `declare` accepts several symbols, e.g. `(declare a b)`. Namespaced maps expand `#:foo{:bar 1}` into `{:foo/bar 1}`. Qualified keys keep their namespace and `:_/k` drops it. (#3957 #3524 #3964)
 - Core adds `qualified-ident?`, `boolean-array`, `byte-array`, `char-array`, `ns-name` and `the-ns`. Character arrays hold one-character strings. (#3960 #3986)
 
 Tools and editors:
 
-- The [stability policy](https://github.com/phel-lang/phel-lang/blob/main/docs/stability.md) covers documented commands, options, exit codes, machine output, environment variables and `api-daemon` methods. Human-readable messages can change. See the [CLI reference](https://github.com/phel-lang/phel-lang/blob/main/docs/cli-reference.md) and use `phel mutate --format` in place of the deprecated `--reporter`. (#3525, ADR 0022)
+- The [stability policy](https://github.com/phel-lang/phel-lang/blob/main/docs/stability.md) covers commands, options, exit codes, machine output, environment variables and `api-daemon` methods. Human-readable messages can change. See the [CLI reference](https://github.com/phel-lang/phel-lang/blob/main/docs/cli-reference.md) and use `phel mutate --format` instead of `--reporter`. (#3525, ADR 0022)
 - `phel doctor` shows the installation, autoloader and library paths and warns about PHAR dependency conflicts. Missing namespaces suggest Composer packages. PHP array errors point to the Phel call and suggest `to-array` or `phel->php`. (#3899 #3910)
-- `phel test --parallel=N --timeout=<seconds>` stops a slow namespace, names the last test and continues. The timeout is optional and requires parallel mode without `--watch`. Repeat `phel mutate --exclude=<tag>` to skip tagged tests throughout a run. An empty baseline exits 1. (#3868 #4113)
-- `phel mcp` runs an experimental Model Context Protocol server over stdio for evaluation, tests, lint, docs and navigation. Each `eval`, `analyze` and `doc` call runs in a fresh process. Evaluation times out after 30 seconds by default. Register it with `phel agent-install <claude|codex|cursor> --mcp`. (#3931 #3937, ADR 0024)
+- `phel test --parallel=N --timeout=<seconds>` stops slow namespaces, names the last test and continues (without `--watch`). `phel mutate --exclude=<tag>` accepts repeated tags and an empty baseline exits 1. (#3868 #4113)
+- `phel mcp` serves evaluation, tests, lint, docs and navigation over stdio (experimental). `eval`, `analyze` and `doc` run in fresh processes, with a 30-second default timeout for evaluation. Register with `phel agent-install <claude|codex|cursor> --mcp`. (#3931 #3937, ADR 0024)
 - nREPL clients can inspect results in pages without calling getters. Editor completion, hover and signatures follow PHPDoc return classes and PHP union and intersection types. (#3911 #3908 #3909)
 
 Security:
 
-- Generated PHP uses a private, per-user temporary directory. Phel rejects directories another user owns or can replace. The README explains PHAR verification, and you can report vulnerabilities privately through GitHub or email. (#3532 #3533)
+- Security fixes cover generated PHP, cache cleanup, HTTP redirects, HTML, EDN, nREPL and the PHAR. Generated PHP lives in a private, per-user temporary directory. Phel rejects directories another user owns or can replace. The README explains PHAR verification. See the [security policy](https://github.com/phel-lang/phel-lang/blob/main/.github/SECURITY.md) for private vulnerability reporting. (#3532 #3533)
 
 Public PHP API:
 
@@ -120,43 +119,37 @@ Public PHP API:
 
 Compilation and startup:
 
-- The PHAR precompiles the test reporter and its dependencies to reduce startup time and memory on the first `phel test` run. (#4200)
-- Warm `phel run` and `phel test` skip source directory scans. Projects with files missing an `ns` form start about twice as fast. (#3699 #3629)
-- Keyword dispatch in `case` statements runs about 6.5x faster. Built code filters integers with `even?` in about 9.5% less time. Anonymous functions capture only the locals they use. (#3884 #3885 #4095 #3880)
-- Generated PHP grows linearly with nested calls on unknown receiver types. Twelve calls compile to under 1 KB, down from 336 KB. (#4085)
+- The first `phel test` run from the PHAR starts faster and uses less memory. Warm `phel run` and `phel test` skip directory scans, starting about twice as fast in projects with files missing an `ns` form. (#4200 #3699 #3629)
+- `case` keyword dispatch runs about 6.5x faster and compiled `even?` filtering takes 9.5% less time. Closures capture only referenced locals. Generated PHP for nested calls on unknown receivers grows linearly (under 1 KB for twelve calls, down from 336 KB). (#3884 #3885 #4095 #3880 #4085)
 
 Collections:
 
-- Reducing or transducing 32 integers takes about 20% less time. Reading a field on a five-field struct takes about 0.18 μs, down from 0.68 μs. (#4083 #4082)
-- Walking sequences built from arrays and draining eductions that expand one input into many outputs both scale linearly. Walking 80,000 elements from `LazySeq::fromArray` takes 0.1 seconds, down from 53 seconds. (#4077 #4089)
+- Reducing or transducing 32 integers takes about 20% less time. A field read on a five-field struct is about 3.8x faster. (#4083 #4082)
+- Walking array-backed sequences and draining expanding eductions scale linearly. Walking 80,000 elements from `LazySeq::fromArray` takes 0.1 seconds, down from 53 seconds. (#4077 #4089)
 
 ### Fixed
 
 Reader and compiler:
 
-- Character literals handle Unicode and surrogate pairs. Generated PHP preserves invalid UTF-8 bytes in strings. The reader handles shebangs, spaced prefixes, interior `#`, quasiquoted sets and slashes in regexes. (#3708 #3711 #3664 #3714 #3713 #3801 #3799 #3800 #4042)
-- Numeric literals and constant folding preserve precision beyond native integer bounds. (#3665 #3676 #3706 #3852 #3854 #3853)
-- The reader rejects invalid namespaces, excessive nesting, oversized numbers and placeholders beyond `%255`. EDN rejects code-only forms and malformed symbols. (#3668 #3522 GHSA-7g2f-94mh-xm4c)
-- The compiler reports malformed definitions, duplicate parameters or arities, invalid interface implementations and invalid `binding` targets. Macro expansion stops after 1,000 levels. (#3534 #3803 #3716 #3720 #3667 #3537 #3646 #3647 #3648 #3719)
-- Top-level `do` runs each form before compiling the next, so `(do (defmacro m [] :x) (m))` works. Recompiling identical code repeats its effects. (#4171 #3958)
-- Local bindings retain their values even when PHP names overlap, including names such as `o_1` and `target-1` that resemble compiler temporaries. `_` works as a local, vector destructuring accepts `:as` and local definitions take precedence over `:use` aliases. Explicit `:refer` works for core names and remapped namespaces. (#3534 #3576 #3666 #3721 #3722 #3717 #3654 #3537 #3886 #3885 #3977 #3992 #4110)
-- Nested functions and methods call the intended outer function, including at `-O2`. Parameters keep their own type tags when shadowing locals. A rest parameter’s tag applies to each argument. (#3959 #3983 #4102)
+- The reader handles Unicode character literals and surrogate pairs, shebangs, spaced prefixes, interior `#`, quasiquoted sets and regex slashes. Generated PHP preserves invalid UTF-8 bytes in strings. (#3708 #3711 #3664 #3714 #3713 #3801 #3799 #3800 #4042)
+- Numeric literals and constant folding preserve precision beyond native integer bounds. The reader rejects invalid namespaces, excessive nesting, oversized numbers and placeholders beyond `%255`. EDN rejects code-only forms and malformed symbols. (#3665 #3676 #3706 #3852 #3854 #3853 #3668 #3522 GHSA-7g2f-94mh-xm4c)
+- The compiler reports malformed definitions, duplicate parameters or arities, invalid interface implementations and invalid `binding` targets. Macro expansion stops after 1,000 levels. Top-level `do` runs each form before compiling the next, so `(do (defmacro m [] :x) (m))` works. Recompiling identical code repeats its effects. (#3534 #3803 #3716 #3720 #3667 #3537 #3646 #3647 #3648 #3719 #4171 #3958)
+- Locals retain their values when PHP names overlap, including `o_1` and `target-1`. `_` works as a local, vector destructuring accepts `:as`, and local definitions take precedence over `:use` aliases. Explicit `:refer` works for core and remapped namespaces. Nested functions and methods call the intended outer function, including at `-O2`. Parameters keep their own type tags, and rest tags apply to each argument. (#3534 #3576 #3666 #3721 #3722 #3717 #3654 #3537 #3886 #3885 #3977 #3992 #4110 #3959 #3983 #4102)
 - Inline methods on types and records can read fields as locals. Field access, `new` and `instance?` work with the declared type. In `deftype`, `set!` writes only fields marked `^:volatile-mutable` or `^:unsynchronized-mutable`. (#3959 #3987)
 - Protocols support marker types, docstrings and `:extend-via-metadata`. `reify` accepts multiple arities and preserves metadata. `defn` and `defmacro` accept trailing attribute maps, `letfn` accepts multiple arities and `defmethod` returns the multimethod. (#3959 #3961)
 - `aset` keeps writes inside expressions and `:post` accepts `%` for the return value. A promise receives values delivered by a `future`, and `deref` reports failures when you read the result. (#3958 #3965)
 
 Collections and values:
 
-- Lazy sequences realize elements on demand and share results across metadata copies. Releasing 100,000 nested unread `take` or `drop` sequences keeps PHP running. `cons`, `conj` and `into` can prepend without reading the tail. `range` accepts ratios and big numbers, `nth` honors its fallback on empty inputs and `run!` stops at `reduced`. (#3960 #4012 #4028 #4029 #4035 #4036 #4054 #4058 #4070 #3806 #3678 #3557 #4007 #4030 #4033)
-- Map entries and queues support sequential operations and nested `flatten`. Use `pop` to keep a queue. Pattern matching, schema checks, coercion and test diffs recognize sequence views. Converting a lazy sequence to a vector, list or set reads it in full. (#4009 #4037 #4056)
-- Maps find colliding keys with nil values. Structs accept string lookups and keep correct hashes after `assoc`. `pop` works across vector boundaries and preserves metadata, as do vector `replace` and `doall`. (#3804 #3672 #3673 #3677 #3674 #3675 #3680 #4046 #4053 #4082)
-- `phel.walk` preserves metadata, queues and sorted comparators. Structs keep their type unless you rewrite keys, which produces a map with both old and new keys. It traverses lazy sequences in full, so use finite inputs. `empty` keeps the comparator of a sorted map or set. (#4040 #4034)
-- On PHP 8.6, struct predicates, interface calls and object hashes run without deprecations. Functions returning `(php/=& ...)` work with OPcache. (#3537 #3522)
-- Invalid arguments to array, regex, file and exception functions produce Phel errors. Reading a transient after `persistent!` throws. `ex-info` accepts nil for its message or data, and `type` honors `:type` metadata. (#3962 #3981 #3961)
+- Lazy sequences share realized values across metadata copies and release 100,000 unread nested `take` or `drop` sequences safely. `cons`, `conj` and `into` prepend without reading the tail. `range` accepts ratios and big numbers, `nth` honors fallbacks on empty input and `run!` stops at `reduced`. (#3960 #4012 #4028 #4029 #4035 #4036 #4054 #4058 #4070 #3806 #3678 #3557 #4007 #4030 #4033)
+- Map entries and queues support sequential operations and nested `flatten`. Pattern matching, schema checks, coercion and test diffs recognize sequence views. Converting lazy sequences to vectors, lists or sets reads them in full. `pop` preserves queues. (#4009 #4037 #4056)
+- Maps find colliding keys with nil values. Structs accept string lookups and hash correctly after `assoc`. Vector `pop` works across boundaries. `pop` and vector `replace` preserve metadata, as does `doall`. (#3804 #3672 #3673 #3677 #3674 #3675 #3680 #4046 #4053 #4082)
+- `phel.walk` preserves metadata, queues, structs and sorted comparators. Rewriting struct keys produces a map with old and new keys. Walk finite sequences because it reads them in full. `empty` preserves sorted comparators. (#4040 #4034)
+- Struct predicates, interface calls and object hashes run without PHP 8.6 deprecations. `(php/=& ...)` returns work with OPcache. Invalid array, regex, file and exception arguments produce Phel errors, and reading a transient after `persistent!` throws. `ex-info` accepts a nil message or data and `type` honors `:type` metadata. (#3537 #3522 #3962 #3981 #3961)
 
 Strings and data formats:
 
-- String lookup, `last`, `peek` and padding count characters, including multibyte ones. `(get "héllo" 1)` returns `"é"`. Invalid indexes return the fallback. `index-of` honors offsets at both ends of a string and `last-index-of` includes matches starting at the bound. (#4135 #4134 #4133 #4184 #4185)
+- String lookup, `last`, `peek` and padding count characters, including multibyte ones. Invalid indexes return the fallback. `index-of` honors offsets and `last-index-of` includes matches starting at the bound. (#4135 #4134 #4133 #4184 #4185)
 - Regex functions preserve unmatched groups as nil and find later alternatives. `replace` and `replace-first` look up matches in maps, sets and keywords. `parse-long` returns nil outside the integer range. (#3809 #3810 #3980 #3857)
 - `pr-str` and `str` preserve float precision. `pr-str` handles special floats, control characters, resources and cycles. Both `pr-str` and EDN output leave `$` unescaped. (#3707 #3712 #3705 #3524 #3710 #3680 #3537 #4010)
 - `phel.edn/read-string` accepts options first or last, supports `:default` and lets readers override `#uuid` and `#inst`. With options first, supply `:eof` to handle end of input. `read-string-all` continues past nil. (#3964)
@@ -165,31 +158,25 @@ Strings and data formats:
 HTTP and HTML:
 
 - `phel.html` validates tag and attribute names at compile time for literals and at runtime for dynamic values. It renders all forms in `when` and handles keyword children consistently. (#3805 #3860 GHSA-vqg8-hh2h-w9vg)
-- `flatten-routes` returns a vector and `uri-from-string` throws on malformed URIs. The HTTP client places query parameters before fragments, keeps same-origin credentials on redirects and accepts `:max-body-bytes`. (#3822 #3688 #3811)
-- `emit-response` accepts integer and multi-value headers, replaces existing headers except `Set-Cookie` and defaults a nil status to 200. (#3858)
+- `flatten-routes` returns a vector and `uri-from-string` rejects malformed URIs. The HTTP client puts query parameters before fragments, keeps same-origin credentials on redirects and accepts `:max-body-bytes`. `emit-response` accepts integer and multi-value headers, replaces existing headers except `Set-Cookie` and defaults nil status to 200. (#3822 #3688 #3811 #3858)
 
 Builds and installation:
 
-- `phel build` reports failed writes and retries changed files once the output is writable. Incremental builds honor `--source-map` and `--no-source-map`. (#4209 #4210)
-- `phel cache:clear` refuses unsafe paths and `file-seq` stops at symlink cycles. (#3532 #3702 #3960)
-- Cache writes survive interruptions and concurrent runs. Replacing a PHAR refreshes cached PHP code even when timestamps match. Same-second edits and macro changes refresh dependent namespaces. Upgrading a development compiler refreshes cached reader results. Phel reclaims temporary files after processes exit and `phel doctor` warns about a backlog. (#4201 #3537 #3564 #3553 #3698 #3700 #3690 #3864 #3883 #3758)
-- Built apps find loaded files and bundled sources away from the build machine. PHAR builds exclude untracked files, omit unpackaged Gacela tools from the Composer classmap; official release builds produce matching checksums when rebuilt from the same source with the same build tools. The PHAR bundles `symfony/routing` 8.1.12 to fix host matching. Docker images install the tagged release on amd64 and arm64. (#4198 #3697 #3935 #3528 #3542 #3527 #3549 #3701 #3536 #3882 GHSA-xqw3-x93m-887x)
-- Under `phel.phar`, `phel init` uses the PHAR in its instructions and skips Composer unless you choose a template. PHAR builds include the runtime beside `out/index.php`. The PHAR keeps its bundled standard library when Composer also installs Phel. (#3899 #4195)
-- Built apps and the PHAR respect `withVendorDir`. The PHAR supports named Composer autoloaders. It warns when a Composer startup file loads a project class ahead of its bundled copy. (#4212 #4196 #4197)
-- Linting the standard library with the PHAR produces no namespace separator deprecation notices. Standard library examples use dotted names. (#4221)
+- `phel build` reports failed writes, retries changed files when output is writable and honors `--source-map` and `--no-source-map` on incremental builds. `phel cache:clear` refuses unsafe paths and `file-seq` stops at symlink cycles. (#4209 #4210 #3532 #3702 #3960)
+- Cache writes survive concurrent runs and interruptions. Replacing a PHAR refreshes compiled code even with matching timestamps. Same-second edits, macros and compiler upgrades refresh dependent namespaces or cached reader results. Phel reclaims process temp files and `doctor` warns about a backlog. (#4201 #3537 #3564 #3553 #3698 #3700 #3690 #3864 #3883 #3758)
+- Built apps find loaded files and bundled sources off the build machine. PHARs exclude untracked files and unpackaged Gacela tools from the classmap. Official release builds produce matching checksums from the same source with the same build tools and bundle `symfony/routing` 8.1.12 for host matching. Docker installs the tagged release on amd64 and arm64. (#4198 #3697 #3935 #3528 #3542 #3527 #3549 #3701 #3536 #3882 GHSA-xqw3-x93m-887x)
+- When run from `phel.phar`, `phel init` prints PHAR commands and skips Composer unless you choose a template. PHAR builds ship the runtime beside `out/index.php` and preserve the bundled stdlib with Composer Phel installed. Built apps and PHARs respect `withVendorDir`. PHARs support named Composer autoloaders and warn when project classes override bundled ones. (#3899 #4195 #4212 #4196 #4197)
 
 Commands and tests:
 
-- `phel balance --fix` refuses a prefix missing its form. `phel run` handles global options and `--`, `eval` rejects blank input and `config` shows environment overrides. `profile` tracks fibers and reports write failures. `phel doc` finds bare names and accepts short namespace names. Its links point to the current language and PHP interop guides. (#3537 #3689 #3814 #3695 #3525 #3816 #3815 #3910 #3817 #3645 #3656 #3563 #3577 #3931 #3560)
-- Test, benchmark and mutation discovery report invalid test namespaces with the file and error. `thrown-with-msg?` accepts regexes and exceptions outside `is` count as errors. Serial and parallel JUnit reports include failure messages and escape invalid XML characters. Failed JUnit and benchmark baseline writes name the file and exit nonzero. (#4211 #4199 #3931 #3813 #3537 #3627 #3642 #3525 #3526 #3696 #3992)
-- `phel mutate` limits each worker to 3 GB and replaces workers that hit the limit. (#4094)
+- `phel balance --fix` rejects incomplete prefixes, `run` handles global options and `--`, and `eval` rejects blank input. `config` shows environment overrides, `profile` tracks fibers and reports write errors. `phel doc` finds bare names and short namespaces and links to the current guides. (#3537 #3689 #3814 #3695 #3525 #3816 #3815 #3910 #3817 #3645 #3656 #3563 #3577 #3931 #3560)
+- Test, benchmark and mutation discovery report invalid namespaces with the file and error. `thrown-with-msg?` accepts regexes and exceptions outside `is` count as errors. JUnit reports include failure messages and escape invalid XML characters, and JUnit and benchmark baseline write errors name the file and exit nonzero. `phel mutate` replaces workers that hit the 3 GB memory limit. (#4211 #4199 #3931 #3813 #3537 #3627 #3642 #3525 #3526 #3696 #3992 #4094)
 - On Windows, `test` and `mutate` discover tests without explicit paths. Builds and editor tools accept mixed separators, and `phel explain` preserves backslashes. Cache cleanup removes directory links without touching their targets. Coverage respects source directories and formatter exclusions match relative paths. (#4078 #4090 #4107 #4114 #4115 #4116 #4117)
 
 Diagnostics and editors:
 
-- Errors point to the calling Phel file and line, including cached code. Source maps locate individual alias and local reads. Multiline snippets keep line numbers and carets with LF or CRLF. (#3537 #3608 #3864 #4154 #4172 #4127)
-- Lint and analysis follow loaded files, recognize imports and local macros and skip quoted data. Lint and `api-daemon` refresh diagnostics when dependencies change, including deletions and recreated files. (#3551 #3924 #3550 #3621 #3610 #3655 #3927 #3928 #3900 #3912 #3918)
-- The language server and `api-daemon` report their running version. The language server tracks unsaved edits, UTF-16 positions, Windows file URIs and references through aliases and `:refer`. `phel watch` reloads with inotify, fswatch and polling. (#3821 #3683 #3685 #3686 #3684 #3818 #3819 #3820 #3931)
+- Errors identify the source file and line, including in cached code, including individual alias and local reads. Multiline snippets handle LF and CRLF. Lint and analysis follow loaded files, recognize imports and local macros and skip quoted data. Lint and `api-daemon` refresh diagnostics when dependencies change, disappear or reappear. (#3537 #3608 #3864 #4154 #4172 #4127 #3551 #3924 #3550 #3621 #3610 #3655 #3927 #3928 #3900 #3912 #3918)
+- LSP and `api-daemon` report their version. LSP follows unsaved edits, UTF-16 positions, Windows file URIs and references through aliases and `:refer`. `phel watch` reloads through inotify, fswatch and polling. (#3821 #3683 #3685 #3686 #3684 #3818 #3819 #3820 #3931)
 - `phel format` preserves reader branches and comments and aligns Unicode names. nREPL limits input, disconnects invalid clients and warns when listening outside loopback. Evaluation errors name the thrown class and source line. (#3669 #3670 #3715 #3671 #3681 #3682 #3575 #3532 #3931 GHSA-q55g-89g9-6jw8)
 
 PHP API:
