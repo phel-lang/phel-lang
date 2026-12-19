@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file. Releases before
 
 ## Unreleased
 
+## [1.0.0](https://github.com/phel-lang/phel-lang/compare/v0.54.0...v1.0.0) - 2026-12-19
+
 ### Highlights
 
 - **BREAKING**: Upgrade to PHP 8.6 and rebuild your apps. See the [1.0 upgrade guide](https://github.com/phel-lang/phel-lang/blob/main/docs/migration/upgrade-0.49-to-1.0.md).
