@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Phel;
 
 use Closure;
+use Composer\Autoload\ClassLoader;
 use Gacela\Framework\Bootstrap\GacelaConfig;
 use Gacela\Framework\Config\Config;
 use Gacela\Framework\Gacela;
-use Phar;
 use Phel\Command\CommandFacade;
 use Phel\Config\ConfigLoadException;
 use Phel\Config\PhelConfig;
@@ -17,17 +17,18 @@ use Phel\Config\StrictPhpConfigReader;
 use Phel\Filesystem\FilesystemFacade;
 use Phel\Run\RunFacade;
 use Phel\Shared\PhelProjectDirectory;
-use Phel\Shared\ProjectRootResolver;
 use Phel\Shared\ScalarCoercion;
 use Phel\Shared\VersionResolver;
+use ReflectionClass;
 use RuntimeException;
 use Throwable;
 
+use function defined;
 use function dirname;
-use function getcwd;
 use function in_array;
 use function ini_get;
 use function is_array;
+use function sprintf;
 
 /**
  * @internal use \Phel instead
@@ -103,10 +104,6 @@ class Phel
             self::updateGlobalArgv($argv);
         }
 
-        if (str_starts_with(__FILE__, 'phar://')) {
-            $projectRootDir = self::resolvePharProjectRoot();
-        }
-
         $configPath = $projectRootDir . '/' . self::PHEL_CONFIG_FILE_NAME;
         if (!file_exists($configPath)) {
             self::$autoDetectedConfig = self::detectProjectStructure($projectRootDir);
@@ -127,6 +124,10 @@ class Phel
             }
         } catch (Throwable $throwable) {
             throw ConfigLoadException::wrapIfConfigError($throwable, $configPath);
+        }
+
+        if (str_starts_with(__FILE__, 'phar://')) {
+            self::loadProjectAutoloader($projectRootDir);
         }
     }
 
@@ -288,6 +289,78 @@ class Phel
         self::$autoDetectedConfig = null;
     }
 
+    private static function loadProjectAutoloader(string $projectRoot): void
+    {
+        $directory = ScalarCoercion::toString(Config::getInstance()->get(PhelConfig::VENDOR_DIR, 'vendor'), 'vendor');
+        if ($directory === '') {
+            return;
+        }
+
+        $vendor = $projectRoot . '/' . $directory;
+        $autoload = $vendor . '/autoload.php';
+        $initializer = $vendor . '/composer/autoload_real.php';
+        if (!is_file($autoload) || !is_file($initializer)) {
+            return;
+        }
+
+        // A checkout of the same Phel revision can have the PHAR's own initializer.
+        $source = file_get_contents($initializer);
+        if ($source === false || !preg_match('/^\s*class\s+(ComposerAutoloaderInit[a-zA-Z0-9_\x80-\xff]+)\s*\{/m', $source, $matches)
+            || class_exists($matches[1], false)) {
+            return;
+        }
+
+        $before = self::declaredTypes();
+        $loader = require $autoload;
+        if ($loader instanceof ClassLoader) {
+            $loader->unregister();
+            $loader->register(false);
+        }
+
+        // Composer runs autoload.files before we can restore the bundled loader's priority.
+        $root = dirname(__DIR__, 2);
+        $bundled = ClassLoader::getRegisteredLoaders()[$root . '/vendor'] ?? null;
+        if (!$bundled instanceof ClassLoader) {
+            return;
+        }
+
+        $added = array_diff(self::declaredTypes(), $before);
+        $names = array_change_key_case(array_flip($added));
+        foreach ($bundled->getClassMap() as $type => $_) {
+            $index = $names[strtolower($type)] ?? null;
+            if ($index === null) {
+                continue;
+            }
+
+            $reflection = new ReflectionClass($added[$index]);
+            $file = $reflection->getFileName();
+            if ($file !== false && str_starts_with($file, $root . '/') && strcasecmp($reflection->getName(), $type) === 0) {
+                continue;
+            }
+
+            $warning = sprintf(
+                'Phel warning: Composer startup loaded %s from %s before the bundled copy. Remove conflicting declarations from autoload.files or run "composer config prepend-autoloader false" and "composer dump-autoload".',
+                $type,
+                $file === false ? $reflection->getName() : $file,
+            );
+            if (defined('STDERR')) {
+                fwrite(STDERR, $warning . PHP_EOL);
+            } else {
+                error_log($warning);
+            }
+
+            return;
+        }
+    }
+
+    /**
+     * @return list<class-string>
+     */
+    private static function declaredTypes(): array
+    {
+        return [...get_declared_classes(), ...get_declared_interfaces(), ...get_declared_traits()];
+    }
+
     /**
      * Gacela needs the app-module paths while bootstrapping, before it reads
      * `phel-config.php`, so the value is fetched up front rather than through
@@ -398,38 +471,6 @@ class Phel
         }
 
         putenv(PhelProjectDirectory::DIR_ENV . '=' . $configured);
-    }
-
-    /**
-     * Resolve the project root directory when running from a PHAR.
-     * Priority: 1) CWD with config, 2) PHAR directory with config, 3) CWD (auto-detected).
-     *
-     * The fallback must never point inside the PHAR: PHAR archives are read-only,
-     * and Gacela's config loader relies on `glob()` which does not match `phar://`
-     * paths on most platforms, so a phar:// root silently loads zero config values
-     * and every cache write targets the read-only archive.
-     */
-    private static function resolvePharProjectRoot(): string
-    {
-        $cwd = getcwd();
-        if ($cwd === false) {
-            throw new RuntimeException('Unable to determine current working directory.');
-        }
-
-        // Prefer the user's project: walk up from CWD to the nearest phel-config.php.
-        $root = ProjectRootResolver::resolveFromCwd($cwd);
-        if (file_exists($root . '/' . self::PHEL_CONFIG_FILE_NAME)) {
-            return $root;
-        }
-
-        $pharDir = dirname(Phar::running(false));
-        if (file_exists($pharDir . '/' . self::PHEL_CONFIG_FILE_NAME)) {
-            return $pharDir;
-        }
-
-        // Fall back to CWD so auto-detected config kicks in (see configFn()).
-        // The phar's own phel core library is still loaded via NamespacesLoader.
-        return $cwd;
     }
 
     /**

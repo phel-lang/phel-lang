@@ -120,8 +120,8 @@
 
 (defn- normalize-ns-str
   "Converts backslashes to dots and remaps clojure.* to phel.* when the target exists."
-  [ns-str]
-  (let [ns-str (s/replace ns-str "\\" ".")]
+  [raw-ns]
+  (let [ns-str (s/replace raw-ns "\\" ".")]
     (if-not (s/starts-with? ns-str "clojure.")
       ns-str
       (let [target (str "phel." (s/subs ns-str 8))
@@ -138,8 +138,8 @@
       (Symbol/create normalized))))
 
 (defn- require-namespace
-  [namespace alias refers]
-  (let [namespace  (normalize-require-symbol namespace)
+  [requested-ns alias refers]
+  (let [namespace  (normalize-require-symbol requested-ns)
         env        (get-global-env)
         current-ns *ns*]
     (.addRequireAlias env current-ns alias namespace)
@@ -153,10 +153,10 @@
 (defmacro require
   "Requires a Phel module into the environment.
   Accepts both the flat form and the Clojure-compatible vector form:
-    (require 'phel\\string :as str)
-    (require '[phel\\string :as str])
-    (require '[phel\\string :as str :refer [blank?]])"
-  {:example "(require '[phel\\string :as str]) ; => phel.string"}
+    (require 'phel.string :as str)
+    (require '[phel.string :as str])
+    (require '[phel.string :as str :refer [blank?]])"
+  {:example "(require '[phel.string :as str]) ; => phel.string"}
   [sym & args]
   (let [unquoted         (unquote-sym sym)
         [ns-sym opt-seq] (if (vector? unquoted)
@@ -176,10 +176,10 @@
   "Adds a use statement to the environment."
   {:example "(use DateTime :as DT) ; => DateTime"}
   [sym & args]
-  (let [sym     (unquote-sym sym)
-        options (apply hash-map args)
-        alias   (extract-alias sym options)]
-    `(use-namespace '~sym '~alias)))
+  (let [class-sym (unquote-sym sym)
+        options   (apply hash-map args)
+        alias     (extract-alias class-sym options)]
+    `(use-namespace '~class-sym '~alias)))
 
 (defn- print-colorful-str
   "Same as print-str from core, but with color."
@@ -265,7 +265,7 @@ Compilation happens in expression context, so a bare top-level expression yields
 
   Keys: :doc, :file, :line, :column, :end-line, :end-column, :private,
         :deprecated, :min-arity, :max-arity, :is-variadic, :ns, :name"
-  {:example "(get-symbol-info \"phel\\core\" \"map\")"}
+  {:example "(get-symbol-info \"phel.core\" \"map\")"}
   [ns-str name-str]
   (let [canonical    (canonical-ns ns-str)
         encoded-ns   (munge-ns canonical)
@@ -323,7 +323,7 @@ Returns nil. Prints one name per line, sorted alphabetically."
   "Prints all public definitions in the given namespace symbol or string.
 
 Returns nil. Prints one name per line, sorted alphabetically."
-  {:example "(dir phel\\string)"}
+  {:example "(dir phel.string)"}
   [ns]
   (if (string? ns)
     `(dir-fn ~ns)
@@ -403,7 +403,7 @@ Returns nil. Prints one name per line, sorted alphabetically."
 
 (defn get-source-code
   "Returns the source code of the definition identified by namespace and name strings, or nil if the source file cannot be found or metadata is missing."
-  {:example "(get-source-code \"phel\\core\" \"map\")"
+  {:example "(get-source-code \"phel.core\" \"map\")"
    :see-also ["source" "get-symbol-info"]}
   [ns-str name-str]
   (let [info (get-symbol-info ns-str name-str)]
@@ -468,7 +468,7 @@ Returns nil. Prints one name per line, sorted alphabetically."
   "Returns a hash-map of {name => value} for every definition in the
   given namespace, including private ones. Returns an empty map if the
   namespace has no definitions."
-  {:example "(ns-interns \"phel\\core\")"
+  {:example "(ns-interns \"phel.core\")"
    :see-also ["ns-publics" "intern" "find-ns"]}
   [ns-str]
   (let [defs   (Phel/getDefinitionInNamespace (munge-ns ns-str))
@@ -481,7 +481,7 @@ Returns nil. Prints one name per line, sorted alphabetically."
 (defn ns-publics
   "Returns a hash-map of {name => value} for all public definitions in the
   given namespace string. Private definitions are excluded."
-  {:example "(ns-publics \"phel\\core\") ; => {\"map\" <fn> \"filter\" <fn> ...}"
+  {:example "(ns-publics \"phel.core\") ; => {\"map\" <fn> \"filter\" <fn> ...}"
    :see-also ["ns-aliases" "ns-refers" "dir" "loaded-namespaces"]}
   [ns-str]
   (let [encoded (munge-ns ns-str)
@@ -722,7 +722,7 @@ Returns nil. Prints one name per line, sorted alphabetically."
 
 (defn test-ns
   "Runs all tests in a given namespace from the REPL. Requires the namespace if not already loaded, finds all deftest definitions, runs them, prints results, and returns a hash-map with :pass, :fail, and :error counts. Preserves outer test state so it can be safely called during a test run."
-  {:example "(test-ns \"phel-test\\test\\core\")"
+  {:example "(test-ns \"phel-test.test.core\")"
    :see-also ["run-tests" "run-test" "dir" "loaded-namespaces"]}
   [ns-str]
   (load-namespace! ns-str)
@@ -875,7 +875,7 @@ Each entry contains the function name, docstring, and embedding of the combined 
 
 Options are passed through to `ai/embed`."
   {:doc "Builds a searchable index of public functions in a namespace."
-   :example "(embed-ns \"phel\\core\")"
+   :example "(embed-ns \"phel.core\")"
    :see-also ["search-ns" "ai/embed" "ai/nearest"]}
   [ns-str & [opts]]
   (let [publics    (ns-publics ns-str)

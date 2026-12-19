@@ -59,7 +59,7 @@ Non-facade edges:
 
 ## Bench
 
-- `BenchCommand` mirrors `TestCommand`, then `eval()`s a generated `(phel.bench/run-benchmarks ...)` form. Measurement lives in Phel so no language boundary sits in the measured region. Only a `--tolerance` regression makes the exit code fail. `json_encode` string options with `JSON_UNESCAPED_SLASHES`, else every `/` reaches the reader as `\/`.
+- `BenchCommand` mirrors `TestCommand`, then `eval()`s a generated `(phel.bench/run-benchmarks ...)` form. Measurement lives in Phel so no language boundary sits in the measured region. `ReportFile` checks destinations and byte counts for benchmarks and JUnit. An invalid `--store` path exits 2. A failed baseline write after measurement or a `--tolerance` regression exits 1. `json_encode` string options with `JSON_UNESCAPED_SLASHES`, else every `/` reaches the reader as `\/`.
 - `--ab=<ref>` never evaluates Phel in the parent and refuses to run outside the repository root. `AbBenchRunner` runs side A (detached `TemporaryWorktree`) and side B (working tree) as `phel bench --store=<tmp>` children, A then B per pair. `AbComparison`/`AbRow` (Domain, pure) decide the verdict.
 - `WorktreeVendor` must not symlink `vendor/` wholesale: Composer derives the project root from the resolved `__DIR__`, so side A would run side B's code. It links each package and copies `vendor/composer/` and `vendor/autoload.php`; a different `composer.lock` gets `composer install --no-dev`. `BenchAbCommandTest` pins this.
 - Children drop `PHEL_OPCACHE_REEXEC_DONE` so each side gets its own OPcache file cache.
@@ -74,7 +74,7 @@ Non-facade edges:
   - `--timeout=<s>`: each frame carries a progress file the worker overwrites on every `:begin-test`; the parent records a non-retryable `WorkerOutcome::TimedOut` with its own JUnit document and continues on a fresh worker.
   - Before dispatch the parent evaluates only `SharedNamespaces` (namespaces another one requires, plus every bundled `phel.*`), warming a cold cache once. Each frame carries its `LoadOrderResolver` list; the worker evaluates each file once and never walks dependencies or calls `loadPhelNamespaces()`.
   - `RetryBudget` retries on a fresh worker only for a worker fault (load error, or died without a verdict), never a `CompilerException` or failing test.
-  - `junit-xml`: workers return their document via a temp file; `JunitXmlReport` joins them in namespace order.
+  - `junit-xml`: workers return their document via a temp file; `JunitXmlReport` joins them in namespace order. Serial runs and the parallel parent use `JunitOutput` to check the destination and the byte count. A failed write exits 2.
   - A non-built-in `--reporter` runs serially, like `tap` (the parent never loads it). If still unresolved, `phel.test` throws `UnknownReporterException` and `TestCommand` exits 2.
 - GitHub Actions: with `GITHUB_ACTIONS=true` and no `--reporter`, `TestCommandOptionParser::reporters()` adds the `github` reporter. Serially it writes `$GITHUB_STEP_SUMMARY`; in parallel `TestWorkerCommand` drops the variable and the orchestrator appends totals through `GithubStepSummary`, whose line must match the reporter's word for word.
 - `--changed[=<ref>]`: `Shared\Process\GitChangedFiles` (shared with `phel mutate`) lists changed files. `AffectedTestNamespaces` (Domain, scan-based, no compiled cache) walks the reverse `(:require ...)` graph; `TestNamespacePruner::pruneTo()` keeps those plus their dependency closure. Zero affected: notice and exit 0, never a silent full run.

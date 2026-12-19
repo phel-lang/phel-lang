@@ -200,6 +200,54 @@ final class MachineModeStdoutTest extends TestCase
         yield 'parallel' => [['--parallel=2']];
     }
 
+    public function test_junit_writes_to_a_local_file_url(): void
+    {
+        $path = $this->projectFileUrl('report.xml');
+        $result = $this->phel(['test', '--reporter=junit-xml', '-o', $path]);
+        self::assertSame(0, $result->exitCode, $result->stderr . $result->stdout);
+        self::assertNotFalse(simplexml_load_string((string) file_get_contents(self::$projectDir . '/report.xml')));
+    }
+
+    /**
+     * @param list<string> $extraArgs
+     */
+    #[DataProvider('provideJunitRuns')]
+    public function test_junit_rejects_an_invalid_destination_before_loading_tests(array $extraArgs): void
+    {
+        $paths = ['missing/report.xml', 'tests/app', 'phel-config.php/report.xml'];
+        $paths[] = $this->projectFileUrl('missing/report.xml');
+
+        foreach ($paths as $path) {
+            $result = $this->phel(['test', '--reporter=junit-xml', ...$extraArgs, '-o', $path, 'printing/app/prints_test.phel']);
+            self::assertSame(2, $result->exitCode, $result->stderr . $result->stdout);
+            self::assertSame('', $result->stdout);
+            self::assertStringContainsString($path, $result->stderr);
+            self::assertStringContainsString('JUnit', $result->stderr);
+            self::assertStringNotContainsString('Warning', $result->stderr);
+        }
+    }
+
+    /**
+     * @param list<string> $extraArgs
+     */
+    #[DataProvider('provideJunitRuns')]
+    public function test_junit_reports_a_write_failure_after_tests_start(array $extraArgs): void
+    {
+        $mode = $extraArgs === [] ? 'serial' : 'parallel';
+        $path = $mode . '.xml';
+        $file = "broken/app/{$mode}_test.phel";
+        file_put_contents(
+            self::$projectDir . '/' . $file,
+            "(ns app.{$mode}-test (:require phel.test :refer [deftest is]))\n(deftest report (is (php/mkdir \"{$path}\")))\n",
+        );
+        $result = $this->phel(['test', '--reporter=junit-xml', ...$extraArgs, '-o', $path, $file]);
+        self::assertDirectoryExists(self::$projectDir . '/' . $path);
+        self::assertSame(2, $result->exitCode, $result->stderr . $result->stdout);
+        self::assertStringContainsString($path, $result->stderr);
+        self::assertStringContainsString('JUnit', $result->stderr);
+        self::assertStringNotContainsString('Warning', $result->stderr);
+    }
+
     /**
      * @param list<string> $extraArgs
      */
@@ -307,5 +355,10 @@ final class MachineModeStdoutTest extends TestCase
     private static function repoRoot(): string
     {
         return dirname(__DIR__, 4);
+    }
+
+    private function projectFileUrl(string $name): string
+    {
+        return 'file:///' . ltrim(str_replace('\\', '/', self::$projectDir), '/') . '/' . $name;
     }
 }

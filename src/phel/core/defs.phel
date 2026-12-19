@@ -13,7 +13,7 @@
 ;; that reads the docstring and attr-maps), `defn` / `def-` /
 ;; `defmacro` plus their private `defn-` / `defmacro-` variants, and the
 ;; high-level `defstruct` / `defexception` / `comment`. Also hosts
-;; `to-php-array`, which is used by `defexception`'s expansion and by
+;; `to-array`, which is used by `defexception`'s expansion and by
 ;; several downstream sub-files.
 
 ;; ------------
@@ -59,7 +59,7 @@
 
 (def defn-builder
   {:macro true, :private true}
-  (fn [name meta & fdecl]
+  (fn [name initial-meta & declaration]
     ;; Without this guard a non-symbol name reaches `(getMeta)` below and crashes
     ;; with an internal PHP `Error` that escapes the macro-expander's
     ;; `catch (Exception)`, leaking core internals; throwing surfaces as `[PHEL005]`.
@@ -68,13 +68,13 @@
       (throw (new InvalidArgumentException
                   (php/. "First argument must be a symbol, but got: " (php/get_debug_type name)))))
     (let [sym-meta        (.getMeta name)
-          meta            (if sym-meta (.merge sym-meta meta) meta)
-          meta            (if (php/is_string (first fdecl))
-                            (.put meta :doc (first fdecl))
+          meta            (if sym-meta (.merge sym-meta initial-meta) initial-meta)
+          meta            (if (php/is_string (first declaration))
+                            (.put meta :doc (first declaration))
                             meta)
-          fdecl           (if (php/is_string (first fdecl))
-                            (next fdecl)
-                            fdecl)
+          fdecl           (if (php/is_string (first declaration))
+                            (next declaration)
+                            declaration)
           meta            (if (php/instanceof (first fdecl) PersistentMapInterface)
                             (.merge meta (first fdecl))
                             meta)
@@ -99,7 +99,7 @@
           fdecl           (if trailing-attrs
                             (apply list (php/array_slice arities 0 -1))
                             fdecl)
-          params-checked  (if is-single-arity
+          _               (if is-single-arity
                             nil
                             (foreach [arity fdecl]
                               (if (if (php/instanceof arity PersistentListInterface)
@@ -203,7 +203,7 @@
        `(do
           (defexception* ~name ~@(if parent [parent] []))
           (defn ~name ~(php/. "Creates a new " name " exception.") [& args]
-            (.newInstanceArgs (new ReflectionClass ~class-name-str) (to-php-array args)))
+            (.newInstanceArgs (new ReflectionClass ~class-name-str) (to-array args)))
           (defn ~is-name ~(php/. "Checks if `x` is an instance of the " name " exception.") [x] (phel.core/and (php/is_object x) (php/is_a x ~class-name-str)))))
      `(defexception* ~name ~@(if parent [parent] [])))))
 

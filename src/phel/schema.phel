@@ -106,7 +106,7 @@
   ([schema opts] (gen/generate schema opts)))
 
 (defn schema->gen
-  "Returns the `phel\\test\\gen` generator associated with `schema`."
+  "Returns the `phel.test.gen` generator associated with `schema`."
   {:example "(schema->gen :int)"
    :see-also ["generate"]}
   [schema]

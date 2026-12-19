@@ -32,7 +32,7 @@
    :see-also ["await" "await-all" "await-any" "future"]}
   [& body]
   `(let [frame# (Phel/snapshotDynamicBindings)]
-     (php/amp\async
+     (php/amp.async
       (fn []
         (Phel/withDynamicBindings frame# (fn [] ~@body))))))
 
@@ -60,7 +60,7 @@
         ;; fills the result array in *completion* order, so we re-read by
         ;; index (0..n-1, contiguous from `to-array`) to restore the
         ;; caller's input order — `pmap` and `.cljc` parity rely on it.
-        results     (php/amp\future\await php-futures)]
+        results     (php/amp.future.await php-futures)]
     (for [i :in (range (php/count results))]
       (aget results i))))
 
@@ -70,7 +70,7 @@
    :see-also ["await" "await-all"]}
   [futures]
   (let [php-futures (to-array (map unwrap-future futures))]
-    (php/amp\future\awaitfirst php-futures)))
+    (php/amp.future.awaitfirst php-futures)))
 
 (defn pmap
   "Like `map`, but applies `f` to elements concurrently via fibers.

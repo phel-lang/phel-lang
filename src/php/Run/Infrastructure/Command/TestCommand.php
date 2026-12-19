@@ -10,8 +10,10 @@ use Gacela\Framework\ServiceResolverAwareTrait;
 use InvalidArgumentException;
 use Phel\Run\Application\Test\Coverage\CoverageDriver;
 use Phel\Run\Application\Test\Coverage\PerTestCoverageCollector;
+use Phel\Run\Application\Test\JunitOutput;
 use Phel\Run\Application\Test\SharedNamespaces;
 use Phel\Run\Domain\QuotedNamespaceList;
+use Phel\Run\Domain\Test\JunitOutputException;
 use Phel\Run\Domain\Test\TestCommandOptions;
 use Phel\Run\Domain\Test\TestNamespacePruner;
 use Phel\Run\Domain\Test\UnknownReporterException;
@@ -95,6 +97,12 @@ HELP);
                 $this->getFacade()->createCpuCountDetector(),
             );
             $options = $optionParser->collectOptions($input);
+            $testOptions = TestCommandOptions::fromArray($options);
+            $destination = $testOptions->junitOutput();
+            if ($destination !== null && $testOptions->hasReporter('junit-xml')) {
+                JunitOutput::checkDestination($destination);
+            }
+
             $timeoutSeconds = $optionParser->decideTimeout(
                 $input,
                 $workerCount,
@@ -251,13 +259,13 @@ HELP);
             }
 
             return $successful ? self::SUCCESS : self::FAILURE;
-        } catch (GitUnavailableException $e) {
+        } catch (GitUnavailableException|JunitOutputException $e) {
             return InvocationError::report($output, $e->getMessage());
         } catch (CompilerException $e) {
             $this->getFacade()->writeLocatedException($output, $e);
         } catch (Throwable $e) {
             // Evaluated code wraps what the generated test form throws.
-            if ($e->getPrevious() instanceof UnknownReporterException) {
+            if ($e->getPrevious() instanceof UnknownReporterException || $e->getPrevious() instanceof JunitOutputException) {
                 return InvocationError::report($output, $e->getPrevious()->getMessage());
             }
 

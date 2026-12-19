@@ -399,14 +399,14 @@ Maintained in parallel with `derive`'s class -> proto-class-string entry so hier
        (if (= 1 (count candidates))
          (get methods (first candidates))
          (let [best (reduce
-                     (fn [best k]
+                     (fn [candidate k]
                        (cond
-                         (dominates? prefers-map parents-map k best) k
-                         (dominates? prefers-map parents-map best k) best
+                         (dominates? prefers-map parents-map k candidate) k
+                         (dominates? prefers-map parents-map candidate k) candidate
                          :else
                          (throw (new InvalidArgumentException
                                      (str "Multiple methods match dispatch value: "
-                                          dispatch-val " -> " k " and " best
+                                          dispatch-val " -> " k " and " candidate
                                           ", and neither is preferred")))))
                      (first candidates)
                      (rest candidates))]
@@ -512,12 +512,11 @@ Maintained in parallel with `derive`'s class -> proto-class-string entry so hier
   "Splits the args after a protocol name into `[doc options method-specs]`:
   an optional docstring, then keyword/value option pairs, then the specs."
   [args]
-  (let [doc  (when (php/is_string (first args)) (first args))
-        args (if doc (next args) args)]
-    (loop [args args, opts {}]
-      (if (keyword? (first args))
-        (recur (next (next args)) (assoc opts (first args) (second args)))
-        [doc opts args]))))
+  (let [doc  (when (php/is_string (first args)) (first args))]
+    (loop [remaining (if doc (next args) args) opts {}]
+      (if (keyword? (first remaining))
+        (recur (next (next remaining)) (assoc opts (first remaining) (second remaining)))
+        [doc opts remaining]))))
 
 (defmacro defprotocol
   "Defines a protocol with the given method signatures. Each method signature is a list of (method-name [args]), optionally followed by a docstring.
@@ -807,7 +806,7 @@ Equivalent to multiple `extend-type` calls."
         by-kind                (group-by #(if (reify-protocol-header? (first %)) :protocol :interface) groups)
         proto-groups           (get by-kind :protocol [])
         interface-groups       (get by-kind :interface [])
-        protocol-methods-valid (foreach [group proto-groups]
+        _                      (foreach [group proto-groups]
                                  (assert-protocol-methods! "reify" (first group) (second group)))
         ;; PHP has one method per name, so each arity of a multi-arity
         ;; protocol method becomes its own `name--arityN` method.
@@ -864,10 +863,10 @@ Equivalent to multiple `extend-type` calls."
   "Adds to `acc` the name of every symbol in `form`, nested forms included."
   [form acc]
   (cond
-    (php/instanceof form Symbol)                    (conj acc (.getName form))
-    (map? form)                                     (form-symbol-names (concat (keys form) (vals form)) acc)
-    (coll? form)                                    (reduce (fn [names x] (form-symbol-names x names)) acc form)
-    :else                                           acc))
+    (php/instanceof form Symbol) (conj acc (.getName form))
+    (map? form)                  (form-symbol-names (concat (keys form) (vals form)) acc)
+    (coll? form)                 (reduce (fn [names x] (form-symbol-names x names)) acc form)
+    :else                        acc))
 
 (defn- mutable-field?
   [field]
@@ -889,17 +888,17 @@ Equivalent to multiple `extend-type` calls."
   "Rewrites the inline method `(name [this & args] & body)` so `body` sees each
   field it names, unless an arg shadows it, and so its `recur` skips `this`."
   [fields method]
-  (let [mname         (first method)
-        params        (second method)
-        body          (next (next method))
-        body-names    (form-symbol-names body #{})
-        arg-params    (vec (rest params))
-        param-names   (form-symbol-names params #{})
-        used-fields   (filter (fn [f]
-                                (let [n (.getName f)]
-                                  (and (contains? body-names n) (not (contains? param-names n)))))
-                              fields)
-        recur?        (contains? body-names "recur")]
+  (let [mname       (first method)
+        params      (second method)
+        body        (next (next method))
+        body-names  (form-symbol-names body #{})
+        arg-params  (vec (rest params))
+        param-names (form-symbol-names params #{})
+        used-fields (filter (fn [f]
+                              (let [n (.getName f)]
+                                (and (contains? body-names n) (not (contains? param-names n)))))
+                            fields)
+        recur?      (contains? body-names "recur")]
     (if (and (empty? used-fields) (not recur?))
       method
       (let [this-param  (first params)
@@ -914,9 +913,9 @@ Equivalent to multiple `extend-type` calls."
             field-binds (mapcat (fn [f] (type-field-binding this-sym f)) used-fields)
             arg-binds   (mapcat (fn [p s] (if (= p '&) [] [p s])) arg-params arg-syms)]
         `(~mname [~this-sym ~@arg-syms]
-          (let [~@this-bind ~@field-binds]
-            (~(if recur? 'loop 'let) [~@arg-binds]
-             ~@body)))))))
+                 (let [~@this-bind ~@field-binds]
+                   (~(if recur? 'loop 'let) [~@arg-binds]
+                                            ~@body)))))))
 
 (defn- type-impls-with-fields
   "Applies `type-method-with-fields` to every method form of an inline
@@ -1020,17 +1019,17 @@ Equivalent to multiple `extend-type` calls."
   {:example "(defmulti area \"Area of shape.\" :shape :default :unknown)\n(defmethod area :unknown [_] 0)\n(area {:shape :blob}) ; => 0"
    :see-also ["defmethod" "prefer-method" "make-hierarchy" "derive"]}
   [name & args]
-  (let [name-str    (.getName name)
-        arg-count   (count args)
-        has-doc?    (and (string? (first args)) (next args))
-        docstring   (when has-doc? (first args))
-        args        (if has-doc? (next args) args)
-        has-attrs?  (and (map? (first args)) (next args))
-        attr-map    (when has-attrs? (first args))
-        args        (if has-attrs? (next args) args)
-        dispatch-fn (first args)
-        options     (rest args)]
-    (when (empty? args)
+  (let [name-str      (.getName name)
+        arg-count     (count args)
+        has-doc?      (and (string? (first args)) (next args))
+        docstring     (when has-doc? (first args))
+        after-doc     (if has-doc? (next args) args)
+        has-attrs?    (and (map? (first after-doc)) (next after-doc))
+        attr-map      (when has-attrs? (first after-doc))
+        dispatch-args (if has-attrs? (next after-doc) after-doc)
+        dispatch-fn   (first dispatch-args)
+        options       (rest dispatch-args)]
+    (when (empty? dispatch-args)
       (throw (new InvalidArgumentException
                   (str "defmulti '" name-str
                        "' expects (defmulti name docstring? attr-map? dispatch-fn & options), got "
@@ -1120,7 +1119,7 @@ Equivalent to multiple `extend-type` calls."
 
   `multi-name` is the name of the multimethod defined by `defmulti`.
   When extending a multimethod from a different namespace, fully qualify
-  the multi-name (e.g. `phel\\test/assert-expr`) so the methods table is
+  the multi-name (e.g. `phel.test/assert-expr`) so the methods table is
   resolved in the multimethod's home namespace.
   `dispatch-val` is the value that triggers this method.
   `args` and `body` define the function implementation."

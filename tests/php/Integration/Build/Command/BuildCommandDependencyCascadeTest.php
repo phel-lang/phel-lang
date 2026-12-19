@@ -102,6 +102,31 @@ final class BuildCommandDependencyCascadeTest extends TestCase
 
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
+    public function test_retry_recompiles_an_unchanged_dependent_after_a_failed_write(): void
+    {
+        $base = $this->workspace->path('src-cascade/cascade/base.phel');
+        $dependent = $this->workspace->path('out-cascade/cascade/dependent.php');
+        $past = time() - 10;
+        touch($base, $past);
+        touch($this->workspace->path('src-cascade/cascade/dependent.phel'), $past);
+        $this->bootstrapGacela();
+        $options = ['--no-source-map' => true];
+        self::assertSame(0, $this->runBuild($options));
+
+        file_put_contents($base, "(ns cascade.base)\n\n(defmacro greeting [] \"VERSION_TWO\")\n");
+        touch($base, $past + 1);
+        rename($dependent, $dependent . '.old');
+        mkdir($dependent);
+        self::assertNotSame(0, $this->runBuild($options));
+        rmdir($dependent);
+        rename($dependent . '.old', $dependent);
+
+        self::assertSame(0, $this->runBuild($options));
+        self::assertStringContainsString('VERSION_TWO', $this->dependentOutput());
+    }
+
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
     public function test_source_older_than_its_build_is_reused_without_recompiling(): void
     {
         $baseSource = $this->workspace->path('src-cascade/cascade/base.phel');
@@ -124,11 +149,11 @@ final class BuildCommandDependencyCascadeTest extends TestCase
     /**
      * @param array<string, bool|string> $input
      */
-    private function runBuild(array $input): void
+    private function runBuild(array $input): int
     {
         ob_start();
         try {
-            $this->command->run(
+            return $this->command->run(
                 new ArrayInput($input),
                 $this->createStub(OutputInterface::class),
             );

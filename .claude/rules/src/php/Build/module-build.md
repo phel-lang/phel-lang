@@ -46,7 +46,7 @@ Non-facade edge, **Config**: `BuildConfig` and `Domain/Compile/Output/EntryPoint
 
 ## Version stamping
 
-- `EntryPointPhpFile` emits `\Phel::assertBuiltWith(...)` after Composer autoloading and before bootstrap, then `\Phel::setupRuntimeArgs(...)`.
+- `EntryPointPhpFile` copies the generating PHAR beside the entry point when building from an archive. It emits `\Phel::assertBuiltWith(...)` after Composer autoloading and before bootstrap, then `\Phel::setupRuntimeArgs(...)`.
 - Built files and exported wrappers carry `VersionResolver::current()` (dev commit suffix included) and refuse another runtime version. Generated calls to internals are no cross-version ABI.
 - `BuildConfig::getLockedPhelVersion()` / `getLockedPhelReference()` read the Composer lock so `BuildCommand` warns on a different Phel. Dev dependencies compare by source or dist commit, not branch; an unknown reference is no mismatch.
 
@@ -80,7 +80,7 @@ Non-facade edge, **Config**: `BuildConfig` and `Domain/Compile/Output/EntryPoint
 
 ## OPcache file cache
 
-- `bin/phel` re-execs with `opcache.file_cache=<phel-dir>/opcache` (`PhelProjectDirectory::opcachePath()`; ignores configured `phel-dir` because the CLI resolves it before config loads). It prunes on start, in the re-exec'd child only: foreign system-id subtrees and orphaned `.bin` files below the system temp root. The system id is probed (`OpcacheFileCache::detectSystemId()`); userland cannot compute it.
+- `bin/phel` re-execs with a file cache under `<phel-dir>/opcache` (PHARs use a content-specific subdirectory) (`PhelProjectDirectory::opcachePath()`; ignores configured `phel-dir` because the CLI resolves it before config loads). It prunes on start, in the re-exec'd child only: foreign system-id subtrees and orphaned `.bin` files below the system temp root. The system id is probed (`OpcacheFileCache::detectSystemId()`); userland cannot compute it.
 - `CacheClearer` empties it in place via `OpcacheFileCachePruner::clearContents()`, never `deleteDirectory()`: PHP aborts at startup when `opcache.file_cache` points at a missing path.
 - `opcache_invalidate()` cannot drop a deleted file's `.bin` under `opcache.file_cache_only=1` (the CLI's mode): delete the `.bin`.
 
@@ -111,7 +111,7 @@ The incremental check is mtime-only, so `ProjectCompiler` writes a marker per se
 
 - Before the cache, `FileEvaluator::evalFile` `require_once`s a `BuiltFilePreamble`-marked `<name>.php` next to the source. Use `require_once`, not `require`: a second load must not re-null forward-declared defs.
 - Reuse it only when its version stamp matches; otherwise compile. `BuiltFilePreamble::isPresent()` stays tolerant for source-map recognition.
-- The PHAR ships `phel.core` this way (`build/build-phar.php::addPrecompiledStdlibSiblings`). Bundle a namespace only with its full transitive `(:require ...)` closure (FILE-mode output `require_once`s dependency siblings).
+- The PHAR ships `phel.core`, `phel.string`, `phel.test.selector` and `phel.test` this way (`build/build-phar.php::addPrecompiledStdlibSiblings`). Bundle a namespace only with its full transitive `(:require ...)` closure (FILE-mode output `require_once`s dependency siblings).
 - Disabled, with the emitted `(load ...)` `.php` preference, under `*build-mode*`, so `phel build` recompiles and harvests the stdlib. `PhelSourceLoader::load` keeps an outer build mode across every `(load ...)`.
 
 ## `--timing` and `--report`

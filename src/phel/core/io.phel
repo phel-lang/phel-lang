@@ -260,8 +260,8 @@
   "sprintf casts an object to 1 with a warning, so an exact number becomes what its directive consumes."
   [x conversion]
   (cond
-    (not (exact-number? x)) x
-    (php/str_contains "eEfFgGhH" conversion) (NumericCoercion/toFloat x)
+    (not (exact-number? x))                       x
+    (php/str_contains "eEfFgGhH" conversion)      (NumericCoercion/toFloat x)
     (not (php/str_contains "bcdouxX" conversion)) x
     (not (php/instanceof x BigInt))
     (throw (new InvalidArgumentException
@@ -269,7 +269,7 @@
     (not (.fitsInPhpInt x))
     (throw (new InvalidArgumentException
                 (str "format: %" conversion " expects an integer that fits in a PHP int, got " x)))
-    :else (.toInt x)))
+    :else                                         (.toInt x)))
 
 (defn- format-args
   "Returns `[fmt args]` for sprintf. When `xs` holds a ratio, bigint or bigdec, every
@@ -301,9 +301,9 @@
                                                 width
                                                 (str "*" (take-arg width-position identity) "$"))
                                     precision (cond
-                                                (= dot "") ""
+                                                (= dot "")            ""
                                                 (= precision-star "") (str "." precision)
-                                                :else (str ".*" (take-arg precision-position identity) "$"))
+                                                :else                 (str ".*" (take-arg precision-position identity) "$"))
                                     value     (take-arg position #(format-exact-number % conversion))]
                                 (str "%" value "$" flags width precision conversion)))))
                         fmt)]
@@ -533,38 +533,38 @@ See PHP's [file_put_contents](https://www.php.net/manual/en/function.file-put-co
 (defmacro ->
   "Threads the expr through the forms. Inserts `x` as the second item in the first form, making a list of it if it is not a list already. If there are more forms, insert the first form as the second item in the second form, etc."
   [x & forms]
-  (loop [x     x
-         forms (if (empty? forms) nil forms)]
-    (if forms
-      (let [form     (first forms)
+  (loop [expr      x
+         remaining (if (empty? forms) nil forms)]
+    (if remaining
+      (let [form     (first remaining)
             threaded (if (list? form)
-                       (copy-meta form `(~(first form) ~x ~@(next form)))
-                       (copy-meta form (list form x)))]
-        (recur threaded (next forms)))
-      x)))
+                       (copy-meta form `(~(first form) ~expr ~@(next form)))
+                       (copy-meta form (list form expr)))]
+        (recur threaded (next remaining)))
+      expr)))
 
 (defmacro ->>
   "Threads the expr through the forms. Inserts `x` as the last item in the first form, making a list of it if it is not a list already. If there are more forms, insert the first form as the last item in the second form, etc."
   [x & forms]
-  (loop [x     x
-         forms (if (empty? forms) nil forms)]
-    (if forms
-      (let [form     (first forms)
+  (loop [expr      x
+         remaining (if (empty? forms) nil forms)]
+    (if remaining
+      (let [form     (first remaining)
             threaded (if (list? form)
-                       (copy-meta form `(~(first form) ~@(next form) ~x))
-                       (copy-meta form (list form x)))]
-        (recur threaded (next forms)))
-      x)))
+                       (copy-meta form `(~(first form) ~@(next form) ~expr))
+                       (copy-meta form (list form expr)))]
+        (recur threaded (next remaining)))
+      expr)))
 
 (defmacro some->
   "Threads `x` through the forms like `->` but stops when a form returns `nil`."
   {:example "(some-> {:a 1} :a inc) ; => 2"
    :see-also ["some->>" "->" "as->"]}
   [x & forms]
-  (loop [x     x
-         forms (if (empty? forms) nil forms)]
-    (if forms
-      (let [form     (first forms)
+  (loop [expr      x
+         remaining (if (empty? forms) nil forms)]
+    (if remaining
+      (let [form     (first remaining)
             g        (gensym)
             call     (if (list? form)
                        (let [rest (next form)
@@ -574,23 +574,23 @@ See PHP's [file_put_contents](https://www.php.net/manual/en/function.file-put-co
                          (copy-meta form (apply list (cons (first form) args))))
                        (copy-meta form (list form g)))
             threaded (list 'let
-                           [g x]
+                           [g expr]
                            (list 'if
                                  (list 'php/=== nil g)
                                  nil
                                  call))]
-        (recur threaded (next forms)))
-      x)))
+        (recur threaded (next remaining)))
+      expr)))
 
 (defmacro some->>
   "Threads `x` through the forms like `->>` but stops when a form returns `nil`."
   {:example "(some->> 5 (+ 3) (* 2)) ; => 16"
    :see-also ["some->" "->>" "as->"]}
   [x & forms]
-  (loop [x     x
-         forms (if (empty? forms) nil forms)]
-    (if forms
-      (let [form     (first forms)
+  (loop [expr      x
+         remaining (if (empty? forms) nil forms)]
+    (if remaining
+      (let [form     (first remaining)
             g        (gensym)
             call     (if (list? form)
                        (let [rest (next form)
@@ -600,13 +600,13 @@ See PHP's [file_put_contents](https://www.php.net/manual/en/function.file-put-co
                          (copy-meta form (apply list (cons (first form) args))))
                        (copy-meta form (list form g)))
             threaded (list 'let
-                           [g x]
+                           [g expr]
                            (list 'if
                                  (list 'php/=== nil g)
                                  nil
                                  call))]
-        (recur threaded (next forms)))
-      x)))
+        (recur threaded (next remaining)))
+      expr)))
 
 (defmacro as->
   "Binds `name` to `expr`, evaluates the first form in the lexical context of that binding, then binds name to that result, repeating for each successive form, returning the result of the last form."

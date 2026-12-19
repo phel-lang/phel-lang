@@ -145,6 +145,7 @@ jobs:
 
           echo "::group::phel build"
           "$PHAR" build
+          test "$(php out/index.php)" = "Hello, Phel!"
           # The deployable artifact must contain phel.core's (load ...) secondaries,
           # not just the primary — building from the PHAR must recompile + harvest
           # them rather than short-circuit to the bundled siblings.

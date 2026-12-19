@@ -8,10 +8,14 @@ use Phar;
 use PharFileInfo;
 use PhelTest\Support\RemoveDirTrait;
 use PhelTest\Support\Subprocess;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RecursiveIteratorIterator;
 
 use function dirname;
+use function extension_loaded;
+use function function_exists;
+use function ini_get;
 use function sprintf;
 use function str_contains;
 use function str_ends_with;
@@ -173,49 +177,136 @@ final class PharExecutionTest extends TestCase
         );
     }
 
-    public function test_phar_test_parallel_runs_without_re_nulling_bundled_core(): void
+    public function test_both_composer_maps_resolve_only_bundled_files(): void
     {
-        // Regression #2672: from the PHAR the long-lived parallel worker
-        // re-evaluated bundled phel.core, re-nulling its forward-declared defs
-        // (map/seq/nil?) — every worker died "__invoke() on null", 0 tests.
-        $projectDir = $this->tempProjectDir . '/fresh-parallel';
-        mkdir($projectDir, 0755, true);
+        $probe = Subprocess::run([PHP_BINARY, '-r', <<<'PHP'
+$root = 'phar://' . $argv[1];
+$loader = require $root . '/vendor/autoload.php';
+$map = require $root . '/vendor/composer/autoload_classmap.php';
+foreach ([$map, $loader->getClassMap()] as $classes) {
+    foreach ($classes as $class => $file) {
+        if (!str_starts_with($file, $root . '/') || !is_file($file)) {
+            fwrite(STDERR, "$class points to $file");
+            exit(1);
+        }
+    }
+}
+PHP, $this->pharPath], $this->tempProjectDir);
+        self::assertSame(0, $probe->exitCode, $probe->stderr);
 
-        $init = $this->runPharInDir($projectDir, ['init', '--no-interaction']);
-        self::assertSame(
-            0,
-            $init['exit'],
-            sprintf("phel init failed.\nstdout:\n%s\nstderr:\n%s", $init['stdout'], $init['stderr']),
-        );
+        $excluded = $this->runPhar(['eval', '(php/class_exists "Gacela\\\\Console\\\\Domain\\\\DtoGenerate\\\\DtoClassBuilder")']);
+        self::assertSame(0, $excluded['exit']);
+        self::assertSame('false', trim($excluded['stdout']));
+        self::assertSame('', $excluded['stderr']);
+    }
 
-        $test = $this->runPharInDir($projectDir, ['test', '--parallel=2']);
-        $combined = $test['stdout'] . $test['stderr'];
+    public function test_a_phar_build_runs_after_moving_without_composer(): void
+    {
+        $app = $this->tempProjectDir . '/app';
+        mkdir($app);
+        self::assertSame(0, $this->runPharInDir($app, ['init', '--no-interaction'])['exit']);
+        $build = $this->runPharInDir($app, ['build']);
+        self::assertSame(0, $build['exit'], $build['stderr']);
 
-        self::assertSame(
-            0,
-            $test['exit'],
-            sprintf(
-                "phel test --parallel from PHAR must pass.\nstdout:\n%s\nstderr:\n%s",
-                $test['stdout'],
-                $test['stderr'],
-            ),
-        );
-        self::assertStringNotContainsString(
-            '__invoke() on null',
-            $combined,
-            'a worker re-evaluating bundled phel.core would re-null map/seq/nil? (#2672)',
-        );
-        self::assertMatchesRegularExpression(
-            '/across 2 parallel worker\(s\)/',
-            $test['stdout'],
-            'must fan out to workers, not silently fall back to serial',
-        );
-        self::assertMatchesRegularExpression(
-            '/Passed:\s+[1-9]/',
-            $test['stdout'],
-            'workers must actually run tests, not report 0 (the #2672 symptom)',
-        );
-        self::assertMatchesRegularExpression('/Error:\s+0/', $test['stdout']);
+        foreach (['string.php', 'test/selector.php', 'test.php'] as $file) {
+            self::assertFileExists($app . '/out/phel/' . $file);
+        }
+
+        $moved = $this->tempProjectDir . '/moved';
+        rename($app, $moved);
+        file_put_contents($this->tempProjectDir . '/phel-config.php', '<?php throw new RuntimeException("Wrong project");');
+        $run = Subprocess::run([PHP_BINARY, $moved . '/out/index.php'], $this->tempProjectDir);
+        self::assertSame(0, $run->exitCode, $run->stderr);
+        self::assertSame('Hello, Phel!', trim($run->stdout));
+
+        $archives = glob($moved . '/out/phel-runtime-*.phar');
+        self::assertCount(1, $archives);
+        unlink($archives[0]);
+        $missing = Subprocess::run([PHP_BINARY, 'out/index.php'], $moved);
+        self::assertNotSame(0, $missing->exitCode);
+        self::assertStringContainsString('phel build', $missing->stderr);
+        self::assertStringNotContainsString('Failed to open stream', $missing->stderr);
+    }
+
+    public function test_replacing_the_archive_separates_both_opcode_caches(): void
+    {
+        if (!extension_loaded('Zend OPcache') || !function_exists('pcntl_exec') || ini_get('opcache.file_cache') !== '') {
+            self::markTestSkipped('Requires CLI re-execution and a Phel-managed OPcache.');
+        }
+
+        $archive = $this->tempProjectDir . '/cli.phar';
+        copy($this->pharPath, $archive);
+        $this->pharPath = $archive;
+        file_put_contents($this->tempProjectDir . '/cache_test.phel', <<<'PHEL_WRAP'
+        (ns cache-test (:require phel.test :refer [deftest is]))
+        (deftest cache
+          (is (pos? (php/file_put_contents "worker.txt" (str (php/ini_get "opcache.file_cache") "|" (if (php/defined "PHEL_REPLACED") "new" "old"))))))
+        PHEL_WRAP);
+        $before = $this->opcodeCachePaths('old');
+        $replace = Subprocess::run([
+            PHP_BINARY, '-d', 'phar.readonly=0', '-r',
+            <<<'PHP'
+$p = new Phar($argv[1]);
+$p['bin/phel'] = str_replace('declare(strict_types=1);', 'declare(strict_types=1); define("PHEL_REPLACED", true);', $p['bin/phel']->getContent());
+PHP,
+            $archive,
+        ], $this->tempProjectDir);
+        self::assertSame(0, $replace->exitCode, $replace->stderr);
+        $after = $this->opcodeCachePaths('new');
+        self::assertNotSame($before[0], $after[0]);
+        self::assertNotSame($before[1], $after[1]);
+        self::assertSame($after, $this->opcodeCachePaths('new'));
+    }
+
+    /**
+     * @return iterable<string, array{list<string>}>
+     */
+    public static function provideTestModes(): iterable
+    {
+        yield 'serial' => [[]];
+        yield 'parallel' => [['--parallel=2']];
+    }
+
+    /**
+     * @param list<string> $options
+     */
+    #[DataProvider('provideTestModes')]
+    public function test_bundled_reporter_preserves_assertions_and_source_locations(array $options): void
+    {
+        $app = $this->tempProjectDir . '/app';
+        mkdir($app);
+        $init = $this->runPharInDir($app, ['init', '--no-interaction']);
+        self::assertSame(0, $init['exit'], $init['stderr']);
+
+        for ($run = 0; $run < 2; ++$run) {
+            $test = $this->runPharInDir($app, ['test', ...$options]);
+            $output = $test['stdout'] . $test['stderr'];
+            self::assertSame(0, $test['exit'], $output);
+            self::assertStringNotContainsString('__invoke() on null', $output);
+            self::assertMatchesRegularExpression('/Passed:\s+2\b/', $test['stdout']);
+            self::assertMatchesRegularExpression('/Error:\s+0\b/', $test['stdout']);
+            if ($options !== []) {
+                self::assertStringContainsString('across 2 parallel worker(s)', $test['stdout']);
+            }
+        }
+
+        file_put_contents($app . '/tests/failure_test.phel', <<<'PHEL'
+(ns app.failure-test (:require phel.test :refer [deftest is]))
+(deftest expected-failure (is (= 1 2)))
+PHEL);
+        $failure = $this->runPharInDir($app, ['test', ...$options]);
+        self::assertSame(1, $failure['exit'], $failure['stderr']);
+        self::assertStringContainsString('FAIL expected-failure (failure_test.phel:2)', $failure['stdout']);
+        self::assertMatchesRegularExpression('/Passed:\s+2\b/', $failure['stdout']);
+        self::assertMatchesRegularExpression('/Failed:\s+1\b/', $failure['stdout']);
+    }
+
+    public function test_phar_bundles_the_test_reporter_and_its_dependencies(): void
+    {
+        $archive = new Phar($this->pharPath);
+        foreach (['string.php', 'test/selector.php', 'test.php'] as $file) {
+            self::assertTrue(isset($archive['src/phel/' . $file]), $file);
+        }
     }
 
     public function test_phar_stdlib_names_its_sources_inside_the_phar(): void
@@ -262,6 +353,15 @@ final class PharExecutionTest extends TestCase
 
         self::assertSame(0, $result['exit'], $result['stderr']);
         self::assertStringNotContainsString('deprecated', $result['stdout'] . $result['stderr']);
+    }
+
+    public function test_phar_lints_stdlib_without_separator_deprecations(): void
+    {
+        $result = $this->runPharInDir(dirname(__DIR__, 4), ['lint', '--no-cache', 'src/phel']);
+
+        self::assertSame(0, $result['exit'], $result['stdout'] . $result['stderr']);
+        self::assertStringContainsString('No lint issues found.', $result['stdout']);
+        self::assertStringNotContainsString('namespace separator in symbol', $result['stderr']);
     }
 
     public function test_phar_ships_shell_completion_scripts(): void
@@ -344,6 +444,112 @@ final class PharExecutionTest extends TestCase
         self::assertStringNotContainsString('phar://', $result['stdout']);
     }
 
+    /**
+     * @return iterable<string, array{string, ?string}>
+     */
+    public static function projectLoaders(): iterable
+    {
+        yield 'default' => ['vendor', null];
+        yield 'configured directory' => ['deps', null];
+        yield 'named loader' => ['vendor', 'PhelDemo'];
+        yield 'disabled directory' => ['', null];
+    }
+
+    #[DataProvider('projectLoaders')]
+    public function test_phar_uses_the_configured_project_autoloader(string $vendor, ?string $suffix): void
+    {
+        $src = $this->tempProjectDir . '/src';
+        mkdir($src);
+        file_put_contents($src . '/Sample.php', '<?php namespace Host; final class Sample {public static function get(): int {return 42;}}');
+        file_put_contents(
+            $this->tempProjectDir . '/phel-config.php',
+            "<?php return new \\Phel\\Config\\PhelConfig()->withVendorDir('{$vendor}')->withMainPhelNamespace('app.main')->withBuildDestDir('dist/app');",
+        );
+        $config = ['vendor-dir' => $vendor === '' ? 'vendor' : $vendor];
+        if ($suffix !== null) {
+            $config['autoloader-suffix'] = $suffix;
+        }
+
+        file_put_contents($this->tempProjectDir . '/composer.json', json_encode([
+            'autoload' => ['psr-4' => ['Host\\' => 'src/']],
+            'config' => $config,
+        ], JSON_THROW_ON_ERROR));
+        $dump = Subprocess::run(['composer', 'dump-autoload', '--no-plugins', '--no-scripts'], $this->tempProjectDir);
+        self::assertSame(0, $dump->exitCode, $dump->stderr);
+
+        if ($vendor === '') {
+            $eval = $this->runPharInDir($src, ['eval', '(php/class_exists "Host\\\\Sample")']);
+            self::assertSame(0, $eval['exit'], $eval['stderr']);
+            self::assertSame('false', trim($eval['stdout']));
+            self::assertStringContainsString('Project vendor directory: disabled', $this->runPharInDir($src, ['doctor'])['stdout']);
+            return;
+        }
+
+        $eval = $this->runPharInDir($src, ['eval', '(Host.Sample/get)']);
+        self::assertSame(0, $eval['exit'], $eval['stderr']);
+        self::assertSame('42', trim($eval['stdout']));
+        $doctor = $this->runPharInDir($src, ['doctor']);
+        self::assertStringContainsString("{$vendor}/autoload.php loaded", $doctor['stdout']);
+
+        if ($vendor === 'deps') {
+            file_put_contents($src . '/main.phel', "(ns app.main)\n(println (Host.Sample/get))\n");
+            $build = $this->runPhar(['build']);
+            self::assertSame(0, $build['exit'], $build['stderr']);
+            $run = Subprocess::run([PHP_BINARY, '../dist/app/index.php'], $src);
+            self::assertSame(0, $run->exitCode, $run->stderr);
+            self::assertSame('42', trim($run->stdout));
+        }
+    }
+
+    public function test_project_startup_cannot_silently_replace_a_bundled_class(): void
+    {
+        $root = $this->tempProjectDir;
+        file_put_contents($root . '/RouteNotFoundException.php', <<<'PHP'
+<?php namespace Symfony\Component\Routing\Exception;
+final class RouteNotFoundException extends \RuntimeException {}
+PHP);
+        file_put_contents($root . '/startup.php', <<<'PHP'
+<?php
+file_put_contents(__DIR__ . '/starts', '1', FILE_APPEND);
+class_exists(\Symfony\Component\Routing\Exception\RouteNotFoundException::class);
+PHP);
+        $probe = '(.getFileName (ReflectionClass. "Symfony\\\\Component\\\\Routing\\\\Exception\\\\RouteNotFoundException"))';
+        foreach ([true, false] as $prepend) {
+            file_put_contents($root . '/composer.json', json_encode([
+                'autoload' => [
+                    'files' => ['startup.php'],
+                    'psr-4' => ['Symfony\\Component\\Routing\\Exception\\' => './'],
+                ],
+                'config' => ['prepend-autoloader' => $prepend],
+            ], JSON_THROW_ON_ERROR));
+            $dump = Subprocess::run(['composer', 'dump-autoload', '--no-plugins', '--no-scripts'], $root);
+            self::assertSame(0, $dump->exitCode, $dump->stderr);
+            $eval = $this->runPhar(['eval', $probe]);
+            self::assertSame(0, $eval['exit'], $eval['stderr']);
+            if ($prepend) {
+                self::assertStringNotContainsString('phar://', $eval['stdout']);
+                self::assertStringContainsString('RouteNotFoundException', $eval['stderr']);
+                self::assertStringContainsString('composer config prepend-autoloader false', $eval['stderr']);
+                self::assertStringContainsString('composer dump-autoload', $eval['stderr']);
+                $doctor = $this->runPhar(['doctor']);
+                self::assertStringContainsString('RouteNotFoundException', $doctor['stderr']);
+            } else {
+                self::assertStringContainsString('phar://', $eval['stdout']);
+                self::assertStringNotContainsString('RouteNotFoundException', $eval['stderr']);
+            }
+        }
+
+        self::assertSame('111', file_get_contents($root . '/starts'));
+
+        file_put_contents($root . '/startup.php', <<<'PHP'
+<?php class_alias(RuntimeException::class, \Symfony\Component\Routing\Exception\RouteNotFoundException::class);
+PHP);
+        $alias = $this->runPhar(['eval', '(+ 1 2)']);
+        self::assertSame('3', trim($alias['stdout']));
+        self::assertStringContainsString('RouteNotFoundException', $alias['stderr']);
+        self::assertStringContainsString('autoload.files', $alias['stderr']);
+    }
+
     public function test_phar_doctor_reports_the_install_and_vendored_libraries(): void
     {
         $vendor = $this->tempProjectDir . '/vendor';
@@ -385,6 +591,31 @@ final class PharExecutionTest extends TestCase
         // No raw PHP fatal / stack-trace noise.
         self::assertStringNotContainsString('Uncaught', $combined);
         self::assertStringNotContainsString('Stack trace', $combined);
+    }
+
+    /**
+     * @return array{string, string}
+     */
+    private function opcodeCachePaths(string $expected): array
+    {
+        $cli = Subprocess::run(
+            [PHP_BINARY, $this->pharPath, 'eval', '(str (php/ini_get "opcache.file_cache") "|" (if (php/defined "PHEL_REPLACED") "new" "old"))'],
+            $this->tempProjectDir,
+            env: ['PHEL_OPCACHE_REEXEC' => '1', 'PHEL_NO_OPCACHE_REEXEC' => '0'] + getenv(),
+        );
+        self::assertSame(0, $cli->exitCode, $cli->stderr);
+        $test = Subprocess::run([PHP_BINARY, $this->pharPath, 'test', '--parallel=2', 'cache_test.phel'], $this->tempProjectDir);
+        self::assertSame(0, $test->exitCode, $test->stderr . $test->stdout);
+        $worker = $this->tempProjectDir . '/worker.txt';
+        $workerPath = (string) file_get_contents($worker);
+        unlink($worker);
+        [$cliPath, $cliMarker] = explode('|', trim(trim($cli->stdout), '"'));
+        [$workerPath, $workerMarker] = explode('|', $workerPath);
+        self::assertSame($expected, $cliMarker);
+        self::assertSame($expected, $workerMarker);
+        self::assertNotSame('', $workerPath);
+        self::assertNotSame('', $cliPath);
+        return [$cliPath, $workerPath];
     }
 
     /**

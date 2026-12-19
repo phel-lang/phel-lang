@@ -27,6 +27,9 @@ final class PharBuilder
     private const array BUNDLED_STDLIB_PATHS = [
         'core.phel',
         'core/',
+        'string.phel',
+        'test/selector.phel',
+        'test.phel',
     ];
     private string $root;
     private string $pharFile;
@@ -164,6 +167,19 @@ final class PharBuilder
         $this->releaseConfigFile = $this->root . '/.phel-release.php';
         $this->stats['start_time'] = microtime(true);
         $this->isOfficialRelease = $this->checkOfficialRelease();
+    }
+
+    public function composerConfig(): string
+    {
+        $config = json_decode(file_get_contents($this->root . '/composer.json'), false, flags: JSON_THROW_ON_ERROR);
+        $config->autoload ??= new stdClass();
+        $config->autoload->{'exclude-from-classmap'} = [
+            ...($config->autoload->{'exclude-from-classmap'} ?? []),
+            ...array_map(static fn(string $dir): string => $dir . '/', array_keys($this->excludeDependencyDirs)),
+            ...array_keys($this->excludeDependencyFiles),
+        ];
+
+        return json_encode($config, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
     }
 
     public function validate(): void
@@ -355,7 +371,7 @@ final class PharBuilder
         // for the bundled subset only.
         $byHash = [];
         foreach ($this->iteratePhpFiles($srcPhelDir, 'phel') as $absSrc) {
-            $relative = substr($absSrc, \strlen($srcPhelDir) + 1);
+            $relative = str_replace('\\', '/', substr($absSrc, \strlen($srcPhelDir) + 1));
             if ($this->isBundledStdlibSource($relative)) {
                 $byHash[md5((string) file_get_contents($absSrc))] = $relative;
             }
@@ -802,6 +818,11 @@ try {
     }
 
     $builder = new PharBuilder($root);
+    if (($argv[2] ?? '') === '--composer-config') {
+        echo $builder->composerConfig();
+        exit(0);
+    }
+
     $builder->build();
 
     if (!$builder->isSuccessful()) {

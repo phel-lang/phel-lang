@@ -98,10 +98,10 @@
                          [(assoc headers :content-type "application/json")
                           (json/encode json-body)]
                          [headers body])
-        url            (append-query-params url query-params)]
+        request-url    (append-query-params url query-params)]
     (transport-result->response
      (Phel.HttpClient.StreamTransport/send (s/upper-case (key->string method))
-                                           url
+                                           request-url
                                            (build-headers-array headers)
                                            body
                                            (build-options-array {:timeout timeout

@@ -13,6 +13,7 @@ use Phel\Build\Domain\Compile\FileCompilerInterface;
 use Phel\Build\Domain\Compile\Output\EntryPointPhpFileInterface;
 use Phel\Build\Domain\Compile\SecondaryFileHarvester;
 use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
+use Phel\Build\Domain\IO\FileContentsIoInterface;
 use Phel\Lang\LoadClasspath;
 use Phel\Shared\BuildOptions;
 use Phel\Shared\CompiledFile;
@@ -61,6 +62,8 @@ final readonly class ProjectCompiler
      */
     private const string CACHE_ENV_FINGERPRINT_FILE = '.phel-cache-env-fingerprint';
 
+    private const string INCOMPLETE_BUILD_FILE = '.phel-incomplete';
+
     private CompiledTargetPathResolver $targetPathResolver;
 
     public function __construct(
@@ -71,6 +74,7 @@ final readonly class ProjectCompiler
         private EntryPointPhpFileInterface $entryPointPhpFile,
         private BuildConfigInterface $config,
         private SecondaryFileHarvester $secondaryFileHarvester,
+        private FileContentsIoInterface $fileIo,
         private string $cacheEnvFingerprint = '',
     ) {
         $this->targetPathResolver = new CompiledTargetPathResolver($compilerFacade);
@@ -110,13 +114,17 @@ final readonly class ProjectCompiler
 
         $optimizationLevel = $buildOptions->getOptimizationLevel() ?? $this->config->getOptimizationLevel();
         $stripSymbolMeta = $this->config->shouldStripSymbolMeta();
+        $expectSourceMap = $buildOptions->isSourceMapEnabled() && !$stripSymbolMeta;
         $buildSettingsChanged = $this->storedOptimizationLevel($dest) !== $optimizationLevel
             || $this->storedStripSymbolMeta($dest) !== $stripSymbolMeta
-            || $this->storedCacheEnvFingerprint($dest) !== $this->cacheEnvFingerprint;
+            || $this->storedCacheEnvFingerprint($dest) !== $this->cacheEnvFingerprint
+            || is_file($dest . '/' . self::INCOMPLETE_BUILD_FILE);
 
         $namespaceInformation = $this->namespaceExtractor->getNamespacesFromDirectories($srcDirectories, failOnInvalidNsForm: true);
         $this->assertDistinctNamespaces($namespaceInformation);
         $sourcePaths = $this->artifactSourcePaths($namespaceInformation, $dest, $srcDirectories);
+        // A failed pass can leave fresh timestamps on a mix of old and new macro expansions.
+        $this->storeMarker($dest, self::INCOMPLETE_BUILD_FILE, '1');
         $previousSources = ArtifactSourcePath::setOriginalSources($sourcePaths->originalSources());
         try {
             /** @var list<CompiledFile> $result */
@@ -147,7 +155,7 @@ final readonly class ProjectCompiler
 
                 if (!$buildSettingsChanged
                     && !$this->dependsOnRecompiled($info, $recompiledNamespaces)
-                    && $this->canUseCache($buildOptions, $targetFile, $info)
+                    && $this->canUseCache($buildOptions, $targetFile, $info, $expectSourceMap)
                 ) {
                     BuildFacade::enableBuildMode();
                     ob_start();
@@ -190,6 +198,8 @@ final readonly class ProjectCompiler
             if ($this->config->shouldCreateEntryPointPhpFile()) {
                 $this->entryPointPhpFile->createFile();
             }
+
+            $this->storeMarker($dest, self::INCOMPLETE_BUILD_FILE, null);
 
             return $result;
         } finally {
@@ -307,12 +317,9 @@ final readonly class ProjectCompiler
             }
 
             $mtime = $this->getFileMtime($file);
-            if (file_put_contents($file, $portable['code']) === false) {
-                throw new RuntimeException('Unable to write compiled file ' . $file);
-            }
-
-            if ($portable['map'] !== $mappings && file_put_contents($mapFile, $portable['map']) === false) {
-                throw new RuntimeException('Unable to write source map ' . $mapFile);
+            $this->fileIo->putContents($file, $portable['code']);
+            if ($portable['map'] !== $mappings) {
+                $this->fileIo->putContents($mapFile, $portable['map']);
             }
 
             touch($file, $mtime);
@@ -346,11 +353,17 @@ final readonly class ProjectCompiler
         BuildOptions $buildOptions,
         string $targetFile,
         NamespaceInformation $info,
+        bool $expectSourceMap,
     ): bool {
         if (!$buildOptions->isCacheEnabled()
-            || !file_exists($targetFile)
+            || !is_file($targetFile)
             || $this->getFileMtime($targetFile) !== $this->getFileMtime($info->getFile())
         ) {
+            return false;
+        }
+
+        $map = SourceMapSiblings::mapFile($targetFile);
+        if ($expectSourceMap ? !is_file($map) : file_exists($map)) {
             return false;
         }
 
@@ -416,9 +429,7 @@ final readonly class ProjectCompiler
         $file = $dest . '/' . $name;
 
         if ($content === null) {
-            if (is_file($file)) {
-                @unlink($file);
-            }
+            $this->fileIo->removeFile($file);
 
             return;
         }
@@ -427,7 +438,7 @@ final readonly class ProjectCompiler
             throw new RuntimeException(sprintf('Directory "%s" was not created', $dest));
         }
 
-        file_put_contents($file, $content);
+        $this->fileIo->putContents($file, $content);
     }
 
     private function getFileMtime(string $file): int

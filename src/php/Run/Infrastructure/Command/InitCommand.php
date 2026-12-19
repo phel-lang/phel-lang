@@ -487,6 +487,7 @@ HELP)
         $output->writeln(sprintf('  %d. Build for production: <comment>%s build</comment>', $step, $phel));
 
         if ($fromPhar) {
+            $output->writeln('     Run <comment>php out/index.php</comment>. Deploy the whole out/ directory, including the bundled runtime.');
             $output->writeln('');
             $output->writeln('Add a library with <comment>composer require <vendor/package></comment>.');
             $output->writeln('phel.phar reads its Phel sources and PHP classes from vendor/.');

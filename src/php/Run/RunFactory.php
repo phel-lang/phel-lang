@@ -53,6 +53,7 @@ use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\Facade\FilesystemFacadeInterface;
 use Phel\Shared\NoColor;
+use Phel\Shared\Performance\OpcacheFileCache;
 use Phel\Shared\Performance\OpcacheWorkerFlags;
 use Phel\Shared\Printer\Printer;
 use Phel\Shared\Printer\PrinterInterface;
@@ -371,7 +372,11 @@ class RunFactory extends AbstractFactory
         // aborts at startup, so create it before any worker is spawned. It
         // lives under the temp dir (not the compiled-code cache) and keeps
         // paying off across runs until `phel cache:clear` empties the temp dir.
-        $cacheDir = $this->getFilesystemFacade()->getTempDir() . '/opcache-workers';
+        $cacheDir = OpcacheFileCache::runtimeDirectory($this->getFilesystemFacade()->getTempDir() . '/opcache-workers');
+        if ($cacheDir === '') {
+            return [];
+        }
+
         if (!is_dir($cacheDir) && !@mkdir($cacheDir, 0777, true) && !is_dir($cacheDir)) {
             return [];
         }

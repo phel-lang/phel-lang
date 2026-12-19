@@ -96,20 +96,28 @@ final class BuildCommandEntryPointE2ETest extends TestCase
         self::assertStringNotContainsString('read-string:', $diagnostic);
     }
 
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function test_build_fails_when_the_entry_point_is_a_directory(): void
+    {
+        mkdir($this->workspace->path(self::DEST_DIR . '/main.php'), 0777, true);
+        $this->runBuild('main.php');
+    }
+
     /**
-     * The entry point loads `<project>/vendor/autoload.php`; point it at this
+     * The entry point loads `<project>/deps/autoload.php`; point it at this
      * checkout's autoloader.
      */
     private function writeProjectAutoloader(): void
     {
-        mkdir($this->workspace->path('vendor'));
+        mkdir($this->workspace->path('deps'));
         file_put_contents(
-            $this->workspace->path('vendor/autoload.php'),
+            $this->workspace->path('deps/autoload.php'),
             sprintf("<?php\n\nreturn require %s;\n", var_export(dirname(__DIR__, 5) . '/vendor/autoload.php', true)),
         );
     }
 
-    private function runBuild(): void
+    private function runBuild(?string $failedPath = null): void
     {
         $this->workspace->bootstrapGacela('phel-config-entry-e2e.php');
 
@@ -117,6 +125,13 @@ final class BuildCommandEntryPointE2ETest extends TestCase
         $output = new StreamOutput(fopen('php://memory', 'w+') ?: throw new RuntimeException('Cannot open memory stream'));
         $exit = new BuildCommand()->run(new ArrayInput(['--no-source-map' => true, '--no-cache' => true]), $output);
         ob_end_clean();
+
+        if ($failedPath !== null) {
+            rewind($output->getStream());
+            self::assertNotSame(0, $exit);
+            self::assertStringContainsString($failedPath, (string) stream_get_contents($output->getStream()));
+            return;
+        }
 
         if ($exit !== 0) {
             rewind($output->getStream());

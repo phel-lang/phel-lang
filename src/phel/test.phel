@@ -3,6 +3,7 @@
   (:use Phel.Lang.SourceLocationInterface)
   (:use Phel.Shared.Munge)
   (:use Phel.Command.CommandFacade)
+  (:use Phel.Run.Application.Test.JunitOutput)
   (:use Phel.Run.Domain.Test.UnknownReporterException)
   (:use Phel.Lang.Collections.LazySeq.LazySeqConfig)
   (:use Phel.Shared.Printer.Printer)
@@ -85,14 +86,14 @@
 (defn- decorate-event
   "Prepends testing-context information to the event message and injects the current test name."
   [data]
-  (let [ctx  (testing-contexts-str)
-        data (cond
-               (and ctx (:message data)) (assoc data :message (str ctx (:message data)))
-               ctx                       (assoc data :message (s/join " > " *testing-contexts*))
-               :else                     data)]
+  (let [ctx   (testing-contexts-str)
+        event (cond
+                (and ctx (:message data)) (assoc data :message (str ctx (:message data)))
+                ctx                       (assoc data :message (s/join " > " *testing-contexts*))
+                :else                     data)]
     (if *current-test-name*
-      (assoc data :test-name *current-test-name*)
-      data)))
+      (assoc event :test-name *current-test-name*)
+      event)))
 
 (defn- inc-count
   "Increments one counter of the `:counts` map."
@@ -109,13 +110,13 @@
              ;; One rebuild of `:counts` for both counters. Two `update-in`
              ;; calls walked the same nested path twice per assertion, which
              ;; profiling put at a third of the cost of running a test.
-             (let [counts (get s :counts)
-                   s (assoc s :counts (-> counts
-                                          (inc-count :total)
-                                          (inc-count state)))]
+             (let [counts  (get s :counts)
+                   updated (assoc s :counts (-> counts
+                                                (inc-count :total)
+                                                (inc-count state)))]
                (if ok?
-                 s
-                 (update s :failed conj data)))))))
+                 updated
+                 (update updated :failed conj data)))))))
 
 (def ^:dynamic *event-hook*
   {:doc "Observer for every reporter event of a run, called after the configured reporters with the same event map; nil by default. Lets a host observe a run without replacing its reporters: the PHP test runner installs one to attribute coverage per test through the `:begin-test` and `:end-test` events."
@@ -718,11 +719,11 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
 
 (defn- escape-for-string-diff
   "Escapes backslashes, quotes, and control whitespace so every character renders one-or-more visible columns and the caret stays aligned."
-  [s]
+  [text]
   ;; Literal `str_replace`, not `phel.string/replace`: the latter is a
   ;; `preg_replace`, whose replacement string reads `\\` as a single backslash,
   ;; so the first rule would silently stop doubling anything.
-  (let [s (php/str_replace "\\" "\\\\" s)
+  (let [s (php/str_replace "\\" "\\\\" text)
         s (php/str_replace "\n" "\\n" s)
         s (php/str_replace "\t" "\\t" s)
         s (php/str_replace "\r" "\\r" s)]
@@ -1196,7 +1197,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
   (let [xml  (junit-render state)
         path (:output-path state)]
     (if path
-      (php/file_put_contents path xml)
+      (JunitOutput/write path xml)
       (println xml))))
 
 (defn- junit-reporter
@@ -1642,7 +1643,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
   [ns test-name each-wrap {:fn f, :meta m}]
   (try
     (each-wrap f)
-    (catch \Phel\Lang\SkipTestException e
+    (catch Phel.Lang.SkipTestException e
       (report {:type :skipped, :ns ns, :test-name test-name, :reason (.getMessage e)}))
     (catch \Throwable e
       (report {:type :error
@@ -1849,28 +1850,28 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
   (integer seed for the order RNG), `:random-order` (shuffle tests
   per namespace), and `:output-to-stderr` (what the tests print goes to
   stderr, so only the reporters write to stdout)."
-  {:example "(run-tests {} 'my-app\\test)"}
+  {:example "(run-tests {} 'my-app.test)"}
   [options & namespaces]
-  (let [options (assoc options :seed-resolved (resolve-seed options))
-        outer   (outer-run-state)]
+  (let [run-options (assoc options :seed-resolved (resolve-seed options))
+        outer       (outer-run-state)]
     (swap! run-depth inc)
-    (configure-run! options)
+    (configure-run! run-options)
     (reset-run-state!)
     (try
       (cond
-        (:list-only options)
-        (list-tests! options namespaces)
+        (:list-only run-options)
+        (list-tests! run-options namespaces)
 
-        (:output-to-stderr options)
+        (:output-to-stderr run-options)
         (do
           (start-stderr-capture!)
           (try
-            (execute-run! options namespaces)
+            (execute-run! run-options namespaces)
             (finally
               (stop-stderr-capture!))))
 
         :else
-        (execute-run! options namespaces))
+        (execute-run! run-options namespaces))
       (finally
         (swap! run-depth dec)
         (restore-outer-run-state! outer)))))

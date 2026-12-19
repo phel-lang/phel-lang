@@ -31,6 +31,7 @@ final class PharPackagingTest extends TestCase
             copy(dirname(__DIR__, 4) . '/build/' . $file, $this->root . '/build/' . $file);
         }
 
+        file_put_contents($this->root . '/composer.json', '{"autoload":{"exclude-from-classmap":["/local/"]}}');
         file_put_contents($this->root . '/composer.lock', '{}');
         file_put_contents($this->root . '/runtime.txt', 'tracked original');
         file_put_contents($this->root . '/src/phel/core.phel', '');
@@ -40,6 +41,7 @@ final class PharPackagingTest extends TestCase
         file_put_contents($this->root . '/stubs/composer', <<<'BASH'
             #!/usr/bin/env bash
             mkdir -p vendor
+            cp composer.json vendor/build-config.txt
             printf '<?php' > vendor/autoload.php
             if [[ "$1" == install ]]; then
                 printf '%s' "${COMPOSER_ROOT_VERSION-unset}" > vendor/root-version.txt
@@ -48,7 +50,7 @@ final class PharPackagingTest extends TestCase
             BASH);
         chmod($this->root . '/stubs/composer', 0755);
         $this->command(['git', 'init', '--quiet']);
-        $this->command(['git', 'add', 'build', 'bin', 'src', 'composer.lock', 'runtime.txt']);
+        $this->command(['git', 'add', 'build', 'bin', 'src', 'composer.json', 'composer.lock', 'runtime.txt']);
         $this->command(['git', '-c', 'user.name=Packaging test', '-c', 'user.email=packaging@example.test', 'commit', '--quiet', '-m', 'fixture']);
     }
 
@@ -172,6 +174,20 @@ final class PharPackagingTest extends TestCase
 
         $phar = new Phar($this->root . '/build/out/phel.phar');
         self::assertSame(trim($commit->stdout), (string) $phar['runtime.txt']->getMTime());
+    }
+
+    public function test_composer_exclusions_apply_only_in_the_build_directory(): void
+    {
+        $original = file_get_contents($this->root . '/composer.json');
+        $this->build();
+
+        $phar = new Phar($this->root . '/build/out/phel.phar');
+        $config = json_decode($phar['vendor/build-config.txt']->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        $excluded = $config['autoload']['exclude-from-classmap'];
+        self::assertContains('/local/', $excluded);
+        self::assertContains('/vendor/gacela-project/gacela/src/StaticAnalysis/', $excluded);
+        self::assertContains('/vendor/gacela-project/gacela/src/Console/Infrastructure/Command/DebugConfigCommand.php', $excluded);
+        self::assertSame($original, file_get_contents($this->root . '/composer.json'));
     }
 
     public function test_release_build_pins_the_composer_root_version(): void

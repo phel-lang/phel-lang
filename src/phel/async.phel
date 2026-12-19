@@ -36,4 +36,4 @@
   (delay (/ 1 1000)) ; ratio collapses to a float"
    :see-also ["async" "await" "future" "future-cancel"]}
   [seconds]
-  (php/amp\delay (float seconds)))
+  (php/amp.delay (float seconds)))

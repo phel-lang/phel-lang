@@ -53,7 +53,7 @@ Strings and regular expressions:
 
 - **BREAKING**: `phel.string/join` prints booleans as `true` and `false`. To keep PHP’s `1` and empty string, convert booleans with `php/strval` before joining. (#4186)
 - **BREAKING**: `phel.string/split` and `split-lines` drop trailing empty strings. Pass a negative limit to `split` to keep them, as in `(phel.string/split s #"\r?\n" -1)`. An empty pattern adds no leading empty string. (#3963)
-- **BREAKING**: Regex literals, `#regex` and patterns wrapped by `re-pattern` match Unicode code points and reject invalid UTF-8. Use a delimited pattern without `u`, such as `"/./"`, to match bytes. (#4136)
+- **BREAKING**: Regex literals, `#regex` and patterns wrapped by `re-pattern` match Unicode code points and reject invalid UTF-8. Use a delimited pattern without `u`, such as `"/./"`, to match bytes. Long patterns ending in a lone backslash report the error even without native `mbstring`. (#4136 #4213)
 - **BREAKING**: `replace` and `replace-first` treat replacements literally for plain string matches. Regex matches support `${name}` and throw `OutOfBoundsException` for missing groups. Use `re-quote-replacement` for literal `$` and `\`, or `php/str_replace` to match a regex-shaped string literally. (#4011 #4044 #4026)
 
 Metadata and watches:
@@ -120,6 +120,7 @@ Public PHP API:
 
 Compilation and startup:
 
+- The PHAR precompiles the test reporter and its dependencies to reduce startup time and memory on the first `phel test` run. (#4200)
 - Warm `phel run` and `phel test` skip source directory scans. Projects with files missing an `ns` form start about twice as fast. (#3699 #3629)
 - Keyword dispatch in `case` statements runs about 6.5x faster. Built code filters integers with `even?` in about 9.5% less time. Anonymous functions capture only the locals they use. (#3884 #3885 #4095 #3880)
 - Generated PHP grows linearly with nested calls on unknown receiver types. Twelve calls compile to under 1 KB, down from 336 KB. (#4085)
@@ -170,15 +171,18 @@ HTTP and HTML:
 
 Builds and installation:
 
+- `phel build` reports failed writes and retries changed files once the output is writable. Incremental builds honor `--source-map` and `--no-source-map`. (#4209 #4210)
 - `phel cache:clear` refuses unsafe paths and `file-seq` stops at symlink cycles. (#3532 #3702 #3960)
-- Cache writes survive interruptions and concurrent runs. Same-second edits and macro changes refresh dependent namespaces. Phel reclaims temporary files after processes exit and `phel doctor` warns about a backlog. (#3537 #3564 #3553 #3698 #3700 #3690 #3864 #3883)
-- Built apps find loaded files and bundled sources away from the build machine. PHAR builds exclude untracked files and produce repeatable checksums. The PHAR bundles `symfony/routing` 8.1.12 to fix host matching. Docker images install the tagged release on amd64 and arm64. (#3697 #3528 #3542 #3527 #3549 #3701 #3536 #3882 GHSA-xqw3-x93m-887x)
-- Under `phel.phar`, `phel init` uses the PHAR in its instructions and skips Composer unless you choose a template. The PHAR keeps its bundled standard library when Composer also installs Phel. (#3899)
+- Cache writes survive interruptions and concurrent runs. Replacing a PHAR refreshes cached PHP code even when timestamps match. Same-second edits and macro changes refresh dependent namespaces. Phel reclaims temporary files after processes exit and `phel doctor` warns about a backlog. (#4201 #3537 #3564 #3553 #3698 #3700 #3690 #3864 #3883)
+- Built apps find loaded files and bundled sources away from the build machine. PHAR builds exclude untracked files, omit unpackaged Gacela tools from the Composer classmap and produce repeatable checksums. The PHAR bundles `symfony/routing` 8.1.12 to fix host matching. Docker images install the tagged release on amd64 and arm64. (#4198 #3697 #3528 #3542 #3527 #3549 #3701 #3536 #3882 GHSA-xqw3-x93m-887x)
+- Under `phel.phar`, `phel init` uses the PHAR in its instructions and skips Composer unless you choose a template. PHAR builds include the runtime beside `out/index.php`. The PHAR keeps its bundled standard library when Composer also installs Phel. (#3899 #4195)
+- Built apps and the PHAR respect `withVendorDir`. The PHAR supports named Composer autoloaders. It warns when a Composer startup file loads a project class ahead of its bundled copy. (#4212 #4196 #4197)
+- Linting the standard library with the PHAR produces no namespace separator deprecation notices. Standard library examples use dotted names. (#4221)
 
 Commands and tests:
 
 - `phel balance --fix` refuses a prefix missing its form. `phel run` handles global options and `--`, `eval` rejects blank input and `config` shows environment overrides. `profile` tracks fibers and reports write failures. `phel doc` finds bare names and accepts short namespace names. (#3537 #3689 #3814 #3695 #3525 #3816 #3815 #3910 #3817 #3645 #3656 #3563 #3577 #3931)
-- Test, benchmark and mutation discovery report invalid test namespaces with the file and error. `thrown-with-msg?` accepts regexes and exceptions outside `is` count as errors. Serial and parallel JUnit reports include failure messages and escape invalid XML characters. (#3931 #3813 #3537 #3627 #3642 #3525 #3526 #3696 #3992)
+- Test, benchmark and mutation discovery report invalid test namespaces with the file and error. `thrown-with-msg?` accepts regexes and exceptions outside `is` count as errors. Serial and parallel JUnit reports include failure messages and escape invalid XML characters. Failed JUnit and benchmark baseline writes name the file and exit nonzero. (#4211 #4199 #3931 #3813 #3537 #3627 #3642 #3525 #3526 #3696 #3992)
 - `phel mutate` limits each worker to 3 GB and replaces workers that hit the limit. (#4094)
 - On Windows, `test` and `mutate` discover tests without explicit paths. Builds and editor tools accept mixed separators, and `phel explain` preserves backslashes. Cache cleanup removes directory links without touching their targets. Coverage respects source directories and formatter exclusions match relative paths. (#4078 #4090 #4107 #4114 #4115 #4116 #4117)
 

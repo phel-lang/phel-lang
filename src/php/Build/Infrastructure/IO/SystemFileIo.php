@@ -8,6 +8,7 @@ use Phel\Build\Domain\IO\FileContentsIoInterface;
 use RuntimeException;
 
 use function sprintf;
+use function strlen;
 
 /**
  * @internal
@@ -27,13 +28,15 @@ final class SystemFileIo implements FileContentsIoInterface
 
     public function putContents(string $filename, string $content): void
     {
-        file_put_contents($filename, $content);
+        if (@file_put_contents($filename, $content) !== strlen($content)) {
+            throw new RuntimeException(sprintf('Unable to write file "%s".', $filename));
+        }
     }
 
     public function removeFile(string $filename): void
     {
-        if (file_exists($filename)) {
-            @unlink($filename);
+        if (file_exists($filename) && !@unlink($filename)) {
+            throw new RuntimeException(sprintf('Unable to remove file "%s".', $filename));
         }
     }
 }
