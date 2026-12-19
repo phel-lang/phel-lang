@@ -19,7 +19,7 @@ All notable changes to this project are documented in this file. Releases before
 Installation and builds:
 
 - **BREAKING**: Composer requires PHP 8.6 or later with `filter`, `phar`, `tokenizer` and `zlib`. Enable these extensions and check that your dependencies allow `gacela-project/gacela` `^2.8`. (#3953 #3954 #3565)
-- **BREAKING**: Rebuild after upgrading Phel. Built entry points and exported PHP wrappers reject a runtime version different from the one that built them. Builds warn if the version differs from the lock file. (#3519, ADR 0020)
+- **BREAKING**: Rebuild after upgrading Phel. Built entry points and exported PHP wrappers reject a runtime version different from the one that built them. Builds warn if the version differs from the lock file. Pass Phel bindings into PHP code that relied on their generated names. (#3519 #4110, ADR 0020)
 
 Reader and compiler:
 
@@ -134,13 +134,12 @@ Collections:
 
 Reader and compiler:
 
-- Locals such as `o_1` and `target-1` keep their values when the compiler creates temporary variables. (#4110)
 - Character literals handle Unicode and surrogate pairs. Generated PHP preserves invalid UTF-8 bytes in strings. The reader handles shebangs, spaced prefixes, interior `#`, quasiquoted sets and slashes in regexes. (#3708 #3711 #3664 #3714 #3713 #3801 #3799 #3800 #4042)
 - Numeric literals and constant folding preserve precision beyond native integer bounds. (#3665 #3676 #3706 #3852 #3854 #3853)
 - The reader rejects invalid namespaces, excessive nesting, oversized numbers and placeholders beyond `%255`. EDN rejects code-only forms and malformed symbols. (#3668 #3522 GHSA-7g2f-94mh-xm4c)
 - The compiler reports malformed definitions, duplicate parameters or arities, invalid interface implementations and invalid `binding` targets. Macro expansion stops after 1,000 levels. (#3534 #3803 #3716 #3720 #3667 #3537 #3646 #3647 #3648 #3719)
 - Top-level `do` runs each form before compiling the next, so `(do (defmacro m [] :x) (m))` works. Recompiling identical code repeats its effects. (#4171 #3958)
-- Local bindings retain their values even when PHP names overlap. `_` works as a local, vector destructuring accepts `:as` and local definitions take precedence over `:use` aliases. Explicit `:refer` works for core names and remapped namespaces. (#3534 #3576 #3666 #3721 #3722 #3717 #3654 #3537 #3886 #3885 #3977 #3992)
+- Local bindings retain their values even when PHP names overlap, including names such as `o_1` and `target-1` that resemble compiler temporaries. `_` works as a local, vector destructuring accepts `:as` and local definitions take precedence over `:use` aliases. Explicit `:refer` works for core names and remapped namespaces. (#3534 #3576 #3666 #3721 #3722 #3717 #3654 #3537 #3886 #3885 #3977 #3992 #4110)
 - Nested functions and methods call the intended outer function, including at `-O2`. Parameters keep their own type tags when shadowing locals. A rest parameter’s tag applies to each argument. (#3959 #3983 #4102)
 - Inline methods on types and records can read fields as locals. Field access, `new` and `instance?` work with the declared type. In `deftype`, `set!` writes only fields marked `^:volatile-mutable` or `^:unsynchronized-mutable`. (#3959 #3987)
 - Protocols support marker types, docstrings and `:extend-via-metadata`. `reify` accepts multiple arities and preserves metadata. `defn` and `defmacro` accept trailing attribute maps, `letfn` accepts multiple arities and `defmethod` returns the multimethod. (#3959 #3961)
@@ -173,15 +172,15 @@ Builds and installation:
 
 - `phel build` reports failed writes and retries changed files once the output is writable. Incremental builds honor `--source-map` and `--no-source-map`. (#4209 #4210)
 - `phel cache:clear` refuses unsafe paths and `file-seq` stops at symlink cycles. (#3532 #3702 #3960)
-- Cache writes survive interruptions and concurrent runs. Replacing a PHAR refreshes cached PHP code even when timestamps match. Same-second edits and macro changes refresh dependent namespaces. Phel reclaims temporary files after processes exit and `phel doctor` warns about a backlog. (#4201 #3537 #3564 #3553 #3698 #3700 #3690 #3864 #3883)
-- Built apps find loaded files and bundled sources away from the build machine. PHAR builds exclude untracked files, omit unpackaged Gacela tools from the Composer classmap and produce repeatable checksums. The PHAR bundles `symfony/routing` 8.1.12 to fix host matching. Docker images install the tagged release on amd64 and arm64. (#4198 #3697 #3528 #3542 #3527 #3549 #3701 #3536 #3882 GHSA-xqw3-x93m-887x)
+- Cache writes survive interruptions and concurrent runs. Replacing a PHAR refreshes cached PHP code even when timestamps match. Same-second edits and macro changes refresh dependent namespaces. Upgrading a development compiler refreshes cached reader results. Phel reclaims temporary files after processes exit and `phel doctor` warns about a backlog. (#4201 #3537 #3564 #3553 #3698 #3700 #3690 #3864 #3883 #3758)
+- Built apps find loaded files and bundled sources away from the build machine. PHAR builds exclude untracked files, omit unpackaged Gacela tools from the Composer classmap; official release builds produce matching checksums when rebuilt from the same source with the same build tools. The PHAR bundles `symfony/routing` 8.1.12 to fix host matching. Docker images install the tagged release on amd64 and arm64. (#4198 #3697 #3935 #3528 #3542 #3527 #3549 #3701 #3536 #3882 GHSA-xqw3-x93m-887x)
 - Under `phel.phar`, `phel init` uses the PHAR in its instructions and skips Composer unless you choose a template. PHAR builds include the runtime beside `out/index.php`. The PHAR keeps its bundled standard library when Composer also installs Phel. (#3899 #4195)
 - Built apps and the PHAR respect `withVendorDir`. The PHAR supports named Composer autoloaders. It warns when a Composer startup file loads a project class ahead of its bundled copy. (#4212 #4196 #4197)
 - Linting the standard library with the PHAR produces no namespace separator deprecation notices. Standard library examples use dotted names. (#4221)
 
 Commands and tests:
 
-- `phel balance --fix` refuses a prefix missing its form. `phel run` handles global options and `--`, `eval` rejects blank input and `config` shows environment overrides. `profile` tracks fibers and reports write failures. `phel doc` finds bare names and accepts short namespace names. (#3537 #3689 #3814 #3695 #3525 #3816 #3815 #3910 #3817 #3645 #3656 #3563 #3577 #3931)
+- `phel balance --fix` refuses a prefix missing its form. `phel run` handles global options and `--`, `eval` rejects blank input and `config` shows environment overrides. `profile` tracks fibers and reports write failures. `phel doc` finds bare names and accepts short namespace names. Its links point to the current language and PHP interop guides. (#3537 #3689 #3814 #3695 #3525 #3816 #3815 #3910 #3817 #3645 #3656 #3563 #3577 #3931 #3560)
 - Test, benchmark and mutation discovery report invalid test namespaces with the file and error. `thrown-with-msg?` accepts regexes and exceptions outside `is` count as errors. Serial and parallel JUnit reports include failure messages and escape invalid XML characters. Failed JUnit and benchmark baseline writes name the file and exit nonzero. (#4211 #4199 #3931 #3813 #3537 #3627 #3642 #3525 #3526 #3696 #3992)
 - `phel mutate` limits each worker to 3 GB and replaces workers that hit the limit. (#4094)
 - On Windows, `test` and `mutate` discover tests without explicit paths. Builds and editor tools accept mixed separators, and `phel explain` preserves backslashes. Cache cleanup removes directory links without touching their targets. Coverage respects source directories and formatter exclusions match relative paths. (#4078 #4090 #4107 #4114 #4115 #4116 #4117)
