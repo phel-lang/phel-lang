@@ -39,7 +39,7 @@ final class CallEmitterTest extends TestCase
         $output = ob_get_clean();
 
         self::assertIsString($output);
-        self::assertMatchesRegularExpression('/^(\$reference_assignment_\d+) = \(\$left =& \$right\);\s*return \1;$/', $output);
+        self::assertMatchesRegularExpression('/^(\$__phel_reference_assignment_\d+) = \(\$left =& \$right\);\s*return \1;$/', $output);
     }
 
     public function test_reference_assignment_return_preserves_aliases_and_evaluates_operands_once(): void

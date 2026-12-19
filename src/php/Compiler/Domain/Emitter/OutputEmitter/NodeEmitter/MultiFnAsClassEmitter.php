@@ -7,6 +7,7 @@ namespace Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitter;
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\FnNode;
 use Phel\Compiler\Domain\Analyzer\Ast\MultiFnNode;
+use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitterInterface;
 use Phel\Compiler\Domain\Emitter\OutputEmitterInterface;
 use Phel\Lang\AbstractFn;
@@ -75,7 +76,7 @@ final readonly class MultiFnAsClassEmitter implements NodeEmitterInterface
 
         foreach ($fnNodes as $fnNode) {
             foreach ($fnNode->getUses() as $use) {
-                $name = $use->getName();
+                $name = NodeEnvironment::localKey($use);
                 $byName[$name] ??= $use;
             }
         }

@@ -3,5 +3,5 @@
 (let [PHPChildT RecursiveArrayIterator]
   PHPChildT)
 --PHP--
-$PHPChildT_1 = \RecursiveArrayIterator::class;
-$PHPChildT_1;
+$__phel_local_1 = \RecursiveArrayIterator::class;
+$__phel_local_1;

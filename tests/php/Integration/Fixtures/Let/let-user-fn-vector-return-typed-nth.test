@@ -31,9 +31,9 @@
 
     public function __invoke() {
       static $__phel_call_0;
-      /** @var \Phel\Lang\Collections\Vector\PersistentVectorInterface $a_1 */
-      $a_1 = ($__phel_call_0 ??= \Phel::getDefinition("user", "mkvec"))->__invoke();
-      return ($a_1->get(0));
+      /** @var \Phel\Lang\Collections\Vector\PersistentVectorInterface $__phel_local_1 */
+      $__phel_local_1 = ($__phel_call_0 ??= \Phel::getDefinition("user", "mkvec"))->__invoke();
+      return ($__phel_local_1->get(0));
     }
   },
   static fn() => \Phel::locationMeta(

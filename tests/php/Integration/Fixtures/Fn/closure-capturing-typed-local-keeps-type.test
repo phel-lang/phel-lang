@@ -2,8 +2,8 @@
 (let [v [1 2]]
   (fn [] (count v)))
 --PHP--
-/** @var \Phel\Lang\Collections\Vector\PersistentVectorInterface $v_1 */
-$v_1 = \Phel::vector([1, 2]);
-(function() use($v_1): int {
-  return ($v_1->count());
+/** @var \Phel\Lang\Collections\Vector\PersistentVectorInterface $__phel_local_1 */
+$__phel_local_1 = \Phel::vector([1, 2]);
+(function() use($__phel_local_1): int {
+  return ($__phel_local_1->count());
 });

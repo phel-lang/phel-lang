@@ -105,9 +105,14 @@ final class NodeEnvironment implements NodeEnvironmentInterface
         return $this->locals;
     }
 
-    public function findLocal(string $name): ?Symbol
+    public static function localKey(Symbol $symbol): string
     {
-        return $this->localsByName[$name] ?? null;
+        return ($symbol->isGenerated() ? "\0" : '') . $symbol->getName();
+    }
+
+    public function findLocal(Symbol $symbol): ?Symbol
+    {
+        return $this->localsByName[self::localKey($symbol)] ?? null;
     }
 
     public function hasLocal(Symbol $x): bool
@@ -121,13 +126,13 @@ final class NodeEnvironment implements NodeEnvironmentInterface
             return false;
         }
 
-        return isset($this->localsByName[$x->getName()]);
+        return isset($this->localsByName[self::localKey($x)]);
     }
 
     public function getShadowed(Symbol $local): ?Symbol
     {
         if ($this->isShadowed($local)) {
-            return $this->shadowed[$local->getName()];
+            return $this->shadowed[self::localKey($local)];
         }
 
         return null;
@@ -135,7 +140,7 @@ final class NodeEnvironment implements NodeEnvironmentInterface
 
     public function isShadowed(Symbol $local): bool
     {
-        return array_key_exists($local->getName(), $this->shadowed);
+        return array_key_exists(self::localKey($local), $this->shadowed);
     }
 
     public function findLocalByShadowedName(string $shadowedName): ?Symbol
@@ -182,7 +187,7 @@ final class NodeEnvironment implements NodeEnvironmentInterface
         $allLocalSymbols = [];
 
         foreach ([...$this->locals, ...$locals] as $local) {
-            $name = $local->getName();
+            $name = self::localKey($local);
             if (isset($positions[$name])) {
                 $allLocalSymbols[$positions[$name]] = $local;
                 continue;
@@ -213,7 +218,7 @@ final class NodeEnvironment implements NodeEnvironmentInterface
     public function withShadowedLocal(Symbol $local, Symbol $shadow): NodeEnvironmentInterface
     {
         $result = clone $this;
-        $result->shadowed = array_merge($this->shadowed, [$local->getName() => $shadow]);
+        $result->shadowed = array_merge($this->shadowed, [self::localKey($local) => $shadow]);
         $result->shadowedReverse = $this->indexShadowedReverse($result->shadowed);
 
         return $result;
@@ -222,7 +227,7 @@ final class NodeEnvironment implements NodeEnvironmentInterface
     public function withLocalAndShadow(Symbol $local, Symbol $shadow): NodeEnvironmentInterface
     {
         $result = clone $this;
-        $name = $local->getName();
+        $name = self::localKey($local);
 
         // As `withMergedLocals`: a rebinding keeps the name's position and
         // holds the new symbol. `let` merges its bindings first, so the usual
@@ -276,7 +281,7 @@ final class NodeEnvironment implements NodeEnvironmentInterface
     {
         $result = clone $this;
         foreach ($locals as $local) {
-            unset($result->shadowed[$local->getName()]);
+            unset($result->shadowed[self::localKey($local)]);
         }
 
         $result->shadowedReverse = $this->indexShadowedReverse($result->shadowed);
@@ -459,7 +464,7 @@ final class NodeEnvironment implements NodeEnvironmentInterface
     {
         $index = [];
         foreach ($locals as $local) {
-            $name = $local->getName();
+            $name = self::localKey($local);
             $index[$name] ??= $local;
         }
 

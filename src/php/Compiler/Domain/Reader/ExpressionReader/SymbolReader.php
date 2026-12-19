@@ -46,7 +46,7 @@ final class SymbolReader
                 return Symbol::createGenerated($fnArgs[1]->getName());
             }
 
-            $sym = Symbol::gen('__short_fn_1_');
+            $sym = Symbol::gen('__phel_short_fn_1_');
             $fnArgs[1] = $sym;
             return $sym;
         }
@@ -56,7 +56,7 @@ final class SymbolReader
                 return Symbol::createGenerated($fnArgs[0]->getName());
             }
 
-            $sym = Symbol::gen('__short_fn_rest_');
+            $sym = Symbol::gen('__phel_short_fn_rest_');
             $fnArgs[0] = $sym;
             return $sym;
         }
@@ -67,7 +67,7 @@ final class SymbolReader
                 return Symbol::createGenerated($fnArgs[$number]->getName());
             }
 
-            $sym = Symbol::gen('__short_fn_' . $number . '_');
+            $sym = Symbol::gen('__phel_short_fn_' . $number . '_');
             $fnArgs[$number] = $sym;
             return $sym;
         }

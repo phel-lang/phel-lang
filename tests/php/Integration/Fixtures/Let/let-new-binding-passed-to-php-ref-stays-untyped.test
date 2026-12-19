@@ -5,7 +5,7 @@
     (.count o)))
 --PHP--
 (function() {
-  $o_1 = (new \ArrayObject());
-  preg_match("/x/", "x", $o_1);
-  return (is_string($o_1) ? $o_1::count() : $o_1->count());
+  $__phel_local_1 = (new \ArrayObject());
+  preg_match("/x/", "x", $__phel_local_1);
+  return (is_string($__phel_local_1) ? $__phel_local_1::count() : $__phel_local_1->count());
 });

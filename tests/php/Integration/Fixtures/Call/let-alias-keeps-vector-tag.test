@@ -2,7 +2,7 @@
 (fn [^"\Phel\Lang\Collections\Vector\PersistentVectorInterface" v] (let [w v] [(nth w 0) (count w) (first w)]))
 --PHP--
 (function(\Phel\Lang\Collections\Vector\PersistentVectorInterface $v): \Phel\Lang\Collections\Vector\PersistentVectorInterface {
-  /** @var \Phel\Lang\Collections\Vector\PersistentVectorInterface $w_1 */
-  $w_1 = $v;
-  return \Phel::vector([($w_1->get(0)), ($w_1->count()), ($w_1->first())]);
+  /** @var \Phel\Lang\Collections\Vector\PersistentVectorInterface $__phel_local_1 */
+  $__phel_local_1 = $v;
+  return \Phel::vector([($__phel_local_1->get(0)), ($__phel_local_1->count()), ($__phel_local_1->first())]);
 });

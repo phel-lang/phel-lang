@@ -366,7 +366,7 @@ final class UpdateLiteralFnLoweringTest extends AbstractCompilerRuntimeTestCase
     {
         $php = $this->compileInBuildMode('(fn [m] (let [update (fn [m k f] m)] (update m :k (fn [v] v))))');
 
-        self::assertStringContainsString('($update_', $php);
+        self::assertStringContainsString('($__phel_local_', $php);
         self::assertStringNotContainsString('"assoc"', $php);
     }
 

@@ -5,7 +5,7 @@ new class() implements \Phel\Lang\MetaInterface {
   private ?\Phel\Lang\Collections\Map\PersistentMapInterface $__phelMeta = null;
 
   public function greet() {
-    $this_1 = $this;
+    $__phel_local_1 = $this;
     return "hello";
   }
 

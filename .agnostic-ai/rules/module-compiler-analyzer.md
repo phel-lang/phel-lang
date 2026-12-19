@@ -36,7 +36,7 @@ Bare `__FILE__` / `__DIR__` become `Ast/SourcePathNode`, not string literals. Ke
 
 ## Local binding names
 
-`TypeAnalyzer/SpecialForm/LocalBindingName` keeps parameters and local shadows in `let`/`loop`, `foreach` and `catch` apart from emitter scratch prefixes (`__truthy`, `__or`, `__phel`). Rebinding keeps parameter metadata.
+`TypeAnalyzer/SpecialForm/LocalBindingName` reserves `__phel_` for compiler variables, including local shadows. The environment indexes generated symbols separately from user symbols with the same spelling. Rebinding keeps parameter metadata.
 
 `TrySymbol` gives a catch binding an inferred `object` type only after body analysis, and only when `LocalVarReferences::mayBeMutated()` proves it read-only. Argument or reference escapes, unknown callees or nodes, collection metadata and PHP caller-scope writers keep runtime dispatch. The walk includes nested fns; source symbol metadata stays untouched.
 

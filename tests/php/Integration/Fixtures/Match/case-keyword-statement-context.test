@@ -4,12 +4,12 @@
 --PHP--
 (function($x) {
   static $__phel_const_0, $__phel_const_1;
-  $__phel_1_2 = $x;
-  if (($__phel_1_2 === ($__phel_const_0 ??= \Phel\Lang\Keyword::create("a")) || ($__phel_1_2 instanceof \Phel\Lang\EqualsInterface && $__phel_1_2->equals(($__phel_const_0 ??= \Phel\Lang\Keyword::create("a")))))) {
+  $__phel_local_2 = $x;
+  if (($__phel_local_2 === ($__phel_const_0 ??= \Phel\Lang\Keyword::create("a")) || ($__phel_local_2 instanceof \Phel\Lang\EqualsInterface && $__phel_local_2->equals(($__phel_const_0 ??= \Phel\Lang\Keyword::create("a")))))) {
 
   } else {
-    $__phel_3_4 = $__phel_1_2;
-    if (($__phel_3_4 === ($__phel_const_1 ??= \Phel\Lang\Keyword::create("b")) || ($__phel_3_4 instanceof \Phel\Lang\EqualsInterface && $__phel_3_4->equals(($__phel_const_1 ??= \Phel\Lang\Keyword::create("b")))))) {
+    $__phel_local_4 = $__phel_local_2;
+    if (($__phel_local_4 === ($__phel_const_1 ??= \Phel\Lang\Keyword::create("b")) || ($__phel_local_4 instanceof \Phel\Lang\EqualsInterface && $__phel_local_4->equals(($__phel_const_1 ??= \Phel\Lang\Keyword::create("b")))))) {
 
     } else {
 

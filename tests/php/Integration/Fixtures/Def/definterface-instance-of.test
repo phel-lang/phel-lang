@@ -64,8 +64,8 @@ interface IPlayer {
     public function __invoke($p, $me, $you) {
       if ((is_object($p)) && (is_a($p, "interface_instance\\IPlayer"))) {
         return (function() use($p,$me,$you) {
-          $target_5 = $p;
-          return is_string($target_5) ? $target_5::update_strategy($me, $you) : $target_5->update_strategy($me, $you);
+          $__phel_target_5 = $p;
+          return is_string($__phel_target_5) ? $__phel_target_5::update_strategy($me, $you) : $__phel_target_5->update_strategy($me, $you);
         })();
       } else {
         throw (new \InvalidArgumentException("Value doesn't implement interface IPlayer"));

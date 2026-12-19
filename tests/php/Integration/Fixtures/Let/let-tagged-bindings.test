@@ -6,14 +6,14 @@
       ^\Phel\Lang\Collections\Vector\PersistentVectorInterface v [1 2 3]]
   [x y z s v])
 --PHP--
-/** @var int $x_1 */
-$x_1 = 1;
-/** @var float $y_2 */
-$y_2 = 2.5;
-/** @var bool $z_3 */
-$z_3 = true;
-/** @var string $s_4 */
-$s_4 = "hi";
-/** @var \Phel\Lang\Collections\Vector\PersistentVectorInterface $v_5 */
-$v_5 = \Phel::vector([1, 2, 3]);
-\Phel::vector([$x_1, $y_2, $z_3, $s_4, $v_5]);
+/** @var int $__phel_local_1 */
+$__phel_local_1 = 1;
+/** @var float $__phel_local_2 */
+$__phel_local_2 = 2.5;
+/** @var bool $__phel_local_3 */
+$__phel_local_3 = true;
+/** @var string $__phel_local_4 */
+$__phel_local_4 = "hi";
+/** @var \Phel\Lang\Collections\Vector\PersistentVectorInterface $__phel_local_5 */
+$__phel_local_5 = \Phel::vector([1, 2, 3]);
+\Phel::vector([$__phel_local_1, $__phel_local_2, $__phel_local_3, $__phel_local_4, $__phel_local_5]);

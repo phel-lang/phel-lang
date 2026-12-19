@@ -5,12 +5,12 @@
       d (reduce + 100 [])]
   [a b c d])
 --PHP--
-/** @var int $a_1 */
-$a_1 = 10;
-/** @var int $b_2 */
-$b_2 = 24;
-/** @var int $c_3 */
-$c_3 = 9;
-/** @var int $d_4 */
-$d_4 = 100;
-\Phel::vector([$a_1, $b_2, $c_3, $d_4]);
+/** @var int $__phel_local_1 */
+$__phel_local_1 = 10;
+/** @var int $__phel_local_2 */
+$__phel_local_2 = 24;
+/** @var int $__phel_local_3 */
+$__phel_local_3 = 9;
+/** @var int $__phel_local_4 */
+$__phel_local_4 = 100;
+\Phel::vector([$__phel_local_1, $__phel_local_2, $__phel_local_3, $__phel_local_4]);

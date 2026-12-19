@@ -2,10 +2,10 @@
 (fn [] (let [a 1 a (do (php/print "") 2)] a))
 --PHP--
 (function(): int {
-  /** @var int $a_2 */
-  $a_2 = (function() {
+  /** @var int $__phel_local_2 */
+  $__phel_local_2 = (function() {
     print("");
     return 2;
   })();
-  return $a_2;
+  return $__phel_local_2;
 });

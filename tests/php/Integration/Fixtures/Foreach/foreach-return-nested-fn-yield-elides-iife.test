@@ -4,11 +4,11 @@
     ((fn [y] (php/yield y)) x)))
 --PHP--
 (function($coll) {
-  foreach (\Phel\Lang\Seq::toIterable($coll) as $__phel_1_2) {
-    $x_3 = $__phel_1_2;
+  foreach (\Phel\Lang\Seq::toIterable($coll) as $__phel_local_2) {
+    $__phel_local_3 = $__phel_local_2;
     ((function($y) {
       yield $y;
-    }))($x_3);
+    }))($__phel_local_3);
   }
   return null;
 });

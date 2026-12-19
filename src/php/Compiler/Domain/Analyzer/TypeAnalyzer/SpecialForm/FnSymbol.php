@@ -11,6 +11,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\FnNode;
 use Phel\Compiler\Domain\Analyzer\Ast\MultiFnNode;
 use Phel\Compiler\Domain\Analyzer\Ast\RecurFrame;
 use Phel\Compiler\Domain\Analyzer\Ast\Reference\LocalVarReferences;
+use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\TailCallRewriter;
@@ -196,10 +197,14 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
         // shadows the self-reference in the body — there is no way to reach
         // the outer fn from within its own body. Drop the self-binding so we
         // don't emit a colliding `use (&$name)` / `$name = $this;`.
-        $effectiveName = $this->resolveEffectiveName($name, $fnSymbolTuple->params());
+        $effectiveName = $this->resolveEffectiveName($name, $fnSymbolTuple->bindingParams());
+
+        $selfBinding = $effectiveName instanceof Symbol && LocalBindingName::isReserved($effectiveName)
+            ? Symbol::gen('__phel_self_')->copyLocationFrom($effectiveName)
+            : $effectiveName;
 
         $declaredReturnType = $this->extractReturnType($paramVector);
-        $body = $this->analyzeBody($fnSymbolTuple, $recurFrame, $env, $declaredReturnType === 'void', $effectiveName);
+        $body = $this->analyzeBody($fnSymbolTuple, $recurFrame, $env, $declaredReturnType === 'void', $effectiveName, $selfBinding);
         if ($declaredReturnType !== null) {
             $tailType = TagCompatibility::tailLiteralType($body);
             // A `void` call answers nil, so a nil tail (an empty body included)
@@ -280,7 +285,7 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
             $fnSymbolTuple->isVariadic(),
             $recurFrame->isActive(),
             $list->getStartLocation(),
-            $effectiveName,
+            $selfBinding,
             $returnType,
             $paramVector,
         );
@@ -381,7 +386,7 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
         }
 
         foreach ($params as $param) {
-            if ($param->getName() === $name->getName()) {
+            if (NodeEnvironment::localKey($param) === NodeEnvironment::localKey($name)) {
                 return null;
             }
         }
@@ -418,7 +423,8 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
         RecurFrame $recurFrame,
         NodeEnvironmentInterface $env,
         bool $isVoid,
-        ?Symbol $name = null,
+        ?Symbol $name,
+        ?Symbol $selfBinding,
     ): AbstractNode {
         $listBody = $fnSymbolTuple->parentListBody();
 
@@ -430,6 +436,7 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
         );
 
         $locals = [];
+        $generated = $fnSymbolTuple->generatedParams();
         $params = $fnSymbolTuple->params();
         $restIndex = $fnSymbolTuple->isVariadic() ? count($params) - 1 : null;
         foreach ($params as $i => $param) {
@@ -440,7 +447,10 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
                 $param = $param->withMeta($param->getMeta()?->remove(Keyword::create('tag')));
             }
 
-            $locals[] = $param;
+            $locals[] = $generated[$i] ?? $param;
+            if (isset($generated[$i])) {
+                $params[$i] = $param;
+            }
         }
 
         if ($name instanceof Symbol) {
@@ -451,6 +461,14 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
         }
 
         $withLocals = $env->withMergedLocals($locals);
+        foreach ($generated as $i => $original) {
+            $withLocals = $withLocals->withShadowedLocal($original, $params[$i]);
+        }
+
+        if ($name instanceof Symbol && $selfBinding instanceof Symbol && $name !== $selfBinding) {
+            $withLocals = $withLocals->withShadowedLocal($name, $selfBinding);
+        }
+
         $bodyEnv = ($isVoid ? $withLocals->withStatementContext() : $withLocals->withReturnContext())
             ->withAddedRecurFrame($recurFrame)
             // The deferral applies only to this fn's own return type; nested
@@ -499,7 +517,7 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
         AbstractNode $body,
         ?Symbol $name = null,
     ): array {
-        $excluded = $fnSymbolTuple->params();
+        $excluded = $fnSymbolTuple->bindingParams();
         if ($name instanceof Symbol) {
             // The fn's own name is introduced into the body's local scope but
             // must never be captured as a `use (...)` for the compiled closure:
@@ -507,7 +525,11 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
             $excluded = [$name, ...$excluded];
         }
 
-        $candidates = array_values(array_diff($env->getLocals(), $excluded));
+        $excludedKeys = array_flip(array_map(NodeEnvironment::localKey(...), $excluded));
+        $candidates = array_values(array_filter(
+            $env->getLocals(),
+            static fn(Symbol $local): bool => !isset($excludedKeys[NodeEnvironment::localKey($local)]),
+        ));
 
         // A captured value lives as long as the closure, so capture only the
         // locals the body names. A body with a node the scanner cannot read

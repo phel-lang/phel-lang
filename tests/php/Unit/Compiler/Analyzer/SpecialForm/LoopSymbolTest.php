@@ -123,7 +123,7 @@ final class LoopSymbolTest extends TestCase
                     new BindingNode(
                         $env->withDisallowRecurFrame(),
                         $this->intTagged('a'),
-                        $this->withIntTag(Symbol::createGenerated('a_1')),
+                        $this->withIntTag(Symbol::createGenerated('__phel_local_1')),
                         new LiteralNode(
                             $env->withExpressionContext()->withDisallowRecurFrame()->withDisallowRecurFrame()->withBoundToBinding('a'),
                             1,
@@ -131,14 +131,14 @@ final class LoopSymbolTest extends TestCase
                     ),
                 ],
                 new DoNode(
-                    $env->withAddedRecurFrame(new RecurFrame([Symbol::create('a')], [Symbol::createGenerated('a_1')]))
+                    $env->withAddedRecurFrame(new RecurFrame([Symbol::create('a')], [Symbol::createGenerated('__phel_local_1')]))
                         ->withLocals([Symbol::create('a')])
-                        ->withShadowedLocal(Symbol::create('a'), Symbol::createGenerated('a_1')),
+                        ->withShadowedLocal(Symbol::create('a'), Symbol::createGenerated('__phel_local_1')),
                     [],
                     new LiteralNode(
-                        $env->withAddedRecurFrame(new RecurFrame([Symbol::create('a')], [Symbol::createGenerated('a_1')]))
+                        $env->withAddedRecurFrame(new RecurFrame([Symbol::create('a')], [Symbol::createGenerated('__phel_local_1')]))
                             ->withLocals([Symbol::create('a')])
-                            ->withShadowedLocal(Symbol::create('a'), Symbol::createGenerated('a_1')),
+                            ->withShadowedLocal(Symbol::create('a'), Symbol::createGenerated('__phel_local_1')),
                         null,
                     ),
                 ),

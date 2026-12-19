@@ -7,8 +7,8 @@ enum Level: int {
   case high = 10;
 
   public function doubled() {
-    $this_1 = $this;
-    return (2 * ($this_1->value));
+    $__phel_local_1 = $this;
+    return (2 * ($__phel_local_1->value));
   }
 }
 }

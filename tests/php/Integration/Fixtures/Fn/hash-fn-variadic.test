@@ -1,7 +1,7 @@
 --PHEL--
 #(php/+ %1 %&)
 --PHP--
-(function($__short_fn_1_1, ...$__short_fn_rest_2) {
-  $__short_fn_rest_2 = \Phel::vector($__short_fn_rest_2);
-  return ($__short_fn_1_1 + $__short_fn_rest_2);
+(function($__phel_short_fn_1_1, ...$__phel_short_fn_rest_2) {
+  $__phel_short_fn_rest_2 = \Phel::vector($__phel_short_fn_rest_2);
+  return ($__phel_short_fn_1_1 + $__phel_short_fn_rest_2);
 });

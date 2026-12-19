@@ -2,6 +2,6 @@
 (fn [left right] (php/=& left right))
 --PHP--
 (function($left, $right) {
-  $reference_assignment_1 = ($left =& $right);
-  return $reference_assignment_1;
+  $__phel_reference_assignment_1 = ($left =& $right);
+  return $__phel_reference_assignment_1;
 });

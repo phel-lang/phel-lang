@@ -1,8 +1,8 @@
 --PHEL--
 (.count (.-user (new \SimpleXMLElement "<root><user id='1'/></root>")))
 --PHP--
-$target_1 = (function() {
-  $target_2 = (new \SimpleXMLElement("<root><user id='1'/></root>"));
-  return $target_2->user;
+$__phel_target_1 = (function() {
+  $__phel_target_2 = (new \SimpleXMLElement("<root><user id='1'/></root>"));
+  return $__phel_target_2->user;
 })();
-$target_1->count();
+$__phel_target_1->count();

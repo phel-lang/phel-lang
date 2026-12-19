@@ -94,7 +94,7 @@ final class PhpNewEmitter implements NodeEmitterInterface
      */
     private function emitDynamicNew(PhpNewNode $node, AbstractNode $classExpr): void
     {
-        $targetSym = Symbol::gen('target_');
+        $targetSym = Symbol::gen('__phel_target_');
         $targetVar = '$' . $targetSym->getName();
 
         new ContextualWrapEmitter($this->outputEmitter)->emit(

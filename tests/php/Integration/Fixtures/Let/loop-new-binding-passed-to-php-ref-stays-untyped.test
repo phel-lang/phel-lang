@@ -7,17 +7,17 @@
 --PHP--
 (function() {
   static $__phel_call_0, $__phel_call_1;
-  $o_1 = (new \ArrayObject());
-  $i_2 = 0;
+  $__phel_local_1 = (new \ArrayObject());
+  $__phel_local_2 = 0;
   while (true) {
-    if (((\is_scalar($i_2) ? ($i_2 < 1) : ($__phel_call_0 ??= \Phel::fnSlot("phel.core", "<"))->invokeArity2($i_2, 1)))) {
-      preg_match("/x/", "x", $o_1);
-      $o_1 = $o_1;
-      $i_2 = (\is_int($i_2) && $i_2 !== \PHP_INT_MAX ? ($i_2 + 1) : ($__phel_call_1 ??= \Phel::getDefinition("phel.core", "inc"))->__invoke($i_2));
+    if (((\is_scalar($__phel_local_2) ? ($__phel_local_2 < 1) : ($__phel_call_0 ??= \Phel::fnSlot("phel.core", "<"))->invokeArity2($__phel_local_2, 1)))) {
+      preg_match("/x/", "x", $__phel_local_1);
+      $__phel_local_1 = $__phel_local_1;
+      $__phel_local_2 = (\is_int($__phel_local_2) && $__phel_local_2 !== \PHP_INT_MAX ? ($__phel_local_2 + 1) : ($__phel_call_1 ??= \Phel::getDefinition("phel.core", "inc"))->__invoke($__phel_local_2));
       continue;
 
     } else {
-      return (is_string($o_1) ? $o_1::count() : $o_1->count());
+      return (is_string($__phel_local_1) ? $__phel_local_1::count() : $__phel_local_1->count());
     }
     break;
   }

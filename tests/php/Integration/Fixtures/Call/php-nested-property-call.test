@@ -1,11 +1,11 @@
 --PHEL--
 (.-name (.-data (.-user (new \SimpleXMLElement "<root><user id='1'><data><name>John</name></data></user></root>"))))
 --PHP--
-$target_1 = (function() {
-  $target_2 = (function() {
-    $target_3 = (new \SimpleXMLElement("<root><user id='1'><data><name>John</name></data></user></root>"));
-    return $target_3->user;
+$__phel_target_1 = (function() {
+  $__phel_target_2 = (function() {
+    $__phel_target_3 = (new \SimpleXMLElement("<root><user id='1'><data><name>John</name></data></user></root>"));
+    return $__phel_target_3->user;
   })();
-  return $target_2->data;
+  return $__phel_target_2->data;
 })();
-$target_1->name;
+$__phel_target_1->name;

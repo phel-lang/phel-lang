@@ -143,7 +143,7 @@ final class NodeEnvironmentTest extends TestCase
 
         self::assertSame(['a', 'b'], array_map(static fn(Symbol $local): string => $local->getName(), $env->getLocals()));
         self::assertSame($inner, $env->getLocals()[1]);
-        self::assertSame($inner, $env->findLocal('b'));
+        self::assertSame($inner, $env->findLocal(Symbol::create('b')));
     }
 
     public function test_with_local_and_shadow_holds_the_innermost_binding_of_a_name(): void
@@ -157,7 +157,7 @@ final class NodeEnvironmentTest extends TestCase
 
         self::assertCount(2, $env->getLocals());
         self::assertSame($inner, $env->getLocals()[1]);
-        self::assertSame($inner, $env->findLocal('b'));
+        self::assertSame($inner, $env->findLocal(Symbol::create('b')));
     }
 
     public function test_with_context_returns_same_instance_when_unchanged(): void

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm\ReadModel;
 
 use Phel;
+use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Analyzer\Environment\UnderscoreLocal;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm\LocalBindingName;
@@ -40,6 +41,9 @@ final class FnSymbolTuple
 
     /** @var list<Symbol> */
     private array $params = [];
+
+    /** @var array<int, Symbol> */
+    private array $generatedParams = [];
 
     /** @var list<mixed> */
     private array $lets = [];
@@ -92,6 +96,24 @@ final class FnSymbolTuple
     public function lets(): array
     {
         return $this->lets;
+    }
+
+    /**
+     * @return array<int, Symbol>
+     */
+    public function generatedParams(): array
+    {
+        return $this->generatedParams;
+    }
+
+    /**
+     * @return list<Symbol>
+     */
+    public function bindingParams(): array
+    {
+        return $this->generatedParams === []
+            ? $this->params
+            : array_values(array_replace($this->params, $this->generatedParams));
     }
 
     public function isVariadic(): bool
@@ -157,7 +179,7 @@ final class FnSymbolTuple
     {
         $lastIndex = [];
         foreach ($this->params as $i => $param) {
-            $lastIndex[$param->getName()] = $i;
+            $lastIndex[NodeEnvironment::localKey($param)] = $i;
         }
 
         if (count($lastIndex) === count($this->params)) {
@@ -166,7 +188,7 @@ final class FnSymbolTuple
 
         $params = [];
         foreach ($this->params as $i => $param) {
-            $params[] = $lastIndex[$param->getName()] === $i
+            $params[] = $lastIndex[NodeEnvironment::localKey($param)] === $i
                 ? $param
                 : Symbol::gen()->copyLocationFrom($param);
         }
@@ -184,6 +206,12 @@ final class FnSymbolTuple
             if (isset($taken[$phpName]) || in_array($phpName, self::SUPERGLOBALS, true) || LocalBindingName::isReserved($param, $phpName)) {
                 $fresh = Symbol::gen()->copyLocationFrom($param)->withMeta($param->getMeta());
                 $this->params[$i] = $fresh;
+                if ($param->isGenerated()) {
+                    // A let would copy a by-reference argument.
+                    $this->generatedParams[$i] = $param;
+                    continue;
+                }
+
                 if ($i === $restIndex) {
                     // A rest tag types each argument, not the collected rest.
                     $this->lets[] = $param->withMeta($param->getMeta()?->remove(Keyword::create('tag')));

@@ -208,7 +208,7 @@ final class CallSiteCacheTest extends TestCase
         $output = $this->compileSnippet('(fn [f] (try (f) (catch \\Exception e (.getMessage e))))');
 
         self::assertStringNotContainsString('is_string', $output);
-        self::assertMatchesRegularExpression('/\$e_\d+->getMessage\(\)/', $output);
+        self::assertMatchesRegularExpression('/\$__phel_local_\d+->getMessage\(\)/', $output);
     }
 
     public function test_a_caught_exception_stays_known_inside_a_stable_function_argument(): void
@@ -216,7 +216,7 @@ final class CallSiteCacheTest extends TestCase
         $output = $this->compileSnippet('(fn [f] (try (f) (catch \\Exception e (println (.getMessage e)))))');
 
         self::assertStringNotContainsString('is_string', $output);
-        self::assertMatchesRegularExpression('/\$e_\d+->getMessage\(\)/', $output);
+        self::assertMatchesRegularExpression('/\$__phel_local_\d+->getMessage\(\)/', $output);
     }
 
     #[DataProvider('mutableCatchBodies')]
@@ -239,8 +239,8 @@ final class CallSiteCacheTest extends TestCase
         yield 'reference in a captured closure' => ['((fn [] (php/sscanf "DateTimeImmutable" "%s" (php/ref e)) (.getLastErrors e)))'];
         yield 'Phel function with a reference parameter' => ['(replace-caught e) (.getLastErrors e)'];
         yield 'direct PHP assignment' => ['(php/= e "DateTimeImmutable") (.getLastErrors e)'];
-        yield 'PHP eval' => ['(php/eval "$e_1 = \'DateTimeImmutable\';") (.getLastErrors e)'];
-        yield 'PHP extract' => ['(php/extract (php-associative-array "e_1" "DateTimeImmutable")) (.getLastErrors e)'];
+        yield 'PHP eval' => ['(php/eval "$__phel_local_1 = \'DateTimeImmutable\';") (.getLastErrors e)'];
+        yield 'PHP extract' => ['(php/extract (php-associative-array "__phel_local_1" "DateTimeImmutable")) (.getLastErrors e)'];
         yield 'vector metadata' => ['(let [v ^{:touch (php/= e "DateTimeImmutable")} []] (php/count v)) (.getLastErrors e)'];
         yield 'set metadata' => ['(let [v ^{:touch (php/= e "DateTimeImmutable")} #{}] (php/count v)) (.getLastErrors e)'];
         yield 'map metadata' => ['(let [v ^{:touch (php/= e "DateTimeImmutable")} {}] (php/count v)) (.getLastErrors e)'];

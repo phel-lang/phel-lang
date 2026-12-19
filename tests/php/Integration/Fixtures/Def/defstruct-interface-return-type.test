@@ -16,7 +16,7 @@ final class box extends \Phel\Lang\Collections\Struct\AbstractPersistentStruct i
 
   public function jsonSerialize(): mixed {
     $n = $this->n;
-    $this_1 = $this;
+    $__phel_local_1 = $this;
     return $n;
   }
 }

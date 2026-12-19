@@ -3,11 +3,11 @@
 (fn [x] (let [a x] (if a (not a) a)))
 --PHP--
 (function($x) {
-  $a_1 = $x;
-  return ($a_1 !== null && $a_1 !== false ? $a_1 : $a_1);
+  $__phel_local_1 = $x;
+  return ($__phel_local_1 !== null && $__phel_local_1 !== false ? $__phel_local_1 : $__phel_local_1);
 
 });(function($x) {
-  $a_2 = $x;
-  return ($a_2 !== null && $a_2 !== false ? ($a_2 === null || $a_2 === false) : $a_2);
+  $__phel_local_2 = $x;
+  return ($__phel_local_2 !== null && $__phel_local_2 !== false ? ($__phel_local_2 === null || $__phel_local_2 === false) : $__phel_local_2);
 
 });

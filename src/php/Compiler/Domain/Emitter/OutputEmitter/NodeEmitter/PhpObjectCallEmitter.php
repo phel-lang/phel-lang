@@ -116,7 +116,7 @@ final readonly class PhpObjectCallEmitter implements NodeEmitterInterface
      */
     private function emitComputedTarget(PhpObjectCallNode $node): void
     {
-        $targetSym = Symbol::gen('target_');
+        $targetSym = Symbol::gen('__phel_target_');
 
         new ContextualWrapEmitter($this->outputEmitter)->emit(
             $node,
@@ -144,7 +144,7 @@ final readonly class PhpObjectCallEmitter implements NodeEmitterInterface
             new ByRefLocalCollector()->collect($node),
         );
 
-        $targetSym = Symbol::gen('target_');
+        $targetSym = Symbol::gen('__phel_target_');
         $this->emitTempAssignment($node, $targetSym);
 
         $this->outputEmitter->emitStr('return ', $node->getStartSourceLocation());

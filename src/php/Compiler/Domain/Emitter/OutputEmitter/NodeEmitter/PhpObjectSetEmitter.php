@@ -56,7 +56,7 @@ final readonly class PhpObjectSetEmitter implements NodeEmitterInterface
         //
         // The shared kernel wraps this in an IIFE only in expression context;
         // in return context it elides the closure and emits plain statements.
-        $targetSym = $this->needsTemp($node) ? Symbol::gen('target_') : null;
+        $targetSym = $this->needsTemp($node) ? Symbol::gen('__phel_target_') : null;
 
         new ContextualWrapEmitter($this->outputEmitter)->emit(
             $node,

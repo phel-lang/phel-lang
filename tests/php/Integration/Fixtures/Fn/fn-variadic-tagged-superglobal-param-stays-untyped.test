@@ -5,6 +5,6 @@
 (function(string ...$__phel_1): int {
   $__phel_1 = \Phel::vector($__phel_1);
   static $__phel_call_0;
-  $_GET_2 = $__phel_1;
-  return ($__phel_call_0 ??= \Phel::getDefinition("phel.core", "count"))->__invoke($_GET_2);
+  $__phel_local_2 = $__phel_1;
+  return ($__phel_call_0 ??= \Phel::getDefinition("phel.core", "count"))->__invoke($__phel_local_2);
 });

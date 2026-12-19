@@ -46,6 +46,7 @@ Opt-in (`CompilerConfig::isIntermediateCacheEnabled()`), wired only into `create
 
 ## Key constraints
 
+- Keep generated PHP locals under the reserved `__phel_` prefix. A macro can introduce a parameter after the compiler has already named an outer binding.
 - `Application/Analyzer::analyzeMacro` owns the 1,000-level expansion limit and the original call location; per-form `InvokeSymbol` instances must share that analyzer. Depth and private-access state unwind in `finally`, also on failure.
 - The emitter handles every node type; a missing case throws, never skips.
 - Register special forms centrally in `AnalyzePersistentList`; no ad hoc handling in the analyzer loop.

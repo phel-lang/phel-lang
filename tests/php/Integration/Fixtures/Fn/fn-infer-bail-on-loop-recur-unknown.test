@@ -4,12 +4,12 @@
     (if (php/<= acc 1) acc (recur stop))))
 --PHP--
 (function(int $n, $stop) {
-  $acc_1 = $n;
+  $__phel_local_1 = $n;
   while (true) {
-    if ((($acc_1 <= 1))) {
-      return $acc_1;
+    if ((($__phel_local_1 <= 1))) {
+      return $__phel_local_1;
     } else {
-      $acc_1 = $stop;
+      $__phel_local_1 = $stop;
       continue;
 
     }

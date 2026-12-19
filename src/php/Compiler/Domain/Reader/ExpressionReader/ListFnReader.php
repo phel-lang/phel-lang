@@ -73,7 +73,7 @@ final readonly class ListFnReader
             if (isset($fnArgs[$i])) {
                 $params[] = Symbol::createGenerated($fnArgs[$i]->getName());
             } else {
-                $params[] = Symbol::gen('__short_fn_undefined_');
+                $params[] = Symbol::gen('__phel_short_fn_undefined_');
             }
         }
 

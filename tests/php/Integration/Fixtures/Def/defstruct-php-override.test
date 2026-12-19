@@ -16,7 +16,7 @@ final class Foo extends \Phel\Lang\Collections\Struct\AbstractPersistentStruct i
 
   #[\Override]
   public function __toString(): string {
-    $this_1 = $this;
+    $__phel_local_1 = $this;
     return "foo";
   }
 }

@@ -1,5 +1,5 @@
 --PHEL--
 (let [o (new \ArrayObject)] (.setFlags o :& :flags 1))
 --PHP--
-$o_1 = (new \ArrayObject());
-(is_string($o_1) ? $o_1::setFlags(flags: 1) : $o_1->setFlags(flags: 1));
+$__phel_local_1 = (new \ArrayObject());
+(is_string($__phel_local_1) ? $__phel_local_1::setFlags(flags: 1) : $__phel_local_1->setFlags(flags: 1));

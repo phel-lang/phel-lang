@@ -186,7 +186,7 @@ final class TrySymbolTest extends TestCase
         $catchNode = $actual->getCatches()[0];
         self::assertInstanceOf(CatchNode::class, $catchNode);
         self::assertInstanceOf(PhpClassNameNode::class, $catchNode->getType());
-        self::assertMatchesRegularExpression('/^e_\d+$/', $catchNode->getName()->getName());
+        self::assertMatchesRegularExpression('/^__phel_local_\d+$/', $catchNode->getName()->getName());
         self::assertInstanceOf(DoNode::class, $catchNode->getBody());
 
         $finallyNode = $actual->getFinally();
@@ -241,9 +241,9 @@ final class TrySymbolTest extends TestCase
         self::assertInstanceOf(TryNode::class, $actual);
         self::assertCount(3, $actual->getCatches());
 
-        self::assertMatchesRegularExpression('/^e_\d+$/', $actual->getCatches()[0]->getName()->getName());
-        self::assertMatchesRegularExpression('/^e2_\d+$/', $actual->getCatches()[1]->getName()->getName());
-        self::assertMatchesRegularExpression('/^e3_\d+$/', $actual->getCatches()[2]->getName()->getName());
+        self::assertMatchesRegularExpression('/^__phel_local_\d+$/', $actual->getCatches()[0]->getName()->getName());
+        self::assertMatchesRegularExpression('/^__phel_local_\d+$/', $actual->getCatches()[1]->getName()->getName());
+        self::assertMatchesRegularExpression('/^__phel_local_\d+$/', $actual->getCatches()[2]->getName()->getName());
     }
 
     public function test_analyze_try_with_only_catch_no_body(): void

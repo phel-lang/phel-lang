@@ -44,8 +44,8 @@ final readonly class ReduceCallEmitter implements SpecializedCallEmitterInterfac
 
         $loc = $node->getStartSourceLocation();
 
-        $fnSym = Symbol::gen('reduce_fn_');
-        $accSym = Symbol::gen('reduce_acc_');
+        $fnSym = Symbol::gen('__phel_reduce_fn_');
+        $accSym = Symbol::gen('__phel_reduce_acc_');
 
         // `CallEmitter` has already emitted the context prefix, so the lowering
         // has to produce an expression: the loop lives in an IIFE. That is one
@@ -83,8 +83,8 @@ final readonly class ReduceCallEmitter implements SpecializedCallEmitterInterfac
      */
     private function emitLoop(AbstractNode $coll, Symbol $fnSym, Symbol $accSym, ?SourceLocation $loc): void
     {
-        $itemSym = Symbol::gen('reduce_item_');
-        $stepSym = Symbol::gen('reduce_step_');
+        $itemSym = Symbol::gen('__phel_reduce_item_');
+        $stepSym = Symbol::gen('__phel_reduce_step_');
 
         $this->outputEmitter->emitStr('foreach (', $loc);
         $this->outputEmitter->emitNode($coll);

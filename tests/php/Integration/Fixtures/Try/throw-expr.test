@@ -8,10 +8,10 @@
     public const BOUND_TO = "user\\x";
 
     public function __invoke() {
-      $e_1 = (function() {
+      $__phel_local_1 = (function() {
         throw (new \Exception());
       })();
-      return $e_1;
+      return $__phel_local_1;
     }
   },
   static fn() => \Phel::locationMeta(
