@@ -34,8 +34,11 @@ final class PhelProjectDirectory
 
     private const string GITIGNORE_CONTENT = "# Created automatically by Phel.\n*\n";
 
-    /** @var array<string, string> state directory by project root, for a root that gets no `.phel/` */
+    /** @var array<string, string> state directory by project root, for a root whose state is not in it */
     private static array $elsewhere = [];
+
+    /** @var array<string, true> project roots where a cache alone creates no `.phel/` */
+    private static array $clean = [];
 
     /**
      * Best-effort: creates the resolved state directory if missing and seeds
@@ -159,15 +162,26 @@ final class PhelProjectDirectory
      */
     public static function keepElsewhere(string $projectRoot, string $dir): void
     {
-        self::$elsewhere[rtrim($projectRoot, '/\\')] = $dir;
+        self::$elsewhere[self::spelling($projectRoot)] = $dir;
+        self::leaveClean($projectRoot);
+    }
+
+    /**
+     * For a command such as `--version` or `list`, which has nothing to keep.
+     *
+     * @internal
+     */
+    public static function leaveClean(string $projectRoot): void
+    {
+        self::$clean[self::spelling($projectRoot)] = true;
     }
 
     /**
      * @internal
      */
-    public static function isKeptElsewhere(string $projectRoot): bool
+    public static function staysClean(string $projectRoot): bool
     {
-        return isset(self::$elsewhere[rtrim($projectRoot, '/\\')]);
+        return isset(self::$clean[self::spelling($projectRoot)]);
     }
 
     /**
@@ -199,14 +213,22 @@ final class PhelProjectDirectory
 
     private static function resolveBase(string $projectRoot, string $configuredDir): string
     {
-        $root = rtrim($projectRoot, '/\\');
+        $elsewhere = self::$elsewhere === [] ? null : self::$elsewhere[self::spelling($projectRoot)] ?? null;
         $candidate = self::dirOverride()
-            ?? ($configuredDir !== '' ? $configuredDir : self::$elsewhere[$root] ?? self::DIRECTORY_NAME);
+            ?? ($configuredDir !== '' ? $configuredDir : $elsewhere ?? self::DIRECTORY_NAME);
 
         if (self::isAbsolutePath($candidate)) {
             return rtrim($candidate, '/\\');
         }
 
-        return $root . DIRECTORY_SEPARATOR . $candidate;
+        return rtrim($projectRoot, '/\\') . DIRECTORY_SEPARATOR . $candidate;
+    }
+
+    /**
+     * One spelling per directory: `/a/b`, `/a/b/` and `/a/b/.` are the same.
+     */
+    private static function spelling(string $projectRoot): string
+    {
+        return realpath($projectRoot) ?: rtrim($projectRoot, '/\\');
     }
 }

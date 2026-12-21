@@ -113,9 +113,9 @@ class Phel
             $configure = self::configFn(self::readAppModulePaths($configPath));
             Gacela::bootstrap($projectRootDir, static function (GacelaConfig $config) use ($configure, $projectRootDir): void {
                 $configure($config);
-                // Gacela caches below the project root only, where a directory
-                // that keeps no `.phel/` must not get one.
-                if (PhelProjectDirectory::isKeptElsewhere($projectRootDir)) {
+                // Gacela caches below the project root only, and its files
+                // alone are no reason for a `.phel/` there.
+                if (PhelProjectDirectory::staysClean($projectRootDir) && (getenv('GACELA_CACHE_DIR') ?: '') === '') {
                     $config->setFileCache(false);
                 }
             });

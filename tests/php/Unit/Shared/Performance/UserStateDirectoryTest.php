@@ -11,16 +11,19 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use function bin2hex;
+use function chmod;
 use function clearstatcache;
 use function dirname;
 use function filemtime;
 use function fileperms;
 use function getenv;
+use function hash;
 use function md5;
 use function mkdir;
 use function putenv;
 use function random_bytes;
 use function realpath;
+use function symlink;
 use function sys_get_temp_dir;
 use function time;
 use function touch;
@@ -89,8 +92,15 @@ final class UserStateDirectoryTest extends TestCase
         $dir = $this->resolve('eval', '1');
 
         self::assertSame($dir, $this->resolve(__FILE__));
+        self::assertSame($dir, $this->resolve('doc', 'map'));
         self::assertSame($dir, $this->resolve('cache:clear'));
         self::assertNotSame($dir, UserStateDirectory::forInvocation(['phel', 'eval', '1'], $this->root . '/other'));
+    }
+
+    public function test_clearing_what_was_never_kept_creates_nothing(): void
+    {
+        self::assertNull($this->resolve('cache:clear'));
+        self::assertDirectoryDoesNotExist(dirname((string) $this->resolve('eval', '1')) . '/' . hash('xxh128', $this->root));
     }
 
     public function test_a_new_directory_removes_the_ones_nobody_used_for_a_month(): void
@@ -116,6 +126,25 @@ final class UserStateDirectoryTest extends TestCase
         self::assertFileExists($foreign . '/cache/compiled/tool.php');
     }
 
+    public function test_removing_never_follows_a_link(): void
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('Links need a privilege on Windows.');
+        }
+
+        putenv('XDG_CACHE_HOME=' . $this->root . '/xdg');
+        $target = $this->root . '/documents';
+        mkdir($target);
+        touch($target . '/letter.txt');
+        touch($target, time() - 31 * 86_400);
+        mkdir($this->root . '/xdg/phel', 0o700, true);
+        symlink($target, $this->root . '/xdg/phel/' . md5('link'));
+
+        $this->resolve('eval', '1');
+
+        self::assertFileExists($target . '/letter.txt');
+    }
+
     public function test_using_a_state_directory_keeps_it(): void
     {
         $dir = $this->resolve('eval', '1');
@@ -134,7 +163,23 @@ final class UserStateDirectoryTest extends TestCase
             self::markTestSkipped('Every directory belongs to this user.');
         }
 
-        putenv('XDG_CACHE_HOME=/usr/phel-test-does-not-exist');
+        // Everybody can write to /tmp, so only the check of the owner stops this.
+        $cacheHome = '/tmp/phel-not-ours-' . bin2hex(random_bytes(6));
+        putenv('XDG_CACHE_HOME=' . $cacheHome);
+
+        self::assertNull($this->resolve('eval', '1'));
+        self::assertDirectoryDoesNotExist($cacheHome);
+    }
+
+    public function test_a_cache_directory_others_can_write_to_is_not_used(): void
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('Windows has no such mode.');
+        }
+
+        putenv('XDG_CACHE_HOME=' . $this->root . '/xdg');
+        mkdir($this->root . '/xdg/phel', 0o700, true);
+        chmod($this->root . '/xdg/phel', 0o777);
 
         self::assertNull($this->resolve('eval', '1'));
     }

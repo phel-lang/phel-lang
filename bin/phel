@@ -315,6 +315,12 @@ function prepareMcpServer(): bool
     maybeReexecWithOpcacheFileCache($appRootDir);
     pruneOpcacheFileCache($appRootDir);
 
+    // A command that compiles has created its state directory by now. One that
+    // does not (`--version`, `list`) leaves the directory as it is.
+    if (!is_dir($appRootDir.'/'.PhelProjectDirectory::DIRECTORY_NAME)) {
+        PhelProjectDirectory::leaveClean($appRootDir);
+    }
+
     // Phel classes are available either via the PHAR autoloader (in PHAR mode)
     // or the host Composer autoloader (source mode).
     try {

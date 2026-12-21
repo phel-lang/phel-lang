@@ -22,8 +22,8 @@ Part of the Shared module (`.agnostic-ai/rules/module-shared.md`). Pure or read-
 ## Launching (`Performance/`)
 
 - `ScriptPath::matches()` tells `phel <file>` from `phel <command>`: an existing file with a dot or slash, which no command name has. `ArgvInputSanitizer` (Console) and `UserStateDirectory` share it.
-- `UserStateDirectory::forInvocation()` serves `phel eval`, a script started by path and `cache:clear` outside a project. It names one directory per working directory in the user's cache, not one for all: the caches are keyed by namespace, and two directories can each hold a `tool.phel`. It removes those unused for 30 days, and returns null when the cache directory belongs to another user.
-- `bin/phel` passes that directory to `PhelProjectDirectory::keepElsewhere()`, not to `PHEL_DIR`: the variable would reach every process a script starts and move the state of the projects they work in. `Phel::bootstrap()` then turns off Gacela's file cache, which only works below the project root and saves no measurable time there.
+- `UserStateDirectory::forInvocation()` serves `phel eval`, `phel doc`, a script started by path and `cache:clear` outside a project. It names one directory per working directory in the user's cache, not one for all: the caches are keyed by namespace, and two directories can each hold a `tool.phel`. It removes those unused for 30 days (never through a link), and returns null when the cache directory belongs to another user or others can write to it.
+- `bin/phel` passes that directory to `PhelProjectDirectory::keepElsewhere()`, not to `PHEL_DIR`: the variable would reach every process a script starts and move the state of the projects they work in. `Phel::bootstrap()` then turns off Gacela's file cache, which only works below the project root and saves no measurable time there. `bin/phel` asks for the same (`leaveClean()`) when a command that compiles nothing finds no `.phel/`, so `phel --version` leaves none.
 
 ## Workers (`Process/`)
 

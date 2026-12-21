@@ -8,16 +8,19 @@ use Phel\Shared\CurrentUser;
 use Phel\Shared\PhelProjectDirectory;
 use Phel\Shared\ProjectRootResolver;
 
+use function array_find;
 use function array_slice;
 use function basename;
 use function dirname;
 use function filemtime;
 use function fileowner;
+use function fileperms;
 use function getenv;
 use function glob;
 use function hash;
 use function in_array;
 use function is_dir;
+use function is_link;
 use function is_string;
 use function is_writable;
 use function mkdir;
@@ -32,8 +35,9 @@ use const GLOB_ONLYDIR;
 use const PHP_OS_FAMILY;
 
 /**
- * Where `phel eval` and a script started by its path keep their state outside
- * a project. Both work in any directory, where a `.phel/` would be litter.
+ * Where `phel eval`, `phel doc` and a script started by its path keep their
+ * state outside a project. They work in any directory, where a `.phel/` would
+ * be litter.
  *
  * Every directory gets a state directory of its own, as it would with a
  * `.phel/`: caches are keyed by namespace, and two directories can each hold a
@@ -45,8 +49,9 @@ final class UserStateDirectory
 {
     private const string DIRECTORY_NAME = 'phel';
 
-    /** `cache:clear` is here to clear what the other two keep. */
-    private const array COMMANDS = ['eval', 'e', 'cache:clear'];
+    private const array COMMANDS = ['eval', 'e', 'doc'];
+
+    private const string CLEAR_COMMAND = 'cache:clear';
 
     private const int UNUSED_AFTER_SECONDS = 30 * 86_400;
 
@@ -57,8 +62,9 @@ final class UserStateDirectory
      */
     public static function forInvocation(array $argv, string $projectRoot): ?string
     {
+        $command = self::command($argv);
         if (PhelProjectDirectory::dirOverride() !== null
-            || !self::runsAnywhere($argv)
+            || !in_array($command, [...self::COMMANDS, self::CLEAR_COMMAND], true) && !ScriptPath::matches($command)
             || ProjectRootResolver::isProjectRoot($projectRoot)
             || is_dir(PhelProjectDirectory::path($projectRoot))
         ) {
@@ -78,6 +84,10 @@ final class UserStateDirectory
             return $dir;
         }
 
+        if ($command === self::CLEAR_COMMAND) {
+            return null;
+        }
+
         self::removeUnused($base);
 
         return @mkdir($dir, 0o700) || is_dir($dir) ? $dir : null;
@@ -86,21 +96,16 @@ final class UserStateDirectory
     /**
      * @param list<string> $argv
      */
-    private static function runsAnywhere(array $argv): bool
+    private static function command(array $argv): string
     {
-        foreach (array_slice($argv, 1) as $argument) {
-            if (!str_starts_with($argument, '-')) {
-                return in_array($argument, self::COMMANDS, true) || ScriptPath::matches($argument);
-            }
-        }
-
-        return false;
+        return array_find(array_slice($argv, 1), static fn(string $argument): bool => !str_starts_with($argument, '-')) ?? '';
     }
 
     /**
-     * Null unless it belongs to this user, since Phel runs the PHP it keeps
-     * there. Under `sudo` with the caller's HOME it does not, and in a HOME
-     * that many share, such as `/tmp`, somebody else can create it first.
+     * Null unless it belongs to this user and nobody else can write to it,
+     * since Phel runs the PHP it keeps there. Under `sudo` with the caller's
+     * HOME it does not, and in a HOME that many share, such as `/tmp`,
+     * somebody else can create it first.
      */
     private static function baseDirectory(): ?string
     {
@@ -123,13 +128,16 @@ final class UserStateDirectory
             return null;
         }
 
-        return is_writable($base) ? $base : null;
+        $isOpenToOthers = CurrentUser::hasPosixOwners() && ((int) @fileperms($base) & 0o022) !== 0;
+
+        return is_writable($base) && !$isOpenToOthers ? $base : null;
     }
 
     private static function removeUnused(string $base): void
     {
         foreach (glob($base . '/*', GLOB_ONLYDIR) ?: [] as $dir) {
             if (preg_match('/^[0-9a-f]{32}$/', basename($dir)) === 1
+                && !is_link($dir)
                 && (int) @filemtime($dir) < time() - self::UNUSED_AFTER_SECONDS
             ) {
                 new OpcacheFileCachePruner(new OpcacheFileCache($dir))->clearContents();

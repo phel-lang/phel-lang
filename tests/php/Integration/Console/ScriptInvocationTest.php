@@ -15,9 +15,11 @@ use function array_values;
 use function bin2hex;
 use function chmod;
 use function dirname;
+use function escapeshellarg;
 use function file_put_contents;
 use function getenv;
 use function glob;
+use function implode;
 use function mkdir;
 use function random_bytes;
 use function realpath;
@@ -122,15 +124,37 @@ final class ScriptInvocationTest extends TestCase
     }
 
     /**
+     * A `.phel/` one of them left would keep the state of `phel eval` here.
+     */
+    public function test_a_command_with_nothing_to_keep_leaves_nothing(): void
+    {
+        foreach ([['--version'], ['list'], ['explain', 'PHEL001'], ['doc', 'map']] as $arguments) {
+            $result = $this->phel(...$arguments);
+
+            self::assertSame(0, $result->exitCode, implode(' ', $arguments) . ': ' . $result->stderr . $result->stdout);
+            self::assertSame(['tool.phel'], $this->filesInWork(), implode(' ', $arguments));
+        }
+    }
+
+    /**
      * What a script starts can work in a project, which has its own `.phel/`.
      */
     public function test_a_script_does_not_pass_its_state_directory_on(): void
     {
-        file_put_contents($this->work . '/env.phel', "(ns env)\n(println (if (php/getenv \"PHEL_DIR\") \"set\" \"unset\"))\n");
+        $project = $this->root . '/project';
+        mkdir($project);
+        file_put_contents($project . '/phel-config.php', "<?php\nreturn new \\Phel\\Config\\PhelConfig();\n");
+        file_put_contents($this->work . '/tool.phel', "(ns tool)\n(php/chdir (first *argv*))\n(php/passthru (second *argv*))\n");
 
-        $result = $this->phel('./env.phel');
+        $result = $this->phel(
+            './tool.phel',
+            $project,
+            escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__, 4) . '/bin/phel') . ' eval 42',
+        );
 
-        self::assertSame("unset\n", $result->stdout, $result->stderr);
+        self::assertSame("42\n", $result->stdout, $result->stderr);
+        self::assertDirectoryExists($project . '/.phel/cache');
+        self::assertSame(['tool.phel'], $this->filesInWork());
     }
 
     private function phel(string ...$arguments): Subprocess
