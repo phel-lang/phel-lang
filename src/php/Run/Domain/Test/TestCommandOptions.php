@@ -158,6 +158,29 @@ final readonly class TestCommandOptions
             || ($this->hasReporter('junit-xml') && $this->junitOutput === null);
     }
 
+    /**
+     * Whether no option picks single tests of a namespace. `--ns` leaves out
+     * whole namespaces, so it does not count.
+     */
+    public function runsEveryTest(): bool
+    {
+        return $this->filter === null
+            && $this->filters === []
+            && $this->includes === []
+            && $this->excludes === []
+            && $this->onlyTests === [];
+    }
+
+    public function failsFast(): bool
+    {
+        return $this->failFast;
+    }
+
+    public function repeatsTests(): bool
+    {
+        return $this->repeat > 1;
+    }
+
     public function asPhelHashMap(): string
     {
         $printer = Printer::readable();

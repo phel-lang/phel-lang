@@ -4,12 +4,24 @@ declare(strict_types=1);
 
 namespace PhelTest\Integration\Run\Command\Test\TestCommandParallel;
 
+use Phel;
 use Phel\Config\PhelConfig;
+use Phel\Run\Application\Test\FrameKey;
+use Phel\Run\Application\Test\LoadOrderResolver;
+use Phel\Run\RunFacade;
+use Phel\Shared\NamespaceInformation;
+use Phel\Shared\Process\WorkerFrame;
 use PhelTest\Support\Subprocess;
 use PHPUnit\Framework\TestCase;
 
+use function array_find;
 use function dirname;
 use function extension_loaded;
+use function fopen;
+use function fwrite;
+use function rewind;
+
+use const PHP_BINARY;
 
 final class ParallelTestRunnerTest extends TestCase
 {
@@ -63,6 +75,41 @@ final class ParallelTestRunnerTest extends TestCase
         self::assertMatchesRegularExpression('/Failed:\s*0/', $stdout);
         self::assertMatchesRegularExpression('/Error:\s*0/', $stdout);
         self::assertMatchesRegularExpression('/Ran \d+ namespace\(s\) across 2 worker\(s\)/', $stdout);
+    }
+
+    /**
+     * The parent starts the `--timeout` clock of a new worker at `ready`.
+     */
+    public function test_a_worker_says_once_that_the_library_is_loaded(): void
+    {
+        $project = $this->projectRoot();
+        Phel::bootstrap($project);
+        $namespaces = new RunFacade()->getDependenciesFromPaths([$project . '/tests/phel/walk.phel']);
+        $target = array_find($namespaces, static fn(NamespaceInformation $info): bool => $info->getNamespace() === 'phel-test.walk');
+        self::assertNotNull($target);
+        $request = WorkerFrame::encode([
+            FrameKey::INDEX => 0,
+            FrameKey::NS => $target->getNamespace(),
+            FrameKey::FILE => $target->getFile(),
+            FrameKey::OPTIONS => '{:reporters []}',
+            FrameKey::LOAD_ORDER => new LoadOrderResolver($namespaces)->loadOrderFor($target),
+        ]);
+
+        $worker = Subprocess::run([PHP_BINARY, $project . '/bin/phel', '_test-worker'], $project, stdin: $request . $request);
+
+        $answers = [];
+        $frames = fopen('php://memory', 'r+');
+        fwrite($frames, $worker->stdout);
+        rewind($frames);
+        while (($frame = WorkerFrame::readBlocking($frames)) !== null) {
+            $answers[] = [$frame[FrameKey::TYPE], $frame[FrameKey::OK] ?? null];
+        }
+
+        self::assertSame(
+            [[FrameKey::TYPE_READY, null], [FrameKey::TYPE_RESULT, true], [FrameKey::TYPE_RESULT, true]],
+            $answers,
+            $worker->stdout . $worker->stderr,
+        );
     }
 
     /**

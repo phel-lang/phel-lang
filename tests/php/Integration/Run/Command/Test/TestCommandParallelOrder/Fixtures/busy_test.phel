@@ -1,0 +1,9 @@
+(ns fixture.busy-test
+  (:require phel.test :refer [deftest is]))
+
+;; Keeps the second worker busy, so the counter runs in the worker that ran the
+;; dependent. The first run places files by size: this one has to be larger than
+;; `counter_test.phel` and smaller than `dependent_test.phel`.
+(deftest test-keep-the-other-worker-busy
+  (php/usleep 1500000)
+  (is true))
