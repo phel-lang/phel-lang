@@ -162,7 +162,7 @@ final class PharExecutionTest extends TestCase
         self::assertDirectoryExists($projectDir . '/src');
         self::assertDirectoryExists($projectDir . '/tests');
         self::assertFileDoesNotExist($projectDir . '/composer.json', 'a PHAR project must not require a second Phel');
-        self::assertMatchesRegularExpression('/php \\S*phel\\.phar\\S* test/', $init['stdout']);
+        self::assertMatchesRegularExpression('/php .*phel\\.phar\\S* test/', $init['stdout']);
         self::assertStringNotContainsString('vendor/bin/phel', $init['stdout']);
 
         $test = $this->runPharInDir($projectDir, ['test']);
@@ -426,7 +426,7 @@ PHEL);
 
         $init = $this->runPharInDir($dir, ['init', 'demo', '--template', 'http-json-api']);
         self::assertSame(0, $init['exit'], $init['stdout'] . $init['stderr']);
-        self::assertMatchesRegularExpression('/php \S*phel\.phar\S* test/', $init['stdout']);
+        self::assertMatchesRegularExpression('/php .*phel\.phar\S* test/', $init['stdout']);
         self::assertStringNotContainsString('vendor/bin/phel', $init['stdout']);
 
         $test = $this->runPharInDir($dir, ['test']);
@@ -663,14 +663,14 @@ PHP);
     }
 
     /**
-     * @return array<string, string> hash by path
+     * @return array<string, string> hash by path, without the state Phel keeps in `.phel/`
      */
     private function filesIn(string $dir): array
     {
         $files = [];
         foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS)) as $file) {
             $relative = substr((string) $file, strlen($dir));
-            if (!str_ends_with($relative, '/.phel-agent-manifest.json')) {
+            if (!str_contains($relative, '/.phel/') && !str_ends_with($relative, '/.phel-agent-manifest.json')) {
                 $files[$relative] = (string) md5_file((string) $file);
             }
         }

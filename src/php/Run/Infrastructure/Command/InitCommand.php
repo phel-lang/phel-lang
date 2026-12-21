@@ -244,6 +244,7 @@ HELP)
 
         if (!$dryRun) {
             $this->printNextSteps($output, $launcher->command($cwd), $launcher->isPhar(), $mainFilename, $noTests);
+            $this->printCompletionTip($output, $launcher, $cwd);
         }
 
         return Command::SUCCESS;
@@ -427,6 +428,7 @@ HELP)
         if (!$dryRun) {
             $launcher = $this->launcher();
             $this->printTemplateNextSteps($output, $template, $launcher->command($cwd), $launcher->isPhar());
+            $this->printCompletionTip($output, $launcher, $cwd);
         }
 
         return Command::SUCCESS;
@@ -453,6 +455,13 @@ HELP)
         return $this->launcher ?? PhelLauncher::fromPharPath(Phar::running(false), (string) getenv('PATH'));
     }
 
+    private function printCompletionTip(OutputInterface $output, PhelLauncher $launcher, string $cwd): void
+    {
+        if ($launcher->hasShellCompletion($cwd)) {
+            ShellCompletionTip::writeTo($output);
+        }
+    }
+
     private function printTemplateNextSteps(OutputInterface $output, string $template, string $phel, bool $fromPhar): void
     {
         $output->writeln('');
@@ -470,11 +479,6 @@ HELP)
             $output->writeln('  1. Install dependencies: <comment>composer install</comment>');
             $output->writeln(sprintf('  2. Run the tests:        <comment>%s test</comment>', $phel));
             $output->writeln('  3. See the README for how to run the app.');
-        }
-
-        // The completion scripts complete a binary named `phel` on PATH only.
-        if (!$fromPhar || $phel === 'phel') {
-            ShellCompletionTip::writeTo($output);
         }
     }
 
@@ -509,11 +513,6 @@ HELP)
             $output->writeln('');
             $output->writeln('Add a library with <comment>composer require <vendor/package></comment>.');
             $output->writeln('phel.phar reads its Phel sources and PHP classes from vendor/.');
-        }
-
-        // The completion scripts complete a binary named `phel` on PATH only.
-        if (!$fromPhar || $phel === 'phel') {
-            ShellCompletionTip::writeTo($output);
         }
     }
 }
