@@ -202,6 +202,7 @@ final class PharBuilder
         $requiredFiles = [
             'vendor/autoload.php',
             'bin/phel',
+            'composer.json',
             'composer.lock',
         ];
 
@@ -696,13 +697,80 @@ final class PharBuilder
         $stub = <<<'EOF'
 #!/usr/bin/env php
 <?php
+%s
 Phar::mapPhar('phel.phar');
 require_once 'phar://phel.phar/vendor/autoload.php';
 require 'phar://phel.phar/bin/phel';
 __HALT_COMPILER();
 EOF;
 
-        $phar->setStub($stub);
+        $phar->setStub(\sprintf($stub, $this->platformCheck()));
+    }
+
+    /**
+     * Runs before the archive is opened, so it can report what keeps the
+     * archive from opening. It must parse on any PHP a user may have (no
+     * syntax newer than PHP 5.4), and cannot read a packed file: without
+     * ext-phar PHP runs the stub as a plain script, and every read of a
+     * compressed file needs the temporary directory.
+     */
+    private function platformCheck(): string
+    {
+        [$minimumPhp, $extensions] = $this->platformRequirements();
+
+        $check = <<<'EOF'
+call_user_func(function ($minimumPhp, $extensions) {
+    $php = 'PHP ' . PHP_VERSION . ' (' . PHP_BINARY . ')';
+    $missing = array();
+    foreach ($extensions as $extension) {
+        if (!extension_loaded($extension)) {
+            $missing[] = $extension;
+        }
+    }
+    if (version_compare(PHP_VERSION, $minimumPhp, '<')) {
+        $problem = 'Phel needs PHP ' . $minimumPhp . ' or later. This is ' . $php . '.';
+    } elseif ($missing) {
+        $problem = 'Phel needs the PHP extension' . (count($missing) > 1 ? 's ' : ' ')
+            . implode(', ', $missing) . '. Enable ' . (count($missing) > 1 ? 'them' : 'it') . ' for ' . $php . '.';
+    } elseif (@tmpfile() === false) {
+        $problem = 'Phel needs a temporary directory it can write to, and ' . sys_get_temp_dir()
+            . ' is not one. Set TMPDIR to another directory, or start the container with --tmpfs /tmp.';
+    } else {
+        return;
+    }
+    file_put_contents('php://stderr', $problem . PHP_EOL);
+    exit(2);
+}, %s, array(%s));
+EOF;
+
+        return \sprintf(
+            $check,
+            var_export($minimumPhp, true),
+            implode(', ', array_map(static fn(string $name): string => var_export($name, true), $extensions)),
+        );
+    }
+
+    /**
+     * @return array{string, list<string>} the lowest PHP version and the extensions `composer.json` requires
+     */
+    private function platformRequirements(): array
+    {
+        $config = json_decode((string) file_get_contents($this->root . '/composer.json'), true, flags: JSON_THROW_ON_ERROR);
+        $require = $config['require'] ?? [];
+
+        $php = $require['php'] ?? '>=0';
+        if (preg_match('/\A>=(\d+(?:\.\d+)*)\z/', $php, $match) !== 1) {
+            throw new RuntimeException("Cannot read the lowest PHP version from the constraint \"{$php}\"");
+        }
+
+        $extensions = [];
+        foreach (array_keys($require) as $package) {
+            if (str_starts_with($package, 'ext-')) {
+                $extensions[] = substr($package, 4);
+            }
+        }
+
+        return [$match[1], $extensions];
     }
 
     /**

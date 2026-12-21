@@ -122,6 +122,26 @@ jobs:
           echo "$result"
           echo "$result" | grep -q '10'
 
+      - name: Refuse an unsupported platform in one line
+        # The start of the archive has to parse on a PHP far older than the
+        # minimum, or the user gets a syntax error instead of the message.
+        if: runner.os == 'Linux'
+        run: |
+          expect_refusal() {
+            local wanted=$1 status=0
+            shift
+            docker run --rm -v "$GITHUB_WORKSPACE/build/out:/p:ro" "$@" php /p/phel.phar --version \
+              >stdout.txt 2>stderr.txt || status=$?
+            cat stdout.txt stderr.txt
+            test "$status" -eq 2
+            test ! -s stdout.txt
+            test "$(wc -l < stderr.txt)" -eq 1
+            grep -q -- "$wanted" stderr.txt
+          }
+          cd "$(mktemp -d)"
+          expect_refusal 'Phel needs PHP' php:7.4-cli-alpine
+          expect_refusal '--tmpfs /tmp' --read-only --user 1234 php:8.6-cli-alpine
+
       - name: Happy-path smoke for major PHAR commands
         run: |
           PHAR=$GITHUB_WORKSPACE/build/out/phel.phar

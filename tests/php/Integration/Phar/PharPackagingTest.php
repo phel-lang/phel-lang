@@ -12,7 +12,14 @@ use PHPUnit\Framework\TestCase;
 use RecursiveIteratorIterator;
 
 use function dirname;
+use function json_encode;
+use function sprintf;
 use function strlen;
+use function substr_count;
+
+use const JSON_THROW_ON_ERROR;
+use const PHP_BINARY;
+use const PHP_VERSION;
 
 final class PharPackagingTest extends TestCase
 {
@@ -114,6 +121,7 @@ final class PharPackagingTest extends TestCase
             'vendor/a/data.txt' => 'dependency a',
             'vendor/autoload.php' => '<?php',
             'bin/phel' => $compiler,
+            'composer.json' => '{}',
             'composer.lock' => '{}',
             'src/phel/core.phel' => 'core',
             'src/phel/core/z.phel' => 'core/z',
@@ -142,7 +150,7 @@ final class PharPackagingTest extends TestCase
             $archive = $root . '/phel.phar';
             $hashes[] = hash_file('sha256', $archive);
 
-            $mainPaths = array_values(array_filter(array_keys($files), static fn(string $path): bool => !str_starts_with($path, 'resources/') && $path !== 'composer.lock'));
+            $mainPaths = array_values(array_filter(array_keys($files), static fn(string $path): bool => !str_starts_with($path, 'resources/') && !str_starts_with($path, 'composer.')));
             sort($mainPaths, SORT_STRING);
             $expectedPaths = [...$mainPaths, 'src/phel/core.php', 'src/phel/core/a.php', 'src/phel/core/z.php', 'resources/agents/examples/a/main.phel', 'resources/agents/examples/z/main.phel'];
             self::assertSame($expectedPaths, $this->manifestPaths($archive));
@@ -212,6 +220,65 @@ final class PharPackagingTest extends TestCase
 
         $this->build();
         self::assertSame('unset', $this->rootVersionInPhar());
+    }
+
+    public function test_an_older_php_gets_one_line_instead_of_a_stack_trace(): void
+    {
+        $result = $this->runArchiveRequiring(['php' => '>=99.1']);
+
+        self::assertSame(2, $result->exitCode);
+        self::assertSame('', $result->stdout);
+        self::assertSame(
+            sprintf("Phel needs PHP 99.1 or later. This is PHP %s (%s).\n", PHP_VERSION, PHP_BINARY),
+            $result->stderr,
+        );
+    }
+
+    public function test_every_missing_extension_is_named(): void
+    {
+        $result = $this->runArchiveRequiring(['php' => '>=8.0', 'ext-phar' => '*', 'ext-nope' => '*', 'ext-nada' => '*']);
+
+        self::assertSame(2, $result->exitCode);
+        self::assertSame('', $result->stdout);
+        self::assertSame(
+            sprintf("Phel needs the PHP extensions nope, nada. Enable them for PHP %s (%s).\n", PHP_VERSION, PHP_BINARY),
+            $result->stderr,
+        );
+    }
+
+    public function test_an_unusable_temporary_directory_is_named(): void
+    {
+        $result = $this->runArchiveRequiring(['php' => '>=8.0'], ['TMPDIR' => $this->root . '/gone']);
+
+        self::assertSame(2, $result->exitCode);
+        self::assertSame('', $result->stdout);
+        self::assertStringContainsString($this->root . '/gone', $result->stderr);
+        self::assertStringContainsString('--tmpfs /tmp', $result->stderr);
+        self::assertSame(1, substr_count($result->stderr, "\n"));
+    }
+
+    public function test_a_supported_platform_starts_without_output(): void
+    {
+        $result = $this->runArchiveRequiring(['php' => '>=8.0', 'ext-phar' => '*']);
+
+        self::assertSame(0, $result->exitCode, $result->stderr);
+        self::assertSame('', $result->stdout . $result->stderr);
+    }
+
+    /**
+     * @param array<string, string> $require
+     * @param array<string, string> $environment
+     */
+    private function runArchiveRequiring(array $require, array $environment = []): Subprocess
+    {
+        file_put_contents($this->root . '/composer.json', json_encode(['require' => $require], JSON_THROW_ON_ERROR));
+        $this->build();
+
+        return Subprocess::run(
+            [PHP_BINARY, $this->root . '/build/out/phel.phar'],
+            $this->root,
+            env: [...getenv(), ...$environment],
+        );
     }
 
     /**
