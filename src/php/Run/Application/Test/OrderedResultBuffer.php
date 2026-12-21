@@ -47,6 +47,9 @@ final class OrderedResultBuffer
     /** @var list<string> */
     private array $allFailedTests = [];
 
+    /** @var array<string, float> */
+    private array $secondsByNamespace = [];
+
     private readonly Counts $totals;
 
     private readonly JunitXmlReport $junitXml;
@@ -80,6 +83,10 @@ final class OrderedResultBuffer
             $this->allFailedTests[] = $name;
         }
 
+        if ($result->ok && !$result->focused) {
+            $this->secondsByNamespace[$result->ns] = $result->seconds;
+        }
+
         $this->totals->add($result->counts);
         $this->junitXml->add($result->index, $result->junitXml);
         $this->flushReady();
@@ -110,6 +117,17 @@ final class OrderedResultBuffer
     public function allFailedTests(): array
     {
         return $this->allFailedTests;
+    }
+
+    /**
+     * How long the tests of each namespace took, for those that ran in full
+     * and passed.
+     *
+     * @return array<string, float>
+     */
+    public function secondsByNamespace(): array
+    {
+        return $this->secondsByNamespace;
     }
 
     public function totals(): Counts

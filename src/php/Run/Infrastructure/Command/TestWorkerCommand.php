@@ -27,6 +27,7 @@ use function is_array;
 use function is_int;
 use function is_numeric;
 use function is_string;
+use function microtime;
 use function ob_get_clean;
 use function ob_start;
 use function putenv;
@@ -54,7 +55,7 @@ use function unlink;
  *     {"index": 17, "ns": "...", "ok": true,
  *      "output": "...captured stdout...",
  *      "failed-tests": [...], "outcome": "verdict",
- *      "junit-xml": "<?xml ...>"}
+ *      "junit-xml": "<?xml ...>", "seconds": 0.42}
  *
  * `outcome` says whether the namespace or the worker is what failed, so
  * the parent retries only what a fresh worker can answer differently.
@@ -130,12 +131,17 @@ final class TestWorkerCommand extends Command
         ob_start();
         try {
             $this->preloadDependencies($request);
+            $startedAt = microtime(true);
             $resultJson = $this->runTestsForNamespace($request, $junitFile);
+            $seconds = microtime(true) - $startedAt;
             $captured = (string) ob_get_clean();
 
             return $request->baseResponse()
                 + $this->parseResult($resultJson, $captured)
-                + [FrameKey::JUNIT_XML => (string) @file_get_contents($junitFile)];
+                + [
+                    FrameKey::JUNIT_XML => (string) @file_get_contents($junitFile),
+                    FrameKey::SECONDS => $seconds,
+                ];
         } catch (CompilerException $compilerException) {
             // A file that does not compile fails the same way on every
             // worker; report it as a failed namespace, not a retryable

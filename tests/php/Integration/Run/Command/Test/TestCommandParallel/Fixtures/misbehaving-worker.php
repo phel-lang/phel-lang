@@ -8,6 +8,7 @@ declare(strict_types=1);
 //   deadline, so a parent that never drains stderr gets a failure, not a hang;
 // - `app.fatal-test` prints a fatal error to stdout and exits;
 // - `app.stray-test` writes to stdout outside a frame and hangs.
+// With PHEL_TEST_STARTED_LOG set, it appends every namespace it is given there.
 
 $readExactly = static function (int $length): ?string {
     $data = '';
@@ -28,6 +29,11 @@ stream_set_blocking(STDERR, false);
 while (($header = $readExactly(9)) !== null) {
     $request = json_decode((string) $readExactly((int) hexdec(substr($header, 0, 8))), true);
     $ok = true;
+
+    $startedLog = (string) getenv('PHEL_TEST_STARTED_LOG');
+    if ($startedLog !== '') {
+        file_put_contents($startedLog, $request['ns'] . "\n", FILE_APPEND);
+    }
 
     if ($request['ns'] === 'app.noisy-test') {
         $pending = str_repeat("deprecated: noise\n", 15_000);
@@ -58,6 +64,7 @@ while (($header = $readExactly(9)) !== null) {
         'failed-tests' => [],
         'counts' => ['pass' => 1, 'total' => 1],
         'outcome' => 'verdict',
+        'seconds' => 0.25,
     ]);
     fwrite(STDOUT, str_pad(dechex(\strlen($body)), 8, '0', STR_PAD_LEFT) . "\n" . $body);
 }

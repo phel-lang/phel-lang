@@ -31,6 +31,7 @@ use Phel\Run\Application\Test\Coverage\CoverageDriver;
 use Phel\Run\Application\Test\Coverage\PerTestCoverageReport;
 use Phel\Run\Application\Test\Coverage\PerTestCoverageSession;
 use Phel\Run\Application\Test\ParallelTestOrchestrator;
+use Phel\Run\Application\Test\TestTimings;
 use Phel\Run\Application\Test\TestWatchLoop;
 use Phel\Run\Application\Test\TestWatchRunner;
 use Phel\Run\Application\Test\WatchFileScanner;
@@ -55,6 +56,7 @@ use Phel\Shared\Facade\FilesystemFacadeInterface;
 use Phel\Shared\NoColor;
 use Phel\Shared\Performance\OpcacheFileCache;
 use Phel\Shared\Performance\OpcacheWorkerFlags;
+use Phel\Shared\PhelProjectDirectory;
 use Phel\Shared\Printer\Printer;
 use Phel\Shared\Printer\PrinterInterface;
 use Phel\Shared\Process\CpuCountDetector;
@@ -318,6 +320,7 @@ class RunFactory extends AbstractFactory
             PHP_BINARY,
             PhelBinaryLocator::locate(),
             $this->resolveOpcacheWorkerFlags(),
+            new TestTimings(PhelProjectDirectory::path((string) getcwd(), TestTimings::FILENAME)),
         );
     }
 

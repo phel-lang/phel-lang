@@ -158,6 +158,20 @@ final readonly class TestCommandOptions
             || ($this->hasReporter('junit-xml') && $this->junitOutput === null);
     }
 
+    /**
+     * Whether the time a namespace takes says how long its next run will take.
+     * Not when the run picks single tests or repeats them. A run that leaves
+     * out a tag counts: the same tag is usually left out every time.
+     */
+    public function timesWholeNamespaces(): bool
+    {
+        return $this->filter === null
+            && $this->filters === []
+            && $this->includes === []
+            && $this->onlyTests === []
+            && $this->repeat === 1;
+    }
+
     public function asPhelHashMap(): string
     {
         $printer = Printer::readable();

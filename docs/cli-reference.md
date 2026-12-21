@@ -370,6 +370,10 @@ reporters (`default`, `testdox`, `dot`) are human text.
 `--parallel` gives the same JUnit XML document a serial run gives; `tap` and
 a custom reporter run serially.
 
+`test --parallel` starts the longest namespace first, from the times the last
+parallel run left in `.phel/test-timings.json`. Keep that file between CI runs
+to keep the order. Without it the largest test files start first.
+
 `test --parallel=N --timeout=<seconds>` limits how long one namespace may run.
 A namespace past the limit is stopped and reported as an error that names the
 last test that started; in JUnit XML it is a `<testcase>` with an `<error

@@ -46,6 +46,9 @@ final class FrameKey
 
     public const string COUNTS = 'counts';
 
+    /** Time spent in the namespace's tests, without loading the library or the file. */
+    public const string SECONDS = 'seconds';
+
     /** The namespace's `junit-xml` reporter document; empty without that reporter. */
     public const string JUNIT_XML = 'junit-xml';
 
