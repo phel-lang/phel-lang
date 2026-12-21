@@ -6,7 +6,6 @@ namespace PhelTest\Unit\Run\Application\Test;
 
 use Phel\Run\Application\Test\Counts;
 use Phel\Run\Application\Test\OrderedResultBuffer;
-use Phel\Run\Application\Test\WorkerOutcome;
 use Phel\Run\Application\Test\WorkerResult;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -112,22 +111,6 @@ final class OrderedResultBufferTest extends TestCase
         $buffer->record(new WorkerResult(1, 'phel.b', true, '', [], new Counts(pass: 1, total: 1)));
 
         self::assertSame(['phel.a/x', 'phel.a/y', 'phel.c/x'], $buffer->allFailedTests());
-    }
-
-    public function test_only_measured_namespaces_report_their_time(): void
-    {
-        $buffer = new OrderedResultBuffer(7, new BufferedOutput());
-        $ran = new Counts(pass: 1, total: 1);
-
-        $buffer->record(new WorkerResult(0, 'passes', true, '', [], $ran, seconds: 1.0));
-        $buffer->record(new WorkerResult(1, 'fails', false, '', ['x'], new Counts(failed: 1, total: 1), seconds: 2.0));
-        $buffer->record(new WorkerResult(2, 'has no tests', true, '', [], new Counts(), seconds: 0.1));
-        $buffer->record(new WorkerResult(3, 'focused', true, '', [], $ran, focused: true, seconds: 0.1));
-        $buffer->record(new WorkerResult(4, 'does not compile', false, '', [], $ran, WorkerOutcome::CompileError, seconds: 0.1));
-        $buffer->record(WorkerResult::fromCrash(5, 'crashes', ''));
-        $buffer->record(WorkerResult::fromTimeout(6, 'times out', 30, 'hangs'));
-
-        self::assertSame(['passes' => 1.0, 'fails' => 2.0, 'times out' => 30.0], $buffer->secondsByNamespace());
     }
 
     public function test_overall_ok_flips_to_false_when_any_result_fails(): void

@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Run\Application\Test;
 
+use Phel\Run\Application\Test\Counts;
+use Phel\Run\Application\Test\MeasuredTimes;
 use Phel\Run\Application\Test\TestTimings;
+use Phel\Run\Application\Test\WorkerResult;
 use Phel\Shared\NamespaceInformation;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -42,7 +45,7 @@ final class TestTimingsTest extends TestCase
     public function test_the_longest_recorded_namespace_starts_first(): void
     {
         $timings = new TestTimings($this->path);
-        $timings->record(['app.a' => 0.1, 'app.b' => 3.0, 'app.c' => 0.5]);
+        $timings->record($this->times(['app.a' => 0.1, 'app.b' => 3.0, 'app.c' => 0.5]));
 
         self::assertSame([1, 2, 0], $timings->longestFirst([
             $this->namespace('app.a'),
@@ -64,7 +67,7 @@ final class TestTimingsTest extends TestCase
     {
         $timings = new TestTimings($this->path);
         // 0.01 s per byte: the new files are expected to take 5 s and 0.5 s.
-        $timings->record(['app.long' => 9.0, 'app.short' => 1.0]);
+        $timings->record($this->times(['app.long' => 9.0, 'app.short' => 1.0]));
 
         self::assertSame([0, 3, 1, 2], $timings->longestFirst([
             $this->namespace('app.long', 500),
@@ -77,12 +80,25 @@ final class TestTimingsTest extends TestCase
     public function test_a_known_long_namespace_does_not_wait_for_new_ones_of_its_size(): void
     {
         $timings = new TestTimings($this->path);
-        $timings->record(['app.known' => 20.0]);
+        $timings->record($this->times(['app.known' => 20.0]));
 
         self::assertSame([2, 0, 1], $timings->longestFirst([
             $this->namespace('app.new-a', 100),
             $this->namespace('app.new-b', 100),
             $this->namespace('app.known', 100),
+        ]));
+    }
+
+    public function test_a_namespace_never_starts_before_one_it_requires(): void
+    {
+        $timings = new TestTimings($this->path);
+        $timings->record($this->times(['app.base' => 0.1, 'app.middle' => 0.2, 'app.other' => 3.0, 'app.top' => 9.0]));
+
+        self::assertSame([0, 1, 3, 2], $timings->longestFirst([
+            $this->namespace('app.base'),
+            $this->namespace('app.middle', requires: ['app.base']),
+            $this->namespace('app.other', requires: ['phel.test']),
+            $this->namespace('app.top', requires: ['app.middle']),
         ]));
     }
 
@@ -98,24 +114,15 @@ final class TestTimingsTest extends TestCase
     public function test_a_partial_run_keeps_the_other_times(): void
     {
         $timings = new TestTimings($this->path);
-        $timings->record(['app.b' => 2.0, 'app.a' => 1.0]);
-        $timings->record(['app.b' => 0.12345]);
+        $timings->record($this->times(['app.b' => 2.0, 'app.a' => 1.0]));
+        $timings->record($this->times(['app.b' => 0.12345]));
 
         self::assertSame('{"app.a":1.0,"app.b":0.123}' . "\n", file_get_contents($this->path));
     }
 
-    public function test_a_run_that_leaves_tests_out_only_raises_a_time(): void
-    {
-        $timings = new TestTimings($this->path);
-        $timings->record(['app.a' => 40.0, 'app.b' => 1.0]);
-        $timings->record(['app.a' => 0.5, 'app.b' => 2.0, 'app.new' => 3.0], complete: false);
-
-        self::assertSame('{"app.a":40.0,"app.b":2.0,"app.new":3.0}' . "\n", file_get_contents($this->path));
-    }
-
     public function test_it_leaves_no_temporary_file_behind(): void
     {
-        new TestTimings($this->path)->record(['app.a' => 1.0]);
+        new TestTimings($this->path)->record($this->times(['app.a' => 1.0]));
 
         self::assertSame([$this->path], glob($this->dir . '/state/*'));
     }
@@ -142,7 +149,7 @@ final class TestTimingsTest extends TestCase
             $this->namespace('app.b', 2),
         ]));
 
-        $timings->record(['app.a' => 1.5]);
+        $timings->record($this->times(['app.a' => 1.5]));
         self::assertStringContainsString('"app.a":1.5', (string) file_get_contents($this->path));
     }
 
@@ -150,16 +157,32 @@ final class TestTimingsTest extends TestCase
     {
         file_put_contents($this->dir . '/state', 'a file where the directory should be');
 
-        new TestTimings($this->path)->record(['app.a' => 1.0]);
+        new TestTimings($this->path)->record($this->times(['app.a' => 1.0]));
 
         self::assertFileDoesNotExist($this->path);
     }
 
-    private function namespace(string $name, int $bytes = 0): NamespaceInformation
+    /**
+     * @param array<string, float> $seconds
+     */
+    private function times(array $seconds): MeasuredTimes
+    {
+        $times = new MeasuredTimes();
+        foreach ($seconds as $namespace => $value) {
+            $times->add(new WorkerResult(0, $namespace, true, '', [], new Counts(pass: 1, total: 1), seconds: $value));
+        }
+
+        return $times;
+    }
+
+    /**
+     * @param list<string> $requires
+     */
+    private function namespace(string $name, int $bytes = 0, array $requires = []): NamespaceInformation
     {
         $file = $this->dir . '/' . $name . '.phel';
         file_put_contents($file, str_repeat(';', $bytes));
 
-        return new NamespaceInformation($file, $name, []);
+        return new NamespaceInformation($file, $name, $requires);
     }
 }

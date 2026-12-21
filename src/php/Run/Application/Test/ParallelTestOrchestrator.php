@@ -29,7 +29,7 @@ use function stream_select;
  * namespace per work frame, buffering each worker's captured output, and
  * flushing it in original namespace-discovery order so the on-screen view
  * stays deterministic across runs. Namespaces start longest first, from the
- * times of the last run ({@see TestTimings}).
+ * times of the last run, but never before one they require ({@see TestTimings}).
  *
  * Concurrency primitive: blocking {@see stream_select} over worker stdout
  * and stderr with a generous timeout ({@see self::SELECT_TIMEOUT_MICROS}).
@@ -84,7 +84,8 @@ final readonly class ParallelTestOrchestrator
         ));
 
         $workers = $this->spawnWorkers($effectiveWorkerCount);
-        $buffer = new OrderedResultBuffer($total, $progress);
+        $measuredTimes = new MeasuredTimes($testOptions->runsEveryTest(), $testOptions->failsFast());
+        $buffer = new OrderedResultBuffer($total, $progress, $measuredTimes);
 
         $startedAt = microtime(true);
         try {
@@ -106,7 +107,7 @@ final readonly class ParallelTestOrchestrator
         $buffer->finishProgress();
         $this->persistLastFailed($options, $buffer->allFailedTests());
         if (!$testOptions->repeatsTests()) {
-            $this->timings->record($buffer->secondsByNamespace(), $testOptions->runsEveryTest());
+            $this->timings->record($measuredTimes);
         }
 
         $this->printSummary($progress, $buffer->totals(), $total, $effectiveWorkerCount, microtime(true) - $startedAt, $recoveredByRetry);
@@ -351,10 +352,10 @@ final readonly class ParallelTestOrchestrator
      */
     private function consumeWorker(TestWorkerHandle $worker): ?WorkerResult
     {
-        $frame = $this->readResultFrame($worker);
+        $frame = $worker->tryReadFrame();
         if ($frame === null && !$worker->isAlive()) {
             // The last frame can land between the read and the exit.
-            $frame = $this->readResultFrame($worker);
+            $frame = $worker->tryReadFrame();
         }
 
         if ($frame !== null) {
@@ -380,25 +381,8 @@ final readonly class ParallelTestOrchestrator
     }
 
     /**
-     * A result can arrive in the same read as the notice before it, and the
-     * stream then never becomes readable again, so read on past the notice.
-     *
-     * @return array<string, mixed>|null
-     */
-    private function readResultFrame(TestWorkerHandle $worker): ?array
-    {
-        $frame = $worker->tryReadFrame();
-        while ($frame !== null && ($frame[FrameKey::TYPE] ?? null) === FrameKey::TYPE_LOADED) {
-            $worker->markLoaded();
-            $frame = $worker->tryReadFrame();
-        }
-
-        return $frame;
-    }
-
-    /**
-     * Busy workers whose namespace has loaded or run past the limit. The test
-     * name is read before the worker is stopped, since stopping removes its file.
+     * Busy workers whose namespace has run past the limit. The test name is
+     * read before the worker is stopped, since stopping removes its file.
      *
      * @param array<int, TestWorkerHandle> $workers
      *

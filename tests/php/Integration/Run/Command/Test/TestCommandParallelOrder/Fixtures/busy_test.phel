@@ -1,0 +1,6 @@
+(ns fixture.busy-test
+  (:require phel.test :refer [deftest is]))
+
+(deftest test-keep-the-other-worker-busy
+  (php/usleep 1500000)
+  (is true))

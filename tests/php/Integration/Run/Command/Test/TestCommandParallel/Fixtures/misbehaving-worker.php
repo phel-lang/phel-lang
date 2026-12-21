@@ -7,8 +7,7 @@ declare(strict_types=1);
 // - `app.noisy-test` first writes far more to stderr than a pipe holds, with a
 //   deadline, so a parent that never drains stderr gets a failure, not a hang;
 // - `app.fatal-test` prints a fatal error to stdout and exits;
-// - `app.stray-test` writes to stdout outside a frame and hangs;
-// - `app.slow-load-test` takes 2 s to load, says so, and 2 s to test.
+// - `app.stray-test` writes to stdout outside a frame and hangs.
 // With PHEL_TEST_STARTED_LOG set, it appends every namespace it is given there.
 
 $readExactly = static function (int $length): ?string {
@@ -50,13 +49,6 @@ while (($header = $readExactly(9)) !== null) {
     if ($request['ns'] === 'app.fatal-test') {
         fwrite(STDOUT, "PHP Fatal error:  Allowed memory size exhausted in /app/fatal.phel\n");
         exit(255);
-    }
-
-    if ($request['ns'] === 'app.slow-load-test') {
-        sleep(2);
-        $notice = json_encode(['type' => 'loaded']);
-        fwrite(STDOUT, str_pad(dechex(\strlen($notice)), 8, '0', STR_PAD_LEFT) . "\n" . $notice);
-        sleep(2);
     }
 
     if ($request['ns'] === 'app.stray-test') {

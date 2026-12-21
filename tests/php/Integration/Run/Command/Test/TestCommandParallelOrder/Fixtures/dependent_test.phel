@@ -1,0 +1,12 @@
+(ns fixture.dependent-test
+  (:require phel.test :refer [deftest is])
+  (:require fixture.counter-test :as counter))
+
+;; The largest file and the longest test, so without the rule that a required
+;; namespace goes first, this one starts first and changes the counter in the
+;; worker that `counter_test.phel` runs in next.
+(swap! counter/counter inc)
+
+(deftest test-the-counter-is-changed-here
+  (php/usleep 200000)
+  (is (= 1 (deref counter/counter))))

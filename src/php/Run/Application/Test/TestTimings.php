@@ -7,6 +7,8 @@ namespace Phel\Run\Application\Test;
 use Phel\Shared\NamespaceInformation;
 
 use function array_keys;
+use function array_map;
+use function array_reverse;
 use function dirname;
 use function file_get_contents;
 use function file_put_contents;
@@ -31,9 +33,9 @@ use function usort;
 use const JSON_PRESERVE_ZERO_FRACTION;
 
 /**
- * How long the tests of each namespace took in the last parallel run, so the
- * next one can start the longest first. A long namespace that starts last
- * keeps one worker busy after the others have finished.
+ * How long each test namespace took in the last parallel run, so the next one
+ * can start the longest first. A long namespace that starts last keeps one
+ * worker busy after the others have finished.
  *
  * The file is a hint: a missing, broken or read-only one never fails a run,
  * and of two runs that finish together one may lose its times.
@@ -50,13 +52,16 @@ final readonly class TestTimings
     public function __construct(private string $path) {}
 
     /**
-     * The order to start the namespaces in, as indexes into `$namespaces`.
+     * The order to start the namespaces in, as indexes into `$namespaces`:
+     * longest first, but never one before a namespace it requires. Workers keep
+     * what they loaded, so a dependent that ran first could have changed the
+     * state the tests of the required namespace start from.
      *
      * A namespace without a recorded time is assumed to take as long per byte
      * of source as the recorded ones; with none recorded, the largest file
      * starts first.
      *
-     * @param list<NamespaceInformation> $namespaces
+     * @param list<NamespaceInformation> $namespaces each after the ones it requires
      *
      * @return list<int>
      */
@@ -76,10 +81,23 @@ final readonly class TestTimings
 
         $secondsPerByte = $recordedSeconds > 0.0 && $recordedBytes > 0.0 ? $recordedSeconds / $recordedBytes : 1.0;
         $weights = [];
+        $indexes = [];
         foreach ($namespaces as $index => $info) {
             $seconds = $recorded[$info->getNamespace()] ?? null;
             // Between equal times the recorded one goes first: it is no guess.
             $weights[$index] = $seconds === null ? [$bytes[$index] * $secondsPerByte, 0] : [$seconds, 1];
+            $indexes[$info->getNamespace()] = $index;
+        }
+
+        // A required namespace weighs at least as much as its dependents, and
+        // the sort is stable, so it stays ahead of them.
+        foreach (array_reverse($namespaces, true) as $index => $info) {
+            foreach ($info->getDependencies() as $dependency) {
+                if (isset($indexes[$dependency])) {
+                    $required = $indexes[$dependency];
+                    $weights[$required] = max($weights[$required], $weights[$index]);
+                }
+            }
         }
 
         $order = array_keys($namespaces);
@@ -90,19 +108,13 @@ final readonly class TestTimings
 
     /**
      * Keeps the times of namespaces this run did not include.
-     *
-     * @param array<string, float> $seconds  by namespace
-     * @param bool                 $complete whether no test was left out; otherwise a time only replaces a shorter one
      */
-    public function record(array $seconds, bool $complete = true): void
+    public function record(MeasuredTimes $times): void
     {
-        if ($this->path === '' || $seconds === []) {
+        $recorded = $this->read();
+        $merged = array_map(static fn(float $seconds): float => round($seconds, 3), $times->mergeInto($recorded));
+        if ($this->path === '' || $merged === $recorded) {
             return;
-        }
-
-        $merged = $this->read();
-        foreach ($seconds as $namespace => $value) {
-            $merged[$namespace] = round($complete ? $value : max($value, $merged[$namespace] ?? 0.0), 3);
         }
 
         ksort($merged);

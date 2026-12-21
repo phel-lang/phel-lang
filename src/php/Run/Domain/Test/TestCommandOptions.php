@@ -159,8 +159,8 @@ final readonly class TestCommandOptions
     }
 
     /**
-     * Whether nothing leaves out a test of a namespace that runs. `--ns` leaves
-     * out whole namespaces, so it does not count.
+     * Whether no option picks single tests of a namespace. `--ns` leaves out
+     * whole namespaces, so it does not count.
      */
     public function runsEveryTest(): bool
     {
@@ -168,8 +168,12 @@ final readonly class TestCommandOptions
             && $this->filters === []
             && $this->includes === []
             && $this->excludes === []
-            && $this->onlyTests === []
-            && !$this->failFast;
+            && $this->onlyTests === [];
+    }
+
+    public function failsFast(): bool
+    {
+        return $this->failFast;
     }
 
     public function repeatsTests(): bool

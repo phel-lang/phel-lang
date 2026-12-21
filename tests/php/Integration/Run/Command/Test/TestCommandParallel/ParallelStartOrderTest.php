@@ -19,13 +19,17 @@ use function array_values;
 use function bin2hex;
 use function explode;
 use function file_get_contents;
+use function file_put_contents;
 use function json_decode;
+use function json_encode;
 use function mkdir;
 use function putenv;
 use function random_bytes;
-use function strpos;
 use function sys_get_temp_dir;
 use function trim;
+
+use const JSON_PRESERVE_ZERO_FRACTION;
+use const JSON_THROW_ON_ERROR;
 
 final class ParallelStartOrderTest extends TestCase
 {
@@ -50,7 +54,7 @@ final class ParallelStartOrderTest extends TestCase
 
     public function test_namespaces_start_from_the_longest_and_report_in_input_order(): void
     {
-        $this->timings()->record(['app.fatal-test' => 1.0, 'app.stray-test' => 5.0, 'app.ok-test' => 3.0]);
+        $this->givenTimes(['app.fatal-test' => 1.0, 'app.stray-test' => 5.0, 'app.ok-test' => 3.0]);
 
         $report = $this->runNamespaces([], 'app.fatal-test', 'app.ok-test', 'app.stray-test');
 
@@ -58,10 +62,7 @@ final class ParallelStartOrderTest extends TestCase
             ['app.stray-test', 'app.ok-test', 'app.fatal-test'],
             array_values(array_unique($this->started())),
         );
-        self::assertLessThan(
-            strpos($report, 'Worker died while running app.stray-test'),
-            strpos($report, 'Worker died while running app.fatal-test'),
-        );
+        self::assertMatchesRegularExpression('/running app\.fatal-test.*running app\.stray-test/s', $report);
     }
 
     public function test_a_run_records_the_time_the_worker_measured(): void
@@ -79,7 +80,6 @@ final class ParallelStartOrderTest extends TestCase
         yield 'filter' => [[TestCommandOptions::FILTERS => ['one-test']]];
         yield 'exclude' => [[TestCommandOptions::EXCLUDE => ['slow']]];
         yield 'last failed' => [[TestCommandOptions::ONLY_TESTS => ['app.a-test/one']]];
-        yield 'fail fast' => [[TestCommandOptions::FAIL_FAST => true]];
         yield 'repeat' => [[TestCommandOptions::REPEAT => 5]];
     }
 
@@ -89,29 +89,11 @@ final class ParallelStartOrderTest extends TestCase
     #[DataProvider('partialRuns')]
     public function test_a_run_that_is_not_a_whole_one_keeps_the_longer_time(array $options): void
     {
-        $this->timings()->record(['app.a-test' => 7.0]);
+        $this->givenTimes(['app.a-test' => 7.0]);
 
         $this->runNamespaces($options, 'app.a-test');
 
         self::assertSame(['app.a-test' => 7.0], $this->recorded());
-    }
-
-    /**
-     * Which namespace a worker loads the library or a slow dependency for
-     * depends on the start order, so loading has a limit of its own.
-     */
-    public function test_loading_does_not_eat_into_the_time_limit_of_the_tests(): void
-    {
-        $output = new BufferedOutput();
-        $outcome = new ParallelTestOrchestrator(PHP_BINARY, __DIR__ . '/Fixtures/misbehaving-worker.php')->run(
-            [new NamespaceInformation('/app/slow.phel', 'app.slow-load-test', [])],
-            [],
-            1,
-            $output,
-            timeoutSeconds: 3,
-        );
-
-        self::assertTrue($outcome->ok, $output->fetch());
     }
 
     /**
@@ -149,6 +131,14 @@ final class ParallelStartOrderTest extends TestCase
     private function recorded(): array
     {
         return json_decode((string) file_get_contents($this->dir . '/test-timings.json'), true);
+    }
+
+    /**
+     * @param array<string, float> $seconds
+     */
+    private function givenTimes(array $seconds): void
+    {
+        file_put_contents($this->dir . '/test-timings.json', json_encode($seconds, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION));
     }
 
     private function timings(): TestTimings

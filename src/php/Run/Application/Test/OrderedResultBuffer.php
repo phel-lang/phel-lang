@@ -53,9 +53,6 @@ final class OrderedResultBuffer
 
     private string $lastFailedNamespace = '';
 
-    /** @var array<string, float> */
-    private array $secondsByNamespace = [];
-
     private readonly Counts $totals;
 
     private readonly JunitXmlReport $junitXml;
@@ -65,6 +62,7 @@ final class OrderedResultBuffer
     public function __construct(
         private readonly int $total,
         private readonly OutputInterface $output,
+        private readonly MeasuredTimes $measuredTimes = new MeasuredTimes(),
     ) {
         $this->slots = array_fill(0, $total, null);
         $this->totals = new Counts();
@@ -89,11 +87,7 @@ final class OrderedResultBuffer
         }
 
         $this->failedTestsByIndex[$result->index] = $result->failedTests;
-
-        if ($result->measuresItsTests()) {
-            $this->secondsByNamespace[$result->ns] = $result->seconds;
-        }
-
+        $this->measuredTimes->add($result);
         $this->totals->add($result->counts);
         $this->junitXml->add($result->index, $result->junitXml);
         $this->advanceProgress($result->ns);
@@ -127,16 +121,6 @@ final class OrderedResultBuffer
         ksort($this->failedTestsByIndex);
 
         return array_merge(...$this->failedTestsByIndex);
-    }
-
-    /**
-     * How long the tests of each namespace took, where that was measured.
-     *
-     * @return array<string, float>
-     */
-    public function secondsByNamespace(): array
-    {
-        return $this->secondsByNamespace;
     }
 
     public function totals(): Counts

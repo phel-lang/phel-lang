@@ -46,7 +46,7 @@ final class FrameKey
 
     public const string COUNTS = 'counts';
 
-    /** Time spent in the namespace's tests, without loading the library or the file. */
+    /** Time the namespace took to run, without loading the library or its file. */
     public const string SECONDS = 'seconds';
 
     /** The namespace's `junit-xml` reporter document; empty without that reporter. */
@@ -63,7 +63,4 @@ final class FrameKey
     public const string COUNT_TOTAL = 'total';
 
     public const string TYPE_RESULT = 'result';
-
-    /** Notice, before the result, that the namespace is loaded and its tests begin. */
-    public const string TYPE_LOADED = 'loaded';
 }
