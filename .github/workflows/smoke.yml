@@ -207,3 +207,67 @@ jobs:
           fi
           echo "✅ cold run used the bundled phel.core"
           echo "::endgroup::"
+
+  # `phar.sh` needs bash and rsync, so Windows runs an archive built on Linux.
+  # Not the one from `phar-smoke`: waiting for that job waits for macOS too.
+  phar-for-windows:
+    name: Build the PHAR for Windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-phel
+        with:
+          ini-values: phar.readonly=0
+      - run: ./build/phar.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phel-phar
+          path: build/out/phel.phar
+          retention-days: 1
+
+  # Windows is the "Best effort" tier in docs/stability.md: this job reports
+  # without gating, the way `windows-tests` in tests.yml does and explains.
+  phar-windows:
+    name: PHAR on Windows (best effort)
+    needs: phar-for-windows
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.6'
+          coverage: none
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: phel-phar
+
+      - name: Start a project, test it, build it and run the build
+        id: phar
+        continue-on-error: true
+        shell: bash
+        run: |
+          phel() { php "$GITHUB_WORKSPACE/phel.phar" "$@"; }
+          mkdir "$RUNNER_TEMP/app"
+          cd "$RUNNER_TEMP/app"
+          phel --version
+          test "$(phel eval '(+ 1 2)' | tr -d '\r')" = 3
+          phel init --no-interaction
+          phel doctor
+          phel test
+          phel test --parallel=2
+          phel build
+          test "$(php out/index.php | tr -d '\r')" = 'Hello, Phel!'
+
+      - name: Report the outcome
+        shell: bash
+        run: |
+          {
+            echo '### PHAR on Windows (best effort tier)'
+            echo
+            echo 'Outcome: ${{ steps.phar.outcome }}'
+            echo
+            echo 'A failure here does not block a release. See docs/stability.md.'
+          } >> "$GITHUB_STEP_SUMMARY"
