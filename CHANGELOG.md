@@ -4,14 +4,6 @@ All notable changes to this project are documented in this file. Releases before
 
 ## Unreleased
 
-### Added
-
-- `phel src/main.phel a b` runs a file without the `run` command, so an executable file that starts with `#!/usr/bin/env phel` runs by itself. (#4224)
-
-### Changed
-
-- `phel eval` leaves no `.phel/` behind outside a project. Its state goes to the user's cache directory (`~/.cache/phel`, `~/Library/Caches/phel` on macOS), so a second run is warm in any directory. (#4224)
-
 ## [1.0.0](https://github.com/phel-lang/phel-lang/compare/v0.54.0...v1.0.0) - 2026-12-19
 
 ### Highlights
