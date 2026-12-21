@@ -4,10 +4,6 @@ All notable changes to this project are documented in this file. Releases before
 
 ## Unreleased
 
-### Performance
-
-- `phel test` and `phel bench` load only the `phel.*` modules a run names, with or without a `(:require ...)`. A new project loads 7 namespaces instead of 37, so its first run compiles far less. (#4225)
-
 ## [1.0.0](https://github.com/phel-lang/phel-lang/compare/v0.54.0...v1.0.0) - 2026-12-19
 
 ### Highlights
