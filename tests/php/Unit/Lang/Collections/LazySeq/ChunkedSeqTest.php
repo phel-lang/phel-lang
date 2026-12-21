@@ -693,6 +693,8 @@ final class ChunkedSeqTest extends TestCase
         $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, range(0, 99), 32);
         // The first round also grows the allocator's own pools, which stay after the free.
         $this->consMany($chunkedSeq);
+        // Garbage of earlier tests freed in the measured round would hide a leak.
+        gc_collect_cycles();
         $before = memory_get_usage();
 
         $this->consMany($chunkedSeq);
