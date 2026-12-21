@@ -309,7 +309,7 @@ function prepareMcpServer(): bool
         $appRootDir,
     );
     if ($userStateDir !== null) {
-        putenv(PhelProjectDirectory::DIR_ENV.'='.$userStateDir);
+        PhelProjectDirectory::keepElsewhere($appRootDir, $userStateDir);
     }
 
     maybeReexecWithOpcacheFileCache($appRootDir);

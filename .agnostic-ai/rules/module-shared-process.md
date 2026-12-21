@@ -8,7 +8,7 @@ globs:
 
 # Shared Performance and Process
 
-Part of the Shared module (`.agnostic-ai/rules/module-shared.md`). Pure or read-only helpers; `Performance/*` is `@internal`.
+Part of the Shared module (`.agnostic-ai/rules/module-shared.md`). Pure or read-only helpers, except the two that own a directory (`OpcacheFileCachePruner`, `UserStateDirectory`); `Performance/*` is `@internal`.
 
 ## OPcache (`Performance/`)
 
@@ -22,7 +22,8 @@ Part of the Shared module (`.agnostic-ai/rules/module-shared.md`). Pure or read-
 ## Launching (`Performance/`)
 
 - `ScriptPath::matches()` tells `phel <file>` from `phel <command>`: an existing file with a dot or slash, which no command name has. `ArgvInputSanitizer` (Console) and `UserStateDirectory` share it.
-- `UserStateDirectory::forInvocation()` names the user's cache directory for `phel eval` and a script started by path outside a project. `bin/phel` puts it in `PHEL_DIR` before anything resolves `.phel/`.
+- `UserStateDirectory::forInvocation()` serves `phel eval`, a script started by path and `cache:clear` outside a project. It names one directory per working directory in the user's cache, not one for all: the caches are keyed by namespace, and two directories can each hold a `tool.phel`. It removes those unused for 30 days, and returns null when the cache directory belongs to another user.
+- `bin/phel` passes that directory to `PhelProjectDirectory::keepElsewhere()`, not to `PHEL_DIR`: the variable would reach every process a script starts and move the state of the projects they work in. `Phel::bootstrap()` then turns off Gacela's file cache, which only works below the project root and saves no measurable time there.
 
 ## Workers (`Process/`)
 

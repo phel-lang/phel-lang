@@ -86,7 +86,8 @@ final readonly class ArgvInputSanitizer
 
         // Nothing to do if this isn't a `run` invocation (or argv too short).
         $command = $argv[$i] ?? '';
-        if (ScriptPath::matches($command)) {
+        $isScript = ScriptPath::matches($command);
+        if ($isScript) {
             $result[] = (string) $this->runCommand->getName();
         } elseif (in_array($command, $this->runNames(), true)) {
             $result[] = $command;
@@ -95,7 +96,7 @@ final readonly class ArgvInputSanitizer
             return $argv;
         }
 
-        while ($i < $argc) {
+        while (!$isScript && $i < $argc) {
             $arg = $argv[$i] ?? '';
             if ($arg === '--') {
                 return [...$result, ...array_slice($argv, $i)];

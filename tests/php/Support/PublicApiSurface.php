@@ -268,6 +268,8 @@ final readonly class PublicApiSurface
             PhelProjectDirectory::class . '::cacheDirOverride',
             PhelProjectDirectory::class . '::dirOverride',
             PhelProjectDirectory::class . '::isAbsolutePath',
+            PhelProjectDirectory::class . '::isKeptElsewhere',
+            PhelProjectDirectory::class . '::keepElsewhere',
             ProjectRootResolver::class . '::isProjectRoot',
             NoColor::class . '::followOutput',
             ExistingPaths::class . '::reportMissing',

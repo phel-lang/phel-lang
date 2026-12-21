@@ -17,6 +17,7 @@ use function chmod;
 use function dirname;
 use function file_put_contents;
 use function getenv;
+use function glob;
 use function mkdir;
 use function random_bytes;
 use function realpath;
@@ -100,17 +101,36 @@ final class ScriptInvocationTest extends TestCase
         self::assertStringContainsString('Command "./nope.phel" is not defined.', $result->stderr);
     }
 
-    public function test_eval_leaves_nothing_in_a_directory_that_is_no_project(): void
+    public function test_nothing_is_left_in_a_directory_that_is_no_project(): void
     {
         foreach (['cold', 'warm'] as $cache) {
-            $result = $this->phel('eval', '(+ 1 2)');
+            $eval = $this->phel('eval', '(+ 1 2)');
+            self::assertSame("3\n", $eval->stdout, $cache . ': ' . $eval->stderr);
 
-            self::assertSame(0, $result->exitCode, $cache . ': ' . $result->stderr);
-            self::assertSame("3\n", $result->stdout, $cache);
+            $script = $this->phel('./tool.phel', 'a');
+            self::assertSame("a\n", $script->stdout, $cache . ': ' . $script->stderr);
+
+            self::assertSame(['tool.phel'], $this->filesInWork(), $cache);
         }
 
+        self::assertNotSame([], $this->compiledFiles(), 'the state is kept somewhere else');
+
+        $clear = $this->phel('cache:clear');
+        self::assertSame(0, $clear->exitCode, $clear->stderr . $clear->stdout);
+        self::assertSame([], $this->compiledFiles());
         self::assertSame(['tool.phel'], $this->filesInWork());
-        self::assertDirectoryExists($this->root . '/cache/phel/cache', 'the state went to the user directory');
+    }
+
+    /**
+     * What a script starts can work in a project, which has its own `.phel/`.
+     */
+    public function test_a_script_does_not_pass_its_state_directory_on(): void
+    {
+        file_put_contents($this->work . '/env.phel', "(ns env)\n(println (if (php/getenv \"PHEL_DIR\") \"set\" \"unset\"))\n");
+
+        $result = $this->phel('./env.phel');
+
+        self::assertSame("unset\n", $result->stdout, $result->stderr);
     }
 
     private function phel(string ...$arguments): Subprocess
@@ -123,12 +143,23 @@ final class ScriptInvocationTest extends TestCase
     }
 
     /**
+     * Without what `tests/bootstrap.php` sets: it moves the very caches these
+     * tests look for.
+     *
      * @return array<string, string>
      */
     private function environment(): array
     {
         return ['XDG_CACHE_HOME' => $this->root . '/cache']
-            + array_diff_key(getenv(), array_flip(['PHEL_DIR', 'PHEL_CACHE_DIR', 'XDG_CACHE_HOME']));
+            + array_diff_key(getenv(), array_flip(['PHEL_DIR', 'PHEL_CACHE_DIR', 'GACELA_CACHE_DIR']));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function compiledFiles(): array
+    {
+        return glob($this->root . '/cache/phel/*/cache/compiled/*.php') ?: [];
     }
 
     /**

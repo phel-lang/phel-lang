@@ -91,6 +91,19 @@ foreach (['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE'] as $gitVariable) {
 })();
 
 (static function (): void {
+    // `phel eval` outside a project keeps its state in the user's cache
+    // directory. Without this, every test that runs it writes to the real one.
+    $userCache = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'phel-phpunit-user-cache-' . getmypid();
+    putenv('XDG_CACHE_HOME=' . $userCache);
+    $_ENV['XDG_CACHE_HOME'] = $userCache;
+    $_SERVER['XDG_CACHE_HOME'] = $userCache;
+
+    register_shutdown_function(static function () use ($userCache): void {
+        removeDirectory($userCache);
+    });
+})();
+
+(static function (): void {
     $repoRoot = \dirname(__DIR__);
 
     // Build artefacts a previously killed integration test may have left

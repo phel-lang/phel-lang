@@ -4,19 +4,25 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Shared\Performance;
 
+use Phel\Shared\CurrentUser;
 use Phel\Shared\Performance\UserStateDirectory;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use function bin2hex;
+use function clearstatcache;
+use function dirname;
+use function filemtime;
 use function fileperms;
 use function getenv;
+use function md5;
 use function mkdir;
 use function putenv;
 use function random_bytes;
 use function realpath;
 use function sys_get_temp_dir;
+use function time;
 use function touch;
 
 use const PHP_OS_FAMILY;
@@ -65,18 +71,79 @@ final class UserStateDirectoryTest extends TestCase
             default => '/.cache',
         } . '/phel';
 
-        self::assertSame($expected, $this->resolve('eval', '(+ 1 2)'));
-        self::assertDirectoryExists($expected);
+        $dir = $this->resolve('eval', '(+ 1 2)');
+
+        self::assertNotNull($dir);
+        self::assertSame($expected, dirname($dir));
+        self::assertDirectoryExists($dir);
         if (PHP_OS_FAMILY !== 'Windows') {
             self::assertSame(0o700, fileperms($expected) & 0o777);
+            self::assertSame(0o700, fileperms($dir) & 0o777);
         }
+    }
+
+    public function test_a_directory_keeps_its_state_directory_and_shares_it_with_no_other(): void
+    {
+        mkdir($this->root . '/other');
+
+        $dir = $this->resolve('eval', '1');
+
+        self::assertSame($dir, $this->resolve(__FILE__));
+        self::assertSame($dir, $this->resolve('cache:clear'));
+        self::assertNotSame($dir, UserStateDirectory::forInvocation(['phel', 'eval', '1'], $this->root . '/other'));
+    }
+
+    public function test_a_new_directory_removes_the_ones_nobody_used_for_a_month(): void
+    {
+        putenv('XDG_CACHE_HOME=' . $this->root . '/xdg');
+        $base = $this->root . '/xdg/phel';
+        $old = $base . '/' . md5('old');
+        $recent = $base . '/' . md5('recent');
+        $foreign = $base . '/not-ours';
+        foreach ([$old, $recent, $foreign] as $dir) {
+            mkdir($dir . '/cache/compiled', 0o755, true);
+            touch($dir . '/cache/compiled/tool.php');
+        }
+
+        touch($old, time() - 31 * 86_400);
+        touch($recent, time() - 29 * 86_400);
+        touch($foreign, time() - 31 * 86_400);
+
+        $this->resolve('eval', '1');
+
+        self::assertDirectoryDoesNotExist($old);
+        self::assertFileExists($recent . '/cache/compiled/tool.php');
+        self::assertFileExists($foreign . '/cache/compiled/tool.php');
+    }
+
+    public function test_using_a_state_directory_keeps_it(): void
+    {
+        $dir = $this->resolve('eval', '1');
+        self::assertNotNull($dir);
+        touch($dir, time() - 31 * 86_400);
+
+        $this->resolve('eval', '1');
+        clearstatcache();
+
+        self::assertGreaterThan(time() - 86_400, filemtime($dir));
+    }
+
+    public function test_a_cache_directory_of_somebody_else_is_not_used(): void
+    {
+        if (PHP_OS_FAMILY === 'Windows' || CurrentUser::id() === 0) {
+            self::markTestSkipped('Every directory belongs to this user.');
+        }
+
+        putenv('XDG_CACHE_HOME=/usr/phel-test-does-not-exist');
+
+        self::assertNull($this->resolve('eval', '1'));
     }
 
     public function test_the_xdg_variable_names_the_cache_directory(): void
     {
         putenv('XDG_CACHE_HOME=' . $this->root . '/xdg/');
 
-        self::assertSame($this->root . '/xdg/phel', $this->resolve('--no-ansi', 'e', '1'));
+        self::assertSame($this->root . '/xdg/phel', dirname((string) $this->resolve('--no-ansi', 'e', '1')));
     }
 
     public function test_a_script_started_by_its_path_counts(): void

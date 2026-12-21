@@ -34,6 +34,9 @@ final class PhelProjectDirectory
 
     private const string GITIGNORE_CONTENT = "# Created automatically by Phel.\n*\n";
 
+    /** @var array<string, string> state directory by project root, for a root that gets no `.phel/` */
+    private static array $elsewhere = [];
+
     /**
      * Best-effort: creates the resolved state directory if missing and seeds
      * `.gitignore` once. Returns the path even when creation failed.
@@ -148,6 +151,26 @@ final class PhelProjectDirectory
     }
 
     /**
+     * Keeps the state of `$projectRoot` in `$dir` for this process only.
+     * `PHEL_DIR` would also reach every process a program starts, and move the
+     * state of a project one of them works in.
+     *
+     * @internal
+     */
+    public static function keepElsewhere(string $projectRoot, string $dir): void
+    {
+        self::$elsewhere[rtrim($projectRoot, '/\\')] = $dir;
+    }
+
+    /**
+     * @internal
+     */
+    public static function isKeptElsewhere(string $projectRoot): bool
+    {
+        return isset(self::$elsewhere[rtrim($projectRoot, '/\\')]);
+    }
+
+    /**
      * @internal
      */
     public static function isAbsolutePath(string $path): bool
@@ -176,13 +199,14 @@ final class PhelProjectDirectory
 
     private static function resolveBase(string $projectRoot, string $configuredDir): string
     {
+        $root = rtrim($projectRoot, '/\\');
         $candidate = self::dirOverride()
-            ?? ($configuredDir !== '' ? $configuredDir : self::DIRECTORY_NAME);
+            ?? ($configuredDir !== '' ? $configuredDir : self::$elsewhere[$root] ?? self::DIRECTORY_NAME);
 
         if (self::isAbsolutePath($candidate)) {
             return rtrim($candidate, '/\\');
         }
 
-        return rtrim($projectRoot, '/\\') . DIRECTORY_SEPARATOR . $candidate;
+        return $root . DIRECTORY_SEPARATOR . $candidate;
     }
 }
