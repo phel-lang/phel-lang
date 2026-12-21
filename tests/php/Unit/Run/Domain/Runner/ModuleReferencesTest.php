@@ -22,6 +22,9 @@ final class ModuleReferencesTest extends TestCase
         yield 'clojure name without a module of its own' => ['(clojure.set/union a b)', ['phel.core'], ['phel.core']];
         yield 'bare name' => ["(find-ns 'phel.walk)", ['phel.walk'], []];
         yield 'end of a sentence' => ['; see phel.walk.', ['phel.walk'], []];
+        yield 'legacy separator in a string' => ['(ns-publics "phel\\\\walk")', ['phel.walk'], []];
+        yield 'underscore of the PHP name' => ['(phel.http_client/get url)', ['phel.http-client'], ['phel.http-client']];
+        yield 'after an invalid byte' => ["; caf\xE9\n(phel.walk/postwalk f x)", ['phel.walk'], ['phel.walk']];
         yield 'part of another name' => ['(my.phel.json/x) (my-phel.json/x) phelx.json/y', [], []];
     }
 
@@ -34,5 +37,26 @@ final class ModuleReferencesTest extends TestCase
     {
         self::assertSame($mentioned, ModuleReferences::mentionedIn($source));
         self::assertSame($called, ModuleReferences::calledIn($source));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool, bool}>
+     */
+    public static function loaders(): iterable
+    {
+        yield 'eval' => ['(eval form)', true, true];
+        yield 'eval as a value' => ['(map eval forms)', true, true];
+        yield 'eval of the REPL module' => ['(phel.repl/eval-str "1")', true, true];
+        yield 'a file' => ['(load-file "fixtures/a.phel")', true, true];
+        yield 'a string' => ['(load-string source)', true, true];
+        yield 'a part of the namespace' => ['(load "core/numbers")', false, true];
+        yield 'longer names' => ['(evaluate x) (my-eval x) (eval? x) (load-files x) (reload x) (load-config x)', false, false];
+    }
+
+    #[DataProvider('loaders')]
+    public function test_it_tells_when_code_is_loaded_that_nobody_read(string $source, bool $scanned, bool $elsewhere): void
+    {
+        self::assertSame($scanned, ModuleReferences::loadsUnseenCode($source, isScanned: true));
+        self::assertSame($elsewhere, ModuleReferences::loadsUnseenCode($source, isScanned: false));
     }
 }

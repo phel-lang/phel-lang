@@ -103,8 +103,9 @@ final readonly class NamespaceCollector
      * `(:require ...)`, or by name without one. Loading only these keeps a cold
      * run from compiling the whole library for a project that uses little of it.
      *
-     * It has to be decided here. A cached artifact reads a missing definition
-     * as null, so a module left out would fail on the second run, not the first.
+     * A module left out breaks the run: its name does not resolve, or reads as
+     * null when the file that uses it comes from the cache. So a project file
+     * that loads code nobody can read beforehand gets all of them.
      *
      * @param list<NamespaceInformation> $allInfos
      * @param list<NamespaceInformation> $pathInfos
@@ -118,7 +119,13 @@ final readonly class NamespaceCollector
 
         // A namespace can span several files: each `(in-ns ...)` one counts.
         $files = [];
-        foreach ([...$allInfos, ...$pathInfos] as $info) {
+        $scanned = [];
+        foreach ($allInfos as $info) {
+            $files[$info->getNamespace()][$info->getFile()] = $info->getDependencies();
+            $scanned[$info->getFile()] = true;
+        }
+
+        foreach ($pathInfos as $info) {
             $files[$info->getNamespace()][$info->getFile()] = $info->getDependencies();
         }
 
@@ -133,13 +140,22 @@ final readonly class NamespaceCollector
             $reached[$ns] = true;
             foreach ($files[$ns] ?? [] as $file => $dependencies) {
                 foreach ($dependencies as $dependency) {
+                    // Both: a project can have a `clojure.*` namespace of its own.
+                    $pending[] = $dependency;
                     $pending[] = FrameworkNamespaces::clojureTarget($dependency) ?? $dependency;
                 }
 
                 $source = (string) @file_get_contents($file);
-                array_push($pending, ...(isset($bundled[$ns])
-                    ? ModuleReferences::calledIn($source)
-                    : ModuleReferences::mentionedIn($source)));
+                if (isset($bundled[$ns])) {
+                    array_push($pending, ...ModuleReferences::calledIn($source));
+                    continue;
+                }
+
+                if (ModuleReferences::loadsUnseenCode($source, isset($scanned[$file]))) {
+                    return array_keys($bundled);
+                }
+
+                array_push($pending, ...ModuleReferences::mentionedIn($source));
             }
         }
 

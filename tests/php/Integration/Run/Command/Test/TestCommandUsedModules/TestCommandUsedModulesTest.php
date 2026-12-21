@@ -35,19 +35,21 @@ final class TestCommandUsedModulesTest extends TestCase
     }
 
     /**
-     * The second run matters as much as the first: a cached file reads a
-     * module nobody loaded as null, so a miss can pass cold and fail warm.
+     * The runs after the first matter as much: a file from the cache reads a
+     * module nobody loaded as null, and a run of one file loads fewer modules
+     * than the run that filled the cache.
      *
      * @param list<string> $arguments
      */
     #[DataProvider('modes')]
     public function test_only_the_modules_a_run_names_are_loaded(array $arguments): void
     {
-        foreach (['cold', 'warm'] as $cache) {
-            [$exitCode, $output] = $this->project->runPhelTest($arguments);
+        $runs = ['cold' => [[], 7], 'warm' => [[], 7], 'one file' => [['Fixtures/names_test.phel'], 1]];
+        foreach ($runs as $run => [$paths, $passed]) {
+            [$exitCode, $output] = $this->project->runPhelTest([...$arguments, ...$paths]);
 
-            self::assertSame(0, $exitCode, $cache . ': ' . $output);
-            self::assertMatchesRegularExpression('/Passed:\s+5\b/', $output, $cache);
+            self::assertSame(0, $exitCode, $run . ': ' . $output);
+            self::assertMatchesRegularExpression('/Passed:\s+' . $passed . '\b/', $output, $run);
         }
     }
 }

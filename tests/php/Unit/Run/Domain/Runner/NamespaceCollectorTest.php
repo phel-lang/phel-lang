@@ -13,9 +13,11 @@ use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\NamespaceInformation;
 use Phel\Shared\Parser\ReadModel\CodeSnippet;
 use Phel\Shared\PathContainment;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use function array_map;
+use function array_slice;
 use function bin2hex;
 use function file_put_contents;
 use function glob;
@@ -39,9 +41,7 @@ final class NamespaceCollectorTest extends TestCase
 
     public function test_seeds_only_the_modules_a_run_reaches(): void
     {
-        $dir = realpath(sys_get_temp_dir()) . '/phel-collector-' . bin2hex(random_bytes(6));
-        mkdir($dir);
-        $sources = [
+        $seeds = $this->captureSeedsForSources([
             'app.main' => ['(ns app.main (:require app.util))', ['app.util']],
             'app.util' => ["(phel.html/escape-html \"<\")\n(find-ns 'phel.walk)\n(clojure.string/trim s)", []],
             'phel.html' => ["; phel.router builds on this\n(phel.pprint/pprint x)", []],
@@ -54,25 +54,48 @@ final class NamespaceCollectorTest extends TestCase
             'phel.match' => ['', []],
             'phel.router' => ['', []],
             'phel.async' => ['', []],
-        ];
-        $infos = [];
-        foreach ($sources as $ns => [$source, $dependencies]) {
-            file_put_contents($dir . '/' . $ns . '.phel', $source);
-            $infos[] = new NamespaceInformation($dir . '/' . $ns . '.phel', $ns, $dependencies);
-        }
+        ]);
 
-        try {
-            $seeds = $this->captureSeeds($dir, $infos[0], $infos);
-        } finally {
-            array_map(unlink(...), (array) glob($dir . '/*'));
-            rmdir($dir);
-        }
-
-        sort($seeds);
         self::assertSame(
             ['app.main', 'app.util', 'phel.core', 'phel.html', 'phel.json', 'phel.match', 'phel.pprint', 'phel.string', 'phel.test', 'phel.walk'],
             $seeds,
         );
+    }
+
+    public function test_reads_a_clojure_namespace_the_project_defines(): void
+    {
+        $seeds = $this->captureSeedsForSources([
+            'app.main' => ['(ns app.main (:require clojure.helper))', ['clojure.helper']],
+            'clojure.helper' => ['(phel.walk/postwalk identity x)', []],
+            'phel.core' => ['', []],
+            'phel.walk' => ['', []],
+            'phel.async' => ['', []],
+        ]);
+
+        self::assertSame(['app.main', 'clojure.helper', 'phel.core', 'phel.walk'], $seeds);
+    }
+
+    /**
+     * @return iterable<string, array{string, bool, list<string>}>
+     */
+    public static function loadersOfUnseenCode(): iterable
+    {
+        yield 'eval' => ['(eval form)', true, ['app.main', 'phel.async', 'phel.core']];
+        yield 'part of a file the scan knows' => ['(load "part")', true, ['app.main', 'phel.core']];
+        yield 'part of a file outside every configured directory' => ['(load "part")', false, ['app.main', 'phel.async', 'phel.core']];
+    }
+
+    /**
+     * @param list<string> $expected
+     */
+    #[DataProvider('loadersOfUnseenCode')]
+    public function test_seeds_every_module_when_the_run_loads_code_nobody_read(string $source, bool $isScanned, array $expected): void
+    {
+        self::assertSame($expected, $this->captureSeedsForSources([
+            'app.main' => [$source, []],
+            'phel.core' => ['', []],
+            'phel.async' => ['', []],
+        ], $isScanned));
     }
 
     public function test_deduplicates_seeds(): void
@@ -250,6 +273,33 @@ final class NamespaceCollectorTest extends TestCase
                 $bundledScanResult,
             ),
         );
+    }
+
+    /**
+     * @param array<string, array{string, list<string>}> $sources source and dependencies by namespace, the run's own file first
+     *
+     * @return list<string> sorted
+     */
+    private function captureSeedsForSources(array $sources, bool $entryIsScanned = true): array
+    {
+        $dir = realpath(sys_get_temp_dir()) . '/phel-collector-' . bin2hex(random_bytes(6));
+        mkdir($dir);
+        $infos = [];
+        foreach ($sources as $ns => [$source, $dependencies]) {
+            file_put_contents($dir . '/' . $ns . '.phel', $source);
+            $infos[] = new NamespaceInformation($dir . '/' . $ns . '.phel', $ns, $dependencies);
+        }
+
+        try {
+            $seeds = $this->captureSeeds($dir, $infos[0], $entryIsScanned ? $infos : array_slice($infos, 1));
+        } finally {
+            array_map(unlink(...), (array) glob($dir . '/*'));
+            rmdir($dir);
+        }
+
+        sort($seeds);
+
+        return $seeds;
     }
 
     /**

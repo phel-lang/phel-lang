@@ -2,12 +2,17 @@
   (:require phel.test :refer [deftest is])
   (:require fixture.names :as names))
 
+(load "used_modules_part")
+
 ;; Built from parts: a module named in full would be loaded for being named.
 (defn- loaded? [module]
   (php/in_array (str "phel." module) (Phel/getNamespaces) true))
 
 (deftest test-a-required-file-can-name-a-module
   (is (= "[1,2]" (names/encode-list [1 2]))))
+
+(deftest test-a-part-of-the-namespace-can-name-a-module
+  (is (= "ok" (part-decodes "b2s="))))
 
 (deftest test-a-clojure-name-loads-its-phel-module
   (is (= "a" (clojure.string/trim " a "))))

@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Phel\Run\Domain\Runner;
 
 use Phel\Shared\FrameworkNamespaces;
-use Phel\Shared\Munge;
 
 use function array_keys;
+use function preg_match;
 use function preg_match_all;
+use function preg_replace;
+use function str_replace;
 
 /**
  * The `phel.*` modules a source names outside its `ns` form. A qualified
@@ -17,13 +19,16 @@ use function preg_match_all;
  *
  * Works on text, not on parsed forms: a name inside a macro template, a quoted
  * symbol or a comment counts too. One module too many costs a load, one too few
- * breaks a test.
+ * breaks a test. The patterns stay without `u`: every name is ASCII, and that
+ * flag makes a file with one invalid byte match nothing.
  *
  * @internal
  */
 final class ModuleReferences
 {
     private const string NAME = '(?<![\w.\\\\-])(?:phel|clojure)[.\\\\][\w.\\\\-]*\w';
+
+    private const string SYMBOL_CHARACTER = '[\w.*+!?<>=$%&-]';
 
     /**
      * Any mention, for a project file: it can reach a module through a bare
@@ -33,7 +38,7 @@ final class ModuleReferences
      */
     public static function mentionedIn(string $source): array
     {
-        return self::match('#' . self::NAME . '#u', $source);
+        return self::match('#' . self::NAME . '#', $source);
     }
 
     /**
@@ -44,7 +49,20 @@ final class ModuleReferences
      */
     public static function calledIn(string $source): array
     {
-        return self::match('#' . self::NAME . '(?=/)#u', $source);
+        return self::match('#' . self::NAME . '(?=/)#', $source);
+    }
+
+    /**
+     * Whether the source compiles code that nobody can read before the run, so
+     * the modules it names stay unknown: a string, a form or a file that only
+     * exists at run time. Outside the scanned directories that includes the
+     * parts a file pulls in with `load`.
+     */
+    public static function loadsUnseenCode(string $source, bool $isScanned): bool
+    {
+        $names = 'eval(?:-[\w-]+)?|load-file|load-string' . ($isScanned ? '' : '|load');
+
+        return preg_match('#(?<!' . self::SYMBOL_CHARACTER . ')(?:' . $names . ')(?!' . self::SYMBOL_CHARACTER . ')#', $source) === 1;
     }
 
     /**
@@ -52,13 +70,13 @@ final class ModuleReferences
      */
     private static function match(string $pattern, string $source): array
     {
-        if (preg_match_all($pattern, $source, $matches) === false) {
-            return [];
-        }
+        preg_match_all($pattern, $source, $matches);
 
         $modules = [];
         foreach ($matches[0] as $name) {
-            $modules[FrameworkNamespaces::clojureTarget($name) ?? Munge::canonicalNs($name)] = true;
+            // `"phel\\walk"` in a string and PHP's `phel.http_client` count too.
+            $name = str_replace('_', '-', (string) preg_replace('#[.\\\\]+#', '.', $name));
+            $modules[FrameworkNamespaces::clojureTarget($name) ?? $name] = true;
         }
 
         return array_keys($modules);
