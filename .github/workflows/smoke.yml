@@ -275,9 +275,14 @@ jobs:
         continue-on-error: true
         timeout-minutes: 3
         working-directory: ${{ runner.temp }}/app
-        run: |
-          php "$PHAR" test --parallel=2
-          php "$PHAR" mutate --parallel=2 src/main.phel
+        run: php "$PHAR" test --parallel=2
+
+      - name: Mutate it with workers
+        id: mutate
+        continue-on-error: true
+        timeout-minutes: 3
+        working-directory: ${{ runner.temp }}/app
+        run: php "$PHAR" mutate --parallel=2 src/main.phel
 
       - name: Build it and run the build
         id: build
@@ -297,7 +302,8 @@ jobs:
             echo '|---|---|'
             echo '| New project | ${{ steps.project.outcome }} |'
             echo '| `phel test` | ${{ steps.serial.outcome }} |'
-            echo '| `phel test --parallel`, `phel mutate --parallel` | ${{ steps.parallel.outcome }} |'
+            echo '| `phel test --parallel` | ${{ steps.parallel.outcome }} |'
+            echo '| `phel mutate --parallel` | ${{ steps.mutate.outcome }} |'
             echo '| `phel build` | ${{ steps.build.outcome }} |'
             echo
             echo 'A failure here does not block a release. See docs/stability.md.'

@@ -7,10 +7,10 @@ namespace Phel\Shared\Process;
 use const PHP_OS_FAMILY;
 
 /**
- * What connects a parent process with a long-lived worker. The parent waits
- * for several workers at once, which PHP cannot do with pipes on Windows:
- * `stream_select()` fails there, and reading an empty pipe blocks for up to
- * 32 seconds, non-blocking mode or not. Sockets do both.
+ * What connects a parent process with a long-lived worker. The parent reads
+ * from several workers in turn, which PHP cannot do with pipes on Windows:
+ * reading an empty one blocks for up to 32 seconds there, non-blocking mode or
+ * not. Reading an empty socket returns at once.
  *
  * @internal
  */
