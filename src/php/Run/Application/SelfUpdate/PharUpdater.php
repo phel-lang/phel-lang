@@ -10,6 +10,7 @@ use Phel\Run\Domain\SelfUpdate\SelfUpdateException;
 use Throwable;
 
 use function basename;
+use function bin2hex;
 use function chgrp;
 use function chmod;
 use function chown;
@@ -31,7 +32,7 @@ use function preg_match;
 use function preg_quote;
 use function proc_close;
 use function proc_open;
-use function realpath;
+use function random_bytes;
 use function rename;
 use function rewind;
 use function scandir;
@@ -40,7 +41,6 @@ use function str_contains;
 use function stream_get_contents;
 use function strlen;
 use function strtok;
-use function tempnam;
 use function tmpfile;
 use function trim;
 use function unlink;
@@ -63,31 +63,47 @@ final readonly class PharUpdater
 
     private const string NEW_FILE_SUFFIX = '.new-';
 
-    public function __construct(
+    /**
+     * @param resource|null $lock
+     */
+    private function __construct(
         private ReleaseSourceInterface $source,
         private string $pharPath,
         private string $phpBinary,
+        private mixed $lock,
     ) {}
 
     /**
+     * Two updates at once would each save the other's file as the earlier one.
+     * So the lock comes first, before anything that takes time.
+     *
+     * @throws SelfUpdateException when another update runs
+     */
+    public static function lock(ReleaseSourceInterface $source, string $pharPath, string $phpBinary): self
+    {
+        return new self($source, $pharPath, $phpBinary, self::lockFile($pharPath));
+    }
+
+    /**
+     * @param string $current version of the running PHAR, kept for a rollback
+     *
      * @throws SelfUpdateException when the release cannot be installed; the PHAR is as it was then
      */
-    public function prepare(Release $release): PharReplacement
+    public function prepare(Release $release, string $current): PharReplacement
     {
-        $lock = $this->lock();
         $this->removeLeftovers();
-        $newFile = $this->reserveFile();
+        $newFile = $this->createFile();
         try {
             $this->download($release, $newFile);
             $this->assertStarts($release, $newFile);
-            $this->backUp();
+            $this->backUp($current);
         } catch (Throwable $throwable) {
             @unlink($newFile);
 
             throw $throwable;
         }
 
-        return new PharReplacement($release->version, $newFile, $this->pharPath, $lock);
+        return new PharReplacement($release->version, $newFile, $this->pharPath, $this->lock);
     }
 
     /**
@@ -95,7 +111,6 @@ final readonly class PharUpdater
      */
     public function prepareRollback(): PharReplacement
     {
-        $lock = $this->lock();
         $backup = $this->backupPath();
         if (!is_file($backup)) {
             throw new SelfUpdateException(sprintf('There is no earlier version to go back to: %s does not exist.', $backup));
@@ -106,29 +121,27 @@ final readonly class PharUpdater
             throw new SelfUpdateException(sprintf('The earlier version in %s does not start, so nothing was changed. %s', $backup, $this->firstLine($output)));
         }
 
-        return new PharReplacement($version[0], $backup, $this->pharPath, $lock);
+        return new PharReplacement($version[0], $backup, $this->pharPath, $this->lock);
     }
 
     /**
-     * Two updates at once would each save the other's file as the earlier one.
-     *
-     * @return resource|null null where that cannot be told: on a file system
-     *                       without locks, and on Windows, where a lock would
-     *                       keep PHP from reading the archive it runs from
+     * @return resource|null null where another update cannot be seen: on a file
+     *                       system without locks, and on Windows, where a lock
+     *                       would keep PHP from reading the archive it runs from
      */
-    private function lock(): mixed
+    private static function lockFile(string $pharPath): mixed
     {
         if (PHP_OS_FAMILY === 'Windows') {
             return null;
         }
 
-        $phar = @fopen($this->pharPath, 'r');
+        $phar = @fopen($pharPath, 'r');
         if ($phar === false || flock($phar, LOCK_EX | LOCK_NB, $isLocked)) {
             return $phar ?: null;
         }
 
         if ($isLocked === 1) {
-            throw new SelfUpdateException(sprintf('Another self-update of %s is running.', $this->pharPath));
+            throw new SelfUpdateException(sprintf('Another self-update of %s is running.', $pharPath));
         }
 
         return null;
@@ -140,7 +153,7 @@ final readonly class PharUpdater
     private function removeLeftovers(): void
     {
         $dir = dirname($this->pharPath);
-        $pattern = '/^' . preg_quote(basename($this->pharPath) . self::NEW_FILE_SUFFIX, '/') . '\w{6}$/';
+        $pattern = '/^' . preg_quote(basename($this->pharPath) . self::NEW_FILE_SUFFIX, '/') . '[0-9a-f]{16}$/';
         foreach (@scandir($dir) ?: [] as $name) {
             if (preg_match($pattern, $name) === 1) {
                 @unlink($dir . '/' . $name);
@@ -148,20 +161,21 @@ final readonly class PharUpdater
         }
     }
 
-    private function reserveFile(): string
+    /**
+     * Not `tempnam()`: it chooses the length of the name, so what it leaves
+     * could not be told from a file of the user.
+     */
+    private function createFile(): string
     {
-        $dir = dirname($this->pharPath);
-        // In a directory it cannot write to, tempnam() falls back to the system one.
-        $file = @tempnam($dir, basename($this->pharPath) . self::NEW_FILE_SUFFIX);
-        if ($file !== false && realpath(dirname($file)) === realpath($dir)) {
-            return $file;
+        $path = $this->pharPath . self::NEW_FILE_SUFFIX . bin2hex(random_bytes(8));
+        $file = @fopen($path, 'x');
+        if ($file === false) {
+            throw new SelfUpdateException(sprintf('Cannot write to %s. Run the command as a user who can.', dirname($path)));
         }
 
-        if ($file !== false) {
-            @unlink($file);
-        }
+        fclose($file);
 
-        throw new SelfUpdateException(sprintf('Cannot write to %s. Run the command as a user who can.', $dir));
+        return $path;
     }
 
     private function download(Release $release, string $path): void
@@ -239,13 +253,26 @@ final readonly class PharUpdater
         return (string) strtok(trim($output), "\n");
     }
 
-    private function backUp(): void
+    private function backUp(string $current): void
     {
-        $copy = $this->reserveFile();
-        if (!@copy($this->pharPath, $copy) || !$this->takeOverAttributes($copy) || !@rename($copy, $this->backupPath())) {
+        $copy = $this->createFile();
+        try {
+            if (!@copy($this->pharPath, $copy) || !$this->takeOverAttributes($copy)) {
+                throw new SelfUpdateException('Cannot write ' . $copy);
+            }
+
+            // Another update can have finished just before this one got the lock.
+            if (!str_contains($this->start($copy)[1], $current)) {
+                throw new SelfUpdateException(sprintf('%s is not Phel %s any more, so nothing was changed. Run the command again.', $this->pharPath, $current));
+            }
+
+            if (!@rename($copy, $this->backupPath())) {
+                throw new SelfUpdateException('Cannot write ' . $this->backupPath());
+            }
+        } catch (Throwable $throwable) {
             @unlink($copy);
 
-            throw new SelfUpdateException('Cannot write ' . $this->backupPath());
+            throw $throwable;
         }
     }
 

@@ -14,19 +14,21 @@ use function array_diff;
 use function array_values;
 use function bin2hex;
 use function chmod;
+use function fclose;
 use function file_get_contents;
 use function file_put_contents;
 use function fileperms;
+use function flock;
+use function fopen;
 use function is_link;
 use function mkdir;
 use function random_bytes;
 use function realpath;
 use function scandir;
 use function sprintf;
-
 use function symlink;
-
 use function sys_get_temp_dir;
+use function touch;
 
 use const LOCK_EX;
 use const PHP_OS_FAMILY;
@@ -177,12 +179,31 @@ final class SelfUpdateCommandTest extends TestCase
 
     public function test_what_a_stopped_run_left_is_removed(): void
     {
-        touch($this->phar . '.new-AbC123');
-        touch($this->phar . '.new-notes.txt');
+        $source = $this->source('v1.1.0');
+        $source->onDownload = function () use (&$whileItRuns): void {
+            $whileItRuns = $this->files();
+        };
+        $this->selfUpdate($source);
+        self::assertCount(2, $whileItRuns);
+        touch($this->dir . '/' . $whileItRuns[1]);
+        touch($this->phar . '.new-backup');
 
-        $this->selfUpdate($this->source('v1.1.0'));
+        $this->selfUpdate($this->source('v1.2.0'), version: 'v1.1.0');
 
-        self::assertSame(['phel.phar', 'phel.phar.new-notes.txt', 'phel.phar.old'], $this->files());
+        self::assertSame(['phel.phar', 'phel.phar.new-backup', 'phel.phar.old'], $this->files());
+    }
+
+    public function test_an_archive_replaced_meanwhile_is_not_kept_as_the_earlier_one(): void
+    {
+        file_put_contents($this->phar, FakeReleaseSource::archive('v1.1.0'));
+        file_put_contents($this->phar . '.old', FakeReleaseSource::archive('v1.0.0'));
+
+        $tester = $this->selfUpdate($this->source('v1.1.0'));
+
+        self::assertSame(1, $tester->getStatusCode());
+        self::assertStringContainsString($this->phar . ' is not Phel v1.0.0 any more, so nothing was changed.', $tester->getErrorOutput());
+        self::assertSame(FakeReleaseSource::archive('v1.0.0'), file_get_contents($this->phar . '.old'));
+        self::assertSame(['phel.phar', 'phel.phar.old'], $this->files());
     }
 
     public function test_two_updates_do_not_run_at_once(): void
@@ -195,10 +216,16 @@ final class SelfUpdateCommandTest extends TestCase
         self::assertIsResource($other);
         flock($other, LOCK_EX);
 
-        $tester = $this->selfUpdate($this->source('v1.1.0'));
+        $source = $this->source('v1.1.0');
+        $update = $this->selfUpdate($source);
+        $rollback = $this->selfUpdate($source, ['--rollback' => true]);
+        $check = $this->selfUpdate($source, ['--check' => true]);
         fclose($other);
 
-        $this->assertRefused($tester, 1, 'Another self-update of ' . $this->phar . ' is running.');
+        $this->assertRefused($update, 1, 'Another self-update of ' . $this->phar . ' is running.');
+        $this->assertRefused($rollback, 1, 'Another self-update of ' . $this->phar . ' is running.');
+        self::assertStringContainsString('Phel v1.1.0 is available', $check->getDisplay());
+        self::assertSame(1, $source->requests, 'only --check asks GitHub while another update runs');
     }
 
     public function test_an_answer_without_a_usable_release_is_no_answer(): void

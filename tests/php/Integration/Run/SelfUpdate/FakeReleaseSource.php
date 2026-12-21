@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhelTest\Integration\Run\SelfUpdate;
 
+use Closure;
 use Phel\Run\Domain\SelfUpdate\AvailableReleases;
 use Phel\Run\Domain\SelfUpdate\Release;
 use Phel\Run\Domain\SelfUpdate\ReleaseSourceException;
@@ -19,7 +20,11 @@ use function hash;
  */
 final class FakeReleaseSource implements ReleaseSourceInterface
 {
+    public int $requests = 0;
+
     public int $downloads = 0;
+
+    public ?Closure $onDownload = null;
 
     /**
      * @param array<string, string> $archives contents by version
@@ -37,6 +42,7 @@ final class FakeReleaseSource implements ReleaseSourceInterface
 
     public function releases(): AvailableReleases
     {
+        ++$this->requests;
         if (!$this->reachable) {
             throw new ReleaseSourceException('Cannot reach GitHub: no route to host');
         }
@@ -50,6 +56,9 @@ final class FakeReleaseSource implements ReleaseSourceInterface
     public function download(Release $release): string
     {
         ++$this->downloads;
+        if ($this->onDownload instanceof Closure) {
+            ($this->onDownload)();
+        }
 
         return $this->archives[$release->version] . ($this->damagesDownloads ? ' ' : '');
     }

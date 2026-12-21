@@ -86,28 +86,32 @@ HELP)
         }
 
         $check = (bool) $input->getOption(self::OPT_CHECK);
+        $major = (bool) $input->getOption(self::OPT_MAJOR);
         $rollback = (bool) $input->getOption(self::OPT_ROLLBACK);
-        if ($rollback && ($check || (bool) $input->getOption(self::OPT_MAJOR))) {
+        if ($rollback && ($check || $major)) {
             return InvocationError::report($output, '--rollback cannot be combined with --check or --major.');
         }
 
         // A link on PATH stays a link: the file behind it is replaced.
         $pharPath = realpath($pharPath) ?: $pharPath;
-        $updater = new PharUpdater($this->source, $pharPath, PHP_BINARY);
         $current = $this->currentVersion ?? VersionResolver::current();
+        if (!$rollback && str_contains($current, '-beta#')) {
+            return InvocationError::report($output, sprintf('This phel.phar is a development build (%s). self-update replaces releases only.', $current));
+        }
 
         try {
+            if ($check) {
+                return $this->update(null, $current, $major, $pharPath, $output);
+            }
+
+            $updater = PharUpdater::lock($this->source, $pharPath, PHP_BINARY);
             if ($rollback) {
                 $earlier = $updater->prepareRollback();
 
                 return $this->replaceLast($earlier, [sprintf('Went back from Phel %s to %s.', $current, $earlier->version)], $pharPath, $output);
             }
 
-            if (str_contains($current, '-beta#')) {
-                return InvocationError::report($output, sprintf('This phel.phar is a development build (%s). self-update replaces releases only.', $current));
-            }
-
-            return $this->update($updater, $current, $check, (bool) $input->getOption(self::OPT_MAJOR), $pharPath, $output);
+            return $this->update($updater, $current, $major, $pharPath, $output);
         } catch (ReleaseSourceException $exception) {
             return InvocationError::report($output, OutputFormatter::escape($exception->getMessage()));
         } catch (SelfUpdateException $exception) {
@@ -117,7 +121,10 @@ HELP)
         }
     }
 
-    private function update(PharUpdater $updater, string $current, bool $check, bool $major, string $pharPath, OutputInterface $output): int
+    /**
+     * @param PharUpdater|null $updater null to report only
+     */
+    private function update(?PharUpdater $updater, string $current, bool $major, string $pharPath, OutputInterface $output): int
     {
         $command = $this->commandLine($pharPath);
         $releases = $this->source->releases();
@@ -133,7 +140,7 @@ HELP)
             return self::SUCCESS;
         }
 
-        if ($check) {
+        if (!$updater instanceof PharUpdater) {
             $output->writeln(sprintf('Phel %s is available, this is %s. Install it: <comment>%s self-update%s</comment>', $target->version, $current, $command, $major ? ' --major' : ''));
 
             return self::FAILURE;
@@ -141,7 +148,7 @@ HELP)
 
         StandardError::of($output)->writeln(sprintf('Downloading Phel %s', $target->version));
 
-        return $this->replaceLast($updater->prepare($target), [
+        return $this->replaceLast($updater->prepare($target, $current), [
             sprintf('Updated Phel from %s to %s.', $current, $target->version),
             'What changed: ' . self::RELEASE_PAGE . $target->version,
             sprintf('To go back: <comment>%s self-update --rollback</comment>', $command),
