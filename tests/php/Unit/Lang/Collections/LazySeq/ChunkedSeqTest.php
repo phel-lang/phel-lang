@@ -18,6 +18,7 @@ use WeakReference;
 
 use function array_slice;
 use function count;
+use function gc_collect_cycles;
 
 final class ChunkedSeqTest extends TestCase
 {
@@ -692,6 +693,8 @@ final class ChunkedSeqTest extends TestCase
         $chunkedSeq = ChunkedSeq::fromArray($this->hasher, $this->equalizer, range(0, 99), 32);
         // The first round also grows the allocator's own pools, which stay after the free.
         $this->consMany($chunkedSeq);
+        // Garbage of earlier tests freed in the measured round would hide a leak.
+        gc_collect_cycles();
         $before = memory_get_usage();
 
         $this->consMany($chunkedSeq);
@@ -745,6 +748,8 @@ final class ChunkedSeqTest extends TestCase
     {
         // The first step loads classes, which allocates on its own.
         $seq = $seq?->cdr();
+        // Collecting what earlier tests left allocates too, in whichever step triggers it.
+        gc_collect_cycles();
         $largest = 0;
         for ($step = 0; $step < 200 && $seq instanceof LazySeqInterface; ++$step) {
             $before = memory_get_usage();

@@ -23,6 +23,7 @@ use stdClass;
 use WeakReference;
 
 use function count;
+use function gc_collect_cycles;
 use function iterator_to_array;
 use function sprintf;
 
@@ -875,6 +876,8 @@ final class LazySeqTest extends TestCase
     {
         // The first step loads classes, which allocates on its own.
         $seq = $seq?->cdr();
+        // Collecting what earlier tests left allocates too, in whichever step triggers it.
+        gc_collect_cycles();
         $largest = 0;
         for ($step = 0; $step < 200 && $seq instanceof LazySeqInterface; ++$step) {
             $before = memory_get_usage();
