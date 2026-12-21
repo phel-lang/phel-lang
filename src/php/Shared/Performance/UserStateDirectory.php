@@ -71,7 +71,7 @@ final class UserStateDirectory
             return null;
         }
 
-        $base = self::baseDirectory();
+        $base = self::baseDirectory(create: $command !== self::CLEAR_COMMAND);
         if ($base === null) {
             return null;
         }
@@ -107,7 +107,7 @@ final class UserStateDirectory
      * HOME it does not, and in a HOME that many share, such as `/tmp`,
      * somebody else can create it first.
      */
-    private static function baseDirectory(): ?string
+    private static function baseDirectory(bool $create): ?string
     {
         $cacheHome = self::cacheHome();
         if ($cacheHome === null) {
@@ -124,7 +124,7 @@ final class UserStateDirectory
             return null;
         }
 
-        if (!is_dir($base) && !@mkdir($base, 0o700, true) && !is_dir($base)) {
+        if (!is_dir($base) && (!$create || (!@mkdir($base, 0o700, true) && !is_dir($base)))) {
             return null;
         }
 

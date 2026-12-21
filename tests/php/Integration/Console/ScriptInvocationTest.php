@@ -128,7 +128,7 @@ final class ScriptInvocationTest extends TestCase
      */
     public function test_a_command_with_nothing_to_keep_leaves_nothing(): void
     {
-        foreach ([['--version'], ['list'], ['explain', 'PHEL001'], ['doc', 'map']] as $arguments) {
+        foreach ([['--version'], ['list'], ['test', '--help'], ['repl', '--help'], ['explain', 'PHEL001'], ['doc', 'map']] as $arguments) {
             $result = $this->phel(...$arguments);
 
             self::assertSame(0, $result->exitCode, implode(' ', $arguments) . ': ' . $result->stderr . $result->stdout);

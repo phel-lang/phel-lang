@@ -17,7 +17,6 @@ use function dirname;
 use function filemtime;
 use function fileperms;
 use function getenv;
-use function hash;
 use function md5;
 use function mkdir;
 use function putenv;
@@ -99,8 +98,10 @@ final class UserStateDirectoryTest extends TestCase
 
     public function test_clearing_what_was_never_kept_creates_nothing(): void
     {
+        putenv('XDG_CACHE_HOME=' . $this->root . '/xdg');
+
         self::assertNull($this->resolve('cache:clear'));
-        self::assertDirectoryDoesNotExist(dirname((string) $this->resolve('eval', '1')) . '/' . hash('xxh128', $this->root));
+        self::assertDirectoryDoesNotExist($this->root . '/xdg');
     }
 
     public function test_a_new_directory_removes_the_ones_nobody_used_for_a_month(): void
