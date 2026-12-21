@@ -7,6 +7,7 @@ namespace Phel\Run\Infrastructure\Command;
 use Gacela\Framework\ServiceResolver\ServiceMap;
 use Gacela\Framework\ServiceResolverAwareTrait;
 use Phel\Run\Application\Test\FrameKey;
+use Phel\Run\Application\Test\LoadOrderResolver;
 use Phel\Run\Application\Test\WorkerOutcome;
 use Phel\Run\Application\Test\WorkRequest;
 use Phel\Run\RunFacade;
@@ -51,6 +52,8 @@ use function unlink;
  * it as `load-order`; the worker only evaluates entries it has not seen,
  * and never runs a dependency walk of its own (#3203).
  *
+ *   worker -> parent (once, before the first namespace that is not part of the library):
+ *     {"type": "ready"}
  *   worker -> parent (one per work frame):
  *     {"index": 17, "ns": "...", "ok": true,
  *      "output": "...captured stdout...",
@@ -75,6 +78,8 @@ final class TestWorkerCommand extends Command
 
     /** @var array<string, true> Dependency files already evaluated by this long-lived worker. */
     private array $preloadedFiles = [];
+
+    private bool $isReady = false;
 
     protected function configure(): void
     {
@@ -109,7 +114,7 @@ final class TestWorkerCommand extends Command
                     return self::SUCCESS;
                 }
 
-                fwrite($stdout, WorkerFrame::encode($this->handleWork($frame)));
+                fwrite($stdout, WorkerFrame::encode($this->handleWork($frame, $stdout)));
             }
         } finally {
             @fclose($stdin);
@@ -119,10 +124,11 @@ final class TestWorkerCommand extends Command
 
     /**
      * @param array<string, mixed> $frame
+     * @param resource             $stdout
      *
      * @return array<string, mixed>
      */
-    private function handleWork(array $frame): array
+    private function handleWork(array $frame, $stdout): array
     {
         $request = WorkRequest::fromFrame($frame);
         $ownsJunitFile = $request->junitFile === '';
@@ -130,7 +136,7 @@ final class TestWorkerCommand extends Command
 
         ob_start();
         try {
-            $this->preloadDependencies($request);
+            $this->preloadDependencies($request, $stdout);
             $startedAt = microtime(true);
             $resultJson = $this->runTestsForNamespace($request, $junitFile);
             $seconds = microtime(true) - $startedAt;
@@ -179,10 +185,20 @@ final class TestWorkerCommand extends Command
      * Evaluate, in the parent's order, every file of the request's load
      * order this worker has not evaluated yet. The worker is long-lived,
      * so each file is evaluated once across all frames.
+     *
+     * The first frame also loads the library, which comes before the files
+     * that use it; the worker says when it gets past that.
+     *
+     * @param resource $stdout
      */
-    private function preloadDependencies(WorkRequest $request): void
+    private function preloadDependencies(WorkRequest $request, $stdout): void
     {
-        foreach ($request->loadOrder as ['file' => $file]) {
+        foreach ($request->loadOrder as ['ns' => $ns, 'file' => $file]) {
+            if (!$this->isReady && !LoadOrderResolver::isBundled($ns)) {
+                $this->isReady = true;
+                fwrite($stdout, WorkerFrame::encode([FrameKey::TYPE => FrameKey::TYPE_READY]));
+            }
+
             if (isset($this->preloadedFiles[$file])) {
                 continue;
             }

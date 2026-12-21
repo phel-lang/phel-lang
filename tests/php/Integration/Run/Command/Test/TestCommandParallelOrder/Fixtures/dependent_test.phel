@@ -2,9 +2,11 @@
   (:require phel.test :refer [deftest is])
   (:require fixture.counter-test :as counter))
 
-;; The largest file and the longest test, so without the rule that a required
-;; namespace goes first, this one starts first and changes the counter in the
-;; worker that `counter_test.phel` runs in next.
+;; The largest file, and a longer test than the counter's. Without the rule that
+;; a required namespace goes first, this one starts before `counter_test.phel`
+;; and changes the counter in the worker that file runs in next, both in the
+;; first run, which goes by size, and in the second, which goes by time. The
+;; sizes matter: see `busy_test.phel`.
 (swap! counter/counter inc)
 
 (deftest test-the-counter-is-changed-here

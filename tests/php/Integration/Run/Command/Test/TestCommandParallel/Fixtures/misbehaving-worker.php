@@ -7,7 +7,9 @@ declare(strict_types=1);
 // - `app.noisy-test` first writes far more to stderr than a pipe holds, with a
 //   deadline, so a parent that never drains stderr gets a failure, not a hang;
 // - `app.fatal-test` prints a fatal error to stdout and exits;
-// - `app.stray-test` writes to stdout outside a frame and hangs.
+// - `app.stray-test` writes to stdout outside a frame and hangs;
+// - `app.slow-start-test` needs 3 s until the library is loaded, says so, and
+//   runs for 3 s.
 // With PHEL_TEST_STARTED_LOG set, it appends every namespace it is given there.
 
 $readExactly = static function (int $length): ?string {
@@ -54,6 +56,13 @@ while (($header = $readExactly(9)) !== null) {
     if ($request['ns'] === 'app.stray-test') {
         fwrite(STDOUT, "stray output that is not a frame\n");
         sleep(30);
+    }
+
+    if ($request['ns'] === 'app.slow-start-test') {
+        sleep(3);
+        $notice = json_encode(['type' => 'ready']);
+        fwrite(STDOUT, str_pad(dechex(\strlen($notice)), 8, '0', STR_PAD_LEFT) . "\n" . $notice);
+        sleep(3);
     }
 
     $body = json_encode([

@@ -39,6 +39,8 @@ final class ParallelStartOrderTest extends TestCase
 
     private string $dir;
 
+    private ?int $timeoutSeconds = null;
+
     protected function setUp(): void
     {
         $this->dir = sys_get_temp_dir() . '/phel-start-order-' . bin2hex(random_bytes(6));
@@ -97,6 +99,20 @@ final class ParallelStartOrderTest extends TestCase
     }
 
     /**
+     * Which namespace a new worker gets first depends on the times, so it must
+     * not pay for starting PHP and loading the library.
+     */
+    public function test_the_limit_starts_when_the_library_is_loaded(): void
+    {
+        $this->timeoutSeconds = 5;
+
+        $report = $this->runNamespaces([], 'app.slow-start-test');
+
+        self::assertStringNotContainsString('Timed out', $report);
+        self::assertStringContainsString('Passed:  1', $report);
+    }
+
+    /**
      * @param array<string, mixed> $options
      */
     private function runNamespaces(array $options, string ...$namespaces): string
@@ -112,6 +128,7 @@ final class ParallelStartOrderTest extends TestCase
             $options,
             1,
             $output,
+            $this->timeoutSeconds,
         );
 
         return $output->fetch();

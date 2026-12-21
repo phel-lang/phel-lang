@@ -352,10 +352,10 @@ final readonly class ParallelTestOrchestrator
      */
     private function consumeWorker(TestWorkerHandle $worker): ?WorkerResult
     {
-        $frame = $worker->tryReadFrame();
+        $frame = $this->readResultFrame($worker);
         if ($frame === null && !$worker->isAlive()) {
             // The last frame can land between the read and the exit.
-            $frame = $worker->tryReadFrame();
+            $frame = $this->readResultFrame($worker);
         }
 
         if ($frame !== null) {
@@ -378,6 +378,24 @@ final readonly class ParallelTestOrchestrator
             );
         $worker->clearAssignment();
         return $result;
+    }
+
+    /**
+     * A result can arrive in the same read as the notice before it, and the
+     * stream then never becomes readable again, so read on past the notice.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function readResultFrame(TestWorkerHandle $worker): ?array
+    {
+        $frame = $worker->tryReadFrame();
+        if (($frame[FrameKey::TYPE] ?? null) !== FrameKey::TYPE_READY) {
+            return $frame;
+        }
+
+        $worker->markReady();
+
+        return $worker->tryReadFrame();
     }
 
     /**

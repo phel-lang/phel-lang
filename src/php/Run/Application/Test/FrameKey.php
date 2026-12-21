@@ -63,4 +63,7 @@ final class FrameKey
     public const string COUNT_TOTAL = 'total';
 
     public const string TYPE_RESULT = 'result';
+
+    /** Sent once per worker, before its first result: PHP has started and the library is loaded. */
+    public const string TYPE_READY = 'ready';
 }

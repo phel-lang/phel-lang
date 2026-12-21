@@ -378,6 +378,7 @@ to keep the order. A namespace without a time is placed by the size of its file,
 and none starts before one it requires.
 
 `test --parallel=N --timeout=<seconds>` limits how long one namespace may run.
+The time a worker needs to start and load the library does not count.
 A namespace past the limit is stopped and reported as an error that names the
 last test that started; in JUnit XML it is a `<testcase>` with an `<error
 type="Timeout">`. The other namespaces still run. `--timeout` needs a parallel
