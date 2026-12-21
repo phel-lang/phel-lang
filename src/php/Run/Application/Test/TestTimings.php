@@ -11,27 +11,32 @@ use function dirname;
 use function file_get_contents;
 use function file_put_contents;
 use function filesize;
+use function getmypid;
 use function is_array;
 use function is_dir;
+use function is_file;
 use function is_float;
 use function is_int;
 use function is_string;
 use function json_decode;
 use function json_encode;
 use function ksort;
+use function max;
 use function mkdir;
+use function rename;
 use function round;
+use function unlink;
 use function usort;
 
 use const JSON_PRESERVE_ZERO_FRACTION;
-use const LOCK_EX;
 
 /**
- * How long each test namespace took the last time it passed, so a parallel run
- * can start the longest one first. A long namespace that starts last keeps one
- * worker busy after the others have finished.
+ * How long the tests of each namespace took in the last parallel run, so the
+ * next one can start the longest first. A long namespace that starts last
+ * keeps one worker busy after the others have finished.
  *
- * The file is a hint: a missing, broken or read-only one never fails a run.
+ * The file is a hint: a missing, broken or read-only one never fails a run,
+ * and of two runs that finish together one may lose its times.
  *
  * @internal
  */
@@ -47,8 +52,9 @@ final readonly class TestTimings
     /**
      * The order to start the namespaces in, as indexes into `$namespaces`.
      *
-     * A namespace without a recorded time goes before the recorded ones, since
-     * it may be long, and the largest file first among those.
+     * A namespace without a recorded time is assumed to take as long per byte
+     * of source as the recorded ones; with none recorded, the largest file
+     * starts first.
      *
      * @param list<NamespaceInformation> $namespaces
      *
@@ -57,12 +63,23 @@ final readonly class TestTimings
     public function longestFirst(array $namespaces): array
     {
         $recorded = $this->read();
+        $bytes = [];
+        $recordedSeconds = 0.0;
+        $recordedBytes = 0.0;
+        foreach ($namespaces as $index => $info) {
+            $bytes[$index] = (float) @filesize($info->getFile());
+            if (isset($recorded[$info->getNamespace()])) {
+                $recordedSeconds += $recorded[$info->getNamespace()];
+                $recordedBytes += $bytes[$index];
+            }
+        }
+
+        $secondsPerByte = $recordedSeconds > 0.0 && $recordedBytes > 0.0 ? $recordedSeconds / $recordedBytes : 1.0;
         $weights = [];
         foreach ($namespaces as $index => $info) {
             $seconds = $recorded[$info->getNamespace()] ?? null;
-            $weights[$index] = $seconds === null
-                ? [1, (float) @filesize($info->getFile())]
-                : [0, $seconds];
+            // Between equal times the recorded one goes first: it is no guess.
+            $weights[$index] = $seconds === null ? [$bytes[$index] * $secondsPerByte, 0] : [$seconds, 1];
         }
 
         $order = array_keys($namespaces);
@@ -72,11 +89,12 @@ final readonly class TestTimings
     }
 
     /**
-     * Keeps the recorded times of namespaces this run did not include.
+     * Keeps the times of namespaces this run did not include.
      *
-     * @param array<string, float> $seconds by namespace
+     * @param array<string, float> $seconds  by namespace
+     * @param bool                 $complete whether no test was left out; otherwise a time only replaces a shorter one
      */
-    public function record(array $seconds): void
+    public function record(array $seconds, bool $complete = true): void
     {
         if ($this->path === '' || $seconds === []) {
             return;
@@ -84,7 +102,7 @@ final readonly class TestTimings
 
         $merged = $this->read();
         foreach ($seconds as $namespace => $value) {
-            $merged[$namespace] = round($value, 3);
+            $merged[$namespace] = round($complete ? $value : max($value, $merged[$namespace] ?? 0.0), 3);
         }
 
         ksort($merged);
@@ -98,7 +116,11 @@ final readonly class TestTimings
             @mkdir($dir, 0755, true);
         }
 
-        @file_put_contents($this->path, $json . "\n", LOCK_EX);
+        // Renamed into place, so a run that reads meanwhile never sees half a file.
+        $temp = $this->path . '.' . (int) getmypid();
+        if (@file_put_contents($temp, $json . "\n") === false || !@rename($temp, $this->path)) {
+            @unlink($temp);
+        }
     }
 
     /**
@@ -106,7 +128,7 @@ final readonly class TestTimings
      */
     private function read(): array
     {
-        $raw = $this->path === '' ? false : @file_get_contents($this->path);
+        $raw = is_file($this->path) ? @file_get_contents($this->path) : false;
         $decoded = is_string($raw) ? json_decode($raw, true) : null;
         if (!is_array($decoded)) {
             return [];

@@ -105,8 +105,8 @@ final readonly class ParallelTestOrchestrator
 
         $buffer->finishProgress();
         $this->persistLastFailed($options, $buffer->allFailedTests());
-        if ($testOptions->timesWholeNamespaces()) {
-            $this->timings->record($buffer->secondsByNamespace());
+        if (!$testOptions->repeatsTests()) {
+            $this->timings->record($buffer->secondsByNamespace(), $testOptions->runsEveryTest());
         }
 
         $this->printSummary($progress, $buffer->totals(), $total, $effectiveWorkerCount, microtime(true) - $startedAt, $recoveredByRetry);
@@ -351,10 +351,10 @@ final readonly class ParallelTestOrchestrator
      */
     private function consumeWorker(TestWorkerHandle $worker): ?WorkerResult
     {
-        $frame = $worker->tryReadFrame();
+        $frame = $this->readResultFrame($worker);
         if ($frame === null && !$worker->isAlive()) {
             // The last frame can land between the read and the exit.
-            $frame = $worker->tryReadFrame();
+            $frame = $this->readResultFrame($worker);
         }
 
         if ($frame !== null) {
@@ -380,8 +380,25 @@ final readonly class ParallelTestOrchestrator
     }
 
     /**
-     * Busy workers whose namespace has run past the limit. The test name is
-     * read before the worker is stopped, since stopping removes its file.
+     * A result can arrive in the same read as the notice before it, and the
+     * stream then never becomes readable again, so read on past the notice.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function readResultFrame(TestWorkerHandle $worker): ?array
+    {
+        $frame = $worker->tryReadFrame();
+        while ($frame !== null && ($frame[FrameKey::TYPE] ?? null) === FrameKey::TYPE_LOADED) {
+            $worker->markLoaded();
+            $frame = $worker->tryReadFrame();
+        }
+
+        return $frame;
+    }
+
+    /**
+     * Busy workers whose namespace has loaded or run past the limit. The test
+     * name is read before the worker is stopped, since stopping removes its file.
      *
      * @param array<int, TestWorkerHandle> $workers
      *

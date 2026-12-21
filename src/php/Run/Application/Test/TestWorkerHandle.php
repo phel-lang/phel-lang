@@ -214,7 +214,18 @@ final class TestWorkerHandle
     }
 
     /**
-     * Seconds since the current namespace was handed to this worker; 0 when idle.
+     * Restarts the clock once the namespace is loaded and its tests begin. The
+     * first namespace of a worker also loads the library, and which one that
+     * is depends on the start order, so loading must not eat into the limit.
+     */
+    public function markLoaded(): void
+    {
+        $this->assignedAt = microtime(true);
+    }
+
+    /**
+     * Seconds the current namespace has been loading or, once loaded, running
+     * its tests; 0 when idle.
      */
     public function busySeconds(): float
     {

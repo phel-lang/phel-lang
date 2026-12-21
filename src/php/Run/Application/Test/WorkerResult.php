@@ -103,6 +103,7 @@ final readonly class WorkerResult
             new Counts(error: 1, total: 1),
             WorkerOutcome::TimedOut,
             junitXml: self::timeoutJunitXml($ns, $lastTest, $seconds, $message),
+            seconds: (float) $seconds,
         );
     }
 
@@ -114,6 +115,18 @@ final readonly class WorkerResult
     public function isRetryable(): bool
     {
         return $this->outcome->isRetryable();
+    }
+
+    /**
+     * Whether `seconds` says how long this namespace takes. Not when it ran no
+     * test, as a library module or one `--ns` left out, or only its
+     * `^:focus` ones. A timeout is a lower bound, and the longest there is.
+     */
+    public function measuresItsTests(): bool
+    {
+        return !$this->focused
+            && $this->counts->total > 0
+            && ($this->outcome === WorkerOutcome::Verdict || $this->outcome === WorkerOutcome::TimedOut);
     }
 
     private static function timeoutJunitXml(string $ns, string $lastTest, int $seconds, string $message): string

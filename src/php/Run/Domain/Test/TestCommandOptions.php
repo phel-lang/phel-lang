@@ -159,17 +159,22 @@ final readonly class TestCommandOptions
     }
 
     /**
-     * Whether the time a namespace takes says how long its next run will take.
-     * Not when the run picks single tests or repeats them. A run that leaves
-     * out a tag counts: the same tag is usually left out every time.
+     * Whether nothing leaves out a test of a namespace that runs. `--ns` leaves
+     * out whole namespaces, so it does not count.
      */
-    public function timesWholeNamespaces(): bool
+    public function runsEveryTest(): bool
     {
         return $this->filter === null
             && $this->filters === []
             && $this->includes === []
+            && $this->excludes === []
             && $this->onlyTests === []
-            && $this->repeat === 1;
+            && !$this->failFast;
+    }
+
+    public function repeatsTests(): bool
+    {
+        return $this->repeat > 1;
     }
 
     public function asPhelHashMap(): string

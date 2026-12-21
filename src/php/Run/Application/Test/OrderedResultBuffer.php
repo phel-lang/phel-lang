@@ -8,6 +8,8 @@ use Symfony\Component\Console\Helper\ProgressBar;
 use Symfony\Component\Console\Output\OutputInterface;
 
 use function array_fill;
+use function array_merge;
+use function ksort;
 use function sprintf;
 use function str_ends_with;
 use function strlen;
@@ -23,17 +25,17 @@ use const PHP_EOL;
  * keyed by the original input index and flushes them to {@see OutputInterface}
  * in input order so the on-screen view stays deterministic across runs.
  *
- * Output policy: a {@see ProgressBar} reports progress live; the full
- * captured per-namespace block is only printed when the namespace
- * actually had a failure / error. Passing namespaces just bump the
- * progress bar so the run isn't drowned in "Passed: 0, Total: 0"
- * blocks for transitive deps.
+ * Output policy: a {@see ProgressBar} advances as namespaces complete and
+ * names the last one that failed; the full captured per-namespace block is
+ * only printed when the namespace actually had a failure / error. Passing
+ * namespaces just bump the progress bar so the run isn't drowned in
+ * "Passed: 0, Total: 0" blocks for transitive deps.
  *
  * @internal
  */
 final class OrderedResultBuffer
 {
-    /** @var array<int, ?WorkerResult> */
+    /** @var array<int, false|WorkerResult|null> null until the namespace completes, false when it has nothing to print */
     private array $slots;
 
     private int $nextToFlush = 0;
@@ -44,8 +46,12 @@ final class OrderedResultBuffer
 
     private bool $anyFocused = false;
 
-    /** @var list<string> */
-    private array $allFailedTests = [];
+    /** @var array<int, list<string>> */
+    private array $failedTestsByIndex = [];
+
+    private int $failedNamespaces = 0;
+
+    private string $lastFailedNamespace = '';
 
     /** @var array<string, float> */
     private array $secondsByNamespace = [];
@@ -68,27 +74,29 @@ final class OrderedResultBuffer
 
     public function record(WorkerResult $result): void
     {
-        $this->slots[$result->index] = $result;
+        // The output of a passing namespace is never printed, and can be large.
+        $this->slots[$result->index] = $this->shouldShowDetail($result) ? $result : false;
         ++$this->completed;
 
         if (!$result->ok) {
             $this->overallOk = false;
+            ++$this->failedNamespaces;
+            $this->lastFailedNamespace = $result->ns;
         }
 
         if ($result->focused) {
             $this->anyFocused = true;
         }
 
-        foreach ($result->failedTests as $name) {
-            $this->allFailedTests[] = $name;
-        }
+        $this->failedTestsByIndex[$result->index] = $result->failedTests;
 
-        if ($result->ok && !$result->focused) {
+        if ($result->measuresItsTests()) {
             $this->secondsByNamespace[$result->ns] = $result->seconds;
         }
 
         $this->totals->add($result->counts);
         $this->junitXml->add($result->index, $result->junitXml);
+        $this->advanceProgress($result->ns);
         $this->flushReady();
     }
 
@@ -112,16 +120,17 @@ final class OrderedResultBuffer
     }
 
     /**
-     * @return list<string>
+     * @return list<string> in input order
      */
     public function allFailedTests(): array
     {
-        return $this->allFailedTests;
+        ksort($this->failedTestsByIndex);
+
+        return array_merge(...$this->failedTestsByIndex);
     }
 
     /**
-     * How long the tests of each namespace took, for those that ran in full
-     * and passed.
+     * How long the tests of each namespace took, where that was measured.
      *
      * @return array<string, float>
      */
@@ -151,21 +160,26 @@ final class OrderedResultBuffer
     private function flushReady(): void
     {
         while ($this->nextToFlush < $this->total && $this->slots[$this->nextToFlush] !== null) {
-            $this->flushSlot($this->slots[$this->nextToFlush]);
-            $this->slots[$this->nextToFlush] = null;
+            $result = $this->slots[$this->nextToFlush];
+            if ($result instanceof WorkerResult) {
+                $this->printBlock($result);
+                $this->slots[$this->nextToFlush] = false;
+            }
+
             ++$this->nextToFlush;
         }
     }
 
-    private function flushSlot(WorkerResult $result): void
+    private function advanceProgress(string $ns): void
     {
-        $this->progressBar->setMessage($result->ns);
+        $this->progressBar->setMessage($this->failedNamespaces === 0
+            ? $ns
+            : sprintf('%s (%d failed, last: %s)', $ns, $this->failedNamespaces, $this->lastFailedNamespace));
         $this->progressBar->advance();
+    }
 
-        if (!$this->shouldShowDetail($result)) {
-            return;
-        }
-
+    private function printBlock(WorkerResult $result): void
+    {
         // Pause the progress bar so its line doesn't get clobbered by
         // multi-line failure output, then redraw it underneath.
         $this->progressBar->clear();

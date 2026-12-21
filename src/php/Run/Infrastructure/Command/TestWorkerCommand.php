@@ -51,7 +51,8 @@ use function unlink;
  * it as `load-order`; the worker only evaluates entries it has not seen,
  * and never runs a dependency walk of its own (#3203).
  *
- *   worker -> parent (one per work frame):
+ *   worker -> parent (two per work frame, the first only when it loads):
+ *     {"type": "loaded"}
  *     {"index": 17, "ns": "...", "ok": true,
  *      "output": "...captured stdout...",
  *      "failed-tests": [...], "outcome": "verdict",
@@ -109,7 +110,7 @@ final class TestWorkerCommand extends Command
                     return self::SUCCESS;
                 }
 
-                fwrite($stdout, WorkerFrame::encode($this->handleWork($frame)));
+                fwrite($stdout, WorkerFrame::encode($this->handleWork($frame, $stdout)));
             }
         } finally {
             @fclose($stdin);
@@ -119,10 +120,11 @@ final class TestWorkerCommand extends Command
 
     /**
      * @param array<string, mixed> $frame
+     * @param resource             $stdout
      *
      * @return array<string, mixed>
      */
-    private function handleWork(array $frame): array
+    private function handleWork(array $frame, $stdout): array
     {
         $request = WorkRequest::fromFrame($frame);
         $ownsJunitFile = $request->junitFile === '';
@@ -131,6 +133,7 @@ final class TestWorkerCommand extends Command
         ob_start();
         try {
             $this->preloadDependencies($request);
+            fwrite($stdout, WorkerFrame::encode([FrameKey::TYPE => FrameKey::TYPE_LOADED]));
             $startedAt = microtime(true);
             $resultJson = $this->runTestsForNamespace($request, $junitFile);
             $seconds = microtime(true) - $startedAt;

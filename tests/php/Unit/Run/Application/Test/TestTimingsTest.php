@@ -13,6 +13,7 @@ use PHPUnit\Framework\TestCase;
 use function bin2hex;
 use function file_get_contents;
 use function file_put_contents;
+use function glob;
 use function mkdir;
 use function random_bytes;
 use function str_repeat;
@@ -50,15 +51,38 @@ final class TestTimingsTest extends TestCase
         ]));
     }
 
-    public function test_namespaces_without_a_time_start_first_by_file_size(): void
+    public function test_without_any_time_the_largest_file_starts_first(): void
     {
-        $timings = new TestTimings($this->path);
-        $timings->record(['app.recorded' => 9.0]);
-
-        self::assertSame([2, 1, 0], $timings->longestFirst([
-            $this->namespace('app.recorded'),
+        self::assertSame([1, 2, 0], new TestTimings($this->path)->longestFirst([
             $this->namespace('app.small', 10),
             $this->namespace('app.large', 500),
+            $this->namespace('app.medium', 90),
+        ]));
+    }
+
+    public function test_a_namespace_without_a_time_is_placed_by_the_pace_of_the_others(): void
+    {
+        $timings = new TestTimings($this->path);
+        // 0.01 s per byte: the new files are expected to take 5 s and 0.5 s.
+        $timings->record(['app.long' => 9.0, 'app.short' => 1.0]);
+
+        self::assertSame([0, 3, 1, 2], $timings->longestFirst([
+            $this->namespace('app.long', 500),
+            $this->namespace('app.short', 500),
+            $this->namespace('app.new-small', 50),
+            $this->namespace('app.new-large', 500),
+        ]));
+    }
+
+    public function test_a_known_long_namespace_does_not_wait_for_new_ones_of_its_size(): void
+    {
+        $timings = new TestTimings($this->path);
+        $timings->record(['app.known' => 20.0]);
+
+        self::assertSame([2, 0, 1], $timings->longestFirst([
+            $this->namespace('app.new-a', 100),
+            $this->namespace('app.new-b', 100),
+            $this->namespace('app.known', 100),
         ]));
     }
 
@@ -78,6 +102,22 @@ final class TestTimingsTest extends TestCase
         $timings->record(['app.b' => 0.12345]);
 
         self::assertSame('{"app.a":1.0,"app.b":0.123}' . "\n", file_get_contents($this->path));
+    }
+
+    public function test_a_run_that_leaves_tests_out_only_raises_a_time(): void
+    {
+        $timings = new TestTimings($this->path);
+        $timings->record(['app.a' => 40.0, 'app.b' => 1.0]);
+        $timings->record(['app.a' => 0.5, 'app.b' => 2.0, 'app.new' => 3.0], complete: false);
+
+        self::assertSame('{"app.a":40.0,"app.b":2.0,"app.new":3.0}' . "\n", file_get_contents($this->path));
+    }
+
+    public function test_it_leaves_no_temporary_file_behind(): void
+    {
+        new TestTimings($this->path)->record(['app.a' => 1.0]);
+
+        self::assertSame([$this->path], glob($this->dir . '/state/*'));
     }
 
     /**

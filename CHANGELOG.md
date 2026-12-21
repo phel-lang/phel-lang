@@ -6,7 +6,7 @@ All notable changes to this project are documented in this file. Releases before
 
 ### Performance
 
-- `phel test --parallel` starts the longest namespace first, from the times of the last run in `.phel/test-timings.json`. One long namespace no longer starts when the other workers are done. (#4225)
+- `phel test --parallel` starts the longest namespace first, from the times of the last run in `.phel/test-timings.json`. One long namespace no longer starts when the other workers are done. The progress line names the last namespace that failed, and `--timeout` no longer counts the time to load a namespace. (#4225)
 
 ## [1.0.0](https://github.com/phel-lang/phel-lang/compare/v0.54.0...v1.0.0) - 2026-12-19
 

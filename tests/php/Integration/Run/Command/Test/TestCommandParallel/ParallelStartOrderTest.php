@@ -9,6 +9,7 @@ use Phel\Run\Application\Test\TestTimings;
 use Phel\Run\Domain\Test\TestCommandOptions;
 use Phel\Shared\NamespaceInformation;
 use PhelTest\Support\RemoveDirTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Output\BufferedOutput;
 
@@ -70,13 +71,47 @@ final class ParallelStartOrderTest extends TestCase
         self::assertSame(['app.a-test' => 0.25, 'app.b-test' => 0.25], $this->recorded());
     }
 
-    public function test_a_run_of_picked_tests_records_nothing(): void
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function partialRuns(): iterable
+    {
+        yield 'filter' => [[TestCommandOptions::FILTERS => ['one-test']]];
+        yield 'exclude' => [[TestCommandOptions::EXCLUDE => ['slow']]];
+        yield 'last failed' => [[TestCommandOptions::ONLY_TESTS => ['app.a-test/one']]];
+        yield 'fail fast' => [[TestCommandOptions::FAIL_FAST => true]];
+        yield 'repeat' => [[TestCommandOptions::REPEAT => 5]];
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('partialRuns')]
+    public function test_a_run_that_is_not_a_whole_one_keeps_the_longer_time(array $options): void
     {
         $this->timings()->record(['app.a-test' => 7.0]);
 
-        $this->runNamespaces([TestCommandOptions::FILTERS => ['one-test']], 'app.a-test');
+        $this->runNamespaces($options, 'app.a-test');
 
         self::assertSame(['app.a-test' => 7.0], $this->recorded());
+    }
+
+    /**
+     * Which namespace a worker loads the library or a slow dependency for
+     * depends on the start order, so loading has a limit of its own.
+     */
+    public function test_loading_does_not_eat_into_the_time_limit_of_the_tests(): void
+    {
+        $output = new BufferedOutput();
+        $outcome = new ParallelTestOrchestrator(PHP_BINARY, __DIR__ . '/Fixtures/misbehaving-worker.php')->run(
+            [new NamespaceInformation('/app/slow.phel', 'app.slow-load-test', [])],
+            [],
+            1,
+            $output,
+            timeoutSeconds: 3,
+        );
+
+        self::assertTrue($outcome->ok, $output->fetch());
     }
 
     /**

@@ -372,9 +372,10 @@ a custom reporter run serially.
 
 `test --parallel` starts the longest namespace first, from the times the last
 parallel run left in `.phel/test-timings.json`. Keep that file between CI runs
-to keep the order. Without it the largest test files start first.
+to keep the order. A namespace without a time is placed by the size of its file.
 
-`test --parallel=N --timeout=<seconds>` limits how long one namespace may run.
+`test --parallel=N --timeout=<seconds>` limits how long the tests of one
+namespace may run. Loading its files has the same limit of its own.
 A namespace past the limit is stopped and reported as an error that names the
 last test that started; in JUnit XML it is a `<testcase>` with an `<error
 type="Timeout">`. The other namespaces still run. `--timeout` needs a parallel

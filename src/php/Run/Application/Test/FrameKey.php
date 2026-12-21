@@ -63,4 +63,7 @@ final class FrameKey
     public const string COUNT_TOTAL = 'total';
 
     public const string TYPE_RESULT = 'result';
+
+    /** Notice, before the result, that the namespace is loaded and its tests begin. */
+    public const string TYPE_LOADED = 'loaded';
 }
