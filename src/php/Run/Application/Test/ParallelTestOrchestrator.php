@@ -28,7 +28,8 @@ use function stream_select;
  * Drives a pool of {@see TestWorkerHandle} subprocesses, dispatching one
  * namespace per work frame, buffering each worker's captured output, and
  * flushing it in original namespace-discovery order so the on-screen view
- * stays deterministic across runs.
+ * stays deterministic across runs. Namespaces start longest first, from the
+ * times of the last run, but never before one they require ({@see TestTimings}).
  *
  * Concurrency primitive: blocking {@see stream_select} over worker stdout
  * and stderr with a generous timeout ({@see self::SELECT_TIMEOUT_MICROS}).
@@ -55,6 +56,7 @@ final readonly class ParallelTestOrchestrator
         private string $phpBinary,
         private string $phelBinary,
         private array $opcacheFlags = [],
+        private TestTimings $timings = new TestTimings(''),
     ) {}
 
     /**
@@ -82,11 +84,20 @@ final readonly class ParallelTestOrchestrator
         ));
 
         $workers = $this->spawnWorkers($effectiveWorkerCount);
-        $buffer = new OrderedResultBuffer($total, $progress);
+        $measuredTimes = new MeasuredTimes($testOptions->runsEveryTest(), $testOptions->failsFast());
+        $buffer = new OrderedResultBuffer($total, $progress, $measuredTimes);
 
         $startedAt = microtime(true);
         try {
-            $recoveredByRetry = $this->runDispatchLoop($workers, $namespaces, $loadOrders, $optionsPhel, $buffer, $timeoutSeconds);
+            $recoveredByRetry = $this->runDispatchLoop(
+                $workers,
+                $namespaces,
+                $this->timings->longestFirst($namespaces),
+                $loadOrders,
+                $optionsPhel,
+                $buffer,
+                $timeoutSeconds,
+            );
         } finally {
             foreach ($workers as $worker) {
                 $worker->terminate();
@@ -95,6 +106,10 @@ final readonly class ParallelTestOrchestrator
 
         $buffer->finishProgress();
         $this->persistLastFailed($options, $buffer->allFailedTests());
+        if (!$testOptions->repeatsTests()) {
+            $this->timings->record($measuredTimes);
+        }
+
         $this->printSummary($progress, $buffer->totals(), $total, $effectiveWorkerCount, microtime(true) - $startedAt, $recoveredByRetry);
         if ($testOptions->hasReporter('junit-xml')) {
             $this->writeJunitXml($output, $testOptions->junitOutput(), $buffer->junitXml());
@@ -176,12 +191,14 @@ final readonly class ParallelTestOrchestrator
     /**
      * @param array<int, TestWorkerHandle> $workers
      * @param list<NamespaceInformation>   $namespaces
+     * @param list<int>                    $queue      indexes into `$namespaces`, in the order to start them
      *
      * @return int how many namespaces a retry rescued
      */
     private function runDispatchLoop(
         array &$workers,
         array $namespaces,
+        array $queue,
         LoadOrderResolver $loadOrders,
         string $optionsPhel,
         OrderedResultBuffer $buffer,
@@ -196,7 +213,7 @@ final readonly class ParallelTestOrchestrator
                 break;
             }
 
-            $this->dispatch($worker, $namespaces[$nextToDispatch], $nextToDispatch, $loadOrders, $optionsPhel, $timeoutSeconds);
+            $this->dispatch($worker, $namespaces[$queue[$nextToDispatch]], $queue[$nextToDispatch], $loadOrders, $optionsPhel, $timeoutSeconds);
             ++$nextToDispatch;
         }
 
@@ -234,7 +251,7 @@ final readonly class ParallelTestOrchestrator
                         $worker = $this->replaceWithFreshWorker($workers, $worker);
                     }
 
-                    $this->dispatch($worker, $namespaces[$nextToDispatch], $nextToDispatch, $loadOrders, $optionsPhel, $timeoutSeconds);
+                    $this->dispatch($worker, $namespaces[$queue[$nextToDispatch]], $queue[$nextToDispatch], $loadOrders, $optionsPhel, $timeoutSeconds);
                     ++$nextToDispatch;
                 }
             }
@@ -254,7 +271,7 @@ final readonly class ParallelTestOrchestrator
                 $worker = $this->replaceWithFreshWorker($workers, $worker);
 
                 if ($nextToDispatch < $total) {
-                    $this->dispatch($worker, $namespaces[$nextToDispatch], $nextToDispatch, $loadOrders, $optionsPhel, $timeoutSeconds);
+                    $this->dispatch($worker, $namespaces[$queue[$nextToDispatch]], $queue[$nextToDispatch], $loadOrders, $optionsPhel, $timeoutSeconds);
                     ++$nextToDispatch;
                 }
             }
@@ -335,10 +352,10 @@ final readonly class ParallelTestOrchestrator
      */
     private function consumeWorker(TestWorkerHandle $worker): ?WorkerResult
     {
-        $frame = $worker->tryReadFrame();
+        $frame = $this->readResultFrame($worker);
         if ($frame === null && !$worker->isAlive()) {
             // The last frame can land between the read and the exit.
-            $frame = $worker->tryReadFrame();
+            $frame = $this->readResultFrame($worker);
         }
 
         if ($frame !== null) {
@@ -361,6 +378,24 @@ final readonly class ParallelTestOrchestrator
             );
         $worker->clearAssignment();
         return $result;
+    }
+
+    /**
+     * A result can arrive in the same read as the notice before it, and the
+     * stream then never becomes readable again, so read on past the notice.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function readResultFrame(TestWorkerHandle $worker): ?array
+    {
+        $frame = $worker->tryReadFrame();
+        if (($frame[FrameKey::TYPE] ?? null) !== FrameKey::TYPE_READY) {
+            return $frame;
+        }
+
+        $worker->markReady();
+
+        return $worker->tryReadFrame();
     }
 
     /**
