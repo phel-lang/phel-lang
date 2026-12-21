@@ -709,8 +709,8 @@ EOF;
 
     /**
      * Runs before the archive is opened, so it can report what keeps the
-     * archive from opening. It must parse on any PHP a user may have (no
-     * syntax newer than PHP 5.4), and cannot read a packed file: without
+     * archive from opening. It must parse on any PHP a user may have (CI runs
+     * it on PHP 5.6), and cannot read a packed file: without
      * ext-phar PHP runs the stub as a plain script, and every read of a
      * compressed file needs the temporary directory.
      */
@@ -728,7 +728,7 @@ call_user_func(function ($minimumPhp, $extensions) {
                 continue 2;
             }
         }
-        $missing[] = $alternatives[0];
+        $missing[$alternatives[0]] = $alternatives[0];
     }
     if (version_compare(PHP_VERSION, $minimumPhp, '<')) {
         $problem = 'Phel needs PHP ' . $minimumPhp . ' or later. This is ' . $php . '.';
@@ -765,7 +765,8 @@ EOF;
     /**
      * What `composer.json` and the packed packages need. Each extension is a
      * list of alternatives: a polyfill package needs its own extension only
-     * where the one it stands in for is missing.
+     * where the one it provides is missing. An extension that a polyfill
+     * provides is not needed for itself.
      *
      * @return array{string, list<non-empty-list<string>>} the lowest PHP version and the extensions
      */
@@ -780,12 +781,22 @@ EOF;
         }
 
         $extensions = array_map(static fn(string $name): array => [$name], $this->extensionsIn($require));
+        $provided = [];
         $lock = json_decode((string) file_get_contents($this->root . '/composer.lock'), true, flags: JSON_THROW_ON_ERROR);
         foreach ($lock['packages'] ?? [] as $package) {
+            $replaced = $this->extensionsIn($package['provide'] ?? []);
+            $provided = [...$provided, ...$replaced];
             foreach ($this->extensionsIn($package['require'] ?? []) as $extension) {
-                $extensions[] = [...$this->extensionsIn($package['provide'] ?? []), $extension];
+                foreach ($replaced === [] ? [[]] : array_chunk($replaced, 1) as $native) {
+                    $extensions[] = [...$native, $extension];
+                }
             }
         }
+
+        $extensions = array_filter(
+            $extensions,
+            static fn(array $alternatives): bool => \count($alternatives) > 1 || !\in_array($alternatives[0], $provided, true),
+        );
 
         return [$match[1], array_values(array_unique($extensions, SORT_REGULAR))];
     }

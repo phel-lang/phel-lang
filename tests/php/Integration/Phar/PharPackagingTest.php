@@ -273,6 +273,26 @@ final class PharPackagingTest extends TestCase
         self::assertStringStartsWith('Phel needs the PHP extension nada. Enable it for PHP ', $neither->stderr);
     }
 
+    public function test_an_extension_a_packed_polyfill_provides_is_not_needed(): void
+    {
+        $result = $this->runArchiveRequiring(['php' => '>=8.0', 'ext-nope' => '*'], packages: [
+            ['name' => 'acme/polyfill', 'provide' => ['ext-nope' => '*']],
+            ['name' => 'acme/user', 'require' => ['ext-nope' => '*']],
+        ]);
+
+        self::assertSame(0, $result->exitCode, $result->stderr);
+    }
+
+    public function test_an_extension_is_named_once_and_only_where_it_helps(): void
+    {
+        $result = $this->runArchiveRequiring(['php' => '>=8.0', 'ext-nope' => '*'], packages: [
+            ['name' => 'acme/polyfill', 'provide' => ['ext-phar' => '*', 'ext-nope' => '*'], 'require' => ['ext-nada' => '*']],
+            ['name' => 'acme/other', 'provide' => ['ext-nope' => '*'], 'require' => ['ext-rien' => '*']],
+        ]);
+
+        self::assertStringStartsWith('Phel needs the PHP extension nope. Enable it for PHP ', $result->stderr);
+    }
+
     public function test_a_host_that_disables_tmpfile_still_starts(): void
     {
         $result = $this->runArchiveRequiring(['php' => '>=8.0'], flags: ['-d', 'disable_functions=tmpfile']);
@@ -301,7 +321,8 @@ final class PharPackagingTest extends TestCase
         $this->build();
 
         return Subprocess::run(
-            [PHP_BINARY, ...$flags, $this->root . '/build/out/phel.phar'],
+            // A sys_temp_dir in the local php.ini would win over TMPDIR.
+            [PHP_BINARY, '-d', 'sys_temp_dir=', ...$flags, $this->root . '/build/out/phel.phar'],
             $this->root,
             env: [...getenv(), ...$environment],
         );

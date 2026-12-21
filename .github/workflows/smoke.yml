@@ -140,10 +140,11 @@ jobs:
           }
           cd "$(mktemp -d)"
           # Pulled first: `docker run` reports a pull on stderr, which is checked.
-          docker pull --quiet php:7.4-cli-alpine
+          docker pull --quiet php:5.6-cli-alpine
           docker pull --quiet php:8.6-cli-alpine
-          expect_refusal 'Phel needs PHP' php:7.4-cli-alpine
-          expect_refusal '--tmpfs /tmp' --read-only --user 1234 php:8.6-cli-alpine
+          expect_refusal 'Phel needs PHP' php:5.6-cli-alpine
+          expect_refusal 'free space' --read-only --user 1234 php:8.6-cli-alpine
+          expect_refusal 'free space' --tmpfs /tmp:size=4k php:8.6-cli-alpine
 
       - name: Happy-path smoke for major PHAR commands
         run: |
