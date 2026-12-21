@@ -32,6 +32,9 @@ final readonly class NamespaceCollector
     /** What `phel test`, its workers and `phel mutate` call around the test files. */
     public const array TEST_RUNNER_MODULES = ['phel.test', 'phel.json'];
 
+    /** Its functions load and compile code by name, such as `require` and `reload!`. */
+    private const string REPL_MODULE = 'phel.repl';
+
     public function __construct(
         private BuildFacadeInterface $buildFacade,
         private CommandFacadeInterface $commandFacade,
@@ -135,6 +138,10 @@ final readonly class NamespaceCollector
             $ns = array_pop($pending);
             if (isset($reached[$ns])) {
                 continue;
+            }
+
+            if ($ns === self::REPL_MODULE) {
+                return array_keys($bundled);
             }
 
             $reached[$ns] = true;

@@ -28,7 +28,7 @@ final class ModuleReferences
 {
     private const string NAME = '(?<![\w.\\\\-])(?:phel|clojure)[.\\\\][\w.\\\\-]*\w';
 
-    private const string SYMBOL_CHARACTER = '[\w.*+!?<>=$%&-]';
+    private const string SYMBOL_CHARACTER = '[\w*+!?<>=$%&-]';
 
     /**
      * Any mention, for a project file: it can reach a module through a bare
@@ -55,12 +55,13 @@ final class ModuleReferences
     /**
      * Whether the source compiles code that nobody can read before the run, so
      * the modules it names stay unknown: a string, a form or a file that only
-     * exists at run time. Outside the scanned directories that includes the
-     * parts a file pulls in with `load`.
+     * exists at run time, through Phel or through a method such as `.eval` of
+     * the PHP API. Outside the scanned directories that includes the parts a
+     * file pulls in with `load`.
      */
     public static function loadsUnseenCode(string $source, bool $isScanned): bool
     {
-        $names = 'eval(?:-[\w-]+)?|load-file|load-string' . ($isScanned ? '' : '|load');
+        $names = 'eval(?:-[\w-]+|File)?|compile|load-file|load-string|Phel(?:/|::)run' . ($isScanned ? '' : '|load');
 
         return preg_match('#(?<!' . self::SYMBOL_CHARACTER . ')(?:' . $names . ')(?!' . self::SYMBOL_CHARACTER . ')#', $source) === 1;
     }
@@ -74,9 +75,11 @@ final class ModuleReferences
 
         $modules = [];
         foreach ($matches[0] as $name) {
-            // `"phel\\walk"` in a string and PHP's `phel.http_client` count too.
-            $name = str_replace('_', '-', (string) preg_replace('#[.\\\\]+#', '.', $name));
-            $modules[FrameworkNamespaces::clojureTarget($name) ?? $name] = true;
+            // `"phel\\walk"` in a string, and `phel.http_client` as PHP spells it.
+            $name = (string) preg_replace('#[.\\\\]+#', '.', $name);
+            foreach ([$name, str_replace('_', '-', $name)] as $spelling) {
+                $modules[FrameworkNamespaces::clojureTarget($spelling) ?? $spelling] = true;
+            }
         }
 
         return array_keys($modules);

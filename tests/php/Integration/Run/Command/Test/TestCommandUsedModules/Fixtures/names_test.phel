@@ -3,4 +3,4 @@
   (:require fixture.names :as names))
 
 (deftest test-alone-it-still-finds-the-module-of-the-file-it-requires
-  (is (= "[3]" (names/encode-list [3]))))
+  (is (= 1 (names/count-leaves [3]))))

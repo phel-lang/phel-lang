@@ -9,7 +9,7 @@
   (php/in_array (str "phel." module) (Phel/getNamespaces) true))
 
 (deftest test-a-required-file-can-name-a-module
-  (is (= "[1,2]" (names/encode-list [1 2]))))
+  (is (= 2 (names/count-leaves [1 [2]]))))
 
 (deftest test-a-part-of-the-namespace-can-name-a-module
   (is (= "ok" (part-decodes "b2s="))))
@@ -18,8 +18,8 @@
   (is (= "a" (clojure.string/trim " a "))))
 
 (deftest test-a-quoted-name-loads-its-module
-  (is (loaded? "walk"))
-  (is (= 'phel.walk (symbol (str "phel." "walk")))))
+  (is (loaded? "edn"))
+  (is (= 'phel.edn (symbol (str "phel." "edn")))))
 
 (deftest test-unused-modules-stay-out
   (is (= [] (filterv loaded? ["async" "html" "http" "pprint" "router" "schema"]))))

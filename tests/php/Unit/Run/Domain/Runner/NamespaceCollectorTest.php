@@ -81,6 +81,7 @@ final class NamespaceCollectorTest extends TestCase
     public static function loadersOfUnseenCode(): iterable
     {
         yield 'eval' => ['(eval form)', true, ['app.main', 'phel.async', 'phel.core']];
+        yield 'helpers of the REPL module' => ['(ns app.main (:require phel.repl :as repl))', true, ['app.main', 'phel.async', 'phel.core']];
         yield 'part of a file the scan knows' => ['(load "part")', true, ['app.main', 'phel.core']];
         yield 'part of a file outside every configured directory' => ['(load "part")', false, ['app.main', 'phel.async', 'phel.core']];
     }

@@ -23,7 +23,7 @@ final class ModuleReferencesTest extends TestCase
         yield 'bare name' => ["(find-ns 'phel.walk)", ['phel.walk'], []];
         yield 'end of a sentence' => ['; see phel.walk.', ['phel.walk'], []];
         yield 'legacy separator in a string' => ['(ns-publics "phel\\\\walk")', ['phel.walk'], []];
-        yield 'underscore of the PHP name' => ['(phel.http_client/get url)', ['phel.http-client'], ['phel.http-client']];
+        yield 'underscore, in the name or as PHP spells a dash' => ['(phel.http_client/get url)', ['phel.http_client', 'phel.http-client'], ['phel.http_client', 'phel.http-client']];
         yield 'after an invalid byte' => ["; caf\xE9\n(phel.walk/postwalk f x)", ['phel.walk'], ['phel.walk']];
         yield 'part of another name' => ['(my.phel.json/x) (my-phel.json/x) phelx.json/y', [], []];
     }
@@ -47,10 +47,14 @@ final class ModuleReferencesTest extends TestCase
         yield 'eval' => ['(eval form)', true, true];
         yield 'eval as a value' => ['(map eval forms)', true, true];
         yield 'eval of the REPL module' => ['(phel.repl/eval-str "1")', true, true];
+        yield 'compile' => ['(compile form)', true, true];
+        yield 'a method of the PHP API' => ['(.eval facade code)', true, true];
+        yield 'a file through the PHP API' => ['(.evalFile facade file)', true, true];
+        yield 'a program' => ['(Phel/run dir "app.main")', true, true];
         yield 'a file' => ['(load-file "fixtures/a.phel")', true, true];
         yield 'a string' => ['(load-string source)', true, true];
         yield 'a part of the namespace' => ['(load "core/numbers")', false, true];
-        yield 'longer names' => ['(evaluate x) (my-eval x) (eval? x) (load-files x) (reload x) (load-config x)', false, false];
+        yield 'longer names' => ['(evaluate x) (my-eval x) (eval? x) (load-files x) (reload x) (load-config x) (compile-time x) (.evaluate x)', false, false];
     }
 
     #[DataProvider('loaders')]
