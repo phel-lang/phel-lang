@@ -722,21 +722,27 @@ EOF;
 call_user_func(function ($minimumPhp, $extensions) {
     $php = 'PHP ' . PHP_VERSION . ' (' . PHP_BINARY . ')';
     $missing = array();
-    foreach ($extensions as $extension) {
-        if (!extension_loaded($extension)) {
-            $missing[] = $extension;
+    foreach ($extensions as $alternatives) {
+        foreach ($alternatives as $extension) {
+            if (extension_loaded($extension)) {
+                continue 2;
+            }
         }
+        $missing[] = $alternatives[0];
     }
     if (version_compare(PHP_VERSION, $minimumPhp, '<')) {
         $problem = 'Phel needs PHP ' . $minimumPhp . ' or later. This is ' . $php . '.';
     } elseif ($missing) {
         $problem = 'Phel needs the PHP extension' . (count($missing) > 1 ? 's ' : ' ')
             . implode(', ', $missing) . '. Enable ' . (count($missing) > 1 ? 'them' : 'it') . ' for ' . $php . '.';
-    } elseif (@tmpfile() === false) {
-        $problem = 'Phel needs a temporary directory it can write to, and ' . sys_get_temp_dir()
-            . ' is not one. Set TMPDIR to another directory, or start the container with --tmpfs /tmp.';
     } else {
-        return;
+        $probe = function_exists('tmpfile') ? @tmpfile() : null;
+        if ($probe === null || ($probe !== false && @fwrite($probe, str_repeat(' ', 8192)) === 8192)) {
+            return;
+        }
+        $problem = 'Phel needs a temporary directory with free space, and ' . addcslashes(sys_get_temp_dir(), "\0..\37")
+            . ' is missing, read-only or full. Set TMPDIR (TMP on Windows, sys_temp_dir in php.ini)'
+            . ' to another directory, or start the container with --tmpfs /tmp.';
     }
     file_put_contents('php://stderr', $problem . PHP_EOL);
     exit(2);
@@ -746,12 +752,22 @@ EOF;
         return \sprintf(
             $check,
             var_export($minimumPhp, true),
-            implode(', ', array_map(static fn(string $name): string => var_export($name, true), $extensions)),
+            implode(', ', array_map(
+                static fn(array $alternatives): string => 'array(' . implode(', ', array_map(
+                    static fn(string $name): string => var_export($name, true),
+                    $alternatives,
+                )) . ')',
+                $extensions,
+            )),
         );
     }
 
     /**
-     * @return array{string, list<string>} the lowest PHP version and the extensions `composer.json` requires
+     * What `composer.json` and the packed packages need. Each extension is a
+     * list of alternatives: a polyfill package needs its own extension only
+     * where the one it stands in for is missing.
+     *
+     * @return array{string, list<non-empty-list<string>>} the lowest PHP version and the extensions
      */
     private function platformRequirements(): array
     {
@@ -763,14 +779,32 @@ EOF;
             throw new RuntimeException("Cannot read the lowest PHP version from the constraint \"{$php}\"");
         }
 
-        $extensions = [];
-        foreach (array_keys($require) as $package) {
-            if (str_starts_with($package, 'ext-')) {
-                $extensions[] = substr($package, 4);
+        $extensions = array_map(static fn(string $name): array => [$name], $this->extensionsIn($require));
+        $lock = json_decode((string) file_get_contents($this->root . '/composer.lock'), true, flags: JSON_THROW_ON_ERROR);
+        foreach ($lock['packages'] ?? [] as $package) {
+            foreach ($this->extensionsIn($package['require'] ?? []) as $extension) {
+                $extensions[] = [...$this->extensionsIn($package['provide'] ?? []), $extension];
             }
         }
 
-        return [$match[1], $extensions];
+        return [$match[1], array_values(array_unique($extensions, SORT_REGULAR))];
+    }
+
+    /**
+     * @param array<string, string> $links a `require` or `provide` map
+     *
+     * @return list<string>
+     */
+    private function extensionsIn(array $links): array
+    {
+        $extensions = [];
+        foreach (array_keys($links) as $name) {
+            if (str_starts_with($name, 'ext-')) {
+                $extensions[] = substr($name, 4);
+            }
+        }
+
+        return $extensions;
     }
 
     /**

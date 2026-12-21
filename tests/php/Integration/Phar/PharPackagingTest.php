@@ -248,13 +248,36 @@ final class PharPackagingTest extends TestCase
 
     public function test_an_unusable_temporary_directory_is_named(): void
     {
-        $result = $this->runArchiveRequiring(['php' => '>=8.0'], ['TMPDIR' => $this->root . '/gone']);
+        $result = $this->runArchiveRequiring(['php' => '>=8.0'], ['TMPDIR' => $this->root . "/go\nne"]);
 
         self::assertSame(2, $result->exitCode);
         self::assertSame('', $result->stdout);
-        self::assertStringContainsString($this->root . '/gone', $result->stderr);
+        self::assertStringContainsString($this->root . '/go\nne is missing', $result->stderr);
         self::assertStringContainsString('--tmpfs /tmp', $result->stderr);
         self::assertSame(1, substr_count($result->stderr, "\n"));
+    }
+
+    public function test_a_polyfill_needs_its_extension_only_without_the_one_it_replaces(): void
+    {
+        $polyfill = static fn(string $replaced): array => [
+            'name' => 'acme/polyfill',
+            'require' => ['php' => '>=8.0', 'ext-nope' => '*'],
+            'provide' => ['ext-' . $replaced => '*'],
+        ];
+
+        $native = $this->runArchiveRequiring(['php' => '>=8.0'], packages: [$polyfill('phar')]);
+        self::assertSame(0, $native->exitCode, $native->stderr);
+
+        $neither = $this->runArchiveRequiring(['php' => '>=8.0'], packages: [$polyfill('nada')]);
+        self::assertSame(2, $neither->exitCode);
+        self::assertStringStartsWith('Phel needs the PHP extension nada. Enable it for PHP ', $neither->stderr);
+    }
+
+    public function test_a_host_that_disables_tmpfile_still_starts(): void
+    {
+        $result = $this->runArchiveRequiring(['php' => '>=8.0'], flags: ['-d', 'disable_functions=tmpfile']);
+
+        self::assertSame(0, $result->exitCode, $result->stderr);
     }
 
     public function test_a_supported_platform_starts_without_output(): void
@@ -266,16 +289,19 @@ final class PharPackagingTest extends TestCase
     }
 
     /**
-     * @param array<string, string> $require
-     * @param array<string, string> $environment
+     * @param array<string, string>      $require
+     * @param array<string, string>      $environment
+     * @param list<array<string, mixed>> $packages    locked packages
+     * @param list<string>               $flags       for the PHP that runs the archive
      */
-    private function runArchiveRequiring(array $require, array $environment = []): Subprocess
+    private function runArchiveRequiring(array $require, array $environment = [], array $packages = [], array $flags = []): Subprocess
     {
+        file_put_contents($this->root . '/composer.lock', json_encode(['packages' => $packages], JSON_THROW_ON_ERROR));
         file_put_contents($this->root . '/composer.json', json_encode(['require' => $require], JSON_THROW_ON_ERROR));
         $this->build();
 
         return Subprocess::run(
-            [PHP_BINARY, $this->root . '/build/out/phel.phar'],
+            [PHP_BINARY, ...$flags, $this->root . '/build/out/phel.phar'],
             $this->root,
             env: [...getenv(), ...$environment],
         );
