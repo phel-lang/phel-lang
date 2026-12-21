@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Phel\Shared\Performance;
 
+use function preg_match;
+
 /**
  * @internal
  * Builds the `-d` CLI flags that make a spawned PHP process share a compiled-code
@@ -33,8 +35,19 @@ final class OpcacheWorkerFlags
 
         return [
             '-d', 'opcache.enable_cli=1',
-            '-d', 'opcache.file_cache=' . $fileCacheDir,
+            '-d', 'opcache.file_cache=' . self::iniValue($fileCacheDir),
             '-d', 'opcache.jit=disable',
         ];
+    }
+
+    /**
+     * PHP reads what follows `-d` as ini syntax, where the `~` of a short
+     * Windows path (`C:\Users\RUNNER~1`) is an operator. It adds the quotes
+     * itself only to a value that starts with neither a letter nor a digit, as
+     * a POSIX path does.
+     */
+    private static function iniValue(string $path): string
+    {
+        return preg_match('/^[A-Za-z0-9]/', $path) === 1 ? '"' . $path . '"' : $path;
     }
 }

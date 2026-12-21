@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file. Releases before
 
 ### Fixed
 
+- `phel test --parallel` and `phel mutate --parallel` work on Windows when the temporary directory has a short name such as `C:\Users\RUNNER~1`. (#4224)
 - `phel.phar` says in one line what the platform lacks and exits 2: the PHP version it needs, each missing extension, or a temporary directory with free space. (#4224)
 
 ## [1.0.0](https://github.com/phel-lang/phel-lang/compare/v0.54.0...v1.0.0) - 2026-12-19
