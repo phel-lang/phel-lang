@@ -138,6 +138,35 @@ final class ParallelTestRunnerTest extends TestCase
     }
 
     /**
+     * Every namespace of such a project looks like one of the library.
+     */
+    public function test_a_worker_reports_its_start_for_a_project_named_like_the_library(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'phel-own-') . '.phel';
+        file_put_contents($file, "(ns phel.own.app-test\n  (:require phel.test :refer [deftest is]))\n(deftest passes (is true))\n");
+        Phel::bootstrap($this->projectRoot());
+        $namespaces = new RunFacade()->getDependenciesFromPaths([$file]);
+        $target = array_find($namespaces, static fn(NamespaceInformation $info): bool => $info->getNamespace() === 'phel.own.app-test');
+        self::assertNotNull($target);
+
+        try {
+            self::assertSame(
+                [[FrameKey::TYPE_READY, null], [FrameKey::TYPE_RESULT, true]],
+                $this->workerAnswers(WorkerFrame::encode([
+                    FrameKey::INDEX => 0,
+                    FrameKey::NS => $target->getNamespace(),
+                    FrameKey::FILE => $target->getFile(),
+                    FrameKey::OPTIONS => '{:reporters []}',
+                    FrameKey::LOAD_ORDER => new LoadOrderResolver($namespaces)->loadOrderFor($target),
+                ])),
+            );
+        } finally {
+            unlink($file);
+            unlink(substr($file, 0, -strlen('.phel')));
+        }
+    }
+
+    /**
      * `--parallel=auto` resolves through CpuCountDetector and otherwise
      * follows the same pipeline; smoke-test that the resolved flow is
      * the same as an explicit worker count.

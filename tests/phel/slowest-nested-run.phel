@@ -41,3 +41,22 @@
       (is (>= (:duration-ms slowest) (:duration-ms second)) "the longest comes first")
       (is (= "phel-test.fixtures.tagged-tests" (:ns slowest)))
       (is (s/starts-with? (:test-name slowest) "fixture-")))))
+
+;; `:repeat` runs any number of tests. Keeping every time took 320 MB for
+;; 400,000 of them.
+(deftest test-a-long-run-keeps-the-slowest-tests-only
+  (let [durations (atom [])
+        seen      (atom nil)
+        reporter  (fn [event]
+                    (case (:type event)
+                      :end-test (swap! durations conj (:duration-ms event))
+                      :summary  (reset! seen (t/get-slowest-tests 5000))
+                      nil))]
+    (t/with-isolated-reporters []
+      (t/with-isolated-stats
+        (t/run-tests {:reporters [reporter] :repeat 700} 'phel-test.fixtures.tagged-tests)))
+    (let [kept (map :duration-ms (deref seen))]
+      (is (= 2100 (count (deref durations))))
+      (is (<= 1000 (count kept) 1100) "2000 times are cut to 1000, and up to 100 follow")
+      (is (= (take 1000 (reverse (sort (deref durations)))) (take 1000 kept))
+          "none of the 1000 slowest is lost"))))

@@ -16,7 +16,13 @@
 
 (def- fail-fast? (atom false))
 (def- print-stack-trace? (atom false))
-(def- timings (atom []))
+
+;; The slowest tests of the run, and the time a test has to exceed to join
+;; them. Not all of them: `--repeat` runs any number of tests.
+(def- no-timings {:floor -1.0, :tests []})
+(def- timings (atom no-timings))
+(def- kept-timings 1000)
+
 (def- failed-tests (atom []))
 
 (def- ^:dynamic *current-test-name* nil)
@@ -1601,8 +1607,22 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
   (let [{:failed f, :error e} (get (deref stats) :counts)]
     (+ f e)))
 
-(defn- record-test-time! [ns test-name duration-ms]
-  (swap! timings conj {:ns ns, :test-name test-name, :duration-ms duration-ms}))
+(defn- longest-first [n tests]
+  (if (pos? n)
+    (vec (take n (sort-by (fn [t] (- 0 (:duration-ms t))) tests)))
+    []))
+
+(defn- record-test-time!
+  "Keeps the `limit` slowest tests, and up to as many again between two sorts."
+  [limit ns test-name duration-ms]
+  (let [{:floor floor, :tests kept} (deref timings)]
+    (when (> duration-ms floor)
+      (let [tests (conj kept {:ns ns, :test-name test-name, :duration-ms duration-ms})]
+        (reset! timings
+                (if (< (- (count tests) limit) limit)
+                  {:floor floor, :tests tests}
+                  (let [slowest (longest-first limit tests)]
+                    {:floor (:duration-ms (peek slowest)), :tests slowest})))))))
 
 (defn- maybe-shuffle-tests
   "Returns `tests` shuffled when `:random-order` is set in `options` (or an explicit `:seed` is supplied), or unchanged otherwise. The active seed (`:seed-resolved`) reseeds PHP's Mersenne Twister so the resulting order is reproducible."
@@ -1661,7 +1681,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
     (let [t0          (php/microtime true)
           _           (run-body! ns test-name each-wrap test)
           duration-ms (* 1000.0 (- (php/microtime true) t0))]
-      (record-test-time! ns test-name duration-ms)
+      (record-test-time! (max kept-timings (or (:slowest options) 0)) ns test-name duration-ms)
       (when (> (failure-count) c0)
         (swap! failed-tests conj (str ns "/" test-name)))
       (report {:type :end-test, :ns ns, :test-name test-name, :duration-ms duration-ms}))))
@@ -1787,10 +1807,11 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
     (php/sprintf "%.2f ms" ms)))
 
 (defn get-slowest-tests
-  "Returns the `n` tests of the last run that took longest, longest first, as maps with `:ns`, `:test-name` and `:duration-ms`."
-  {:example "(get-slowest-tests 1) ; => [{:ns \"my-app.test\" :test-name \"foo-test\" :duration-ms 12.5}]"}
+  "Returns the `n` tests of the last run that took longest, longest first, as maps with `:ns`, `:test-name` and `:duration-ms`. With `:repeat` a test is there once per round. A run keeps its 1000 slowest tests, or as many as `:slowest` asks for."
+  {:example "(get-slowest-tests 1) ; => [{:ns \"my-app.test\", :test-name \"foo-test\", :duration-ms 12.5}]"
+   :see-also ["get-stats" "get-failed-tests"]}
   [n]
-  (vec (take n (sort-by (fn [t] (- 0 (:duration-ms t))) (deref timings)))))
+  (longest-first n (:tests (deref timings))))
 
 (defn- print-slowest! [options]
   (let [slowest (get-slowest-tests (or (:slowest options) 0))]
@@ -1808,7 +1829,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
 
 (defn- reset-run-state! []
   (reset! stats initial-stats)
-  (reset! timings [])
+  (reset! timings no-timings)
   (reset! failed-tests [])
   (reset! focus-mode false))
 

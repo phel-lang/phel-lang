@@ -57,8 +57,8 @@ use function unlink;
  *   worker -> parent (one per work frame):
  *     {"index": 17, "ns": "...", "ok": true,
  *      "output": "...captured stdout...",
- *      "failed-tests": [...], "outcome": "verdict",
- *      "junit-xml": "<?xml ...>", "seconds": 0.42}
+ *      "failed-tests": [...], "slowest-tests": [...],
+ *      "outcome": "verdict", "junit-xml": "<?xml ...>", "seconds": 0.42}
  *
  * `outcome` says whether the namespace or the worker is what failed, so
  * the parent retries only what a fresh worker can answer differently.
