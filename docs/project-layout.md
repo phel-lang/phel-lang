@@ -10,6 +10,7 @@ auto-ignored by Git via a self-seeded `.phel/.gitignore` (`*`).
 | `.phel/opcache/`                | `bin/phel`       | OPcache file cache; `phel cache:clear` empties it |
 | `.phel/lint-cache/index.json`   | Lint             | Per-file diagnostic cache            |
 | `.phel/last-failed.txt`         | Test runner      | Backing file for `phel test --last-failed` |
+| `.phel/test-timings.json`       | Test runner      | Seconds each test namespace took; `phel test --parallel` starts the longest first |
 | `.phel/repl-history`            | REPL             | Readline history |
 | `.phel/error.log`               | Runtime          | Error log, plain text; rotates at 1 MiB into `.phel/error.log.1` |
 | `out/`                          | Build            | Compiled PHP entry points (build artifacts; lifecycle differs) |
