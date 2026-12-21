@@ -25,6 +25,8 @@ use function str_starts_with;
 use function strlen;
 use function substr;
 
+use const ARRAY_FILTER_USE_KEY;
+
 /**
  * End-to-end test that runs the built `phel.phar` against a minimal user
  * project. Guards against two regressions:
@@ -412,8 +414,23 @@ PHEL);
         $files = $this->filesIn($fromPhar);
         self::assertArrayHasKey('/.claude/skills/phel-lang/SKILL.md', $files);
         self::assertArrayHasKey('/.agents/examples/http-json-api/src/entry.phel', $files);
-        self::assertSame($this->filesIn($fromSource), $files);
+        self::assertSame($this->trackedFilesOnly($this->filesIn($fromSource)), $files);
         self::assertSame(0, $this->runPharInDir($fromPhar, ['agent-install', '--check'])['exit']);
+        self::assertStringNotContainsString('phel completion', $install['stdout'], 'it completes a `phel` on PATH only');
+    }
+
+    public function test_a_template_project_works_with_the_commands_init_prints(): void
+    {
+        $dir = $this->tempProjectDir . '/demo';
+        mkdir($dir);
+
+        $init = $this->runPharInDir($dir, ['init', 'demo', '--template', 'http-json-api']);
+        self::assertSame(0, $init['exit'], $init['stdout'] . $init['stderr']);
+        self::assertMatchesRegularExpression('/php \S*phel\.phar\S* test/', $init['stdout']);
+        self::assertStringNotContainsString('vendor/bin/phel', $init['stdout']);
+
+        $test = $this->runPharInDir($dir, ['test']);
+        self::assertSame(0, $test['exit'], $test['stdout'] . $test['stderr']);
     }
 
     public function test_phar_eval_stdin(): void
@@ -626,14 +643,34 @@ PHP);
     }
 
     /**
-     * @return array<string, string> hash by path, without what a local run of an example leaves in a checkout
+     * Without what working in an example leaves in a checkout.
+     *
+     * @param array<string, string> $files what a source install wrote, by path
+     *
+     * @return array<string, string>
+     */
+    private function trackedFilesOnly(array $files): array
+    {
+        $listing = Subprocess::run(['git', 'ls-files', '--', 'resources/agents'], dirname(__DIR__, 4));
+        self::assertSame(0, $listing->exitCode, $listing->stderr);
+        $tracked = array_flip(explode("\n", str_replace('resources/agents/', '/.agents/', $listing->stdout)));
+
+        return array_filter(
+            $files,
+            static fn(string $path): bool => !str_starts_with($path, '/.agents/') || isset($tracked[$path]),
+            ARRAY_FILTER_USE_KEY,
+        );
+    }
+
+    /**
+     * @return array<string, string> hash by path
      */
     private function filesIn(string $dir): array
     {
         $files = [];
         foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS)) as $file) {
             $relative = substr((string) $file, strlen($dir));
-            if (!str_contains($relative, '/.phel/') && !str_contains($relative, '/vendor/') && !str_ends_with($relative, '/.phel-agent-manifest.json')) {
+            if (!str_ends_with($relative, '/.phel-agent-manifest.json')) {
                 $files[$relative] = (string) md5_file((string) $file);
             }
         }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Run\Infrastructure\Command;
 
+use Phar;
 use Phel\Run\Application\Agent\AgentInstaller;
 use Phel\Run\Application\Agent\AgentPlatformDetector;
 use Phel\Run\Application\Agent\McpConfigInstaller;
@@ -13,6 +14,7 @@ use Phel\Run\Domain\Agent\McpConfigChange;
 use Phel\Run\Domain\Agent\McpConfigStatus;
 use Phel\Run\Domain\Agent\McpConfigTarget;
 use Phel\Run\Domain\Agent\UnsupportedMcpConfigException;
+use Phel\Run\Domain\Init\PhelLauncher;
 use Phel\Shared\StandardError;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -21,6 +23,7 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
 use function count;
+use function getenv;
 use function implode;
 use function in_array;
 use function is_file;
@@ -189,7 +192,9 @@ HELP)
             $output->writeln('');
             $output->writeln('<info>Done.</info>');
 
-            ShellCompletionTip::writeTo($output);
+            if (PhelLauncher::fromPharPath(Phar::running(false), (string) getenv('PATH'))->hasShellCompletion($projectRoot)) {
+                ShellCompletionTip::writeTo($output);
+            }
         }
 
         return Command::SUCCESS;

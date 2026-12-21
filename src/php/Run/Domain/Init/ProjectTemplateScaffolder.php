@@ -99,9 +99,9 @@ final class ProjectTemplateScaffolder
     }
 
     /**
-     * Locate the bundled `resources/agents/examples/` directory. Levels differ
-     * by install layout: 5 = Composer dependency (vendor/), 4 = this repo's own
-     * checkout and phel.phar, 6 = nested edge cases.
+     * Locate the bundled `resources/agents/examples/` directory: 5 levels up
+     * is the root of the package as a Composer dependency, as a checkout and
+     * inside phel.phar. The other two are nested edge cases.
      */
     public function locateExamplesRoot(): string
     {
