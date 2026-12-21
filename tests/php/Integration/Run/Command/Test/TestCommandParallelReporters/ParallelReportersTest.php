@@ -15,6 +15,9 @@ use function exec;
 use function file_get_contents;
 use function file_put_contents;
 use function mkdir;
+use function preg_grep;
+use function preg_match_all;
+use function preg_replace;
 use function random_bytes;
 use function realpath;
 use function simplexml_load_string;
@@ -23,6 +26,7 @@ use function sprintf;
 use function sys_get_temp_dir;
 
 use const PHP_BINARY;
+use const PREG_GREP_INVERT;
 
 /**
  * A parallel run reports through the selected reporter what a serial run
@@ -54,9 +58,12 @@ final class ParallelReportersTest extends TestCase
             . "(deftest a-passes\n  (is (= 1 1)))\n\n"
             . "(deftest a-fails\n  (is (= 1 2) \"one is two\"))\n",
         );
+        // Its own versions of core names: what the runner evaluates around the
+        // tests runs in the namespace loaded last and must not pick them up.
         file_put_contents(
             self::$projectDir . '/tests/app/b_test.phel',
-            "(ns app.b-test\n  (:require phel.test :refer [deftest is]))\n\n"
+            "(ns app.b-test\n  (:refer-clojure :exclude [assoc dissoc get or])\n  (:require phel.test :refer [deftest is]))\n\n"
+            . "(defn get [& _] :mine)\n(defn assoc [& _] :mine)\n(defn dissoc [& _] :mine)\n\n"
             . "(deftest b-passes\n  (is (= 2 2)))\n\n"
             . "(deftest b-errors\n  (is (= 1 (php/intdiv 1 0))))\n",
         );
@@ -99,6 +106,45 @@ final class ParallelReportersTest extends TestCase
         self::assertSame(1, $parallel->exitCode, $parallel->stderr . $parallel->stdout);
         self::assertStringStartsWith('TAP version 13', $parallel->stdout, $parallel->stderr);
         self::assertSame($serial->stdout, $parallel->stdout);
+    }
+
+    public function test_slowest_prints_one_list_like_the_serial_run(): void
+    {
+        $serial = $this->phel(['test', '--slowest=4', ...self::TEST_FILES]);
+        $parallel = $this->phel(['test', '--slowest=4', '--parallel=2', ...self::TEST_FILES]);
+
+        $expected = [
+            'Slowest 4 test(s):',
+            '  # ms  app.a-test/a-fails',
+            '  # ms  app.a-test/a-passes',
+            '  # ms  app.b-test/b-errors',
+            '  # ms  app.b-test/b-passes',
+        ];
+        self::assertSame($expected, $this->slowestList($serial->stdout));
+        self::assertSame($expected, $this->slowestList($parallel->stdout), $parallel->stderr);
+    }
+
+    public function test_slowest_stays_out_of_machine_output(): void
+    {
+        $parallel = $this->phel(['test', '--slowest=1', '--parallel=2', '--reporter=junit-xml', ...self::TEST_FILES]);
+
+        self::assertInstanceOf(SimpleXMLElement::class, simplexml_load_string($parallel->stdout), $parallel->stdout);
+        self::assertCount(2, $this->slowestList($parallel->stderr));
+    }
+
+    /**
+     * Every "Slowest" block, sorted by name and without the times, since
+     * which of these tests is slowest changes from run to run.
+     *
+     * @return list<string>
+     */
+    private function slowestList(string $output): array
+    {
+        preg_match_all('/^(?:Slowest .*|  [\d.]+ m?s  .*)$/m', $output, $lines);
+        $list = preg_replace('/[\d.]+ m?s/', '# ms', $lines[0]);
+        sort($list);
+
+        return [...preg_grep('/^Slowest/', $list), ...preg_grep('/^Slowest/', $list, PREG_GREP_INVERT)];
     }
 
     /**

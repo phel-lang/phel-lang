@@ -17,9 +17,15 @@ use PHPUnit\Framework\TestCase;
 use function array_find;
 use function dirname;
 use function extension_loaded;
+use function file_put_contents;
 use function fopen;
 use function fwrite;
 use function rewind;
+use function strlen;
+use function substr;
+use function sys_get_temp_dir;
+use function tempnam;
+use function unlink;
 
 use const PHP_BINARY;
 
@@ -95,21 +101,40 @@ final class ParallelTestRunnerTest extends TestCase
             FrameKey::LOAD_ORDER => new LoadOrderResolver($namespaces)->loadOrderFor($target),
         ]);
 
-        $worker = Subprocess::run([PHP_BINARY, $project . '/bin/phel', '_test-worker'], $project, stdin: $request . $request);
-
-        $answers = [];
-        $frames = fopen('php://memory', 'r+');
-        fwrite($frames, $worker->stdout);
-        rewind($frames);
-        while (($frame = WorkerFrame::readBlocking($frames)) !== null) {
-            $answers[] = [$frame[FrameKey::TYPE], $frame[FrameKey::OK] ?? null];
-        }
-
         self::assertSame(
             [[FrameKey::TYPE_READY, null], [FrameKey::TYPE_RESULT, true], [FrameKey::TYPE_RESULT, true]],
-            $answers,
-            $worker->stdout . $worker->stderr,
+            $this->workerAnswers($request . $request),
         );
+    }
+
+    /**
+     * Compile errors show where the notice is sent: loading the library is not
+     * over when one of its files fails, and is over before a project file does.
+     */
+    public function test_a_worker_takes_only_the_library_for_its_start(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'phel-broken-') . '.phel';
+        file_put_contents($file, "(ns broken)\n(no-such-function)\n");
+        $requests = '';
+        foreach (['phel.broken', 'app.broken'] as $index => $ns) {
+            $requests .= WorkerFrame::encode([
+                FrameKey::INDEX => $index,
+                FrameKey::NS => $ns,
+                FrameKey::FILE => $file,
+                FrameKey::OPTIONS => '{:reporters []}',
+                FrameKey::LOAD_ORDER => [['ns' => $ns, 'file' => $file]],
+            ]);
+        }
+
+        try {
+            self::assertSame(
+                [[FrameKey::TYPE_RESULT, false], [FrameKey::TYPE_READY, null], [FrameKey::TYPE_RESULT, false]],
+                $this->workerAnswers($requests),
+            );
+        } finally {
+            unlink($file);
+            unlink(substr($file, 0, -strlen('.phel')));
+        }
     }
 
     /**
@@ -293,6 +318,27 @@ final class ParallelTestRunnerTest extends TestCase
         $process = Subprocess::run([PHP_BINARY, $cwd . '/bin/phel', ...$args], $cwd, '');
 
         return [$process->exitCode, $process->stdout . $process->stderr];
+    }
+
+    /**
+     * @return list<array{string, bool|null}> the type of every frame a worker sent, and its verdict
+     */
+    private function workerAnswers(string $requests): array
+    {
+        $project = $this->projectRoot();
+        $worker = Subprocess::run([PHP_BINARY, $project . '/bin/phel', '_test-worker'], $project, stdin: $requests);
+
+        $answers = [];
+        $frames = fopen('php://memory', 'r+');
+        fwrite($frames, $worker->stdout);
+        rewind($frames);
+        while (($frame = WorkerFrame::readBlocking($frames)) !== null) {
+            $answers[] = [$frame[FrameKey::TYPE], $frame[FrameKey::OK] ?? null];
+        }
+
+        self::assertNotSame([], $answers, $worker->stdout . $worker->stderr);
+
+        return $answers;
     }
 
     private function projectRoot(): string

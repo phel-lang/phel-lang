@@ -52,7 +52,7 @@ use function unlink;
  * it as `load-order`; the worker only evaluates entries it has not seen,
  * and never runs a dependency walk of its own (#3203).
  *
- *   worker -> parent (once, before the first namespace that is not part of the library):
+ *   worker -> parent (once, when the library is loaded):
  *     {"type": "ready"}
  *   worker -> parent (one per work frame):
  *     {"index": 17, "ns": "...", "ok": true,
@@ -194,9 +194,8 @@ final class TestWorkerCommand extends Command
     private function preloadDependencies(WorkRequest $request, $stdout): void
     {
         foreach ($request->loadOrder as ['ns' => $ns, 'file' => $file]) {
-            if (!$this->isReady && !LoadOrderResolver::isBundled($ns)) {
-                $this->isReady = true;
-                fwrite($stdout, WorkerFrame::encode([FrameKey::TYPE => FrameKey::TYPE_READY]));
+            if (!LoadOrderResolver::isBundled($ns)) {
+                $this->reportReady($stdout);
             }
 
             if (isset($this->preloadedFiles[$file])) {
@@ -208,21 +207,41 @@ final class TestWorkerCommand extends Command
             $this->getFacade()->evalFile($this->getFacade()->getNamespaceFromFile($file));
             $this->preloadedFiles[$file] = true;
         }
+
+        // A project can name its own namespaces `phel.*` too.
+        $this->reportReady($stdout);
+    }
+
+    /**
+     * @param resource $stdout
+     */
+    private function reportReady($stdout): void
+    {
+        if (!$this->isReady) {
+            $this->isReady = true;
+            fwrite($stdout, WorkerFrame::encode([FrameKey::TYPE => FrameKey::TYPE_READY]));
+        }
     }
 
     /**
      * The `junit-xml` reporter writes its document to `$junitFile` instead of
      * the parent's `-o` file or stdout, so the parent can join every
-     * namespace's suites into one document (#3627).
+     * namespace's suites into one document (#3627). The slowest tests go back
+     * as data for the same reason: only the parent sees every namespace.
+     *
+     * The form runs in the namespace that was loaded last, which can have
+     * excluded or redefined any core name, so it qualifies every one.
      */
     private function runTestsForNamespace(WorkRequest $request, string $junitFile): mixed
     {
         $phelCode = sprintf(
-            '(do (phel.test/set-junit-output! %s) %s '
+            '(let [options %s] (phel.test/set-junit-output! %s) %s '
             . '(phel.json/encode {"ok" (phel.test/successful?) '
             . '"failed-tests" (phel.test/get-failed-tests) '
+            . '"slowest-tests" (phel.test/get-slowest-tests (phel.core/or (:slowest options) 0)) '
             . '"focused" (phel.test/focused-run?) '
-            . '"counts" (get (phel.test/get-stats) :counts)}))',
+            . '"counts" (:counts (phel.test/get-stats))}))',
+            $request->options,
             Printer::readable()->print($junitFile),
             $this->runTestsForm($request),
         );
@@ -240,23 +259,23 @@ final class TestWorkerCommand extends Command
      */
     private function runTestsForm(WorkRequest $request): string
     {
-        $runTests = sprintf("(phel.test/run-tests %s '%s)", $request->options, $request->ns);
+        $runTests = sprintf("(phel.test/run-tests (phel.core/dissoc options :slowest) '%s)", $request->ns);
         if ($request->progressFile === '') {
             return $runTests;
         }
 
         return sprintf(
             '(let [previous phel.test/*event-hook*] '
-            . '(binding [phel.test/*event-hook* (fn [event] '
-            . '(when (= :begin-test (:type event)) (php/file_put_contents %s (str (:test-name event)))) '
-            . '(when previous (previous event)))] %s))',
+            . '(phel.core/binding [phel.test/*event-hook* (fn [event] '
+            . '(phel.core/when (phel.core/= :begin-test (:type event)) (php/file_put_contents %s (:test-name event))) '
+            . '(phel.core/when previous (previous event)))] %s))',
             Printer::readable()->print($request->progressFile),
             $runTests,
         );
     }
 
     /**
-     * @return array{ok: bool, output: string, failed-tests: list<string>, focused: bool, counts: array<string, int>, outcome: string}
+     * @return array{ok: bool, output: string, failed-tests: list<string>, slowest-tests: mixed, focused: bool, counts: array<string, int>, outcome: string}
      */
     private function parseResult(mixed $resultJson, string $captured): array
     {
@@ -267,6 +286,7 @@ final class TestWorkerCommand extends Command
             FrameKey::OK => $ok,
             FrameKey::OUTPUT => $captured,
             FrameKey::FAILED_TESTS => $this->extractFailedTests($parsed),
+            FrameKey::SLOWEST_TESTS => is_array($parsed) ? ($parsed['slowest-tests'] ?? []) : [],
             FrameKey::FOCUSED => is_array($parsed) && (bool) ($parsed['focused'] ?? false),
             FrameKey::COUNTS => $this->extractCounts($parsed),
             FrameKey::OUTCOME => WorkerOutcome::Verdict->value,

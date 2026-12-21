@@ -27,3 +27,17 @@
         "a test timed before the nested run is still listed")
     (is (s/contains? output "phel-test.fixtures.nested-runner/fixture-runs-a-nested-suite")
         "the test that ran the nested suite is listed too")))
+
+(deftest test-the-slowest-tests-are-readable-as-data
+  (let [seen     (atom nil)
+        reporter (fn [event]
+                   (when (= :summary (:type event))
+                     (reset! seen (t/get-slowest-tests 2))))]
+    (t/with-isolated-reporters []
+      (t/with-isolated-stats
+        (t/run-tests {:reporters [reporter]} 'phel-test.fixtures.tagged-tests)))
+    (let [[slowest second :as tests] (deref seen)]
+      (is (= 2 (count tests)) "a reporter reads them without `:slowest`")
+      (is (>= (:duration-ms slowest) (:duration-ms second)) "the longest comes first")
+      (is (= "phel-test.fixtures.tagged-tests" (:ns slowest)))
+      (is (s/starts-with? (:test-name slowest) "fixture-")))))
