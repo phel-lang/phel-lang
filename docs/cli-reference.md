@@ -40,6 +40,17 @@ enables tab-completion (setup in the [README](../README.md)).
 | `test` `t` | Run the test suite (all tests, or the files/namespaces you pass) |
 | `watch` | Watch Phel files and reload changed namespaces on change |
 
+`phel <file> [args]` runs a file like `phel run <file> [args]`. The path needs a
+dot or a slash, so a command always wins over a file of the same name. An
+executable file that starts with this line runs by itself, with its arguments in
+`*argv*`:
+
+```phel
+#!/usr/bin/env phel
+(ns greet)
+(println "Hello," (first *argv*))
+```
+
 Symfony adds `help`, `list` and `completion`. Gacela registers a few more
 through `Console/Infrastructure/Command/FrameworkCommands`: `cache:warm`,
 `debug:container`, `debug:dependencies`, `debug:modules`, `list:modules`,

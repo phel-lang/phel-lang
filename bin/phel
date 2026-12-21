@@ -23,6 +23,7 @@ use Phel\Shared\Performance\OpcacheFileCachePruner;
 use Phel\Shared\Performance\OpcacheReexec;
 use Phel\Shared\Performance\ProcessCommandLine;
 use Phel\Shared\Performance\UserIniFlags;
+use Phel\Shared\Performance\UserStateDirectory;
 
 /**
  * Replace the current process with one that has an on-disk OPcache file cache,
@@ -301,6 +302,14 @@ function prepareMcpServer(): bool
         if (function_exists('posix_setpgid')) {
             @posix_setpgid(0, 0);
         }
+    }
+
+    $userStateDir = UserStateDirectory::forInvocation(
+        array_values(array_map('strval', (array) ($_SERVER['argv'] ?? []))),
+        $appRootDir,
+    );
+    if ($userStateDir !== null) {
+        putenv(PhelProjectDirectory::DIR_ENV.'='.$userStateDir);
     }
 
     maybeReexecWithOpcacheFileCache($appRootDir);

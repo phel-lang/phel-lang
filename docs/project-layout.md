@@ -23,6 +23,15 @@ auto-ignored by Git via a self-seeded `.phel/.gitignore` (`*`).
 - **`PhelConfig::withCacheDir($path)`**: narrower override for just the build cache.
 - **`PHEL_CACHE_DIR` env var**: final cache override; wins over `PHEL_DIR` and `withCacheDir()`. Useful for CI / Nix builds.
 
+## Outside a project
+
+`phel eval` and a script started by its path (`phel ./tool.phel`) work in any
+directory. When there is no `phel-config.php`, no `vendor/autoload.php` and no
+`.phel/` there, they keep their state in the user's cache directory instead of
+creating `.phel/`: `$XDG_CACHE_HOME/phel` when that variable is set, else
+`~/.cache/phel`, `~/Library/Caches/phel` on macOS or `%LOCALAPPDATA%\phel` on
+Windows. Delete that directory to clear it. `PHEL_DIR` wins here too.
+
 For the full list of `phel-config.php` options, caching flags, and precedence, see [Configuration](https://phel-lang.org/documentation/configuration/).
 
 ## Read-only filesystems

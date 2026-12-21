@@ -19,6 +19,11 @@ Part of the Shared module (`.agnostic-ai/rules/module-shared.md`). Pure or read-
 - `OpcacheFileCache` layout: `<file_cache>/<32-char system id><absolute source path>.bin`, so a PHAR source yields a `<id>phar:` entry.
 - `OpcacheFileCachePruner::clearContents()` empties the dir without removing it (PHP aborts when `opcache.file_cache` is missing). Symlinked dirs are unlinked, never descended.
 
+## Launching (`Performance/`)
+
+- `ScriptPath::matches()` tells `phel <file>` from `phel <command>`: an existing file with a dot or slash, which no command name has. `ArgvInputSanitizer` (Console) and `UserStateDirectory` share it.
+- `UserStateDirectory::forInvocation()` names the user's cache directory for `phel eval` and a script started by path outside a project. `bin/phel` puts it in `PHEL_DIR` before anything resolves `.phel/`.
+
 ## Workers (`Process/`)
 
 - `WorkerFrame`: length-prefixed JSON (`<8 hex digits>\n<payload>`) over worker stdin/stdout, shared by `_test-worker` (Run) and `_mutate-worker` (Mutate).

@@ -34,9 +34,7 @@ final class ProjectRootResolver
     {
         $dir = $cwd;
         while (true) {
-            if (is_file($dir . '/' . self::CONFIG_FILE_NAME)
-                || is_file($dir . '/' . self::AUTOLOAD_PATH)
-            ) {
+            if (self::isProjectRoot($dir)) {
                 return $dir;
             }
 
@@ -47,5 +45,14 @@ final class ProjectRootResolver
 
             $dir = $parent;
         }
+    }
+
+    /**
+     * @internal
+     */
+    public static function isProjectRoot(string $dir): bool
+    {
+        return is_file($dir . '/' . self::CONFIG_FILE_NAME)
+            || is_file($dir . '/' . self::AUTOLOAD_PATH);
     }
 }
