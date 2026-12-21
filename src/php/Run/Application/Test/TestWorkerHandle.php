@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Run\Application\Test;
 
 use Phel\Shared\Process\WorkerFrame;
+use Phel\Shared\Process\WorkerStreams;
 use RuntimeException;
 
 use function fclose;
@@ -96,15 +97,7 @@ final class TestWorkerHandle
         $cmd = self::buildCommand($phpBinary, $phelBinary, $opcacheFlags);
 
         $pipes = [];
-        $process = @proc_open(
-            $cmd,
-            [
-                0 => ['pipe', 'r'],
-                1 => ['pipe', 'w'],
-                2 => ['pipe', 'w'],
-            ],
-            $pipes,
-        );
+        $process = @proc_open($cmd, WorkerStreams::descriptors(), $pipes);
 
         if (!is_resource($process)) {
             throw new RuntimeException('Failed to spawn Phel test worker.');

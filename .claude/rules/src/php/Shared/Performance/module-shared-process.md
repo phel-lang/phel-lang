@@ -24,6 +24,7 @@ Part of the Shared module (`.agnostic-ai/rules/module-shared.md`). Pure or read-
 ## Workers (`Process/`)
 
 - `WorkerFrame`: length-prefixed JSON (`<8 hex digits>\n<payload>`) over worker stdin/stdout, shared by `_test-worker` (Run) and `_mutate-worker` (Mutate).
+- `WorkerStreams::descriptors()`: what `proc_open` connects a worker with, for both pools. Pipes, but sockets on Windows, where PHP can neither `stream_select()` a pipe nor read an empty one without blocking.
 - `PhelBinaryLocator::locate()`: `SCRIPT_FILENAME`, else `argv[0]`, else repo `bin/phel`, so workers run the parent's code and config. Shared because `RunFactory` and `MutateFactory` may not reach into each other.
 - `CpuCountDetector`: `PHEL_TEST_WORKERS` overrides; else system probes, else 4. `detect()` caps at 8, `detectMax()` does not.
 - `GitChangedFiles::changedFiles()`: uncommitted + untracked; else since the default branch's merge base; or `git diff <ref>`. Throws `GitUnavailableException` outside a repo. Backs `--changed` in `test` and `mutate`.

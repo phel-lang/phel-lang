@@ -229,12 +229,19 @@ jobs:
           retention-days: 1
 
   # Windows is the "Best effort" tier in docs/stability.md: this job reports
-  # without gating, the way `windows-tests` in tests.yml does and explains.
+  # without gating, the way `windows-tests` in tests.yml does and explains. Each
+  # step has a limit of its own, since `continue-on-error` does not cover the
+  # limit of the job.
   phar-windows:
     name: PHAR on Windows (best effort)
     needs: phar-for-windows
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      PHAR: ${{ github.workspace }}/phel.phar
     steps:
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
@@ -243,31 +250,55 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: phel-phar
+      - run: mkdir "$RUNNER_TEMP/app"
 
-      - name: Start a project, test it, build it and run the build
-        id: phar
+      - name: Start a project
+        id: project
         continue-on-error: true
-        shell: bash
+        timeout-minutes: 3
+        working-directory: ${{ runner.temp }}/app
         run: |
-          phel() { php "$GITHUB_WORKSPACE/phel.phar" "$@"; }
-          mkdir "$RUNNER_TEMP/app"
-          cd "$RUNNER_TEMP/app"
-          phel --version
-          test "$(phel eval '(+ 1 2)' | tr -d '\r')" = 3
-          phel init --no-interaction
-          phel doctor
-          phel test
-          phel test --parallel=2
-          phel build
+          php "$PHAR" --version
+          test "$(php "$PHAR" eval '(+ 1 2)' | tr -d '\r')" = 3
+          php "$PHAR" init --no-interaction
+          php "$PHAR" doctor
+
+      - name: Test it in one process
+        id: serial
+        continue-on-error: true
+        timeout-minutes: 3
+        working-directory: ${{ runner.temp }}/app
+        run: php "$PHAR" test
+
+      - name: Test it with workers
+        id: parallel
+        continue-on-error: true
+        timeout-minutes: 3
+        working-directory: ${{ runner.temp }}/app
+        run: |
+          php "$PHAR" test --parallel=2
+          php "$PHAR" mutate --parallel=2 src/main.phel
+
+      - name: Build it and run the build
+        id: build
+        continue-on-error: true
+        timeout-minutes: 3
+        working-directory: ${{ runner.temp }}/app
+        run: |
+          php "$PHAR" build
           test "$(php out/index.php | tr -d '\r')" = 'Hello, Phel!'
 
       - name: Report the outcome
-        shell: bash
         run: |
           {
             echo '### PHAR on Windows (best effort tier)'
             echo
-            echo 'Outcome: ${{ steps.phar.outcome }}'
+            echo '| Step | Outcome |'
+            echo '|---|---|'
+            echo '| New project | ${{ steps.project.outcome }} |'
+            echo '| `phel test` | ${{ steps.serial.outcome }} |'
+            echo '| `phel test --parallel`, `phel mutate --parallel` | ${{ steps.parallel.outcome }} |'
+            echo '| `phel build` | ${{ steps.build.outcome }} |'
             echo
             echo 'A failure here does not block a release. See docs/stability.md.'
           } >> "$GITHUB_STEP_SUMMARY"

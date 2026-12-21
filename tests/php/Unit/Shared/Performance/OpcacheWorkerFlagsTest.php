@@ -22,7 +22,7 @@ final class OpcacheWorkerFlagsTest extends TestCase
         self::assertSame(
             [
                 '-d', 'opcache.enable_cli=1',
-                '-d', 'opcache.file_cache=/var/phel/opcache-workers',
+                '-d', 'opcache.file_cache="/var/phel/opcache-workers"',
                 '-d', 'opcache.jit=disable',
             ],
             $flags,
@@ -36,6 +36,8 @@ final class OpcacheWorkerFlagsTest extends TestCase
     {
         yield 'short Windows path' => ['C:\Users\RUNNER~1\AppData\Local\Temp/phel'];
         yield 'Windows path with operators' => ['C:\Program Files (x86)\a & b!\phel'];
+        yield 'network path' => ['\\\\server\share\tmp\phel'];
+        yield 'variable and quote' => ['/tmp/$HOME/${HOME}/a"b/phel'];
         yield 'POSIX path with operators' => ['/tmp/a~1 (b)/phel'];
     }
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Shared\Performance;
 
-use function preg_match;
+use function addcslashes;
 
 /**
  * @internal
@@ -42,12 +42,11 @@ final class OpcacheWorkerFlags
 
     /**
      * PHP reads what follows `-d` as ini syntax, where the `~` of a short
-     * Windows path (`C:\Users\RUNNER~1`) is an operator. It adds the quotes
-     * itself only to a value that starts with neither a letter nor a digit, as
-     * a POSIX path does.
+     * Windows path (`C:\Users\RUNNER~1`) is an operator and a backslash can
+     * escape the character after it.
      */
     private static function iniValue(string $path): string
     {
-        return preg_match('/^[A-Za-z0-9]/', $path) === 1 ? '"' . $path . '"' : $path;
+        return '"' . addcslashes($path, '\\"$') . '"';
     }
 }
