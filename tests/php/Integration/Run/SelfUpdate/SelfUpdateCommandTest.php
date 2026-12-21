@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PhelTest\Integration\Run\SelfUpdate;
 
 use Phel\Run\Infrastructure\Command\SelfUpdateCommand;
+use Phel\Shared\CurrentUser;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -16,16 +17,18 @@ use function chmod;
 use function file_get_contents;
 use function file_put_contents;
 use function fileperms;
-use function function_exists;
 use function is_link;
 use function mkdir;
 use function random_bytes;
 use function realpath;
 use function scandir;
+use function sprintf;
+
 use function symlink;
 
 use function sys_get_temp_dir;
 
+use const LOCK_EX;
 use const PHP_OS_FAMILY;
 
 final class SelfUpdateCommandTest extends TestCase
@@ -113,6 +116,97 @@ final class SelfUpdateCommandTest extends TestCase
         self::assertStringContainsString('There is no earlier version to go back to', $again->getErrorOutput());
     }
 
+    public function test_a_read_only_archive_updates_more_than_once(): void
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('Windows does not replace a read-only file.');
+        }
+
+        chmod($this->phar, 0o555);
+
+        $this->selfUpdate($this->source('v1.1.0'));
+        $tester = $this->selfUpdate($this->source('v1.2.0'), version: 'v1.1.0');
+
+        self::assertSame(0, $tester->getStatusCode(), $tester->getErrorOutput());
+        self::assertSame(FakeReleaseSource::archive('v1.2.0'), file_get_contents($this->phar));
+        self::assertSame(FakeReleaseSource::archive('v1.1.0'), file_get_contents($this->phar . '.old'));
+        self::assertSame(0o555, fileperms($this->phar) & 0o777);
+        self::assertSame(['phel.phar', 'phel.phar.old'], $this->files());
+    }
+
+    public function test_an_earlier_version_that_does_not_start_is_not_restored(): void
+    {
+        $broken = '<?php echo "PharException: internal corruption\n"; exit(255);';
+        file_put_contents($this->phar . '.old', $broken);
+
+        $tester = $this->selfUpdate($this->source('v1.1.0'), ['--rollback' => true]);
+
+        self::assertSame(1, $tester->getStatusCode());
+        self::assertStringContainsString('phel.phar.old does not start, so nothing was changed. PharException: internal corruption', $tester->getErrorOutput());
+        self::assertSame(FakeReleaseSource::archive('v1.0.0'), file_get_contents($this->phar));
+        self::assertSame($broken, file_get_contents($this->phar . '.old'));
+    }
+
+    public function test_an_archive_that_cannot_be_kept_is_not_replaced(): void
+    {
+        mkdir($this->phar . '.old');
+
+        $tester = $this->selfUpdate($this->source('v1.1.0'));
+
+        self::assertSame(1, $tester->getStatusCode());
+        self::assertStringContainsString('Cannot write ' . $this->phar . '.old', $tester->getErrorOutput());
+        self::assertSame(FakeReleaseSource::archive('v1.0.0'), file_get_contents($this->phar));
+        self::assertSame(['phel.phar', 'phel.phar.old'], $this->files());
+    }
+
+    public function test_an_archive_that_cannot_be_replaced_names_the_other_one(): void
+    {
+        $this->skipWhereDirectoryPermissionsDoNotBind();
+        file_put_contents($this->phar . '.old', FakeReleaseSource::archive('v0.9.0'));
+        chmod($this->dir, 0o555);
+
+        $tester = $this->selfUpdate($this->source('v1.1.0'), ['--rollback' => true]);
+
+        self::assertSame(1, $tester->getStatusCode());
+        self::assertStringContainsString(
+            sprintf('Cannot replace %s. Phel v0.9.0 is in %s.old: move it there yourself.', $this->phar, $this->phar),
+            $tester->getErrorOutput(),
+        );
+        self::assertSame(FakeReleaseSource::archive('v1.0.0'), file_get_contents($this->phar));
+    }
+
+    public function test_what_a_stopped_run_left_is_removed(): void
+    {
+        touch($this->phar . '.new-AbC123');
+        touch($this->phar . '.new-notes.txt');
+
+        $this->selfUpdate($this->source('v1.1.0'));
+
+        self::assertSame(['phel.phar', 'phel.phar.new-notes.txt', 'phel.phar.old'], $this->files());
+    }
+
+    public function test_two_updates_do_not_run_at_once(): void
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('There is no lock on Windows.');
+        }
+
+        $other = fopen($this->phar, 'r');
+        self::assertIsResource($other);
+        flock($other, LOCK_EX);
+
+        $tester = $this->selfUpdate($this->source('v1.1.0'));
+        fclose($other);
+
+        $this->assertRefused($tester, 1, 'Another self-update of ' . $this->phar . ' is running.');
+    }
+
+    public function test_an_answer_without_a_usable_release_is_no_answer(): void
+    {
+        $this->assertRefused($this->selfUpdate($this->source()), 2, 'GitHub lists no release with a phel.phar and its sha256.');
+        $this->assertRefused($this->selfUpdate($this->source(), ['--check' => true]), 2, 'GitHub lists no release');
+    }
+
     public function test_a_download_that_does_not_match_its_digest_is_dropped(): void
     {
         $tester = $this->selfUpdate(new FakeReleaseSource(['v1.1.0' => FakeReleaseSource::archive('v1.1.0')], damagesDownloads: true));
@@ -138,10 +232,7 @@ final class SelfUpdateCommandTest extends TestCase
 
     public function test_a_directory_it_cannot_write_to_stops_before_the_download(): void
     {
-        if (PHP_OS_FAMILY === 'Windows' || (function_exists('posix_geteuid') && posix_geteuid() === 0)) {
-            self::markTestSkipped('The permission does not bind this user.');
-        }
-
+        $this->skipWhereDirectoryPermissionsDoNotBind();
         chmod($this->dir, 0o555);
         $source = $this->source('v1.1.0');
 
@@ -193,6 +284,13 @@ final class SelfUpdateCommandTest extends TestCase
         self::assertStringContainsString($message, $tester->getErrorOutput());
         self::assertSame(FakeReleaseSource::archive('v1.0.0'), file_get_contents($this->phar));
         self::assertSame(['phel.phar'], $this->files());
+    }
+
+    private function skipWhereDirectoryPermissionsDoNotBind(): void
+    {
+        if (PHP_OS_FAMILY === 'Windows' || CurrentUser::id() === 0) {
+            self::markTestSkipped('The permission does not bind this user.');
+        }
     }
 
     private function source(string ...$versions): FakeReleaseSource

@@ -4,26 +4,37 @@ declare(strict_types=1);
 
 namespace Phel\Run\Application\SelfUpdate;
 
-use Closure;
 use Phel\Run\Domain\SelfUpdate\Release;
 use Phel\Run\Domain\SelfUpdate\ReleaseSourceInterface;
 use Phel\Run\Domain\SelfUpdate\SelfUpdateException;
 use Throwable;
 
+use function basename;
+use function chgrp;
 use function chmod;
+use function chown;
 use function copy;
 use function dirname;
-use function file_put_contents;
+use function fclose;
+use function fflush;
+use function filegroup;
+use function fileowner;
 use function fileperms;
+use function flock;
+use function fopen;
+use function fsync;
+use function fwrite;
 use function hash;
 use function is_file;
 use function is_resource;
 use function preg_match;
+use function preg_quote;
 use function proc_close;
 use function proc_open;
 use function realpath;
 use function rename;
 use function rewind;
+use function scandir;
 use function sprintf;
 use function str_contains;
 use function stream_get_contents;
@@ -34,20 +45,23 @@ use function tmpfile;
 use function trim;
 use function unlink;
 
+use const LOCK_EX;
+use const LOCK_NB;
+use const PHP_OS_FAMILY;
+
 /**
- * Replaces a `phel.phar` with a release. The new file is written next to the
- * old one, checked, started once, and renamed over it, so at every moment the
- * path holds one complete archive. The old file stays as `<path>.old`.
- *
- * The rename is left to the caller, as a closure that loads no class: once the
- * running archive is replaced, PHP reads the next class of this process from
- * the new file with the offsets of the old one, and fails.
+ * Prepares to replace a `phel.phar` with a release. Every new file is written
+ * under another name in the same directory, checked, and renamed into place,
+ * so at every moment the PHAR and the earlier file are complete or absent. The
+ * last rename is left to the caller: see {@see PharReplacement}.
  *
  * @internal
  */
 final readonly class PharUpdater
 {
     private const string BACKUP_SUFFIX = '.old';
+
+    private const string NEW_FILE_SUFFIX = '.new-';
 
     public function __construct(
         private ReleaseSourceInterface $source,
@@ -56,64 +70,95 @@ final readonly class PharUpdater
     ) {}
 
     /**
-     * @throws SelfUpdateException when the release cannot be installed; nothing changed then
-     *
-     * @return Closure(): bool puts the release in place; false when it could not
+     * @throws SelfUpdateException when the release cannot be installed; the PHAR is as it was then
      */
-    public function prepare(Release $release): Closure
+    public function prepare(Release $release): PharReplacement
     {
-        $temp = $this->reserveFileNextToThePhar();
+        $lock = $this->lock();
+        $this->removeLeftovers();
+        $newFile = $this->reserveFile();
         try {
-            $this->download($release, $temp);
-            $this->assertStarts($release, $temp);
-            $this->copyWithPermissions($this->pharPath, $this->backupPath());
+            $this->download($release, $newFile);
+            $this->assertStarts($release, $newFile);
+            $this->backUp();
         } catch (Throwable $throwable) {
-            @unlink($temp);
+            @unlink($newFile);
 
             throw $throwable;
         }
 
-        return $this->replaceWith($temp);
+        return new PharReplacement($release->version, $newFile, $this->pharPath, $lock);
     }
 
     /**
-     * @throws SelfUpdateException when there is no earlier file
-     *
-     * @return array{string, Closure(): bool} the version of the earlier file, and what puts it back
+     * @throws SelfUpdateException when there is no earlier file that works
      */
-    public function prepareRollback(): array
+    public function prepareRollback(): PharReplacement
     {
+        $lock = $this->lock();
         $backup = $this->backupPath();
         if (!is_file($backup)) {
             throw new SelfUpdateException(sprintf('There is no earlier version to go back to: %s does not exist.', $backup));
         }
 
-        $version = preg_match('/\bv\d\S*/', $this->start($backup)[1], $match) === 1 ? $match[0] : 'the earlier version';
+        [$exitCode, $output] = $this->start($backup);
+        if ($exitCode !== 0 || preg_match('/\bv\d\S*/', $output, $version) !== 1) {
+            throw new SelfUpdateException(sprintf('The earlier version in %s does not start, so nothing was changed. %s', $backup, $this->firstLine($output)));
+        }
 
-        return [$version, $this->replaceWith($backup)];
+        return new PharReplacement($version[0], $backup, $this->pharPath, $lock);
     }
 
     /**
-     * @return Closure(): bool
+     * Two updates at once would each save the other's file as the earlier one.
+     *
+     * @return resource|null null where that cannot be told: on a file system
+     *                       without locks, and on Windows, where a lock would
+     *                       keep PHP from reading the archive it runs from
      */
-    private function replaceWith(string $file): Closure
+    private function lock(): mixed
     {
-        $pharPath = $this->pharPath;
+        if (PHP_OS_FAMILY === 'Windows') {
+            return null;
+        }
 
-        return static fn(): bool => @rename($file, $pharPath);
+        $phar = @fopen($this->pharPath, 'r');
+        if ($phar === false || flock($phar, LOCK_EX | LOCK_NB, $isLocked)) {
+            return $phar ?: null;
+        }
+
+        if ($isLocked === 1) {
+            throw new SelfUpdateException(sprintf('Another self-update of %s is running.', $this->pharPath));
+        }
+
+        return null;
     }
 
-    private function reserveFileNextToThePhar(): string
+    /**
+     * What a run that was stopped halfway has left.
+     */
+    private function removeLeftovers(): void
+    {
+        $dir = dirname($this->pharPath);
+        $pattern = '/^' . preg_quote(basename($this->pharPath) . self::NEW_FILE_SUFFIX, '/') . '\w{6}$/';
+        foreach (@scandir($dir) ?: [] as $name) {
+            if (preg_match($pattern, $name) === 1) {
+                @unlink($dir . '/' . $name);
+            }
+        }
+    }
+
+    private function reserveFile(): string
     {
         $dir = dirname($this->pharPath);
         // In a directory it cannot write to, tempnam() falls back to the system one.
-        $temp = @tempnam($dir, 'phel-');
-        if ($temp !== false && realpath(dirname($temp)) === realpath($dir)) {
-            return $temp;
+        $file = @tempnam($dir, basename($this->pharPath) . self::NEW_FILE_SUFFIX);
+        if ($file !== false && realpath(dirname($file)) === realpath($dir)) {
+            return $file;
         }
 
-        if ($temp !== false) {
-            @unlink($temp);
+        if ($file !== false) {
+            @unlink($file);
         }
 
         throw new SelfUpdateException(sprintf('Cannot write to %s. Run the command as a user who can.', $dir));
@@ -129,8 +174,25 @@ final readonly class PharUpdater
             ));
         }
 
-        if (@file_put_contents($path, $archive) !== strlen($archive) || !@chmod($path, $this->permissions())) {
+        if (!$this->write($path, $archive) || !$this->takeOverAttributes($path)) {
             throw new SelfUpdateException('Cannot write ' . $path);
+        }
+    }
+
+    /**
+     * Down to the disk: after a power cut the renamed file must not be empty.
+     */
+    private function write(string $path, string $contents): bool
+    {
+        $file = @fopen($path, 'w');
+        if ($file === false) {
+            return false;
+        }
+
+        try {
+            return @fwrite($file, $contents) === strlen($contents) && @fflush($file) && @fsync($file);
+        } finally {
+            fclose($file);
         }
     }
 
@@ -147,7 +209,7 @@ final readonly class PharUpdater
         throw new SelfUpdateException(sprintf(
             'Phel %s does not start here, so nothing was changed. %s',
             $release->version,
-            (string) strtok(trim($output), "\n"),
+            $this->firstLine($output),
         ));
     }
 
@@ -172,16 +234,28 @@ final readonly class PharUpdater
         return [$exitCode, (string) stream_get_contents($log)];
     }
 
-    private function copyWithPermissions(string $from, string $to): void
+    private function firstLine(string $output): string
     {
-        if (!@copy($from, $to) || !@chmod($to, $this->permissions())) {
-            throw new SelfUpdateException('Cannot write ' . $to);
+        return (string) strtok(trim($output), "\n");
+    }
+
+    private function backUp(): void
+    {
+        $copy = $this->reserveFile();
+        if (!@copy($this->pharPath, $copy) || !$this->takeOverAttributes($copy) || !@rename($copy, $this->backupPath())) {
+            @unlink($copy);
+
+            throw new SelfUpdateException('Cannot write ' . $this->backupPath());
         }
     }
 
-    private function permissions(): int
+    private function takeOverAttributes(string $path): bool
     {
-        return ((int) fileperms($this->pharPath)) & 0o777;
+        // Only root can give a file away. For everybody else it is theirs already.
+        @chown($path, (int) fileowner($this->pharPath));
+        @chgrp($path, (int) filegroup($this->pharPath));
+
+        return @chmod($path, ((int) fileperms($this->pharPath)) & 0o777);
     }
 
     private function backupPath(): string

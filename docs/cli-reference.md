@@ -192,7 +192,7 @@ problem on stderr and leaves stdout empty. The rule and what it covers:
 | `compile`, `eval`, `export` | the code does not compile or throws | |
 | `doctor` | a check failed | |
 | `init` | a file could not be written | an unknown `--template` |
-| `self-update` | `--check` found a newer release; the download does not match its digest; the new release does not start here; a file could not be written; no earlier file for `--rollback` | not run from a released `phel.phar`; GitHub could not be reached; `--rollback` with another option |
+| `self-update` | `--check` found a newer release; the download does not match its digest; the new release does not start here; a file could not be written; no earlier file for `--rollback`, or it does not start; another update is running | not run from a released `phel.phar`; GitHub could not be reached or lists no usable release; `--rollback` with another option |
 | `watch` | the watcher stopped on an error | a path is missing, an unknown `--backend`, a bad `--poll` or `--debounce` value |
 | `agent-install` | `--check` found no installed docs, a version other than the bundled one, or a missing or outdated `--mcp` entry | an unknown platform; `--mcp` met a tool config it cannot edit safely |
 | `api-daemon`, `lsp`, `mcp`, `nrepl` | the server could not start or stopped on an error | `nrepl`: a bad `--port` value |
@@ -291,12 +291,15 @@ compares it with the sha256 GitHub publishes for it, starts it once with
 old file stays as it was. A release that needs a newer PHP than yours fails the
 start, and the message says which PHP it needs.
 
-- `--check` changes nothing. It exits `1` when a newer release exists and `0` when
-  there is none, so a script can ask.
+- `--check` changes nothing. It exits `1` when an update would install something
+  and `0` when it would not, so a script can ask.
 - `--major` also accepts a new major version. Without it, the command names one
-  when it exists and stays on yours.
+  when it exists and stays on yours, and `--check` exits `0`.
 - `--rollback` goes back to the file the last update replaced, which stays next to
-  the PHAR as `phel.phar.old`.
+  the PHAR with `.old` after its name. It starts that file once first, too.
+
+Only releases that have a `phel.phar` with a sha256 count. A second run at the
+same time stops with exit `1`.
 
 The digest finds a broken or changed download. It does not protect against a
 release changed on GitHub itself. With Composer, run

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Phel\Run\Infrastructure\Command;
 
-use Closure;
 use Phar;
+use Phel\Run\Application\SelfUpdate\PharReplacement;
 use Phel\Run\Application\SelfUpdate\PharUpdater;
 use Phel\Run\Domain\Doctor\InstallMode;
 use Phel\Run\Domain\Init\PhelLauncher;
@@ -98,9 +98,9 @@ HELP)
 
         try {
             if ($rollback) {
-                [$version, $replace] = $updater->prepareRollback();
+                $earlier = $updater->prepareRollback();
 
-                return $this->replaceLast($replace, [sprintf('Went back from Phel %s to %s.', $current, $version)], $pharPath, $output);
+                return $this->replaceLast($earlier, [sprintf('Went back from Phel %s to %s.', $current, $earlier->version)], $pharPath, $output);
             }
 
             if (str_contains($current, '-beta#')) {
@@ -122,8 +122,11 @@ HELP)
         $command = $this->commandLine($pharPath);
         $releases = $this->source->releases();
         $newest = $releases->newest();
-        $target = $major ? $newest : $releases->newestInMajorOf($current);
+        if (!$newest instanceof Release) {
+            throw new ReleaseSourceException('GitHub lists no release with a phel.phar and its sha256.');
+        }
 
+        $target = $major ? $newest : $releases->newestInMajorOf($current);
         if (!$target instanceof Release || !$target->isNewerThan($current)) {
             $output->writeln([sprintf('Phel %s is up to date.', $current), ...$this->newMajorNotice($newest, $current, $command)]);
 
@@ -151,16 +154,20 @@ HELP)
      * no class can be loaded from it afterwards. So the text is formatted
      * before, and the last shutdown function does the rest.
      *
-     * @param Closure(): bool $replace
-     * @param list<string>    $lines
+     * @param list<string> $lines
      */
-    private function replaceLast(Closure $replace, array $lines, string $pharPath, OutputInterface $output): int
+    private function replaceLast(PharReplacement $replacement, array $lines, string $pharPath, OutputInterface $output): int
     {
         $stderr = StandardError::of($output);
         $done = $this->format($output, implode(PHP_EOL, $lines));
-        $failed = $this->format($stderr, sprintf('<error>Cannot replace %s</error>', OutputFormatter::escape($pharPath)));
-        $finish = static function () use ($replace, $output, $stderr, $done, $failed): int {
-            $replaced = $replace();
+        $failed = $this->format($stderr, sprintf(
+            '<error>Cannot replace %s. Phel %s is in %s: move it there yourself.</error>',
+            OutputFormatter::escape($pharPath),
+            $replacement->version,
+            OutputFormatter::escape($replacement->newFile),
+        ));
+        $finish = static function () use ($replacement, $output, $stderr, $done, $failed): int {
+            $replaced = $replacement->apply();
             ($replaced ? $output : $stderr)->write($replaced ? $done : $failed, false, OutputInterface::OUTPUT_RAW);
 
             return $replaced ? self::SUCCESS : self::FAILURE;
@@ -185,9 +192,9 @@ HELP)
     /**
      * @return list<string>
      */
-    private function newMajorNotice(?Release $newest, string $current, string $command): array
+    private function newMajorNotice(Release $newest, string $current, string $command): array
     {
-        if (!$newest instanceof Release || $newest->sharesMajorWith($current) || !$newest->isNewerThan($current)) {
+        if ($newest->sharesMajorWith($current) || !$newest->isNewerThan($current)) {
             return [];
         }
 

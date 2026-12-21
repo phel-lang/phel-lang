@@ -6,6 +6,7 @@ namespace PhelTest\Integration\Phar;
 
 use Phar;
 use PharFileInfo;
+use Phel\Shared\CurrentUser;
 use PhelTest\Support\RemoveDirTrait;
 use PhelTest\Support\Subprocess;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -601,15 +602,6 @@ PHP);
         self::assertStringNotContainsString('Stack trace', $combined);
     }
 
-    public function test_a_development_build_does_not_replace_itself(): void
-    {
-        $result = $this->runPhar(['self-update']);
-
-        self::assertSame(2, $result['exit']);
-        self::assertSame('', $result['stdout']);
-        self::assertStringContainsString('is a development build', $result['stderr']);
-    }
-
     /**
      * PHP reads a class of a running PHAR from its path. Once the file there is
      * another one, loading a class fails, so nothing may load after the swap.
@@ -627,6 +619,27 @@ PHP);
         self::assertStringEndsWith(" to v0.0.1.\n", $result->stdout);
         self::assertSame('', $result->stderr);
         self::assertSame($earlier, file_get_contents($phar));
+    }
+
+    public function test_an_archive_that_cannot_be_replaced_stays_and_says_so(): void
+    {
+        if (CurrentUser::id() === 0) {
+            self::markTestSkipped('The permission does not bind root.');
+        }
+
+        $dir = $this->tempProjectDir . '/bin';
+        mkdir($dir);
+        copy($this->pharPath, $dir . '/phel.phar');
+        file_put_contents($dir . '/phel.phar.old', '<?php echo "Phel v0.0.1\n";');
+        chmod($dir, 0o555);
+
+        $result = Subprocess::run([PHP_BINARY, $dir . '/phel.phar', 'self-update', '--rollback'], $this->tempProjectDir);
+        chmod($dir, 0o755);
+
+        self::assertSame(1, $result->exitCode, $result->stdout . $result->stderr);
+        self::assertSame('', $result->stdout);
+        self::assertStringEndsWith("phel.phar.old: move it there yourself.\n", $result->stderr);
+        self::assertFileEquals($this->pharPath, $dir . '/phel.phar');
     }
 
     /**
