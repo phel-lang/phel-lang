@@ -198,7 +198,9 @@ problem on stderr and leaves stdout empty. The rule and what it covers:
 Every command exits `2`, before it starts, on an unknown command or option, a
 missing or extra argument, and a `PHEL_OPTIMIZATION_LEVEL`,
 `PHEL_WARN_DEPRECATIONS` or `PHEL_TEST_WORKERS` it cannot read
-([Environment variables](#environment-variables)). A program run by `run`,
+([Environment variables](#environment-variables)). `phel.phar` does the same on
+a PHP that is too old or lacks an extension, and without a temporary directory
+it can write to. A program run by `run`,
 `eval`, `test` or `repl` can exit with its own code, and a PHP fatal error exits
 `255`.
 
