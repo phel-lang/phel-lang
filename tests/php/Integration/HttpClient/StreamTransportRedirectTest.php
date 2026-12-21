@@ -6,6 +6,7 @@ namespace PhelTest\Integration\HttpClient;
 
 use InvalidArgumentException;
 use Phel\HttpClient\StreamTransport;
+use PhelTest\Support\LocalHttpServer;
 use PhelTest\Support\Subprocess;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;

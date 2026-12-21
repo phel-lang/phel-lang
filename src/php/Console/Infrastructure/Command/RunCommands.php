@@ -17,6 +17,7 @@ use Phel\Run\Infrastructure\Command\InitCommand;
 use Phel\Run\Infrastructure\Command\NsCommand;
 use Phel\Run\Infrastructure\Command\ReplCommand;
 use Phel\Run\Infrastructure\Command\RunCommand;
+use Phel\Run\Infrastructure\Command\SelfUpdateCommand;
 use Phel\Run\Infrastructure\Command\TestCommand;
 use Phel\Run\Infrastructure\Command\TestWorkerCommand;
 use Symfony\Component\Console\Command\LazyCommand;
@@ -31,6 +32,7 @@ final class RunCommands implements ConsoleCommandProviderInterface
         return [
             new LazyCommand('init', [], 'Initialize a new Phel project with minimal configuration', false, static fn(): InitCommand => new InitCommand()),
             new LazyCommand('agent-install', [], 'Install agent skill files (Claude, Cursor, Codex, Gemini, Copilot, Aider) into the current project', false, static fn(): AgentInstallCommand => new AgentInstallCommand()),
+            new LazyCommand('self-update', [], 'Replace phel.phar with its newest release', false, static fn(): SelfUpdateCommand => new SelfUpdateCommand()),
             new LazyCommand('ns', ['loaded-ns'], 'Display all loaded namespaces or inspect a namespace', false, static fn(): NsCommand => new NsCommand()),
             new LazyCommand('repl', [], 'Start a Repl', false, static fn(): ReplCommand => new ReplCommand()),
             new LazyCommand('eval', ['e'], 'Evaluate a Phel expression and print the result', false, static fn(): EvalCommand => new EvalCommand()),

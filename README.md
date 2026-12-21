@@ -156,6 +156,8 @@ echo "$expected  phel.phar" | shasum -a 256 -c -   # or: sha256sum -c -
 
 `phel.phar: OK` means the file matches. On any other output, delete the file. Without `gh`, copy the digest from the release page and compare it with `shasum -a 256 phel.phar`.
 
+`php phel.phar self-update` replaces the file with the newest release of the same major version. It makes the same digest check and keeps the earlier file for `self-update --rollback`. `self-update --check` only reports.
+
 Release tags are GPG-signed. In a clone, `git tag -v "$tag"` checks the signature once you import the maintainer's public key.
 
 The PHAR needs a temporary directory with free space. In a read-only container, start it with `--tmpfs /tmp` or point `TMPDIR` at a writable directory.

@@ -28,6 +28,12 @@ if ($path === '/bytes') {
     return true;
 }
 
+if ($path === '/text') {
+    echo $_GET['body'] ?? '';
+
+    return true;
+}
+
 if ($path === '/pause') {
     header('Content-Length: 2');
     echo 'x';

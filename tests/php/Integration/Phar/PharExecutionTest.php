@@ -601,6 +601,34 @@ PHP);
         self::assertStringNotContainsString('Stack trace', $combined);
     }
 
+    public function test_a_development_build_does_not_replace_itself(): void
+    {
+        $result = $this->runPhar(['self-update']);
+
+        self::assertSame(2, $result['exit']);
+        self::assertSame('', $result['stdout']);
+        self::assertStringContainsString('is a development build', $result['stderr']);
+    }
+
+    /**
+     * PHP reads a class of a running PHAR from its path. Once the file there is
+     * another one, loading a class fails, so nothing may load after the swap.
+     */
+    public function test_replacing_the_running_archive_ends_cleanly(): void
+    {
+        $phar = $this->tempProjectDir . '/phel.phar';
+        $earlier = '<?php echo "Phel v0.0.1\n";';
+        copy($this->pharPath, $phar);
+        file_put_contents($phar . '.old', $earlier);
+
+        $result = Subprocess::run([PHP_BINARY, $phar, 'self-update', '--rollback'], $this->tempProjectDir);
+
+        self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
+        self::assertStringEndsWith(" to v0.0.1.\n", $result->stdout);
+        self::assertSame('', $result->stderr);
+        self::assertSame($earlier, file_get_contents($phar));
+    }
+
     /**
      * @return array{string, string}
      */
