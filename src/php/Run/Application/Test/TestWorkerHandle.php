@@ -207,7 +207,17 @@ final class TestWorkerHandle
     }
 
     /**
-     * Seconds since the current namespace was handed to this worker; 0 when idle.
+     * Restarts the clock of a new worker. `--timeout` limits a namespace, and
+     * its first one must not pay for starting PHP and loading the library.
+     */
+    public function markReady(): void
+    {
+        $this->assignedAt = microtime(true);
+    }
+
+    /**
+     * Seconds since the current namespace was handed to this worker, or since
+     * the worker was ready for its first one; 0 when idle.
      */
     public function busySeconds(): float
     {

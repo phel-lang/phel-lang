@@ -79,6 +79,11 @@ final readonly class FixtureProjectHelper
         exec('rm -rf ' . escapeshellarg($this->projectDir));
     }
 
+    public function contents(string $relativePath): string
+    {
+        return (string) file_get_contents($this->projectDir . '/' . $relativePath);
+    }
+
     public function runWithSeparateStreams(string ...$arguments): Subprocess
     {
         return Subprocess::run([PHP_BINARY, $this->repoRoot . '/bin/phel', ...$arguments], $this->projectDir);
