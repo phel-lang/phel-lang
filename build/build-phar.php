@@ -202,6 +202,7 @@ final class PharBuilder
         $requiredFiles = [
             'vendor/autoload.php',
             'bin/phel',
+            'composer.json',
             'composer.lock',
         ];
 
@@ -696,13 +697,125 @@ final class PharBuilder
         $stub = <<<'EOF'
 #!/usr/bin/env php
 <?php
+%s
 Phar::mapPhar('phel.phar');
 require_once 'phar://phel.phar/vendor/autoload.php';
 require 'phar://phel.phar/bin/phel';
 __HALT_COMPILER();
 EOF;
 
-        $phar->setStub($stub);
+        $phar->setStub(\sprintf($stub, $this->platformCheck()));
+    }
+
+    /**
+     * Runs before the archive is opened, so it can report what keeps the
+     * archive from opening. It must parse on any PHP a user may have (CI runs
+     * it on PHP 5.6), and cannot read a packed file: without
+     * ext-phar PHP runs the stub as a plain script, and every read of a
+     * compressed file needs the temporary directory.
+     */
+    private function platformCheck(): string
+    {
+        [$minimumPhp, $extensions] = $this->platformRequirements();
+
+        $check = <<<'EOF'
+call_user_func(function ($minimumPhp, $extensions) {
+    $php = 'PHP ' . PHP_VERSION . ' (' . PHP_BINARY . ')';
+    $missing = array();
+    foreach ($extensions as $alternatives) {
+        foreach ($alternatives as $extension) {
+            if (extension_loaded($extension)) {
+                continue 2;
+            }
+        }
+        $missing[$alternatives[0]] = $alternatives[0];
+    }
+    if (version_compare(PHP_VERSION, $minimumPhp, '<')) {
+        $problem = 'Phel needs PHP ' . $minimumPhp . ' or later. This is ' . $php . '.';
+    } elseif ($missing) {
+        $problem = 'Phel needs the PHP extension' . (count($missing) > 1 ? 's ' : ' ')
+            . implode(', ', $missing) . '. Enable ' . (count($missing) > 1 ? 'them' : 'it') . ' for ' . $php . '.';
+    } else {
+        $probe = function_exists('tmpfile') ? @tmpfile() : null;
+        if ($probe === null || ($probe !== false && @fwrite($probe, str_repeat(' ', 8192)) === 8192)) {
+            return;
+        }
+        $problem = 'Phel needs a temporary directory with free space, and ' . addcslashes(sys_get_temp_dir(), "\0..\37")
+            . ' is missing, read-only or full. Set TMPDIR (TMP on Windows, sys_temp_dir in php.ini)'
+            . ' to another directory, or start the container with --tmpfs /tmp.';
+    }
+    file_put_contents('php://stderr', $problem . PHP_EOL);
+    exit(2);
+}, %s, array(%s));
+EOF;
+
+        return \sprintf(
+            $check,
+            var_export($minimumPhp, true),
+            implode(', ', array_map(
+                static fn(array $alternatives): string => 'array(' . implode(', ', array_map(
+                    static fn(string $name): string => var_export($name, true),
+                    $alternatives,
+                )) . ')',
+                $extensions,
+            )),
+        );
+    }
+
+    /**
+     * What `composer.json` and the packed packages need. Each extension is a
+     * list of alternatives: a polyfill package needs its own extension only
+     * where the one it provides is missing. An extension that a polyfill
+     * provides is not needed for itself.
+     *
+     * @return array{string, list<non-empty-list<string>>} the lowest PHP version and the extensions
+     */
+    private function platformRequirements(): array
+    {
+        $config = json_decode((string) file_get_contents($this->root . '/composer.json'), true, flags: JSON_THROW_ON_ERROR);
+        $require = $config['require'] ?? [];
+
+        $php = $require['php'] ?? '>=0';
+        if (preg_match('/\A>=(\d+(?:\.\d+)*)\z/', $php, $match) !== 1) {
+            throw new RuntimeException("Cannot read the lowest PHP version from the constraint \"{$php}\"");
+        }
+
+        $extensions = array_map(static fn(string $name): array => [$name], $this->extensionsIn($require));
+        $provided = [];
+        $lock = json_decode((string) file_get_contents($this->root . '/composer.lock'), true, flags: JSON_THROW_ON_ERROR);
+        foreach ($lock['packages'] ?? [] as $package) {
+            $replaced = $this->extensionsIn($package['provide'] ?? []);
+            $provided = [...$provided, ...$replaced];
+            foreach ($this->extensionsIn($package['require'] ?? []) as $extension) {
+                foreach ($replaced === [] ? [[]] : array_chunk($replaced, 1) as $native) {
+                    $extensions[] = [...$native, $extension];
+                }
+            }
+        }
+
+        $extensions = array_filter(
+            $extensions,
+            static fn(array $alternatives): bool => \count($alternatives) > 1 || !\in_array($alternatives[0], $provided, true),
+        );
+
+        return [$match[1], array_values(array_unique($extensions, SORT_REGULAR))];
+    }
+
+    /**
+     * @param array<string, string> $links a `require` or `provide` map
+     *
+     * @return list<string>
+     */
+    private function extensionsIn(array $links): array
+    {
+        $extensions = [];
+        foreach (array_keys($links) as $name) {
+            if (str_starts_with($name, 'ext-')) {
+                $extensions[] = substr($name, 4);
+            }
+        }
+
+        return $extensions;
     }
 
     /**
