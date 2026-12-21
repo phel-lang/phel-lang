@@ -1,0 +1,6 @@
+(ns fixture.names)
+
+(defn encode-list
+  "Names its module without requiring it."
+  [xs]
+  (phel.json/encode xs))

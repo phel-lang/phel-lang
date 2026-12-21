@@ -27,6 +27,7 @@ final class PharBuilder
     private const array BUNDLED_STDLIB_PATHS = [
         'core.phel',
         'core/',
+        'json.phel',
         'string.phel',
         'test/selector.phel',
         'test.phel',

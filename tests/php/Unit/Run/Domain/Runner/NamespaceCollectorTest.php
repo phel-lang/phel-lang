@@ -15,6 +15,18 @@ use Phel\Shared\Parser\ReadModel\CodeSnippet;
 use Phel\Shared\PathContainment;
 use PHPUnit\Framework\TestCase;
 
+use function array_map;
+use function bin2hex;
+use function file_put_contents;
+use function glob;
+use function mkdir;
+use function random_bytes;
+use function realpath;
+use function rmdir;
+use function sort;
+use function sys_get_temp_dir;
+use function unlink;
+
 final class NamespaceCollectorTest extends TestCase
 {
     public function test_seeds_canonical_dot_form_for_phel_test(): void
@@ -25,18 +37,42 @@ final class NamespaceCollectorTest extends TestCase
         self::assertNotContains('phel\\test', $seeds);
     }
 
-    public function test_seeds_every_bundled_namespace(): void
+    public function test_seeds_only_the_modules_a_run_reaches(): void
     {
-        $seeds = $this->captureSeedsForBundledScan(
-            ['phel.async', 'phel.html', 'phel.json', 'phel.test', 'app.helper'],
-        );
+        $dir = realpath(sys_get_temp_dir()) . '/phel-collector-' . bin2hex(random_bytes(6));
+        mkdir($dir);
+        $sources = [
+            'app.main' => ['(ns app.main (:require app.util))', ['app.util']],
+            'app.util' => ["(phel.html/escape-html \"<\")\n(find-ns 'phel.walk)\n(clojure.string/trim s)", []],
+            'phel.html' => ["; phel.router builds on this\n(phel.pprint/pprint x)", []],
+            'phel.walk' => ['', ['phel.match']],
+            'phel.core' => ['', []],
+            'phel.test' => ['', []],
+            'phel.json' => ['', []],
+            'phel.string' => ['', []],
+            'phel.pprint' => ['', []],
+            'phel.match' => ['', []],
+            'phel.router' => ['', []],
+            'phel.async' => ['', []],
+        ];
+        $infos = [];
+        foreach ($sources as $ns => [$source, $dependencies]) {
+            file_put_contents($dir . '/' . $ns . '.phel', $source);
+            $infos[] = new NamespaceInformation($dir . '/' . $ns . '.phel', $ns, $dependencies);
+        }
 
-        self::assertContains('app.main', $seeds);
-        self::assertContains('phel.async', $seeds);
-        self::assertContains('phel.html', $seeds);
-        self::assertContains('phel.json', $seeds);
-        self::assertContains('phel.test', $seeds);
-        self::assertNotContains('app.helper', $seeds, 'Non-bundled namespaces must not be seeded.');
+        try {
+            $seeds = $this->captureSeeds($dir, $infos[0], $infos);
+        } finally {
+            array_map(unlink(...), (array) glob($dir . '/*'));
+            rmdir($dir);
+        }
+
+        sort($seeds);
+        self::assertSame(
+            ['app.main', 'app.util', 'phel.core', 'phel.html', 'phel.json', 'phel.match', 'phel.pprint', 'phel.string', 'phel.test', 'phel.walk'],
+            $seeds,
+        );
     }
 
     public function test_deduplicates_seeds(): void
@@ -206,24 +242,33 @@ final class NamespaceCollectorTest extends TestCase
         array $bundledScanResult,
         string $extractedFromFileNamespace = 'app.main',
     ): array {
+        return $this->captureSeeds(
+            '/vendor',
+            new NamespaceInformation('/src/app.phel', $extractedFromFileNamespace, []),
+            array_map(
+                static fn(string $ns): NamespaceInformation => new NamespaceInformation('/vendor/' . $ns . '.phel', $ns, []),
+                $bundledScanResult,
+            ),
+        );
+    }
+
+    /**
+     * @param list<NamespaceInformation> $scan
+     *
+     * @return list<string>
+     */
+    private function captureSeeds(string $vendorDir, NamespaceInformation $entry, array $scan): array
+    {
         $buildFacade = $this->createMock(BuildFacadeInterface::class);
         $commandFacade = $this->createStub(CommandFacadeInterface::class);
 
         $commandFacade->method('getSourceDirectories')->willReturn(['/src']);
         $commandFacade->method('getProjectSourceDirectories')->willReturn(['/src']);
-        $commandFacade->method('getVendorSourceDirectories')->willReturn(['/vendor']);
+        $commandFacade->method('getVendorSourceDirectories')->willReturn([$vendorDir]);
         $commandFacade->method('getTestDirectories')->willReturn(['/tests']);
 
-        $buildFacade
-            ->method('getNamespaceFromFile')
-            ->willReturn(new NamespaceInformation('/src/app.phel', $extractedFromFileNamespace, []));
-
-        $buildFacade
-            ->method('getNamespaceFromDirectories')
-            ->willReturn(array_map(
-                static fn(string $ns): NamespaceInformation => new NamespaceInformation('/vendor/' . $ns . '.phel', $ns, []),
-                $bundledScanResult,
-            ));
+        $buildFacade->method('getNamespaceFromFile')->willReturn($entry);
+        $buildFacade->method('getNamespaceFromDirectories')->willReturn($scan);
 
         $captured = [];
         $buildFacade
@@ -237,10 +282,7 @@ final class NamespaceCollectorTest extends TestCase
             ))
             ->willReturn([]);
 
-        new NamespaceCollector(
-            $buildFacade,
-            $commandFacade,
-        )->getDependenciesFromPaths(['/src/app.phel']);
+        new NamespaceCollector($buildFacade, $commandFacade)->getDependenciesFromPaths([$entry->getFile()]);
 
         return $captured;
     }

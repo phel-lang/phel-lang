@@ -19,11 +19,12 @@ use function str_starts_with;
  * resolved, in the parent's global dependency order, ending with the
  * namespace's own file.
  *
- * Bundled namespaces ride along unconditionally for the same reason the
- * serial runner seeds them all (`NamespaceCollector`): a test may reach
- * `phel.json/encode` fully qualified without a `(:require ...)`, and a
- * cached compiled artifact no longer triggers the lazy bundled resolver
- * at analysis time, so the definition has to be there before the tests run.
+ * The bundled namespaces of the run ride along unconditionally: a test may
+ * reach `phel.json/encode` fully qualified without a `(:require ...)`, so its
+ * closure does not say which ones it needs. `NamespaceCollector` already
+ * leaves out the modules nothing in the run names. A cached compiled artifact
+ * no longer triggers the lazy bundled resolver at analysis time, so the
+ * definition has to be there before the tests run.
  *
  * The parent computes this once and ships it inside every work frame, so
  * a worker never re-runs a dependency walk of its own. Before this

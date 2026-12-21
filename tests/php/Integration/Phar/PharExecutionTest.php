@@ -170,6 +170,12 @@ final class PharExecutionTest extends TestCase
             ),
         );
 
+        self::assertSame(
+            [],
+            glob($projectDir . '/.phel/cache/compiled/phel.*'),
+            'a new project must not compile any of the bundled library',
+        );
+
         self::assertStringNotContainsString(
             'TestCommandOptions',
             $test['stderr'],
@@ -208,7 +214,7 @@ PHP, $this->pharPath], $this->tempProjectDir);
         $build = $this->runPharInDir($app, ['build']);
         self::assertSame(0, $build['exit'], $build['stderr']);
 
-        foreach (['string.php', 'test/selector.php', 'test.php'] as $file) {
+        foreach (['json.php', 'string.php', 'test/selector.php', 'test.php'] as $file) {
             self::assertFileExists($app . '/out/phel/' . $file);
         }
 

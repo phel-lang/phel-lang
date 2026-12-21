@@ -5,14 +5,22 @@ declare(strict_types=1);
 namespace Phel\Run\Domain\Runner;
 
 use Phel\Run\Domain\Test\CannotFindAnyTestsException;
+use Phel\Shared\CompilerConstants;
 use Phel\Shared\Facade\BuildFacadeInterface;
 use Phel\Shared\Facade\CommandFacadeInterface;
+use Phel\Shared\FrameworkNamespaces;
 use Phel\Shared\NamespaceInformation;
 use Phel\Shared\PathContainment;
 
+use function array_fill_keys;
+use function array_intersect_key;
+use function array_keys;
 use function array_map;
+use function array_pop;
+use function array_push;
 use function array_unique;
 use function array_values;
+use function file_get_contents;
 use function realpath;
 use function str_starts_with;
 
@@ -21,6 +29,9 @@ use function str_starts_with;
  */
 final readonly class NamespaceCollector
 {
+    /** What `phel test`, its workers and `phel mutate` call around the test files. */
+    public const array TEST_RUNNER_MODULES = ['phel.test', 'phel.json'];
+
     public function __construct(
         private BuildFacadeInterface $buildFacade,
         private CommandFacadeInterface $commandFacade,
@@ -42,10 +53,11 @@ final readonly class NamespaceCollector
 
     /**
      * @param list<string> $paths
+     * @param list<string> $runnerModules `phel.*` modules the caller runs the files with
      *
      * @return list<NamespaceInformation>
      */
-    public function getDependenciesFromPaths(array $paths): array
+    public function getDependenciesFromPaths(array $paths, array $runnerModules = self::TEST_RUNNER_MODULES): array
     {
         $allDirs = [
             ...$this->commandFacade->getSourceDirectories(),
@@ -74,7 +86,11 @@ final readonly class NamespaceCollector
         $seeds = array_values(array_unique([
             ...$userNamespaces,
             ...$this->declaredDependencies($pathInfos),
-            ...$this->bundledNamespaces($allInfos),
+            ...$this->reachableModules($allInfos, $pathInfos, [
+                CompilerConstants::PHEL_CORE_NAMESPACE,
+                ...$runnerModules,
+                ...$userNamespaces,
+            ]),
         ]));
 
         $dependencies = $this->buildFacade->getDependenciesForNamespace($allDirs, $seeds);
@@ -83,9 +99,56 @@ final readonly class NamespaceCollector
     }
 
     /**
+     * The bundled `phel.*` modules the run can reach from `$roots`: through a
+     * `(:require ...)`, or by name without one. Loading only these keeps a cold
+     * run from compiling the whole library for a project that uses little of it.
+     *
+     * It has to be decided here. A cached artifact reads a missing definition
+     * as null, so a module left out would fail on the second run, not the first.
+     *
+     * @param list<NamespaceInformation> $allInfos
+     * @param list<NamespaceInformation> $pathInfos
+     * @param list<string>               $roots
+     *
+     * @return list<string>
+     */
+    private function reachableModules(array $allInfos, array $pathInfos, array $roots): array
+    {
+        $bundled = array_fill_keys($this->bundledNamespaces($allInfos), true);
+
+        // A namespace can span several files: each `(in-ns ...)` one counts.
+        $files = [];
+        foreach ([...$allInfos, ...$pathInfos] as $info) {
+            $files[$info->getNamespace()][$info->getFile()] = $info->getDependencies();
+        }
+
+        $reached = [];
+        $pending = $roots;
+        while ($pending !== []) {
+            $ns = array_pop($pending);
+            if (isset($reached[$ns])) {
+                continue;
+            }
+
+            $reached[$ns] = true;
+            foreach ($files[$ns] ?? [] as $file => $dependencies) {
+                foreach ($dependencies as $dependency) {
+                    $pending[] = FrameworkNamespaces::clojureTarget($dependency) ?? $dependency;
+                }
+
+                $source = (string) @file_get_contents($file);
+                array_push($pending, ...(isset($bundled[$ns])
+                    ? ModuleReferences::calledIn($source)
+                    : ModuleReferences::mentionedIn($source)));
+            }
+        }
+
+        return array_keys(array_intersect_key($bundled, $reached));
+    }
+
+    /**
      * Every bundled `phel.*` namespace the scan found under a source or vendor
-     * root. All of them are seeded, so a test can reach any bundled module
-     * without requiring it explicitly.
+     * root.
      *
      * @param list<NamespaceInformation> $allInfos
      *
