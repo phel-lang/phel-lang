@@ -301,6 +301,14 @@ PHEL);
         self::assertMatchesRegularExpression('/Failed:\s+1\b/', $failure['stdout']);
     }
 
+    public function test_phar_asks_for_what_the_packed_code_needs(): void
+    {
+        self::assertStringContainsString(
+            "}, '8.6', array(array('filter'), array('phar'), array('tokenizer'), array('zlib'), array('mbstring', 'iconv')));",
+            new Phar($this->pharPath)->getStub(),
+        );
+    }
+
     public function test_phar_bundles_the_test_reporter_and_its_dependencies(): void
     {
         $archive = new Phar($this->pharPath);
