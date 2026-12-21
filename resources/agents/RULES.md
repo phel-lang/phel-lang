@@ -62,6 +62,8 @@ See [`tasks/common-gotchas.md`](tasks/common-gotchas.md) for details. Quick summ
 
 ## Check loop
 
+In a project with a `phel.phar` and no `vendor/bin/phel`, run `php phel.phar` in place of `./vendor/bin/phel`, here and in the other docs.
+
 After every edit to a `.phel` file, before running it:
 
 1. `./vendor/bin/phel lint <file> --format=json`. Fix every `error`; read every `warning`.

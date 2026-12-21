@@ -138,9 +138,8 @@ HELP)
 
         $uninstall = (bool) $input->getOption(self::OPT_UNINSTALL);
 
-        // The skills and docs ship with the Composer package, not phel.phar.
-        // Without them, --mcp still writes the entries; anything else stops
-        // with the Composer hint.
+        // An install without the skills and docs can still write the --mcp
+        // entries; anything else stops.
         $sourceRoot = $uninstall ? null : $this->installer->findSourceRoot();
         if (!$uninstall && $sourceRoot === null && !$mcp) {
             $this->installer->locateSourceRoot();
@@ -168,7 +167,7 @@ HELP)
         }
 
         if ($sourceRoot === null) {
-            $output->writeln('<comment>This phel ships no skills or docs (phel.phar); only the MCP entries are written. Install phel-lang with Composer for the rest.</comment>');
+            $output->writeln('<comment>This phel has no skills or docs; only the MCP entries are written. Reinstall Phel for the rest.</comment>');
         }
 
         foreach ($platforms as $platformKey) {
@@ -374,7 +373,7 @@ HELP)
     private function renderCheck(OutputInterface $output, ?string $sourceRoot, string $projectRoot): int
     {
         if ($sourceRoot === null) {
-            $output->writeln('<comment>This phel ships no skills or docs (phel.phar); only the MCP entries are checked.</comment>');
+            $output->writeln('<comment>This phel has no skills or docs; only the MCP entries are checked.</comment>');
 
             return $this->renderMcpCheck($output, $projectRoot) ? Command::FAILURE : Command::SUCCESS;
         }

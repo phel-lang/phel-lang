@@ -8,6 +8,7 @@ use Phar;
 use Phel\Shared\VersionFinder;
 use PhelTest\Support\RemoveDirTrait;
 use PhelTest\Support\Subprocess;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RecursiveIteratorIterator;
 
@@ -86,6 +87,48 @@ final class PharPackagingTest extends TestCase
         foreach (new RecursiveIteratorIterator($phar) as $entry) {
             self::assertSame(1700000000, $entry->getMTime(), $entry->getPathname());
         }
+    }
+
+    /**
+     * PHP adds a byte to a manifest whose length starts with a line break, so
+     * one file more or less can change how the archive has to be read.
+     */
+    #[DataProvider('manifestLengths')]
+    public function test_a_manifest_length_near_a_line_break_builds(int $firstByte): void
+    {
+        $this->build();
+        $path = $this->root . '/build/out/phel.phar';
+        $length = unpack('V', substr((string) file_get_contents($path), strlen(new Phar($path)->getStub()), 4))[1];
+
+        // One more entry takes 28 bytes and its name.
+        $nameLength = ($firstByte - $length - 28) % 256;
+        $nameLength += $nameLength < 1 ? 256 : 0;
+        $name = str_pad('', min($nameLength, 100), 'a');
+        while (strlen($name) < $nameLength) {
+            $name .= '/' . str_pad('', min($nameLength - strlen($name) - 1, 100), 'a');
+        }
+
+        self::assertSame($nameLength, strlen($name));
+        if (!is_dir(dirname($this->root . '/' . $name))) {
+            mkdir(dirname($this->root . '/' . $name), 0755, true);
+        }
+
+        file_put_contents($this->root . '/' . $name, 'padding');
+        $this->command(['git', 'add', $name]);
+        $this->build();
+
+        self::assertContains($name, $this->manifestPaths($path));
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function manifestLengths(): iterable
+    {
+        yield 'line feed, padded' => [0x0A];
+        yield 'one more, as long as the padded one' => [0x0B];
+        yield 'carriage return, padded' => [0x0D];
+        yield 'one more than a carriage return' => [0x0E];
     }
 
     public function test_repeated_builds_are_byte_identical(): void

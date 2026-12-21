@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace PhelTest\Integration\Phar;
 
+use FilesystemIterator;
 use Phar;
 use PharFileInfo;
 use PhelTest\Support\RemoveDirTrait;
 use PhelTest\Support\Subprocess;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 
 use function dirname;
@@ -20,6 +22,8 @@ use function sprintf;
 use function str_contains;
 use function str_ends_with;
 use function str_starts_with;
+use function strlen;
+use function substr;
 
 /**
  * End-to-end test that runs the built `phel.phar` against a minimal user
@@ -392,6 +396,26 @@ PHEL);
         self::assertStringContainsString('#compdef', $zsh['stdout']);
     }
 
+    public function test_agent_install_writes_what_a_composer_install_writes(): void
+    {
+        $fromPhar = $this->tempProjectDir . '/from-phar';
+        $fromSource = $this->tempProjectDir . '/from-source';
+        mkdir($fromPhar);
+        mkdir($fromSource);
+        $arguments = ['agent-install', '--all', '--with-examples'];
+
+        $install = $this->runPharInDir($fromPhar, $arguments);
+        self::assertSame(0, $install['exit'], $install['stdout'] . $install['stderr']);
+        $source = Subprocess::run([PHP_BINARY, dirname(__DIR__, 4) . '/bin/phel', ...$arguments], $fromSource);
+        self::assertSame(0, $source->exitCode, $source->stdout . $source->stderr);
+
+        $files = $this->filesIn($fromPhar);
+        self::assertArrayHasKey('/.claude/skills/phel-lang/SKILL.md', $files);
+        self::assertArrayHasKey('/.agents/examples/http-json-api/src/entry.phel', $files);
+        self::assertSame($this->filesIn($fromSource), $files);
+        self::assertSame(0, $this->runPharInDir($fromPhar, ['agent-install', '--check'])['exit']);
+    }
+
     public function test_phar_eval_stdin(): void
     {
         $result = $this->runPharWithStdin(['eval', '-'], "(println (+ 1 2 3))\n");
@@ -599,6 +623,24 @@ PHP);
         // No raw PHP fatal / stack-trace noise.
         self::assertStringNotContainsString('Uncaught', $combined);
         self::assertStringNotContainsString('Stack trace', $combined);
+    }
+
+    /**
+     * @return array<string, string> hash by path, without what a local run of an example leaves in a checkout
+     */
+    private function filesIn(string $dir): array
+    {
+        $files = [];
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS)) as $file) {
+            $relative = substr((string) $file, strlen($dir));
+            if (!str_contains($relative, '/.phel/') && !str_contains($relative, '/vendor/') && !str_ends_with($relative, '/.phel-agent-manifest.json')) {
+                $files[$relative] = (string) md5_file((string) $file);
+            }
+        }
+
+        ksort($files);
+
+        return $files;
     }
 
     /**

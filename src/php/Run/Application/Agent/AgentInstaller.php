@@ -54,15 +54,13 @@ final readonly class AgentInstaller
 
     /**
      * The bundled `resources/agents/` directory, or null when this `phel`
-     * has none (phel.phar ships only the examples).
+     * has none.
      */
     public function findSourceRoot(): ?string
     {
         $from = $this->searchFrom ?? __DIR__;
         for ($levels = 1; $levels <= self::MAX_SOURCE_ROOT_LEVELS; ++$levels) {
             $candidate = dirname($from, $levels) . '/resources/agents';
-            // The VERSION marker ships only with the full agent docs tree, not
-            // with the examples-only subtree bundled inside phel.phar.
             if (is_file($candidate . '/' . self::VERSION_FILE)) {
                 return $candidate;
             }
@@ -83,9 +81,7 @@ final readonly class AgentInstaller
 
         throw new RuntimeException(
             'Cannot locate bundled resources/agents/ directory. '
-            . 'The downstream agent docs tree is not shipped inside phel.phar; install phel-lang via '
-            . 'Composer (composer require phel-lang/phel-lang) and run agent-install from '
-            . './vendor/bin/phel instead.',
+            . 'This Phel install is incomplete: reinstall it, or download phel.phar again.',
         );
     }
 

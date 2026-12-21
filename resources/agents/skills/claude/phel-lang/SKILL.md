@@ -20,6 +20,7 @@ No `.agents/` in the project? Read the same files under `vendor/phel-lang/phel-l
 
 ## Hard rules (skim, then load RULES.md)
 
+- No `vendor/bin/phel`? In a project with a `phel.phar`, run `php phel.phar` in its place.
 - Verify fn names with `./vendor/bin/phel doc <fn> --format=json`, `(doc <fn>)`, or grep `vendor/phel-lang/phel-lang/src/phel/core/`. Never invent.
 - Check loop after every edit: `./vendor/bin/phel lint <file> --format=json`, then `./vendor/bin/phel explain <PHELnnn>` for an unknown code, then `./vendor/bin/phel doc <fn> --format=json` for an unverified fn. Details in `.agents/RULES.md`.
 - `phel` MCP server connected? Call its tools (`lint`, `explain`, `doc`, `eval`, `test`, ...) instead of these shell commands. Tools and fallbacks: `.agents/mcp-tools.md`.

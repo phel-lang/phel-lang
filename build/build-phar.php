@@ -288,7 +288,7 @@ final class PharBuilder
             $this->addFiles($phar);
             $this->addPrecompiledStdlibSiblings($phar);
             $this->addReplStartupFile($phar);
-            $this->addExampleTemplates($phar);
+            $this->addAgentResources($phar);
             $this->setStub($phar);
             $this->compressPhar($phar);
             $phar->setSignatureAlgorithm(Phar::SHA256);
@@ -632,19 +632,19 @@ final class PharBuilder
     }
 
     /**
-     * `resources/` is excluded from the generic walker, but the example app
-     * templates must ship inside the PHAR so `phel init --template` works from
-     * a standalone phar (the rest of `resources/agents/` stays out).
+     * `resources/` is excluded from the generic walker, but `phel agent-install`
+     * copies the agent docs and `phel init --template` the example apps under
+     * them, so both must ship inside the PHAR.
      */
-    private function addExampleTemplates(Phar $phar): void
+    private function addAgentResources(Phar $phar): void
     {
-        $examplesRoot = $this->root . '/resources/agents/examples';
-        if (!is_dir($examplesRoot)) {
+        $agentsRoot = $this->root . '/resources/agents';
+        if (!is_dir($agentsRoot)) {
             return;
         }
 
         $iterator = new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator($examplesRoot, FilesystemIterator::SKIP_DOTS),
+            new RecursiveDirectoryIterator($agentsRoot, FilesystemIterator::SKIP_DOTS),
         );
 
         foreach ($this->sortedFiles($iterator) as $fileInfo) {
@@ -883,7 +883,10 @@ EOF;
             $offset += 4 + $metadataLength;
         }
 
-        if ($offset !== $manifestEnd) {
+        // PHP pads the manifest with one byte when its length would start with
+        // a line break, which readers skip after the stub (PHP bug #65028).
+        $isPadded = $offset === $manifestEnd - 1 && \in_array(($manifestLength - 1) & 0xFF, [0x0A, 0x0D], true);
+        if ($offset !== $manifestEnd && !$isPadded) {
             throw new RuntimeException('PHAR manifest entry bounds are invalid');
         }
 

@@ -225,7 +225,7 @@ HELP)
             return Command::FAILURE;
         }
 
-        $launcher = $this->launcher ?? PhelLauncher::fromPharPath(Phar::running(false), (string) getenv('PATH'));
+        $launcher = $this->launcher();
         if (!$launcher->isPhar() && !$this->createComposerJson($cwd, $output, $dryRun)) {
             return Command::FAILURE;
         }
@@ -425,7 +425,8 @@ HELP)
         }
 
         if (!$dryRun) {
-            $this->printTemplateNextSteps($output, $template);
+            $launcher = $this->launcher();
+            $this->printTemplateNextSteps($output, $template, $launcher->command($cwd), $launcher->isPhar());
         }
 
         return Command::SUCCESS;
@@ -447,17 +448,34 @@ HELP)
         return true;
     }
 
-    private function printTemplateNextSteps(OutputInterface $output, string $template): void
+    private function launcher(): PhelLauncher
+    {
+        return $this->launcher ?? PhelLauncher::fromPharPath(Phar::running(false), (string) getenv('PATH'));
+    }
+
+    private function printTemplateNextSteps(OutputInterface $output, string $template, string $phel, bool $fromPhar): void
     {
         $output->writeln('');
         $output->writeln(sprintf('<info>Scaffolded the "%s" template!</info>', $template));
         $output->writeln('');
         $output->writeln('Next steps:');
-        $output->writeln('  1. Install dependencies: <comment>composer install</comment>');
-        $output->writeln('  2. Run the tests:        <comment>./vendor/bin/phel test</comment>');
-        $output->writeln('  3. See the README for how to run the app.');
 
-        ShellCompletionTip::writeTo($output);
+        $phel = OutputFormatter::escape($phel);
+        if ($fromPhar) {
+            $output->writeln(sprintf('  1. Run the tests:         <comment>%s test</comment>', $phel));
+            $output->writeln(sprintf('  2. Build for production:  <comment>%s build</comment>', $phel));
+            $output->writeln('  3. See the README for how to run the app. Its PHP entry file loads Composer packages:');
+            $output->writeln('     run <comment>composer install</comment> before you use it.');
+        } else {
+            $output->writeln('  1. Install dependencies: <comment>composer install</comment>');
+            $output->writeln(sprintf('  2. Run the tests:        <comment>%s test</comment>', $phel));
+            $output->writeln('  3. See the README for how to run the app.');
+        }
+
+        // The completion scripts complete a binary named `phel` on PATH only.
+        if (!$fromPhar || $phel === 'phel') {
+            ShellCompletionTip::writeTo($output);
+        }
     }
 
     private function printNextSteps(
