@@ -9,6 +9,7 @@ use Phel\Run\Application\Test\OrderedResultBuffer;
 use Phel\Run\Application\Test\WorkerResult;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Output\BufferedOutput;
+use WeakReference;
 
 final class OrderedResultBufferTest extends TestCase
 {
@@ -71,6 +72,45 @@ final class OrderedResultBufferTest extends TestCase
         self::assertStringContainsString('phel.b', $tail);
         self::assertStringContainsString('phel.c', $tail);
         self::assertLessThan(strpos($tail, 'phel.c'), strpos($tail, 'phel.b'));
+    }
+
+    public function test_progress_moves_and_names_a_failure_while_an_earlier_namespace_still_runs(): void
+    {
+        $output = new BufferedOutput();
+        $buffer = new OrderedResultBuffer(3, $output);
+        $output->fetch();
+
+        $buffer->record(new WorkerResult(2, 'phel.c', false, 'c-fail', ['phel.c/x'], new Counts(failed: 1, total: 1)));
+        usleep(60_000);
+        $buffer->record(new WorkerResult(1, 'phel.b', true, '', [], new Counts(pass: 1, total: 1)));
+
+        $progress = $output->fetch();
+        self::assertStringContainsString('2/3', $progress);
+        self::assertStringContainsString('phel.b (1 failed, last: phel.c)', $progress);
+        self::assertStringNotContainsString('c-fail', $progress, 'the block waits for its place');
+    }
+
+    public function test_the_output_of_a_passing_namespace_is_released_at_once(): void
+    {
+        $buffer = new OrderedResultBuffer(2, new BufferedOutput());
+        $result = new WorkerResult(1, 'phel.b', true, 'a lot of output', [], new Counts(pass: 1, total: 1));
+        $reference = WeakReference::create($result);
+
+        $buffer->record($result);
+        unset($result);
+
+        self::assertNull($reference->get());
+    }
+
+    public function test_failed_tests_keep_the_input_order(): void
+    {
+        $buffer = new OrderedResultBuffer(3, new BufferedOutput());
+
+        $buffer->record(new WorkerResult(2, 'phel.c', false, '', ['phel.c/x'], new Counts(failed: 1, total: 1)));
+        $buffer->record(new WorkerResult(0, 'phel.a', false, '', ['phel.a/x', 'phel.a/y'], new Counts(failed: 2, total: 2)));
+        $buffer->record(new WorkerResult(1, 'phel.b', true, '', [], new Counts(pass: 1, total: 1)));
+
+        self::assertSame(['phel.a/x', 'phel.a/y', 'phel.c/x'], $buffer->allFailedTests());
     }
 
     public function test_overall_ok_flips_to_false_when_any_result_fails(): void

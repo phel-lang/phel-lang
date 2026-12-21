@@ -46,6 +46,9 @@ final class FrameKey
 
     public const string COUNTS = 'counts';
 
+    /** Time the namespace took to run, without loading the library or its file. */
+    public const string SECONDS = 'seconds';
+
     /** The namespace's `junit-xml` reporter document; empty without that reporter. */
     public const string JUNIT_XML = 'junit-xml';
 
@@ -60,4 +63,7 @@ final class FrameKey
     public const string COUNT_TOTAL = 'total';
 
     public const string TYPE_RESULT = 'result';
+
+    /** Sent once per worker, before its first result: PHP has started and the library is loaded. */
+    public const string TYPE_READY = 'ready';
 }
