@@ -6,34 +6,35 @@ All notable changes to this project are documented in this file. Releases before
 
 ### Highlights
 
-- `phel.phar` updates itself with `phel.phar self-update` and installs the agent skills. When PHP lacks something it needs, one line says what.
+- `phel.phar self-update` installs a newer release over the old file, and `phel.phar agent-install` installs the agent skills. When PHP lacks something it needs, one line says what.
 - A Phel file runs like a script: `phel tool.phel`, or an executable file that starts with `#!/usr/bin/env phel`.
-- Compiling a large project without a cache takes about half the time and much less memory.
+- Compiling a large project without a cache takes about half the time and half the memory.
 - The first `phel test` of a project compiles only the library modules it uses, and `--parallel` starts the longest namespace first.
 - On Windows, `phel test --parallel` works and an app built with `phel.phar` starts.
 
 ### Changed
 
-- Outside a project, `phel eval` and `phel doc` leave no `.phel/` behind. Their state goes to the user's cache directory: `~/.cache/phel`, or `~/Library/Caches/phel` on macOS. A command with nothing to keep, such as `phel --version`, creates no `.phel/` anywhere. (#4224)
+- Outside a project, `phel eval`, `phel doc` and a file run by its path leave no `.phel/` behind. Their state goes to the user's cache directory: `~/.cache/phel`, or `~/Library/Caches/phel` on macOS. `phel --version`, `--help`, `list`, `config` and `init` create no `.phel/` at all. (#4224)
 
 ### Added
 
 - `phel.phar self-update` installs the newest release of the same major version. It checks the sha256 and starts the new file once before it replaces the old one. `--check` only reports, `--major` accepts a new major version and `--rollback` goes back. (#4224)
-- `phel src/main.phel a b` runs a file without the `run` command, so an executable file that starts with `#!/usr/bin/env phel` runs by itself. (#4224)
+- `phel src/main.phel a b` runs a file without the `run` command, so an executable file that starts with `#!/usr/bin/env phel` runs by itself. A command of the same name wins; `phel ./doc` runs the file. (#4224)
 - `phel.test/get-slowest-tests` returns the slowest tests of a run as data, for a custom reporter. (#4225)
 
 ### Performance
 
-- Compiling keeps no syntax trees in memory that nothing reads. Without a cache, `phel build` of a project with 120 namespaces takes 11 s instead of 21 s, and 220 MB instead of 490 MB. (#4236)
+- Compiling a large project without a cache takes about half the time and memory: `phel build` of 120 namespaces takes 11 s instead of 21 s, and 220 MB instead of 490 MB. (#4236)
 - `phel test`, `phel bench` and `phel mutate` load only the `phel.*` modules a run names, with or without a `(:require ...)`. The first `phel test` of a new project takes 0.6 s instead of 2.4 s with `phel.phar`. A project file that compiles code at run time, for example with `eval` or `load-file`, still gets all of them. (#4225)
-- `phel test --parallel` starts the longest namespace first, by the times of the last run in `.phel/test-timings.json`. One 3 s namespace among sixteen short ones takes 3.4 s instead of 5.3 s on 4 workers. The progress line names the last namespace that failed, and `--timeout` no longer counts the start of a worker. (#4225)
+- `phel test --parallel` starts the longest namespace first, by the times of the last parallel run in `.phel/test-timings.json`. One 3 s namespace among sixteen short ones takes 3.4 s instead of 5.3 s on 4 workers. The progress line names the last namespace that failed, and `--timeout` no longer counts the start of a worker. (#4225)
 
 ### Fixed
 
 - `phel.phar`: one line says what the platform lacks (the PHP version, an extension or a temporary directory with free space), with exit code 2. `phel agent-install` works, and `phel init --template` prints commands that run with the PHAR. (#4224)
 - Windows: `phel test --parallel` and `phel mutate --parallel` work, and an app built with `phel.phar` starts. `ignore-when-building`, `no-cache-when-building` and the `:exclude` globs of `phel lint` find their files. (#4224 #4235)
+- A function defined inside an `if` or a `case` gives the same result at optimization level 2 as at level 0, and so does a second `defonce`. (#4239)
 - `phel build -O2` compiles a file that `load` pulls in at that level, too, as `withOptimizationLevel(2)` does. (#4236)
-- `phel test --slowest=N` prints its list with `--parallel`, too. A test namespace can exclude or redefine core names such as `get`. (#4225)
+- `phel test --parallel`: `--slowest=N` prints its list, and a test namespace can exclude or redefine core names such as `get`. (#4225)
 
 ## [1.0.0](https://github.com/phel-lang/phel-lang/compare/v0.54.0...v1.0.0) - 2026-12-19
 
