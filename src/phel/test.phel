@@ -571,7 +571,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
   (apply println (str label ":") (readable-str value) extras))
 
 (defn- print-form-evaluated
-  "Prints the `Form: ... / evaluated to: ...` pair shared by every failure printer: the asserted source form above the value it computed."
+  "Prints the `Form: ... / evaluated to: ...` pair of a predicate failure: the asserted source form above the value of its argument."
   [label-form form label-eval result]
   (print-label label-form form)
   (print-label label-eval result))
@@ -781,26 +781,32 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
                         "      evaluated to" result)
   (print-label "  but does satisfy" pred " (it shouldn't)"))
 
-(defn- print-binary-failure [{:pred pred, :expected expected, :form form, :result result}]
+(defn- binary-call
+  "The call with the values of its two operands, in the order they were written."
+  [{:pred pred, :expected expected, :result result}]
+  (list pred expected result))
+
+(defn- print-binary-failure [{:pred pred, :expected expected, :form form, :result result, :as data}]
   (if (= pred '=)
     (do
       (print-label "      Form" form)
       (print-label "  expected" expected)
-      (print-label "    actual" result))
+      (print-label "    actual" result)
+      (when (collection-diff-applicable? expected result)
+        (print-collection-diff expected result))
+      (when (and (string? expected) (string? result))
+        (print-string-diff expected result)))
     (do
-      (print-form-evaluated "          Form" form
-                            "  evaluated to" result)
-      (print-label "    but is not" pred "to" (readable-str expected))))
-  (when (= pred '=)
-    (when (collection-diff-applicable? expected result)
-      (print-collection-diff expected result))
-    (when (and (string? expected) (string? result))
-      (print-string-diff expected result))))
+      (print-label "          Form" form)
+      (print-label "  evaluated to" (binary-call data) "(which is not truthy)"))))
 
-(defn- print-binary-not-failure [{:pred pred, :expected expected, :form form, :result result}]
-  (print-form-evaluated "          Form" form
-                        "  evaluated to" result)
-  (print-label "        but is" pred "to" (readable-str expected) "(it shouldn't be)")
+(defn- print-binary-not-failure [{:pred pred, :expected expected, :form form, :result result, :as data}]
+  (print-label "          Form" form)
+  (if (= pred '=)
+    (do
+      (print-label "  evaluated to" result)
+      (print-label "        but is" pred "to" (readable-str expected) "(it shouldn't be)"))
+    (print-label "  evaluated to" (binary-call data) "(which is truthy)"))
   (when (and (= pred 'not=)
              (collection-diff-applicable? expected result))
     (print-collection-diff expected result)))
@@ -995,19 +1001,27 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
       msg             msg
       :else           "assertion")))
 
+(defn- tap-expected-and-actual
+  "What a comparison should have been and what it was. Only the first operand of
+  `=` is an expected value; any other call stands for itself."
+  [{:type type, :pred pred, :form form, :expected expected, :result result, :as event}]
+  (cond
+    (and (= type :binary) (= pred '=)) [expected result]
+    (= type :binary)                   [form (list 'not (binary-call event))]
+    (= type :binary-not)               [(list 'not form) (binary-call event)]))
+
 (defn- tap-failure-yaml [event]
   (let [loc    (:location event)
         file   (when loc (get loc :file))
         line   (when loc (get loc :line))
         etype  (:type event)
+        values (tap-expected-and-actual event)
         output ["  ---"
                 (when file (str "  file: " file))
                 (when line (str "  line: " line))
                 (str "  type: " etype)
-                (when (:expected event)
-                  (str "  expected: " (:expected event)))
-                (when (contains? event :actual)
-                  (str "  actual: " (:actual event)))
+                (when values (str "  expected: " (readable-str (first values))))
+                (when values (str "  actual: " (readable-str (second values))))
                 "  ..."]]
     (s/join "\n" (filter some? output))))
 
