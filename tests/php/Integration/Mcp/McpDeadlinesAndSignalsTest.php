@@ -12,7 +12,6 @@ use function file_get_contents;
 use function function_exists;
 use function fwrite;
 use function hrtime;
-use function is_file;
 use function json_encode;
 use function proc_close;
 use function proc_get_status;
@@ -178,11 +177,12 @@ final class McpDeadlinesAndSignalsTest extends AbstractMcpCommandTestCase
         fwrite($pipes[0], json_encode($this->call(1, 'eval', ['code' => $code, 'timeoutSeconds' => 120]), JSON_THROW_ON_ERROR) . "\n");
 
         $start = hrtime(true);
-        while (!is_file($pidFile) && (hrtime(true) - $start) / 1e9 < 60) {
+        do {
             usleep(50_000);
-        }
+            // The file exists before the child has written its pid to it.
+            $pid = trim((string) @file_get_contents($pidFile));
+        } while ($pid === '' && (hrtime(true) - $start) / 1e9 < 60);
 
-        $pid = trim((string) @file_get_contents($pidFile));
         proc_terminate($process, 15);
         $start = hrtime(true);
         while (proc_get_status($process)['running'] && (hrtime(true) - $start) / 1e9 < 10) {

@@ -88,6 +88,9 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
         ClassShadowWarner::getInstance()->maybeWarn($namespace, $nameSymbol);
 
         $this->analyzer->addDefinition($namespace, $nameSymbol, $this->defonce);
+        // No later call may get the body this definition replaces, nor may one
+        // in its own body. `InlinableFunctions` keeps the new one once it ran.
+        $this->analyzer->setDefFnNode($namespace, $nameSymbol, null);
 
         [$metaMap, $init] = $this->createMetaMapAndInit($list);
         // Stored as the rooted class so a caller in another namespace reads
@@ -107,7 +110,6 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
 
         if ($initNode instanceof FnNode) {
             $initNode->markAsDefinition();
-            $this->analyzer->setDefFnNode($namespace, $nameSymbol, $initNode);
             // Macro args bind to raw Phel forms regardless of how the
             // body manipulates them, so a primitive-op observation in
             // the macro body must not type-narrow the runtime signature.
@@ -119,9 +121,6 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
             $metaMap = $metaMap->put('is-variadic', $initNode->isVariadic());
             $metaMap = $this->withArglists($metaMap, new DefArglistBuilder()->buildFnNodeArglists($initNode, $skip));
         } elseif ($initNode instanceof MultiFnNode) {
-            // Stash multi-arity defs too so the inliner can select the
-            // arity matching a call's argument count (#2218).
-            $this->analyzer->setDefFnNode($namespace, $nameSymbol, $initNode);
             $metaMap = $metaMap->put('min-arity', max(0, $initNode->getMinArity() - $skip));
             $metaMap = $metaMap->put('is-variadic', $initNode->isVariadic());
             $maxArity = $initNode->getMaxArity();

@@ -115,7 +115,7 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
         $this->definitionRegistry->setCompileTimeMeta($namespace, $name, $meta);
     }
 
-    public function setDefFnNode(string $namespace, Symbol $name, FnNodeInterface $node): void
+    public function setDefFnNode(string $namespace, Symbol $name, ?FnNodeInterface $node): void
     {
         $this->definitionRegistry->setDefFnNode($namespace, $name, $node);
     }

@@ -114,19 +114,22 @@ final class BuildFactory extends AbstractFactory
 
     public function createFileEvaluator(): FileEvaluator
     {
+        $optimizationLevel = $this->getConfig()->getOptimizationLevel();
+
         // `singleton()` so repeated `(load ...)` calls reuse one
         // evaluator — otherwise each fresh `new BuildFacade()` would
         // rebuild its dependency tree and the on-disk compiled-code
-        // index would be re-included per load.
+        // index would be re-included per load. One for each level, since
+        // a build can pin another one.
         return $this->singleton(
-            FileEvaluator::class,
+            FileEvaluator::class . '@' . $optimizationLevel,
             fn(): FileEvaluator => new FileEvaluator(
                 $this->getCompilerFacade(),
                 $this->createNamespaceExtractor(),
                 $this->createCompiledCodeCache(),
                 $this->createFirstFormExtractor(),
                 $this->createDependencyTracker(),
-                $this->getConfig()->getOptimizationLevel(),
+                $optimizationLevel,
                 $this->createCompiledSecondaryStore(),
                 $this->cacheEnvFingerprint(),
             ),
@@ -216,7 +219,6 @@ final class BuildFactory extends AbstractFactory
             $this->createFileIo(),
             $this->createCompiledSecondaryStore(),
             $this->createCompiledCodeCache(),
-            $this->getConfig()->getOptimizationLevel(),
             $this->getConfig()->shouldStripSymbolMeta(),
             $this->cacheEnvFingerprint(),
         );
