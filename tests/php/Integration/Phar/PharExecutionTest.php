@@ -15,7 +15,6 @@ use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 
-use function array_key_exists;
 use function dirname;
 use function extension_loaded;
 use function function_exists;
@@ -52,25 +51,25 @@ final class PharExecutionTest extends TestCase
 
     private string $tempProjectDir;
 
-    protected function setUp(): void
+    public static function setUpBeforeClass(): void
     {
         $repoRoot = dirname(__DIR__, 4);
-        $this->pharPath = $repoRoot . self::PHAR_RELATIVE_PATH;
-
-        if (!is_file($this->pharPath)) {
-            self::markTestSkipped(sprintf(
-                'phel.phar not found at %s; run build/phar.sh to generate it',
-                $this->pharPath,
-            ));
+        $archive = $repoRoot . self::PHAR_RELATIVE_PATH;
+        if (!is_file($archive)) {
+            self::markTestSkipped(sprintf('phel.phar not found at %s; run build/phar.sh to generate it', $archive));
         }
 
-        $newer = $this->sourceNewerThan($this->pharPath, $repoRoot);
+        $newer = self::sourceNewerThan($archive, $repoRoot);
         if ($newer !== null) {
             $reason = sprintf('%s changed after phel.phar was built; run build/phar.sh to test it', $newer);
             // CI builds the archive right before these tests, so there it is a fault of the job.
-            getenv('CI') === false ? self::markTestSkipped($reason) : self::fail($reason);
+            filter_var(getenv('CI'), FILTER_VALIDATE_BOOLEAN) ? self::fail($reason) : self::markTestSkipped($reason);
         }
+    }
 
+    protected function setUp(): void
+    {
+        $this->pharPath = dirname(__DIR__, 4) . self::PHAR_RELATIVE_PATH;
         $this->tempProjectDir = sys_get_temp_dir() . '/phel-phar-test-' . bin2hex(random_bytes(6));
         mkdir($this->tempProjectDir, 0755, true);
         file_put_contents(
@@ -810,24 +809,26 @@ PHP);
 
     /**
      * An old archive fails on whatever changed since, which says nothing about
-     * the code. `build/phar.sh` packs tracked files, but not the agent notes.
+     * the code. The files here are the ones that decide what the archive does:
+     * `build/phar.sh` packs tracked files only, and no agent notes.
      */
-    private function sourceNewerThan(string $archive, string $repoRoot): ?string
+    private static function sourceNewerThan(string $archive, string $repoRoot): ?string
     {
-        static $newer = [];
-        if (!array_key_exists($archive, $newer)) {
-            $built = filemtime($archive);
-            $packed = Subprocess::run(
-                ['git', 'ls-files', '--', 'bin', 'build', 'composer.lock', 'resources', 'src', ':(exclude,glob)src/**/AGENTS.md'],
-                $repoRoot,
-            );
-            $newer[$archive] = array_find(
-                explode("\n", trim($packed->stdout)),
-                static fn(string $file): bool => is_file($repoRoot . '/' . $file) && filemtime($repoRoot . '/' . $file) > $built,
-            );
-        }
+        $built = filemtime($archive);
+        $sources = Subprocess::run(
+            [
+                'git', 'ls-files', '--',
+                'bin', 'resources', 'src', 'build/*.php', 'build/*.sh',
+                'composer.json', 'composer.lock', 'phel-config.php', 'phel.ini',
+                ':(exclude,glob)src/**/AGENTS.md',
+            ],
+            $repoRoot,
+        );
 
-        return $newer[$archive];
+        return array_find(
+            explode("\n", trim($sources->stdout)),
+            static fn(string $file): bool => is_file($repoRoot . '/' . $file) && filemtime($repoRoot . '/' . $file) > $built,
+        );
     }
 
     /**

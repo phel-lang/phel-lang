@@ -756,7 +756,11 @@ final class PersistentListReleaseTest extends TestCase
             }
             // CPU time of the fastest round: on a busy machine a collection
             // also waits for its turn, and the ratio of two waits says nothing.
+            // Windows counts CPU time in steps of 16 ms, longer than a round.
             $cpuMicroseconds = static function (): int {
+                if (DIRECTORY_SEPARATOR === '\\') {
+                    return intdiv(hrtime(true), 1000);
+                }
                 $usage = getrusage();
                 return ($usage['ru_utime.tv_sec'] + $usage['ru_stime.tv_sec']) * 1_000_000
                     + $usage['ru_utime.tv_usec'] + $usage['ru_stime.tv_usec'];
