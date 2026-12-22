@@ -57,6 +57,7 @@ Non-facade edges:
 ## Bundled namespace loading
 
 - `NamespaceLoader` (REPL, eval, lint, lsp, nrepl, watch) eagerly seeds only the startup ns and `phel.core`. It registers `LazyBundledNamespaceResolver` on the global env; `SymbolResolver` calls it when a qualified `phel.*` ref hits an unloaded bundle, then retries.
+- `(load path)` compiles to `Runtime/PhelSourceLoader::load()`. `Shared\LoadedSourceLocator` alone decides which file that is, for programs, builds, built apps, lint and the editor. It starts at the directory of the file with the `ns` form, which `Shared\NamespaceFiles` knows for every namespace that has started.
 - `NamespaceFileTracker` (process-wide static) dedupes evaluated files across eager and lazy loads; `NamespaceLoader::reset()` clears it.
 - `FileRunner` runs the file it was given, also when another file in the source directories has its namespace.
 - `FileRunner`'s `BundledNamespaceDetector` seeds only bundles referenced qualified or via Clojure-compatible requires (`clojure.test` -> `phel.test`).

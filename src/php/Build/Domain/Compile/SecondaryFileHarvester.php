@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Phel\Build\Domain\Compile;
 
 use Phel\Build\Domain\IO\FileContentsIoInterface;
-use Phel\Shared\NamespaceInformation;
+use Phel\Shared\Munge;
+use Phel\Shared\NamespaceFiles;
 use RuntimeException;
 
 use function dirname;
@@ -15,18 +16,13 @@ use function mkdir;
 use function sprintf;
 
 /**
- * Writes a compiled `(in-ns ...)` secondary into the build output directory.
+ * Writes the files that a namespace has loaded into the output directory, where
+ * its built file looks for them. So a built app needs neither the sources nor
+ * the compiler to `(load ...)` them.
  *
- * Primary files compile directly through `FileCompiler`. Secondaries are pulled
- * in by the primary's `(load ...)` at build-time evaluation; that run compiles
- * each one against a warm registry. This class lands the resulting `.php` next
- * to the primary so a deployed artifact (e.g. a self-contained PHAR) ships a
- * sibling for every `(in-ns ...)` file and can `(load ...)` it without the
- * `.phel` sources or a runtime compiler.
- *
- * It never recompiles a secondary standalone: that re-runs macro expansion
- * against a partially-ready registry and fails. It takes what the evaluator put
- * into {@see CompiledSecondaryStore} when it ran the secondary in this build.
+ * It never compiles one alone: that runs its macros against definitions that are
+ * not all there. It takes what the evaluator put into {@see CompiledSecondaryStore}
+ * when it ran the file in this build.
  *
  * @internal
  */
@@ -44,6 +40,7 @@ final readonly class SecondaryFileHarvester
      */
     public function start(): void
     {
+        NamespaceFiles::forgetLoads();
         $this->compiledSecondaryStore->open();
     }
 
@@ -53,29 +50,26 @@ final readonly class SecondaryFileHarvester
     }
 
     /**
-     * @param list<string> $sourceDirectories
-     * @param string|null  $primaryFile       source file of the secondary's `(ns X)`
+     * @param string $path see {@see NamespaceFiles::loadsOf()}
      */
-    public function harvest(
-        NamespaceInformation $secondary,
-        string $destDir,
-        array $sourceDirectories,
-        ?string $primaryFile = null,
-        bool $enableSourceMaps = true,
-    ): void {
-        $sourceFile = $secondary->getFile();
-        $content = $this->compiledSecondaryStore->get($sourceFile);
-        if ($content === null) {
-            // No `(load ...)` has pulled it in during this build.
-            return;
+    public function harvest(string $namespace, string $path, string $source, string $outputDirectory, bool $enableSourceMaps): void
+    {
+        $code = $this->compiledSecondaryStore->get($source);
+        if ($code === null) {
+            throw new RuntimeException(sprintf(
+                'Cannot build %s: "%s", which it loads, stopped with an error. Fix it, or name it in "ignore-when-building" to build without it.',
+                Munge::canonicalNs($namespace),
+                $source,
+            ));
         }
 
-        $targetPath = $destDir . '/' . $this->targetPathResolver->resolve($secondary, $sourceDirectories, $primaryFile);
-        $this->ensureDir(dirname($targetPath));
+        $target = $outputDirectory . '/' . $this->targetPathResolver->resolveLoaded($namespace, $path);
+        $this->ensureDir(dirname($target));
         $this->artifactWriter->write(
-            new Artifact($targetPath, $this->fileIo->getContents($sourceFile), $enableSourceMaps),
-            CompiledCode::fromCacheFile($content),
+            new Artifact($target, $this->fileIo->getContents($source), $enableSourceMaps),
+            CompiledCode::fromCacheFile($code),
         );
+
     }
 
     private function ensureDir(string $dir): void

@@ -13,6 +13,8 @@ use Phel\Shared\Munge;
 use function addslashes;
 use function assert;
 use function count;
+use function dirname;
+use function is_file;
 use function sprintf;
 
 /**
@@ -175,9 +177,16 @@ final class NsEmitter implements NodeEmitterInterface
             );
         }
 
-        $this->emitFileAndNsDefinitions(
-            $node->getNamespace(),
-            $node->getStartSourceLocation()?->getFile() ?? '',
-        );
+        $file = $node->getStartSourceLocation()?->getFile() ?? '';
+        if ($this->outputEmitter->getOptions()->isStatementEmitMode() && is_file($file)) {
+            // An editor or `load-file` can run another copy of a loaded namespace.
+            $this->outputEmitter->emitStr('\Phel\Shared\NamespaceFiles::start(');
+            $this->outputEmitter->emitLiteral($node->getNamespace());
+            $this->outputEmitter->emitStr(', ');
+            $this->outputEmitter->emitLiteral(dirname($file));
+            $this->outputEmitter->emitLine(');');
+        }
+
+        $this->emitFileAndNsDefinitions($node->getNamespace(), $file);
     }
 }

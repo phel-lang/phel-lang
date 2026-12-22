@@ -6,59 +6,25 @@ namespace PhelTest\Unit\Compiler\Analyzer\Ast;
 
 use Phel\Compiler\Domain\Analyzer\Ast\LoadNode;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
-use Phel\Compiler\Domain\Analyzer\Resolver\LoadPathResolution;
 use Phel\Lang\SourceLocation;
 use PHPUnit\Framework\TestCase;
 
 final class LoadNodeTest extends TestCase
 {
-    public function test_creates_node_with_resolution_and_namespace(): void
+    public function test_it_keeps_what_it_is_made_of(): void
     {
-        $resolution = LoadPathResolution::callerRelative('util', 'app');
-        $node = new LoadNode($resolution, 'app\\main');
+        $env = NodeEnvironment::empty()->withReturnContext();
+        $location = new SourceLocation('test.phel', 1, 0);
+        $node = new LoadNode($env, 'main/part', 'app\\main', $location);
 
-        self::assertSame($resolution, $node->getResolution());
+        self::assertSame($env, $node->getEnv());
+        self::assertSame('main/part', $node->getPath());
         self::assertSame('app\\main', $node->getCallerNamespace());
-    }
-
-    public function test_stores_classpath_absolute_resolution(): void
-    {
-        $resolution = LoadPathResolution::classpathAbsolute('app/util');
-        $node = new LoadNode($resolution, 'app\\module');
-
-        self::assertTrue($node->getResolution()->isClasspathAbsolute());
-        self::assertSame('app/util', $node->getResolution()->loadKey);
-    }
-
-    public function test_has_empty_environment(): void
-    {
-        $node = new LoadNode(
-            LoadPathResolution::callerRelative('any', 'test'),
-            'test\\ns',
-        );
-
-        self::assertEquals(NodeEnvironment::empty(), $node->getEnv());
-    }
-
-    public function test_preserves_source_location(): void
-    {
-        $sourceLocation = new SourceLocation('test.phel', 1, 0);
-        $node = new LoadNode(
-            LoadPathResolution::callerRelative('util', 'app'),
-            'app\\main',
-            $sourceLocation,
-        );
-
-        self::assertSame($sourceLocation, $node->getStartSourceLocation());
+        self::assertSame($location, $node->getStartSourceLocation());
     }
 
     public function test_source_location_is_optional(): void
     {
-        $node = new LoadNode(
-            LoadPathResolution::callerRelative('util', 'app'),
-            'app\\main',
-        );
-
-        self::assertNull($node->getStartSourceLocation());
+        self::assertNull(new LoadNode(NodeEnvironment::empty(), 'util', 'app\\main')->getStartSourceLocation());
     }
 }

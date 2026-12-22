@@ -54,7 +54,7 @@ Opt-in (`CompilerConfig::isIntermediateCacheEnabled()`), wired only into `create
 - Every special-form analyzer checks argument count before reading an argument (`AssertsFormArityTrait::assertArityAtLeast()`). Otherwise `get()` throws a runtime `Index out of bounds` with no snippet. `SpecialFormArityTest` walks the registry and fails on anything but an `AnalyzerException`.
 - Type declarations validate munged PHP identifiers and reject reserved PHP type names case-insensitively; interface constants also reject `let`, `is` and `namespace` (`ReservedDeclarationName`).
 - A reference assignment in return position goes through a temporary: returning it directly triggers `Invalid opcode 62/4/0` in PHP 8.6 RC2's OPcache. Both operands still evaluate once.
-- Do NOT rename `Infrastructure\GlobalEnvironmentSingleton` or `Phel\Lang\LoadClasspath`: generated PHP, including cached files, calls their FQNs. The singleton is an ABI shim over the slot `GlobalEnvironmentManager` uses.
+- Do NOT rename `Infrastructure\GlobalEnvironmentSingleton`, `Phel\Run\Runtime\PhelSourceLoader` or `Phel\Shared\NamespaceFiles`: generated PHP, including cached files, calls their FQNs. The singleton is an ABI shim over the slot `GlobalEnvironmentManager` uses.
 
 ## Global environment
 

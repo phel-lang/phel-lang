@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Compiler\Analyzer\SpecialForm;
 
 use Generator;
-use InvalidArgumentException;
 use Phel;
 use Phel\Compiler\Application\Analyzer;
 use Phel\Compiler\Domain\Analyzer\Ast\LoadNode;
@@ -67,35 +66,21 @@ final class LoadSymbolTest extends TestCase
         yield 'Array' => [[], 'array'];
     }
 
-    public function test_resolves_relative_path_against_caller_namespace(): void
+    #[DataProvider('providerPaths')]
+    public function test_it_keeps_the_path_and_the_namespace(string $path): void
     {
         $this->analyzer->setNamespace('app\\main');
-        $node = $this->analyze($this->makeList(['util']));
+        $node = $this->analyze($this->makeList([$path]));
 
-        self::assertInstanceOf(LoadNode::class, $node);
-        self::assertFalse($node->getResolution()->isClasspathAbsolute());
-        self::assertSame('util', $node->getResolution()->loadKey);
-        self::assertSame('app', $node->getResolution()->callerClasspathDir);
+        self::assertSame($path, $node->getPath());
         self::assertSame('app\\main', $node->getCallerNamespace());
     }
 
-    public function test_resolves_nested_relative_path(): void
+    public static function providerPaths(): Generator
     {
-        $this->analyzer->setNamespace('app\\main');
-        $node = $this->analyze($this->makeList(['sub/util']));
-
-        self::assertSame('sub/util', $node->getResolution()->loadKey);
-        self::assertSame('app', $node->getResolution()->callerClasspathDir);
-    }
-
-    public function test_resolves_classpath_absolute_path(): void
-    {
-        $this->analyzer->setNamespace('app\\main');
-        $node = $this->analyze($this->makeList(['/phel/string']));
-
-        self::assertTrue($node->getResolution()->isClasspathAbsolute());
-        self::assertSame('phel/string', $node->getResolution()->loadKey);
-        self::assertSame('', $node->getResolution()->callerClasspathDir);
+        yield 'beside the namespace' => ['util'];
+        yield 'below it' => ['sub/util'];
+        yield 'from a source directory' => ['/phel/string'];
     }
 
     public function test_preserves_source_location(): void
@@ -125,24 +110,6 @@ final class LoadSymbolTest extends TestCase
         yield 'explicit extension'    => ['util.phel',  'must not include'];
         yield 'dot-slash prefix'      => ['./util',     "must not start with './'"];
         yield 'parent-slash prefix'   => ['../util',    "must not start with './'"];
-    }
-
-    public function test_rejected_path_keeps_the_resolver_failure_as_previous(): void
-    {
-        $this->analyzer->setNamespace('test\\ns');
-
-        try {
-            $this->analyze($this->makeList(['./util']));
-            self::fail('Expected an AnalyzerException');
-        } catch (AnalyzerException $analyzerException) {
-            // The located error is what the user sees; the resolver's own
-            // exception stays reachable so the error log keeps the throw site.
-            self::assertInstanceOf(InvalidArgumentException::class, $analyzerException->getPrevious());
-            self::assertSame(
-                $analyzerException->getPrevious()->getMessage(),
-                $analyzerException->getMessage(),
-            );
-        }
     }
 
     /**

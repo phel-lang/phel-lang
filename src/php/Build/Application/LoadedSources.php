@@ -10,6 +10,7 @@ use Phel\Shared\CompiledSourceHash;
 use Phel\Shared\CompilerConstants;
 use Phel\Shared\FrameworkNamespaces;
 use Phel\Shared\Munge;
+use Phel\Shared\NamespaceFiles;
 use Phel\Shared\NamespaceInformation;
 use Phel\Shared\ReplConstants;
 
@@ -20,6 +21,7 @@ use function array_keys;
 use function array_map;
 use function array_values;
 use function count;
+use function dirname;
 use function end;
 use function file_get_contents;
 use function hash;
@@ -85,6 +87,7 @@ final class LoadedSources
         }
 
         if ($isPrimary) {
+            NamespaceFiles::start($name, dirname($path));
             // What the library requires comes with the same version.
             $this->namespaces[$name] = new LoadedNamespace($hash, $code === null ? [] : array_map(Munge::canonicalNs(...), $info->getDependencies()));
 

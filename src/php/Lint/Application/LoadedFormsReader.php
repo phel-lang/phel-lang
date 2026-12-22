@@ -9,6 +9,7 @@ use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\LoadedSourceLocator;
 use Throwable;
 
+use function dirname;
 use function file_get_contents;
 use function realpath;
 
@@ -48,7 +49,7 @@ final readonly class LoadedFormsReader
         $loaded = [];
         $visited = [realpath($file) ?: $file => true];
 
-        return $this->follow($paths, $file, $namespace, $visited, $loaded) ? $loaded : null;
+        return $this->follow($paths, $file, dirname($file), $namespace, $visited, $loaded) ? $loaded : null;
     }
 
     /**
@@ -56,10 +57,10 @@ final readonly class LoadedFormsReader
      * @param array<string, true>                            $visited
      * @param list<bool|float|int|string|TypeInterface|null> $loaded
      */
-    private function follow(array $paths, string $file, string $namespace, array &$visited, array &$loaded): bool
+    private function follow(array $paths, string $file, string $directory, string $namespace, array &$visited, array &$loaded): bool
     {
         foreach ($paths as $pathArg) {
-            $path = $pathArg === null ? null : $this->locator->locate($namespace, $pathArg, $file);
+            $path = $pathArg === null ? null : $this->locator->locate($namespace, $pathArg, $directory, $file);
             if ($path === null) {
                 return false;
             }
@@ -81,7 +82,7 @@ final readonly class LoadedFormsReader
                 $nested = [...$nested, ...LoadForms::pathsIn($form)];
             }
 
-            if (!$this->follow($nested, $path, $namespace, $visited, $loaded)) {
+            if (!$this->follow($nested, $path, $directory, $namespace, $visited, $loaded)) {
                 return false;
             }
         }

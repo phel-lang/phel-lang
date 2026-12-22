@@ -7,9 +7,8 @@ namespace Phel\Lang;
 use function is_array;
 
 /**
- * Single source of truth for the `(load ...)` classpath — the list of
- * directories that `(load ...)` searches at runtime when a compiled
- * sibling is not found next to the caller.
+ * The source directories that `(load ...)` searches for a file that is not
+ * beside its namespace.
  *
  * Stored in the Phel registry under a dedicated key so it does not
  * collide with other namespace-level definitions.
@@ -25,22 +24,19 @@ final class LoadClasspath
     public const string NAME = '*load-classpath*';
 
     /**
-     * Process-local memo of the last resolved classpath. The registry is the
-     * authoritative store; this cache just avoids repeated `__callStatic`
-     * dispatch when the same runtime lookup fires many times in a row
-     * (notably during core startup where 24 `(load ...)` forms each resolve
-     * the classpath).
+     * The registry loses its definitions when the first file starts to run,
+     * which is after the directories were published.
      *
      * @var list<string>|null
      */
-    private static ?array $cached = null;
+    private static ?array $published = null;
 
     /**
      * @param list<string> $directories
      */
     public static function publish(array $directories): void
     {
-        self::$cached = null;
+        self::$published = $directories;
         Registry::getInstance()->addDefinition(self::NS, self::NAME, $directories);
     }
 
@@ -49,8 +45,8 @@ final class LoadClasspath
      */
     public static function read(): array
     {
-        if (self::$cached !== null) {
-            return self::$cached;
+        if (self::$published !== null) {
+            return self::$published;
         }
 
         $value = Registry::getInstance()->getDefinition(self::NS, self::NAME);
@@ -58,6 +54,6 @@ final class LoadClasspath
         /** @var list<string> $result */
         $result = is_array($value) ? $value : [];
 
-        return self::$cached = $result;
+        return $result;
     }
 }

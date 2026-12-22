@@ -233,10 +233,10 @@ Creates a new list. If no argument is provided, an empty list is created. Shortc
             'doc' => '```phel
 (load path)
 ```
-Loads a Phel source file into the caller namespace at runtime. Path resolution follows the spirit of Clojure\'s `clojure.core/load`: a path beginning with a slash is classpath-absolute (searched against the configured load-classpath roots); otherwise it is resolved relative to the caller file\'s compile-time location, so mutations to the runtime `*file*` value cannot break resolution. Pass the path without an extension (no `.phel`) and without a relative prefix (no `./` or `../`). Returns nil; the form runs for its side effects.',
+Runs a Phel source file in the current namespace. The path has no extension and no `./` or `../` in front. It starts at the directory of the file with the `ns` form, or at a source directory when it begins with a slash. Then the source directories are searched in their order, and at last the directory of the file with the `load`. Returns nil.',
             'docUrl' => '/documentation/language/namespaces/',
             'signatures' => ['(load path)'],
-            'desc' => 'Loads a Phel source file into the caller namespace at runtime, resolving the path relative to the caller file or against the configured classpath roots.',
+            'desc' => 'Runs a Phel source file in the current namespace. The path starts at the directory of the file with the `ns` form, or at a source directory when it begins with a slash.',
             'example' => '(load "core/meta") ; loads and evaluates core/meta into the current namespace',
         ],
         Symbol::NAME_LOOP => [

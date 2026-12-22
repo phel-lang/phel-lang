@@ -141,7 +141,7 @@ parameters:
             identifier: gacela.facadeInterfaceDrift
             path: src/php/Build/BuildFacade.php
             # The BuildMode trio and the three `*loading-dependencies*` statics
-            # (#3015) are emitted into compiled PHP by NsEmitter / LoadEmitter,
+            # (#3015) are emitted into compiled PHP by NsEmitter,
             # so they are public static and cannot go on the cross-module
             # contract; gacela 2.4 no longer counts static methods for either
             # `facadeOnlyDelegates` or `facadeInterfaceDrift`, which is why the

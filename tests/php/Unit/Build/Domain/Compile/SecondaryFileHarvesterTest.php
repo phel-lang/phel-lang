@@ -10,9 +10,9 @@ use Phel\Build\Domain\Compile\CompiledTargetPathResolver;
 use Phel\Build\Domain\Compile\SecondaryFileHarvester;
 use Phel\Build\Infrastructure\IO\SystemFileIo;
 use Phel\Shared\Facade\CompilerFacadeInterface;
-use Phel\Shared\NamespaceInformation;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 use function dirname;
 use function file_get_contents;
@@ -34,7 +34,7 @@ final class SecondaryFileHarvesterTest extends TestCase
         $this->tempDir = sys_get_temp_dir() . '/phel-harvester-' . uniqid();
         $this->sourceFile = $this->tempDir . '/src/phel/core/meta.phel';
         mkdir(dirname($this->sourceFile), 0755, true);
-        file_put_contents($this->sourceFile, '(in-ns phel\\core\\meta)');
+        file_put_contents($this->sourceFile, '(in-ns phel.core)');
     }
 
     protected function tearDown(): void
@@ -63,24 +63,28 @@ final class SecondaryFileHarvesterTest extends TestCase
         self::assertNull($store->get($this->sourceFile));
     }
 
-    public function test_it_writes_nothing_for_a_part_that_did_not_run(): void
+    /**
+     * The built app would stop at the `load`, or do without what it needs.
+     */
+    public function test_a_file_that_stopped_with_an_error_cannot_be_built(): void
     {
-        self::assertFileDoesNotExist($this->harvest(new CompiledSecondaryStore()));
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Cannot build phel.core: "' . $this->sourceFile . '"');
+
+        $this->harvest(new CompiledSecondaryStore());
     }
 
     private function harvest(CompiledSecondaryStore $store): string
     {
+        $compilerFacade = $this->createStub(CompilerFacadeInterface::class);
+        $compilerFacade->method('encodeNs')->willReturn('phel\\core');
         $harvester = new SecondaryFileHarvester(
-            new CompiledTargetPathResolver($this->createStub(CompilerFacadeInterface::class)),
+            new CompiledTargetPathResolver($compilerFacade),
             new SystemFileIo(),
             $store,
             new ArtifactWriter(new SystemFileIo()),
         );
-        $harvester->harvest(
-            new NamespaceInformation($this->sourceFile, 'phel\\core\\meta', [], isPrimaryDefinition: false),
-            $this->tempDir . '/out',
-            [$this->tempDir . '/src'],
-        );
+        $harvester->harvest('phel\\core', 'core/meta', $this->sourceFile, $this->tempDir . '/out', false);
 
         return $this->tempDir . '/out/phel/core/meta.php';
     }

@@ -50,9 +50,8 @@ final class InNsEmitter implements NodeEmitterInterface
      * switches with `in-ns` emitting exactly one declaration: PHP requires it to
      * be the very first statement, so the `ns` form wins and this one is a no-op.
      *
-     * Safe to emit first here because `LoadEmitter` never inlines a loaded file
-     * into its caller - it requires the compiled sibling or loads the source -
-     * so a file whose first form is `in-ns` always owns its output file.
+     * Safe to emit first here because a loaded file is never inlined into its
+     * caller, so one whose first form is `in-ns` always owns its output file.
      */
     private function emitNamespace(InNsNode $node): void
     {

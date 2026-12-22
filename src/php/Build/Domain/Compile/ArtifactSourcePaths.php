@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Build\Domain\Compile;
 
+use Closure;
 use Phel\Build\Domain\Cache\SourceFilePath;
 use Phel\Shared\SourceMap\SourceMapSiblings;
 use Phel\Shared\SourceMap\SourcePathMarker;
@@ -18,19 +19,22 @@ use function strlen;
 /**
  * @internal
  */
-final readonly class ArtifactSourcePaths
+final class ArtifactSourcePaths
 {
     /** @var array<string, string> */
     private array $targets;
 
     /** @var array<string, string> */
-    private array $originalSources;
+    private readonly array $originalSources;
 
     /**
-     * @param array<string, string> $compiledFiles
+     * @param array<string, string>                   $compiledFiles built file by source
+     * @param (Closure(): array<string, string>)|null $loadedFiles   the same for what a `(load ...)` took so far
      */
-    public function __construct(array $compiledFiles)
-    {
+    public function __construct(
+        array $compiledFiles,
+        private readonly ?Closure $loadedFiles = null,
+    ) {
         $targets = [];
         $originalSources = [];
         foreach ($compiledFiles as $source => $compiled) {
@@ -104,49 +108,6 @@ final readonly class ArtifactSourcePaths
                     $this->replacePath($tokens, $arguments[2], $compiledFile, $replacements);
                 }
             }
-
-            if ($token[0] === T_VARIABLE && $token[1] === '$__phelCallerSrcDir') {
-                $equals = $this->nextToken($tokens, $index + 1);
-                $value = $this->nextToken($tokens, $equals + 1);
-                $directory = $this->stringValue($tokens[$value] ?? null);
-                $source = $this->originalSources[SourceMapSiblings::sourceFile(SourceFilePath::normalize($compiledFile))] ?? null;
-                if (($tokens[$equals] ?? null) === '=' && $directory !== null && $source !== null
-                    && dirname(SourceFilePath::normalize($directory . '/source')) === dirname($source)
-                ) {
-                    $expression = $this->expression($source, $compiledFile);
-                    if ($expression !== null) {
-                        $replacements[$value] = 'dirname(' . $expression . ')';
-                    }
-                }
-            }
-
-            if ($token[0] === T_VARIABLE && $token[1] === '$__phelCandidatePhel') {
-                $equals = $this->nextToken($tokens, $index + 1);
-                if (($tokens[$equals] ?? null) !== '=') {
-                    continue;
-                }
-
-                $suffixIndex = null;
-                $alreadyPortable = false;
-                $callerRelative = false;
-                for ($cursor = $equals + 1; isset($tokens[$cursor]) && $tokens[$cursor] !== ';'; ++$cursor) {
-                    if (is_array($tokens[$cursor]) && $tokens[$cursor][0] === T_VARIABLE && $tokens[$cursor][1] === '$__phelBuildMode') {
-                        $alreadyPortable = true;
-                    }
-
-                    if (is_array($tokens[$cursor]) && $tokens[$cursor][0] === T_VARIABLE && $tokens[$cursor][1] === '$__phelCallerSrcDir') {
-                        $callerRelative = true;
-                    }
-
-                    if ($this->stringValue($tokens[$cursor]) === '.phel') {
-                        $suffixIndex = $cursor;
-                    }
-                }
-
-                if ($callerRelative && !$alreadyPortable && $suffixIndex !== null) {
-                    $replacements[$suffixIndex] = "(!\$__phelBuildMode && is_file(\$__phelCallerSrcDir . '/' . \$__phelAttempt . '.php') ? '.php' : '.phel')";
-                }
-            }
         }
 
         $result = '';
@@ -194,9 +155,20 @@ final readonly class ArtifactSourcePaths
         }
     }
 
+    private function copyOf(string $source): ?string
+    {
+        if (!isset($this->targets[$source]) && $this->loadedFiles instanceof Closure) {
+            foreach (($this->loadedFiles)() as $loaded => $compiled) {
+                $this->targets[SourceFilePath::normalize($loaded)] ??= SourceMapSiblings::sourceFile(SourceFilePath::normalize($compiled));
+            }
+        }
+
+        return $this->targets[$source] ?? null;
+    }
+
     private function expression(string $source, string $compiledFile, bool $realFile = false): ?string
     {
-        $target = $this->targets[SourceFilePath::normalize($source)] ?? null;
+        $target = $this->copyOf(SourceFilePath::normalize($source));
         if ($target === null) {
             return null;
         }

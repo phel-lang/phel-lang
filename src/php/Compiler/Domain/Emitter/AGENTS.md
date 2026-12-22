@@ -11,7 +11,7 @@ Read `.agnostic-ai/rules/module-compiler.md` for the pipeline and constraints.
 
 ## Source-path provenance
 
-`SourcePathEmitter` writes the original magic-constant value in STATEMENT mode. FILE/CACHE output tags it with `Shared\SourceMap\SourcePathMarker`; `LoadEmitter` tags its source-directory fallback the same way. The tags stay ordinary values in compile-time evaluation and runtime caches; Build consumes them only when writing portable artifacts. Mode checks must record divergence so `CodeCompiler` cannot evaluate a relocated fragment as a statement.
+`SourcePathEmitter` writes the original magic-constant value in STATEMENT mode. FILE/CACHE output tags it with `Shared\SourceMap\SourcePathMarker`; `LoadEmitter` tags the file with the `(load ...)` form the same way. The tags stay ordinary values in compile-time evaluation and runtime caches; Build consumes them only when writing portable artifacts. Mode checks must record divergence so `CodeCompiler` cannot evaluate a relocated fragment as a statement.
 
 ## Cache-mode definition registration
 

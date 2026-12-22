@@ -19,6 +19,7 @@ use Phel\Shared\CompiledFile;
 use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\Munge;
+use Phel\Shared\NamespaceFiles;
 use Phel\Shared\NamespaceInformation;
 use Phel\Shared\OptimizationLevel;
 use Phel\Shared\PathContainment;
@@ -48,7 +49,7 @@ final readonly class ProjectCompiler
         private ArtifactWriter $artifactWriter,
         private PathContainment $paths = new PathContainment(),
     ) {
-        $this->targetPathResolver = new CompiledTargetPathResolver($compilerFacade, $paths);
+        $this->targetPathResolver = new CompiledTargetPathResolver($compilerFacade);
     }
 
     /**
@@ -98,7 +99,11 @@ final readonly class ProjectCompiler
         $optimizationLevel = $buildOptions->getOptimizationLevel() ?? $this->config->getOptimizationLevel();
         $namespaceInformation = $this->namespaceExtractor->getNamespacesFromDirectories($srcDirectories, failOnInvalidNsForm: true);
         $this->assertDistinctNamespaces($namespaceInformation);
-        $sourcePaths = $this->artifactSourcePaths($namespaceInformation, $dest, $srcDirectories);
+        $primaries = array_values(array_filter(
+            $namespaceInformation,
+            fn(NamespaceInformation $info): bool => $info->isPrimaryDefinition() && !$this->isIgnored($info->getFile()),
+        ));
+        $sourcePaths = $this->artifactSourcePaths($primaries, $dest);
         $this->ensureDirectory($dest);
         $previousSources = ArtifactSourcePath::setOriginalSources($sourcePaths->originalSources());
         $this->artifactWriter->start($sourcePaths);
@@ -106,17 +111,8 @@ final readonly class ProjectCompiler
         try {
             /** @var list<CompiledFile> $result */
             $result = [];
-            foreach ($namespaceInformation as $info) {
-                // Secondary `(in-ns ...)` files are pulled in by the primary's
-                // `(load ...)` during build-time evaluation; that run keeps
-                // their compiled output. It is written below, so we don't
-                // recompile them standalone, which would re-run macro
-                // expansions against a partially-ready registry.
-                if ($this->shouldIgnoreNs($info) || !$info->isPrimaryDefinition()) {
-                    continue;
-                }
-
-                $targetFile = $dest . '/' . $this->targetPathResolver->resolve($info, $srcDirectories);
+            foreach ($primaries as $info) {
+                $targetFile = $dest . '/' . $this->targetPathResolver->resolve($info->getNamespace());
                 $this->ensureDirectory(dirname($targetFile));
                 $result[] = $this->fileCompiler->compileFile(
                     $info->getFile(),
@@ -127,7 +123,12 @@ final readonly class ProjectCompiler
                 );
             }
 
-            $this->harvestSecondaries($namespaceInformation, $dest, $srcDirectories, $buildOptions->isSourceMapEnabled());
+            foreach ($primaries as $info) {
+                foreach ($this->loadedFiles($info->getNamespace()) as $path => $file) {
+                    $this->secondaryFileHarvester->harvest($info->getNamespace(), $path, $file, $dest, $buildOptions->isSourceMapEnabled());
+                }
+            }
+
             $this->artifactWriter->removeWhatTheLastBuildLeft($dest);
 
             if ($this->config->shouldCreateEntryPointPhpFile()) {
@@ -149,7 +150,7 @@ final readonly class ProjectCompiler
     {
         $namespaces = [];
         foreach ($namespaceInformation as $info) {
-            if ($this->shouldIgnoreNs($info)) {
+            if ($this->isIgnored($info->getFile())) {
                 continue;
             }
 
@@ -174,73 +175,42 @@ final readonly class ProjectCompiler
     }
 
     /**
-     * @param list<NamespaceInformation> $namespaceInformation
-     * @param list<string>               $srcDirectories
+     * The files that a namespace has taken in with `(load ...)` while it ran in
+     * this build. They run then and not by themselves: their macros need what
+     * the namespace has defined so far.
+     *
+     * @return array<string, string> see {@see NamespaceFiles::loadsOf()}
      */
-    private function harvestSecondaries(
-        array $namespaceInformation,
-        string $dest,
-        array $srcDirectories,
-        bool $enableSourceMaps,
-    ): void {
-        $primaryFiles = [];
-        foreach ($namespaceInformation as $info) {
-            if ($info->isPrimaryDefinition()) {
-                $primaryFiles[$info->getNamespace()] = $info->getFile();
-            }
-        }
-
-        foreach ($namespaceInformation as $info) {
-            if ($info->isPrimaryDefinition()) {
-                continue;
-            }
-
-            if ($this->shouldIgnoreNs($info)) {
-                continue;
-            }
-
-            $this->secondaryFileHarvester->harvest(
-                $info,
-                $dest,
-                $srcDirectories,
-                $primaryFiles[$info->getNamespace()] ?? null,
-                $enableSourceMaps,
-            );
-        }
+    private function loadedFiles(string $namespace): array
+    {
+        return array_filter(NamespaceFiles::loadsOf($namespace), fn(string $file): bool => !$this->isIgnored($file));
     }
 
     /**
-     * @param list<NamespaceInformation> $namespaceInformation
-     * @param list<string>               $sourceDirectories
+     * @param list<NamespaceInformation> $primaries
      */
-    private function artifactSourcePaths(array $namespaceInformation, string $dest, array $sourceDirectories): ArtifactSourcePaths
+    private function artifactSourcePaths(array $primaries, string $dest): ArtifactSourcePaths
     {
-        $primaries = [];
-        foreach ($namespaceInformation as $info) {
-            if ($info->isPrimaryDefinition()) {
-                $primaries[$info->getNamespace()] = $info->getFile();
-            }
-        }
-
         $compiled = [];
-        foreach ($namespaceInformation as $info) {
-            if ($this->shouldIgnoreNs($info)) {
-                continue;
-            }
-
-            $compiled[$info->getFile()] = $dest . '/' . $this->targetPathResolver->resolve(
-                $info,
-                $sourceDirectories,
-                $primaries[$info->getNamespace()] ?? null,
-            );
+        foreach ($primaries as $info) {
+            $compiled[$info->getFile()] = $dest . '/' . $this->targetPathResolver->resolve($info->getNamespace());
         }
 
-        return new ArtifactSourcePaths($compiled);
+        return new ArtifactSourcePaths($compiled, function () use ($primaries, $dest): array {
+            $loaded = [];
+            foreach ($primaries as $info) {
+                foreach ($this->loadedFiles($info->getNamespace()) as $path => $file) {
+                    $loaded[$file] = $dest . '/' . $this->targetPathResolver->resolveLoaded($info->getNamespace(), $path);
+                }
+            }
+
+            return $loaded;
+        });
     }
 
-    private function shouldIgnoreNs(NamespaceInformation $info): bool
+    private function isIgnored(string $file): bool
     {
-        return array_any($this->config->getPathsToIgnore(), fn(string $path): bool => $this->paths->contains($info->getFile(), $path));
+        return array_any($this->config->getPathsToIgnore(), fn(string $path): bool => $this->paths->contains($file, $path));
     }
 
     private function isAlwaysCompiled(string $targetFile): bool

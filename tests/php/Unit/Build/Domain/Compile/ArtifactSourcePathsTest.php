@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Build\Domain\Compile;
 
+use Phel;
 use Phel\Build\Domain\Cache\SourceFilePath;
 use Phel\Build\Domain\Compile\ArtifactSourcePath;
 use Phel\Build\Domain\Compile\ArtifactSourcePaths;
@@ -64,20 +65,23 @@ final class ArtifactSourcePathsTest extends TestCase
         self::assertStringEndsWith('/deploy/out/app/main.phel', str_replace('\\', '/', ArtifactSourcePath::resolve('/deploy/out/app/main.phel')));
     }
 
-    public function test_nested_load_rewrite_is_idempotent_and_keeps_source_loads_during_builds(): void
+    /**
+     * They are not known before the file with the `ns` form runs.
+     */
+    public function test_a_file_that_was_loaded_later_has_its_place_too(): void
     {
-        $paths = new ArtifactSourcePaths(['/build/src/main.phel' => '/deploy/out/app/main.php']);
-        $code = <<<'PHP'
-            <?php
-            $__phelCandidatePhel = $__phelSrcDir . '/' . $__phelAttempt . '.phel';
-            $__phelCandidatePhel = $__phelCallerSrcDir . '/' . $__phelAttempt . '.phel';
-            PHP;
+        $loaded = [];
+        $paths = new ArtifactSourcePaths(
+            ['/build/src/main.phel' => '/deploy/out/app/main.php'],
+            static function () use (&$loaded): array {
+                return $loaded;
+            },
+        );
+        $code = '<?php \\' . Phel::class . "::location('/build/src/main/part.phel', 1, 2);";
+        self::assertSame($code, $paths->rewrite($code, '/deploy/out/app/main.php'));
 
-        $rewritten = $paths->rewrite($code, '/deploy/out/app/main.php');
+        $loaded = ['/build/src/main/part.phel' => '/deploy/out/app/main/part.php'];
 
-        self::assertStringContainsString("\$__phelCandidatePhel = \$__phelSrcDir . '/' . \$__phelAttempt . '.phel';", $rewritten);
-        self::assertSame(1, substr_count($rewritten, '!$__phelBuildMode && is_file('));
-        self::assertStringContainsString("? '.php' : '.phel'", $rewritten);
-        self::assertSame($rewritten, $paths->rewrite($rewritten, '/deploy/out/app/main.php'));
+        self::assertStringContainsString("resolve(__DIR__ . '/main/part.phel')", $paths->rewrite($code, '/deploy/out/app/main.php'));
     }
 }

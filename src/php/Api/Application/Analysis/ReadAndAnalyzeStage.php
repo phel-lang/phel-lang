@@ -18,6 +18,7 @@ use Phel\Shared\LoadedSourceLocator;
 use Phel\Shared\Parser\Node\NodeInterface;
 use Throwable;
 
+use function dirname;
 use function file_get_contents;
 use function in_array;
 use function is_array;
@@ -135,7 +136,7 @@ final readonly class ReadAndAnalyzeStage implements AnalysisStageInterface
     {
         $globalEnv = $this->compilerFacade->getGlobalEnvironment();
         $callerNamespace = $globalEnv->getNs();
-        $path = $this->loadedSourceLocator->locate($callerNamespace, $pathArg, $callerUri);
+        $path = $this->loadedSourceLocator->locate($callerNamespace, $pathArg, dirname($loading[0] ?? $callerUri), $callerUri);
         if ($path === null || in_array($path, $loading, true)) {
             return;
         }
