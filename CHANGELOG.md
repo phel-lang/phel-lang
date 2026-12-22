@@ -54,6 +54,7 @@ Runtime:
 Tooling:
 
 - The REPL and `phel eval` of `phel.phar` have `doc`, `require`, `pprint` and the other helpers, and completion works there and in an editor over nREPL. In every install, a REPL that starts right after a file was saved has them, too. (#4255)
+- `phel lint` looks into sets: a local that is used only in `#{lock}` is no longer reported as unused, and `#{(do x)}` is reported as `[(do x)]` was. (#4274)
 - Editor (`phel lsp`): definition, hover, references and rename read a name as the compiler does. They took the first function of that name in the project, so renaming `u/helper` could rename another one. The functions of Phel have a definition and hover, also behind an alias, and a file that `load` pulls in belongs to its namespace. (#4240)
 - `phel eval`, the REPL and a script read the working directory only for a namespace that is nowhere else. In a folder with many projects `phel eval '(+ 1 2)'` takes 0.2 s instead of 9 s, and no longer runs with the library of one of them. A REPL finds a file that was written after it started. (#4266 #4268)
 - `phel run <file>` runs the named file when another one in the source directories has its namespace, and finds a helper beside a script on every run. A required file that defines nothing runs once. (#4250 #4251 #4254)

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Phel\Lint\Application\Rule;
 
-use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Keyword;
@@ -108,14 +107,6 @@ final class NamespaceForm
             /** @var array<string, true> $seen Psalm 7 widens a by-reference capture to array<string, bool>. */
             if ($classReferences) {
                 self::collectClassReferences($value, $seen);
-            }
-
-            if ($value instanceof PersistentHashSetInterface) {
-                foreach ($value as $item) {
-                    self::collectSymbols($item, $seen, $classReferences);
-                }
-
-                return;
             }
 
             if (!$value instanceof Symbol) {

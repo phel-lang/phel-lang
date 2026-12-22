@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Phel\Lint\Application;
 
-use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Symbol;
 use Phel\Lint\Application\Rule\FormWalker;
@@ -59,14 +58,6 @@ final class LoadForms
     private static function collectPaths(mixed $form, array &$paths): void
     {
         FormWalker::walk($form, static function (mixed $node) use (&$paths): ?bool {
-            if ($node instanceof PersistentHashSetInterface) {
-                foreach ($node as $item) {
-                    self::collectPaths($item, $paths);
-                }
-
-                return null;
-            }
-
             if (!$node instanceof PersistentListInterface) {
                 return null;
             }

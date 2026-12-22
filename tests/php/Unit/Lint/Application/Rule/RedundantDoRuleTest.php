@@ -28,6 +28,15 @@ final class RedundantDoRuleTest extends RuleTestCase
         self::assertCount(1, $rule->apply($analysis));
     }
 
+    public function test_it_flags_a_do_in_a_collection(): void
+    {
+        $rule = new RedundantDoRule();
+
+        foreach (['[(do 1)]', '{:a (do 1)}', '#{(do 1)}', '#{[#{(do 1)}]}'] as $source) {
+            self::assertCount(1, $rule->apply($this->buildAnalysis($source . "\n")), $source);
+        }
+    }
+
     public function test_it_does_not_flag_multi_form_do(): void
     {
         $rule = new RedundantDoRule();
