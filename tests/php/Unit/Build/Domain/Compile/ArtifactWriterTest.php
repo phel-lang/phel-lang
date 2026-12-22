@@ -20,6 +20,7 @@ use function file_put_contents;
 use function filemtime;
 use function mkdir;
 use function random_bytes;
+use function realpath;
 use function sprintf;
 use function sys_get_temp_dir;
 use function touch;
@@ -34,7 +35,8 @@ final class ArtifactWriterTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->directory = sys_get_temp_dir() . '/phel-artifact-' . bin2hex(random_bytes(6));
+        // As `__DIR__` names it: on macOS the path goes through a link.
+        $this->directory = realpath(sys_get_temp_dir()) . '/phel-artifact-' . bin2hex(random_bytes(6));
         mkdir($this->directory . '/app', 0o755, true);
     }
 
