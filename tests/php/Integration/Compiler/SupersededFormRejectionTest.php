@@ -16,6 +16,7 @@ use Phel\Shared\CompileOptions;
 use Phel\Shared\Exceptions\CompilerException;
 use Phel\Shared\Exceptions\ErrorCode;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -134,14 +135,13 @@ final class SupersededFormRejectionTest extends TestCase
      * whole macro is built out of the rejected source form. Reader-phase
      * rejection must not see that analyzer-produced target.
      */
+    #[DoesNotPerformAssertions]
     public function test_binding_and_with_redefs_still_compile(): void
     {
         $this->compilerFacade->eval('(def ^:dynamic *frame* 1)', new CompileOptions()->setSource('/app/user.phel'));
 
         $this->compile('(binding [*frame* 2] *frame*)');
         $this->compile('(with-redefs [*frame* 3] *frame*)');
-
-        $this->expectNotToPerformAssertions();
     }
 
     /**
@@ -149,11 +149,10 @@ final class SupersededFormRejectionTest extends TestCase
      * the PHP object. Those wrappers are written in `protocols.phel`, so a
      * user's `definterface` must not inherit a notice from them.
      */
+    #[DoesNotPerformAssertions]
     public function test_definterface_still_compiles(): void
     {
         $this->compile('(definterface Greeter (greet [this name]))');
-
-        $this->expectNotToPerformAssertions();
     }
 
     public function test_a_user_macro_can_still_emit_a_superseded_form_during_eval(): void

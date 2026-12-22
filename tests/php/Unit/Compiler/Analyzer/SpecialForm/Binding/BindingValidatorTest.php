@@ -11,6 +11,7 @@ use Phel\Lang\AbstractType;
 use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\TestCase;
 
 final class BindingValidatorTest extends TestCase
@@ -61,11 +62,10 @@ final class BindingValidatorTest extends TestCase
      * @param AbstractType $type
      */
     #[DataProvider('providerValidTypes')]
+    #[DoesNotPerformAssertions]
     public function test_valid_types(mixed $type): void
     {
         // `assertSupportedBinding()` returns void: passing means it did not throw.
-        $this->expectNotToPerformAssertions();
-
         $this->validator->assertSupportedBinding($type);
     }
 

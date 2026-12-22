@@ -9,10 +9,12 @@ use Phel\Lang\BigDecimal;
 use Phel\Lang\BigInt;
 use Phel\Lang\NumericCoercion;
 use Phel\Lang\Ratio;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\TestCase;
 
 final class NumericCoercionTest extends TestCase
 {
+    #[DoesNotPerformAssertions]
     public function test_ensure_numeric_accepts_every_numeric_type(): void
     {
         NumericCoercion::ensureNumeric(1);
@@ -20,8 +22,6 @@ final class NumericCoercionTest extends TestCase
         NumericCoercion::ensureNumeric(BigInt::fromInt(1));
         NumericCoercion::ensureNumeric(Ratio::create(1, 2));
         NumericCoercion::ensureNumeric(BigDecimal::fromString('1.5'));
-
-        $this->expectNotToPerformAssertions();
     }
 
     public function test_ensure_numeric_rejects_non_numeric(): void

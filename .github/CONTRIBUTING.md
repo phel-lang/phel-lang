@@ -64,6 +64,7 @@ composer psalm      # Psalm
 composer phpstan    # PHPStan
 composer csrun      # Code style check
 composer rector     # Rector check
+composer check-composer  # Form of composer.json (fix it with `composer normalize`)
 ```
 
 **Benchmarks:**

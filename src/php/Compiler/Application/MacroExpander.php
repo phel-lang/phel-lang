@@ -65,7 +65,10 @@ final readonly class MacroExpander
         // Macros receive `&form` (the call form) and `&env` (lexical bindings map)
         // as the first two arguments. This path has no surrounding analyzer env,
         // so pass an empty env map.
-        return $fn($form, Phel::map(), ...$args);
+        /** @var bool|float|int|string|TypeInterface|null $expanded */
+        $expanded = $fn($form, Phel::map(), ...$args);
+
+        return $expanded;
     }
 
     /**

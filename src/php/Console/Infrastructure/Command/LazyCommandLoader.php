@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Console\Infrastructure\Command;
 
+use Phel\Shared\ScalarCoercion;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Command\LazyCommand;
 use Symfony\Component\Console\CommandLoader\CommandLoaderInterface;
@@ -35,7 +36,7 @@ final readonly class LazyCommandLoader implements CommandLoaderInterface
         $index = [];
         foreach ($commands as $command) {
             $index[(string) $command->getName()] = $command;
-            foreach ($command->getAliases() as $alias) {
+            foreach (ScalarCoercion::toStringList($command->getAliases()) as $alias) {
                 $index[$alias] = $command;
             }
         }

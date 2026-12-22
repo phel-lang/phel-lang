@@ -63,7 +63,7 @@ final readonly class EffectiveConfigReader
      * Every key of {@see PhelConfig::jsonSerialize()}, in its order. A key the
      * merged config lacks takes the model's default.
      *
-     * @param array<string, mixed> $merged
+     * @param array<array-key, mixed> $merged
      *
      * @return array<string, mixed>
      */

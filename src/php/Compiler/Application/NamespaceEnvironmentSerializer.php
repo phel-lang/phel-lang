@@ -31,14 +31,6 @@ final readonly class NamespaceEnvironmentSerializer
      */
     public function capture(string $namespace): array
     {
-        $toArray = static fn(array $symbols): array => array_map(
-            static fn(Symbol $symbol): array => [
-                'ns' => $symbol->getNamespace(),
-                'name' => $symbol->getName(),
-            ],
-            $symbols,
-        );
-
         $useAliases = [];
         foreach ($this->globalEnvironment->getUseAliases($namespace) as $alias => $target) {
             $item = ['ns' => $target->getNamespace(), 'name' => $target->getName()];
@@ -50,8 +42,8 @@ final readonly class NamespaceEnvironmentSerializer
         }
 
         return [
-            'refers' => $toArray($this->globalEnvironment->getRefers($namespace)),
-            'require_aliases' => $toArray($this->globalEnvironment->getRequireAliases($namespace)),
+            'refers' => $this->toArrays($this->globalEnvironment->getRefers($namespace)),
+            'require_aliases' => $this->toArrays($this->globalEnvironment->getRequireAliases($namespace)),
             'use_aliases' => $useAliases,
             'core_restriction' => $this->globalEnvironment->getCoreRestriction($namespace),
         ];
@@ -95,5 +87,18 @@ final readonly class NamespaceEnvironmentSerializer
                 $target,
             );
         }
+    }
+
+    /**
+     * @param array<string, Symbol> $symbols
+     *
+     * @return array<string, array{ns: ?string, name: string}>
+     */
+    private function toArrays(array $symbols): array
+    {
+        return array_map(
+            static fn(Symbol $symbol): array => ['ns' => $symbol->getNamespace(), 'name' => $symbol->getName()],
+            $symbols,
+        );
     }
 }

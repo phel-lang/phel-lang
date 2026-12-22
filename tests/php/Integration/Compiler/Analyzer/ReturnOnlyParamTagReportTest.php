@@ -8,6 +8,7 @@ use Phel\Shared\CompileOptions;
 use Phel\Shared\Exceptions\CompilerException;
 use PhelTest\Integration\Compiler\AbstractCompilerRuntimeTestCase;
 use PhelTest\Support\RendersExceptionReportTrait;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 
 /**
  * PHP allows `void` and `never` only as return types. A param tagged with one
@@ -41,11 +42,10 @@ final class ReturnOnlyParamTagReportTest extends AbstractCompilerRuntimeTestCase
         );
     }
 
+    #[DoesNotPerformAssertions]
     public function test_void_stays_valid_as_a_return_type(): void
     {
         $this->compilerFacade->compile("(ns tag.c)\n(defn f ^void [s] (println s))", new CompileOptions()->setSource(self::SOURCE));
-
-        $this->expectNotToPerformAssertions();
     }
 
     private function report(string $phelCode): string

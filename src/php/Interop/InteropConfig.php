@@ -61,7 +61,7 @@ final class InteropConfig extends AbstractConfig
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     private function getExport(): array
     {

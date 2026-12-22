@@ -5,7 +5,7 @@
 
 ## Context
 
-`src/php/` is analysed at PHPStan level 9 (max) and Psalm level 1, one config, no
+`src/php/` is analysed at PHPStan level 10 (max) and Psalm level 1, one config, no
 relaxed profile, and the whole tree clears it.
 
 `tests/php/` is not analysed at all. That reads as an omission, and "just add

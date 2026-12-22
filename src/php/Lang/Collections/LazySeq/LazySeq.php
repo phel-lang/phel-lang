@@ -338,7 +338,7 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
     /**
      * @template TValue
      *
-     * @param array<int, TValue>                        $array
+     * @param array<array-key, TValue>                  $array
      * @param PersistentMapInterface<mixed, mixed>|null $meta
      *
      * @return self<TValue>|null

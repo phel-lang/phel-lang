@@ -1,4 +1,5 @@
 {
+    "$schema": "vendor/phpbench/phpbench/phpbench.schema.json",
     "runner.bootstrap": "vendor/autoload.php",
     "runner.path": "tests/php/Benchmark/",
     "runner.retry_threshold": 5,
@@ -7,9 +8,7 @@
     "runner.time_unit": "time",
     "runner.progress": "dots",
     "runner.file_pattern": "*Bench.php",
-    "runner.assert": [
-        "mode(variant.time.avg) <= mode(baseline.time.avg) +/- 25%"
-    ],
+    "runner.assert": "mode(variant.time.avg) <= mode(baseline.time.avg) +/- 25%",
     "report.generators": {
         "all": {
             "generator": "composite",

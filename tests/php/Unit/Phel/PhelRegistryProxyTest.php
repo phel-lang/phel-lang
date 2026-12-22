@@ -8,6 +8,7 @@ use BadMethodCallException;
 use Phel;
 use Phel\Lang\DynamicScope;
 use Phel\Shared\VersionResolver;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -27,10 +28,9 @@ final class PhelRegistryProxyTest extends TestCase
         self::assertSame(['name' => 'value'], Phel::getDefinitionInNamespace('ns'));
     }
 
+    #[DoesNotPerformAssertions]
     public function test_accepts_a_build_from_the_exact_runtime_version(): void
     {
-        $this->expectNotToPerformAssertions();
-
         Phel::assertBuiltWith(new VersionResolver()->resolve());
     }
 

@@ -8,6 +8,7 @@ use Phel\Shared\CompileOptions;
 use Phel\Shared\Exceptions\CompilerException;
 use PhelTest\Integration\Compiler\AbstractCompilerRuntimeTestCase;
 use PhelTest\Support\RendersExceptionReportTrait;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 
 /**
  * A struct method overrides the base method of the same name. It used to
@@ -54,30 +55,27 @@ final class ReservedStructMethodReportTest extends AbstractCompilerRuntimeTestCa
         );
     }
 
+    #[DoesNotPerformAssertions]
     public function test_a_php_block_magic_method_can_be_overridden(): void
     {
-        $this->expectNotToPerformAssertions();
-
         $this->compilerFacade->compile(
             "(ns method.e)\n(defstruct* s [a] :php (__invoke [this x] x) (__toString [this] \"s\"))",
             new CompileOptions()->setSource(self::SOURCE),
         );
     }
 
+    #[DoesNotPerformAssertions]
     public function test_an_interface_the_struct_base_implements_can_be_overridden(): void
     {
-        $this->expectNotToPerformAssertions();
-
         $this->compilerFacade->compile(
             "(ns method.c)\n(defstruct s [a] \\Stringable (__toString [this] \"s\"))",
             new CompileOptions()->setSource(self::SOURCE),
         );
     }
 
+    #[DoesNotPerformAssertions]
     public function test_a_method_inherited_from_an_interface_the_struct_base_implements_can_be_overridden(): void
     {
-        $this->expectNotToPerformAssertions();
-
         $this->compilerFacade->compile(
             "(ns method.f)\n(defstruct s [a] PhelTest.Integration.Compiler.Analyzer.Fixtures.NamedStringable (__toString [this] \"s\") (name [this] \"n\"))",
             new CompileOptions()->setSource(self::SOURCE),

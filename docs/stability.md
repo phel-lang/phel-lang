@@ -366,7 +366,7 @@ Not under semver, in any release:
 | Standard-library snapshot | `CoreApiSurfaceTest` | a definition or arity disappears |
 | Special-form list | `LanguageSurfaceSpecTest` | the spec and the analyzer disagree |
 | CLI reference | `CliReferenceCoverageTest` | the command or `api-daemon` method table and the code disagree |
-| Static analysis | `quality.yml` | PHPStan level 9 or Psalm level 1 reports anything |
+| Static analysis | `quality.yml` | PHPStan level 10 or Psalm level 1 reports anything |
 | Coverage floor | `coverage.yml` (nightly) | line coverage drops below the floor |
 | Benchmark regression | `tests.yml` | a benchmark is >25% slower than the base revision, the tolerance `phpbench.json` sets for CI and local runs alike |
 | Mutation score | `mutation.yml` (weekly) | MSI over `Lang/` and the analyzer drops below the floor |

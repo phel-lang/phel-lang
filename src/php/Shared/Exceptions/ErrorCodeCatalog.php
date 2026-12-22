@@ -63,6 +63,7 @@ final class ErrorCodeCatalog
      */
     private static function entries(): array
     {
+        /** @var array<string, ErrorCodeExplanation>|null $entries */
         static $entries = null;
 
         if ($entries === null) {

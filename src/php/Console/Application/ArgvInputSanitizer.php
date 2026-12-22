@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Console\Application;
 
 use Phel\Shared\Performance\ScriptPath;
+use Phel\Shared\ScalarCoercion;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputDefinition;
 use Symfony\Component\Console\Input\InputOption;
@@ -138,7 +139,7 @@ final readonly class ArgvInputSanitizer
      */
     private function runNames(): array
     {
-        return array_values(array_filter([$this->runCommand->getName(), ...$this->runCommand->getAliases()]));
+        return array_values(array_filter(ScalarCoercion::toStringList([$this->runCommand->getName(), ...$this->runCommand->getAliases()])));
     }
 
     /**
