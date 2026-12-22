@@ -30,10 +30,15 @@ All notable changes to this project are documented in this file. Releases before
 
 ### Fixed
 
-- `phel.phar`: one line says what the platform lacks (the PHP version, an extension or a temporary directory with free space), with exit code 2. `phel agent-install` works, and `phel init --template` prints commands that run with the PHAR. (#4224)
-- Windows: `phel test --parallel` and `phel mutate --parallel` work, and an app built with `phel.phar` starts. `ignore-when-building`, `no-cache-when-building` and the `:exclude` globs of `phel lint` find their files. (#4224 #4235)
+Compiler:
+
 - A function defined inside an `if` or a `case` gives the same result at optimization level 2 as at level 0, and so does a second `defonce`. (#4239)
 - `phel build -O2` compiles a file that `load` pulls in at that level, too, as `withOptimizationLevel(2)` does. (#4236)
+
+Tooling:
+
+- `phel.phar`: one line says what the platform lacks (the PHP version, an extension or a temporary directory with free space), with exit code 2. `phel agent-install` works, and `phel init --template` prints commands that run with the PHAR. (#4224)
+- Windows: `phel test --parallel` and `phel mutate --parallel` work, and an app built with `phel.phar` starts. `ignore-when-building`, `no-cache-when-building` and the `:exclude` globs of `phel lint` find their files. (#4224 #4235)
 - `phel test --parallel`: `--slowest=N` prints its list, and a test namespace can exclude or redefine core names such as `get`. (#4225)
 
 ## [1.0.0](https://github.com/phel-lang/phel-lang/compare/v0.54.0...v1.0.0) - 2026-12-19
