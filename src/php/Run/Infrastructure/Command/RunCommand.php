@@ -47,6 +47,9 @@ when omitted). Arguments after the path are passed to the script as *argv*.
 <info>Examples:</info>
   <comment>phel run</comment>                    Run the auto-detected entry point
   <comment>phel run src/main.phel arg1 arg2</comment>   Run a file with arguments
+  <comment>phel src/main.phel arg1 arg2</comment>   The same: a path needs no command name
+
+A file that starts with <comment>#!/usr/bin/env phel</comment> and is executable runs by itself.
 HELP)
             ->addArgument(
                 'path',

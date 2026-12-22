@@ -110,7 +110,15 @@ class Phel
         }
 
         try {
-            Gacela::bootstrap($projectRootDir, self::configFn(self::readAppModulePaths($configPath)));
+            $configure = self::configFn(self::readAppModulePaths($configPath));
+            Gacela::bootstrap($projectRootDir, static function (GacelaConfig $config) use ($configure, $projectRootDir): void {
+                $configure($config);
+                // Gacela caches below the project root only, and its files
+                // alone are no reason for a `.phel/` there.
+                if (PhelProjectDirectory::staysClean($projectRootDir) && (getenv('GACELA_CACHE_DIR') ?: '') === '') {
+                    $config->setFileCache(false);
+                }
+            });
 
             // Forces the merged app config to materialize, so a broken
             // phel-config.php fails here (inside the guard) rather than later.

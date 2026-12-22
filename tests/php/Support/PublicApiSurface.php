@@ -47,6 +47,7 @@ use Phel\Shared\PhelProjectDirectory;
 use Phel\Shared\Process\CpuCountDetector;
 use Phel\Shared\Process\ExternalProgram;
 use Phel\Shared\Process\WorkerStreams;
+use Phel\Shared\ProjectRootResolver;
 use Phel\Shared\SourceMap\SupersededSourceMaps;
 use Phel\Shared\StandardError;
 use Phel\Shared\SymbolicLink;
@@ -269,6 +270,10 @@ final readonly class PublicApiSurface
             PhelProjectDirectory::class . '::cacheDirOverride',
             PhelProjectDirectory::class . '::dirOverride',
             PhelProjectDirectory::class . '::isAbsolutePath',
+            PhelProjectDirectory::class . '::keepElsewhere',
+            PhelProjectDirectory::class . '::leaveClean',
+            PhelProjectDirectory::class . '::staysClean',
+            ProjectRootResolver::class . '::isProjectRoot',
             NoColor::class . '::followOutput',
             ExistingPaths::class . '::reportMissing',
             CpuCountDetector::class . '::fromEnv',

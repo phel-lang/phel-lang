@@ -50,6 +50,7 @@ final class EvalOutsideProjectSubprocessTest extends TestCase
                 'PHEL_NO_OPCACHE_REEXEC' => '1',
                 'PATH' => (string) getenv('PATH'),
                 'HOME' => (string) getenv('HOME'),
+                'XDG_CACHE_HOME' => (string) getenv('XDG_CACHE_HOME'),
                 'TMPDIR' => (string) (getenv('TMPDIR') ?: '/tmp'),
             ],
         );

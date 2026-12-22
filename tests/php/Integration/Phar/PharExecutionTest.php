@@ -118,6 +118,23 @@ final class PharExecutionTest extends TestCase
         self::assertStringNotContainsString('phel-lang/phel-lang', $result['stderr']);
     }
 
+    public function test_phar_runs_scripts_and_one_liners_without_leaving_state_behind(): void
+    {
+        $anywhere = $this->tempProjectDir . '/anywhere';
+        mkdir($anywhere);
+        file_put_contents($anywhere . '/tool.phel', "(ns tool)\n(println (apply str *argv*))\n");
+        // Without what `tests/bootstrap.php` sets: it moves the caches this looks for.
+        $environment = ['XDG_CACHE_HOME' => $this->tempProjectDir . '/cache']
+            + array_diff_key(getenv(), ['GACELA_CACHE_DIR' => '', 'PHEL_CACHE_DIR' => '']);
+
+        foreach ([['eval', '(+ 1 2)', "3\n"], ['./tool.phel', 'a', "a\n"]] as [$command, $argument, $output]) {
+            $result = Subprocess::run([PHP_BINARY, $this->pharPath, $command, $argument], $anywhere, env: $environment);
+
+            self::assertSame($output, $result->stdout, $command . ': ' . $result->stderr);
+            self::assertSame(['.', '..', 'tool.phel'], scandir($anywhere), $command);
+        }
+    }
+
     public function test_phar_runs_from_external_directory_without_warnings(): void
     {
         $result = $this->runPhar(['run', 'main.phel']);
