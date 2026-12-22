@@ -1,0 +1,63 @@
+(ns phel-test.core.protocol-of-another-namespace
+  (:require phel-test.fixtures.shapes :as shapes :refer [Shape area])
+  (:require phel.test :refer [deftest is]))
+
+(extend-type :int
+  shapes/Shape
+  (area [n] (* n n))
+  (scale [n factor] (* n factor))
+  (scale [n x y] (* n x y))
+  shapes/Solid)
+
+(extend-type :string
+  Shape
+  (area [s] (count s))
+  (scale [s factor] (str s factor)))
+
+(extend-protocol phel-test.fixtures.shapes/Shape
+  :vector (area [v] (count v)) (scale [v factor] (conj v factor))
+  nil     (area [_] 0))
+
+(defrecord Square [width]
+  shapes/Shape
+  (area [this] (* width width))
+  (scale [this factor] (->Square (* factor width)))
+  shapes/Solid)
+
+(deftype Dot []
+         Shape
+         (area [this] 1))
+
+(deftest test-extend-type-with-an-alias
+  (is (= 9 (shapes/area 3)))
+  (is (= [6 30] [(shapes/scale 3 2) (shapes/scale 3 2 5)]) "each arity"))
+
+(deftest test-extend-type-with-a-referred-name
+  (is (= 4 (area "abcd")))
+  (is (= 8 (shapes/twice-the-area "abcd")) "called where the protocol is defined"))
+
+(deftest test-extend-protocol-with-the-full-name
+  (is (= [2 0] [(area [1 2]) (area nil)])))
+
+(deftest test-records-and-types
+  (is (= 9 (area (->Square 3))))
+  (is (= 36 (area (shapes/scale (->Square 3) 2))))
+  (is (= 1 (area (->Dot)))))
+
+(deftest test-reify
+  (let [side 4
+        s    (reify shapes/Shape
+               (area [this] (* side side))
+               shapes/Solid)]
+    (is (= 16 (area s)))
+    (is (satisfies? shapes/Solid s))))
+
+(deftest test-what-is-known-about-an-implementation
+  (is (satisfies? shapes/Shape 1))
+  (is (satisfies? Shape (->Square 1)))
+  (is (not (satisfies? Shape :keyword)))
+  (is (extends? Shape :int))
+  (is (satisfies? shapes/Solid (->Square 1)) "a protocol without methods")
+  (is (not (satisfies? shapes/Solid "abcd")))
+  (is (contains? (ancestors Square) Shape))
+  (is (contains? (ancestors Square) "phel-test.fixtures.shapes\\Shape")))

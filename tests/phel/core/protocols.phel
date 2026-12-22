@@ -221,6 +221,21 @@
   (is (= 3 (size [1 2 3])) "extend-protocol vector")
   (is (= 2 (size {:a 1 :b 2})) "extend-protocol hash-map"))
 
+(defprotocol NilFirst (nil-first [this]))
+(defprotocol NilLast (nil-last [this]))
+
+(extend-protocol NilFirst
+  nil (nil-first [_] :nil)
+  :int (nil-first [_] :int))
+
+(extend-protocol NilLast
+  :int (nil-last [_] :int)
+  nil (nil-last [_] :nil))
+
+(deftest test-extend-protocol-to-nil
+  (is (= [:nil :int] (map nil-first [nil 1])))
+  (is (= [:nil :int] (map nil-last [nil 1]))))
+
 ;; --- extend-type with multiple protocols at once ---
 
 (defprotocol Nameable
