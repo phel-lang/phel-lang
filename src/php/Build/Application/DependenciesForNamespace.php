@@ -7,11 +7,14 @@ namespace Phel\Build\Application;
 use Phel\Build\Domain\Extractor\ExtractorException;
 use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
 use Phel\Build\Domain\Extractor\SourcePrecedence;
+use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
 use Phel\Shared\Exceptions\CompilerException;
+use Phel\Shared\Exceptions\MissingNsFormException;
 use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\FrameworkNamespaces;
 use Phel\Shared\Munge;
 use Phel\Shared\NamespaceInformation;
+use RuntimeException;
 
 use function array_all;
 use function array_any;
@@ -35,6 +38,7 @@ final readonly class DependenciesForNamespace
         private MissingRequireReporter $missingRequireReporter,
         private CommandFacadeInterface $commandFacade,
         private LooseFiles $looseFiles,
+        private NamedFileError $namedFileError,
         private SourcePrecedence $precedence = new SourcePrecedence(),
     ) {}
 
@@ -89,6 +93,22 @@ final readonly class DependenciesForNamespace
     }
 
     /**
+     * Throws when the namespace needs one that is not there.
+     *
+     * @param list<NamespaceInformation> $namespaceInformation
+     * @param list<string>               $directories          where they are from
+     */
+    public function assertComplete(array $namespaceInformation, array $directories, string $namespace): void
+    {
+        if ($this->find($namespaceInformation, $directories, [Munge::canonicalNs($namespace)]) === []) {
+            $error = $this->namedFileError->find($namespace, $directories);
+            if ($error instanceof RuntimeException) {
+                throw $error;
+            }
+        }
+    }
+
+    /**
      * A one-liner seldom needs a file of a guessed directory, which can be large.
      *
      * @param list<string> $directories
@@ -139,7 +159,7 @@ final readonly class DependenciesForNamespace
     {
         try {
             $found = $this->find($namespaceInformation, $directories, $ns);
-        } catch (CompilerException|ExtractorException) {
+        } catch (AnalyzerException|CompilerException|ExtractorException|MissingNsFormException) {
             return null;
         }
 

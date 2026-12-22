@@ -42,6 +42,11 @@ final class BuildConfig extends AbstractConfig implements BuildConfigInterface
         return $this->getPhelBuildConfig()->shouldCreateEntryPointPhpFile();
     }
 
+    public function getMainNamespace(): string
+    {
+        return $this->getPhelBuildConfig()->getMainPhelNamespace();
+    }
+
     public function getPhelBuildConfig(): PhelBuildConfig
     {
         /** @var array<string, mixed> $out */

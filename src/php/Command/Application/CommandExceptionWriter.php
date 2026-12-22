@@ -6,7 +6,9 @@ namespace Phel\Command\Application;
 
 use Phel\Command\Domain\CommandExceptionWriterInterface;
 use Phel\Command\Domain\ErrorLogInterface;
+use Phel\Lang\ExceptionInfo;
 use Phel\Shared\Exceptions\AbstractLocatedException;
+use Phel\Shared\Exceptions\CompilerException;
 use Phel\Shared\Exceptions\ExceptionPrinterInterface;
 use Phel\Shared\Exceptions\Hint\ExceptionHintResolver;
 use Phel\Shared\Parser\ReadModel\CodeSnippet;
@@ -38,7 +40,11 @@ final readonly class CommandExceptionWriter implements CommandExceptionWriterInt
 
     public function getRuntimeErrorReport(Throwable $e, bool $showInternalFrames = false): string
     {
-        return $this->reportFormatter->format($e, $showInternalFrames);
+        $compilerError = $this->compilerErrorIn($e);
+
+        return $compilerError instanceof CompilerException
+            ? $this->locatedReport($compilerError->getNestedException(), $compilerError->getCodeSnippet())
+            : $this->reportFormatter->format($e, $showInternalFrames);
     }
 
     public function writeLocatedException(
@@ -46,12 +52,7 @@ final readonly class CommandExceptionWriter implements CommandExceptionWriterInt
         AbstractLocatedException $e,
         CodeSnippet $codeSnippet,
     ): void {
-        $output->writeln($this->getExceptionString($e, $codeSnippet));
-
-        $hint = $this->hintResolver->hintFor($e);
-        if ($hint !== null) {
-            $output->writeln('hint: ' . $hint);
-        }
+        $output->writeln($this->locatedReport($e, $codeSnippet));
     }
 
     public function getExceptionString(AbstractLocatedException $e, CodeSnippet $codeSnippet): string
@@ -71,5 +72,24 @@ final readonly class CommandExceptionWriter implements CommandExceptionWriterInt
     public function logStackTrace(Throwable $e): void
     {
         $this->errorLog->writeln($this->getStackTraceString($e));
+    }
+
+    private function locatedReport(AbstractLocatedException $e, CodeSnippet $codeSnippet): string
+    {
+        $hint = $this->hintResolver->hintFor($e);
+
+        return $this->getExceptionString($e, $codeSnippet) . ($hint === null ? '' : PHP_EOL . 'hint: ' . $hint);
+    }
+
+    /**
+     * A program can load a file that does not compile. The place in that file
+     * helps, and the frames that lead to the compiler do not. An `ex-info` with
+     * such a cause has a message of its own.
+     */
+    private function compilerErrorIn(Throwable $e): ?CompilerException
+    {
+        $error = $e instanceof CompilerException || $e instanceof ExceptionInfo ? $e : $e->getPrevious();
+
+        return $error instanceof CompilerException ? $error : null;
     }
 }

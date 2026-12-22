@@ -5,6 +5,11 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Build\Application;
 
 use Override;
+use Phel\Build\Application\BundledNamespaceIndex;
+use Phel\Build\Application\DependenciesForNamespace;
+use Phel\Build\Application\LooseFiles;
+use Phel\Build\Application\MissingRequireReporter;
+use Phel\Build\Application\NamedFileError;
 use Phel\Build\Application\ProjectCompiler;
 use Phel\Build\BuildConfigInterface;
 use Phel\Build\Domain\Compile\ArtifactWriter;
@@ -123,6 +128,7 @@ final class ProjectCompilerConfiguredPathsTest extends TestCase
 
         $fileIo = new SystemFileIo();
         $writer = new ArtifactWriter($fileIo);
+        $namedFileError = new NamedFileError($namespaceExtractor);
 
         return new ProjectCompiler(
             $namespaceExtractor,
@@ -133,6 +139,14 @@ final class ProjectCompilerConfiguredPathsTest extends TestCase
             $config,
             new SecondaryFileHarvester(new CompiledTargetPathResolver($compilerFacade), $fileIo, new CompiledSecondaryStore(), $writer),
             $writer,
+            new DependenciesForNamespace(
+                $namespaceExtractor,
+                new BundledNamespaceIndex($namespaceExtractor, $commandFacade, $compilerFacade),
+                new MissingRequireReporter($compilerFacade, $namedFileError),
+                $commandFacade,
+                new LooseFiles($namespaceExtractor),
+                $namedFileError,
+            ),
             new PathContainment($windows),
         );
     }

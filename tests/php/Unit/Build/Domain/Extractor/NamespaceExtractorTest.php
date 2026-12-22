@@ -158,7 +158,8 @@ final class NamespaceExtractorTest extends TestCase
         } catch (ExtractorException $extractorException) {
             $previous = $extractorException->getPrevious();
 
-            self::assertInstanceOf(LexerValueException::class, $previous);
+            self::assertInstanceOf(CompilerException::class, $previous);
+            self::assertInstanceOf(LexerValueException::class, $previous->getNestedException());
             self::assertStringContainsString(
                 $previous->getMessage(),
                 $extractorException->getMessage(),

@@ -38,7 +38,7 @@ final class ExtractorException extends RuntimeException
 
     public static function cannotExtractNamespaceFromPath(string $path): self
     {
-        return new self('Cannot extract namespace from file: ' . $path);
+        return new self('Cannot extract namespace from file: ' . $path . '. Make (ns ...) its first form.');
     }
 
     /**

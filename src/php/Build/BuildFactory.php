@@ -17,6 +17,7 @@ use Phel\Build\Application\FileEvaluator;
 use Phel\Build\Application\LoadedSources;
 use Phel\Build\Application\LooseFiles;
 use Phel\Build\Application\MissingRequireReporter;
+use Phel\Build\Application\NamedFileError;
 use Phel\Build\Application\NamespaceExtractor;
 use Phel\Build\Application\NamespaceScanRefresher;
 use Phel\Build\Application\ProjectCompiler;
@@ -71,6 +72,7 @@ final class BuildFactory extends AbstractFactory
             $this->getConfig(),
             $this->createSecondaryFileHarvester(),
             $this->createArtifactWriter(),
+            $this->createDependenciesForNamespace(),
         );
     }
 
@@ -82,6 +84,7 @@ final class BuildFactory extends AbstractFactory
             $this->createMissingRequireReporter(),
             $this->getCommandFacade(),
             new LooseFiles($this->createNamespaceExtractor()),
+            $this->createNamedFileError(),
             $this->createSourcePrecedence(),
         );
     }
@@ -96,7 +99,10 @@ final class BuildFactory extends AbstractFactory
 
     public function createMissingRequireReporter(): MissingRequireReporter
     {
-        return new MissingRequireReporter($this->getCompilerFacade());
+        return new MissingRequireReporter(
+            $this->getCompilerFacade(),
+            $this->createNamedFileError(),
+        );
     }
 
     public function createBundledNamespaceIndex(): BundledNamespaceIndex
@@ -319,6 +325,11 @@ final class BuildFactory extends AbstractFactory
             $this->getConfig()->getVendorDir(),
             $this->createFileIo(),
         );
+    }
+
+    private function createNamedFileError(): NamedFileError
+    {
+        return new NamedFileError($this->createNamespaceExtractor());
     }
 
     private function createSourcePrecedence(): SourcePrecedence

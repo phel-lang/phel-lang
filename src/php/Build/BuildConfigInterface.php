@@ -21,6 +21,11 @@ interface BuildConfigInterface
 
     public function shouldCreateEntryPointPhpFile(): bool;
 
+    /**
+     * The namespace that the built app starts with, or '' without one.
+     */
+    public function getMainNamespace(): string;
+
     public function getOptimizationLevel(): int;
 
     public function shouldStripSymbolMeta(): bool;
