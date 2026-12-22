@@ -43,6 +43,9 @@ final class CompiledCodeCache implements CompiledCodeCacheInterface
 {
     use DeferredFlushTrait;
 
+    /** Before the source hash of an entry that is never served. */
+    private const string FAILED = 'failed:';
+
     /** @var array<string, CacheEntry> */
     private array $entries = [];
 
@@ -152,7 +155,7 @@ final class CompiledCodeCache implements CompiledCodeCacheInterface
     /**
      * Returns true if an entry exists for this source file, regardless
      * of whether the hash matches. Used to distinguish "first build"
-     * (no entry at all) from "source changed" or expired (stale entry).
+     * (no entry at all) from "source changed" (stale entry).
      */
     public function has(string $sourcePath): bool
     {
@@ -271,14 +274,14 @@ final class CompiledCodeCache implements CompiledCodeCacheInterface
         $this->markFlushPending();
     }
 
-    public function expire(string $sourcePath, string $namespace): void
+    public function markFailed(string $sourcePath, string $namespace, string $sourceHash): void
     {
         $sourcePath = SourceFilePath::normalize($sourcePath);
         $this->loadEntries();
 
         $this->entries[$sourcePath] = [
             'namespace' => $namespace,
-            'source_hash' => '',
+            'source_hash' => self::FAILED . $sourceHash,
             'compiled_path' => $this->getCompiledPath($sourcePath, $namespace),
             'last_accessed' => time(),
             'deprecations' => [],
@@ -286,6 +289,14 @@ final class CompiledCodeCache implements CompiledCodeCacheInterface
         $this->touchedThisProcess[$sourcePath] = true;
         unset($this->tombstones[$sourcePath]);
         $this->markFlushPending();
+    }
+
+    public function hasFailed(string $sourcePath, string $sourceHash): bool
+    {
+        $sourcePath = SourceFilePath::normalize($sourcePath);
+        $this->loadEntries();
+
+        return ($this->entries[$sourcePath]['source_hash'] ?? null) === self::FAILED . $sourceHash;
     }
 
     /**

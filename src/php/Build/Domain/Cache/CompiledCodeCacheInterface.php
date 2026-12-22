@@ -63,7 +63,12 @@ interface CompiledCodeCacheInterface
      * state all the same, and only a source with an entry reaches those when
      * it is compiled the next time ({@see has()}).
      */
-    public function expire(string $sourcePath, string $namespace): void;
+    public function markFailed(string $sourcePath, string $namespace, string $sourceHash): void;
+
+    /**
+     * True when this version of the source did not load to its end the last time.
+     */
+    public function hasFailed(string $sourcePath, string $sourceHash): bool;
 
     public function clear(): void;
 }

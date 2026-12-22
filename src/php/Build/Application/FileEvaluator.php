@@ -17,6 +17,7 @@ use Phel\Shared\CompiledFile;
 use Phel\Shared\CompiledSourceHash;
 use Phel\Shared\CompileOptions;
 use Phel\Shared\Facade\CompilerFacadeInterface;
+use Phel\Shared\NamespaceInformation;
 use Phel\Shared\Parser\Node\NodeInterface;
 use Phel\Shared\Parser\Node\TriviaNodeInterface;
 use Phel\Shared\SourceMap\BuiltFilePreamble;
@@ -122,19 +123,25 @@ final class FileEvaluator
                     // used to hide every one of them (#3222).
                     $this->compilerFacade->replayDeprecations($this->compiledCodeCache->getDeprecations($src));
 
+                    if ($this->isPartOfBuild($namespaceInfo)) {
+                        $this->compiledSecondaryStore?->put($src, (string) file_get_contents($cachedPath));
+                    }
+
                     return new CompiledFile($src, $cachedPath, $namespace);
                 } catch (ParseError) {
-                    $this->compiledCodeCache->expire($src, $namespace);
+                    $this->compiledCodeCache->markFailed($src, $namespace, $sourceHash);
                 } catch (Throwable $e) {
-                    $this->compiledCodeCache->expire($src, $namespace);
+                    $this->compiledCodeCache->markFailed($src, $namespace, $sourceHash);
                     throw $e;
                 }
-            } elseif ($this->dependencyTracker instanceof DependencyTrackerInterface
-                && $this->compiledCodeCache->has($src)
-            ) {
-                // Stale cache entry: the source changed, or it did not load to
-                // its end. Cascade invalidation to dependents.
-                $this->dependencyTracker->invalidateDependentsOf($namespace, $this->compiledCodeCache);
+            }
+
+            // What depends on a source that fails was compiled against the part
+            // that ran. That stays right for as long as the same source fails.
+            $hasFailedBefore = $this->compiledCodeCache->hasFailed($src, $sourceHash);
+            if (!$hasFailedBefore && $this->compiledCodeCache->has($src)) {
+                // Stale cache entry: the source changed.
+                $this->dependencyTracker?->invalidateDependentsOf($namespace, $this->compiledCodeCache);
             }
 
             // Fresh compile: register dependencies so future runs can cascade
@@ -156,11 +163,19 @@ final class FileEvaluator
             try {
                 $result = $this->compilerFacade->compileForCache($code, $options);
             } catch (Throwable $e) {
-                $this->compiledCodeCache->expire($src, $namespace);
+                $this->compiledCodeCache->markFailed($src, $namespace, $sourceHash);
                 throw $e;
             }
 
+            if ($hasFailedBefore) {
+                $this->dependencyTracker?->invalidateDependentsOf($namespace, $this->compiledCodeCache);
+            }
+
             $this->compiledCodeCache->put($src, $namespace, $sourceHash, $result->getCodeWithSourceMap(), $result->getDeprecations());
+
+            if ($this->isPartOfBuild($namespaceInfo)) {
+                $this->compiledSecondaryStore?->put($src, "<?php\n" . $result->getCodeWithSourceMap());
+            }
 
             $envData = $this->compilerFacade->getNamespaceEnvironmentData($namespace);
             $this->compiledCodeCache->putEnvironment($namespace, $envData);
@@ -196,6 +211,16 @@ final class FileEvaluator
         $this->compilerFacade->eval($code, $options);
 
         return new CompiledFile($src, '', $namespace);
+    }
+
+    /**
+     * A build writes the parts it ran next to their primary when all have run.
+     * The cache is no place to find them then: a part that changed takes the
+     * others of its namespace out of it.
+     */
+    private function isPartOfBuild(NamespaceInformation $namespaceInfo): bool
+    {
+        return BuildFacade::isBuildMode() && !$namespaceInfo->isPrimaryDefinition();
     }
 
     private function sourceHash(string $code): string

@@ -13,10 +13,7 @@ use Phel\Shared\PathContainment;
  * Secondaries must be compiled while the primary's `(load ...)` runs, because
  * that is the only point the registry is warm in the right order (recompiling
  * one standalone afterwards re-runs macro expansion against a partial registry
- * and fails). When the persistent compiled-code cache is on, that cached `.php`
- * is what the harvester copies. With the cache off there is nowhere to keep the
- * compiled output, so this store holds it for the duration of the build instead
- * — keeping every `out/phel/core/*.php` sibling without a fragile recompile.
+ * and fails).
  *
  * @internal
  */
