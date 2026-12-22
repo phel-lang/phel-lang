@@ -52,15 +52,16 @@ final readonly class FileRunner
             $this->primarySeeds($scriptInfo, $filename),
         );
 
+        $evaluator = new ProgramEvaluator($this->buildFacade);
         $resolved = $this->indexByNamespace($primaryInfos);
 
         if (isset($resolved[$scriptInfo->getNamespace()])) {
-            $this->evalAll($primaryInfos);
+            $evaluator->evaluate($primaryInfos, $scriptInfo->getNamespace());
             return;
         }
 
         $fallbackInfos = $this->resolveAdHocFallback($scriptInfo, $scriptDir, $resolved);
-        $this->evalAll([...$primaryInfos, ...$fallbackInfos, $scriptInfo]);
+        $evaluator->evaluate([...$primaryInfos, ...$fallbackInfos, $scriptInfo], $scriptInfo->getNamespace());
     }
 
     /**
@@ -91,16 +92,6 @@ final readonly class FileRunner
             ...$this->bundledNamespaceDetector->remapClojureDependencies($dependencies),
             ...$dependencies,
         ]));
-    }
-
-    /**
-     * @param list<NamespaceInformation> $infos
-     */
-    private function evalAll(array $infos): void
-    {
-        foreach ($infos as $info) {
-            $this->buildFacade->evalFile($info->getFile());
-        }
     }
 
     /**

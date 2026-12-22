@@ -138,7 +138,26 @@ final class CompiledCodeCacheTest extends TestCase
         $cache->put($this->sourceFile, 'test\\namespace', 'hash', '$x = 1;');
 
         $compiledPath = $cache->getCompiledPath($this->sourceFile, 'test\\namespace');
-        self::assertStringStartsWith('<?php', (string) file_get_contents($compiledPath));
+        // The source map starts on the second line, so the hash goes on the first.
+        self::assertSame("<?php // hash\n\$x = 1;", file_get_contents($compiledPath));
+    }
+
+    /**
+     * A process writes the file at once and the index when it ends.
+     */
+    public function test_get_returns_null_for_the_code_a_stopped_process_left(): void
+    {
+        $cache = new CompiledCodeCache($this->cacheDir);
+        $cache->put($this->sourceFile, 'test', 'old', '$x = 1;');
+        $cache->save();
+        new CompiledCodeCache($this->cacheDir)->put($this->sourceFile, 'test', 'new', '$x = 2;');
+
+        $next = new CompiledCodeCache($this->cacheDir);
+
+        self::assertNull($next->get($this->sourceFile, 'old'));
+        self::assertTrue($next->has($this->sourceFile), 'known, so the files that depend on it are compiled again, too');
+        $next->put($this->sourceFile, 'test', 'old', '$x = 1;');
+        self::assertNotNull($next->get($this->sourceFile, 'old'));
     }
 
     public function test_invalidate_removes_entry(): void
@@ -162,6 +181,33 @@ final class CompiledCodeCacheTest extends TestCase
         $cache->invalidate($this->sourceFile);
 
         self::assertFileDoesNotExist($compiledPath);
+    }
+
+    public function test_a_failed_source_keeps_an_entry_that_is_not_served(): void
+    {
+        $writer = new CompiledCodeCache($this->cacheDir);
+        $writer->put($this->sourceFile, 'test\\namespace', 'hash', '// code');
+        $writer->save();
+
+        $cache = new CompiledCodeCache($this->cacheDir);
+        self::assertFalse($cache->hasFailed($this->sourceFile, 'hash'));
+        $cache->markFailed($this->sourceFile, 'test\\namespace', 'hash');
+        $cache->save();
+
+        $next = new CompiledCodeCache($this->cacheDir);
+        self::assertTrue($next->has($this->sourceFile));
+        self::assertTrue($next->hasFailed($this->sourceFile, 'hash'));
+        self::assertFalse($next->hasFailed($this->sourceFile, 'other hash'));
+        self::assertNull($next->get($this->sourceFile, 'hash'));
+    }
+
+    public function test_a_source_can_fail_before_it_was_ever_compiled(): void
+    {
+        $cache = new CompiledCodeCache($this->cacheDir);
+        $cache->markFailed($this->sourceFile, 'test\\namespace', 'hash');
+        $cache->save();
+
+        self::assertTrue(new CompiledCodeCache($this->cacheDir)->has($this->sourceFile));
     }
 
     public function test_clear_keeps_a_file_this_process_was_served(): void

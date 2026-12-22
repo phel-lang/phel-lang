@@ -129,16 +129,19 @@ final class FileEvaluator
 
                     return new CompiledFile($src, $cachedPath, $namespace);
                 } catch (ParseError) {
-                    $this->compiledCodeCache->invalidate($src);
+                    $this->compiledCodeCache->markFailed($src, $namespace, $sourceHash);
                 } catch (Throwable $e) {
-                    $this->compiledCodeCache->invalidate($src);
+                    $this->compiledCodeCache->markFailed($src, $namespace, $sourceHash);
                     throw $e;
                 }
-            } elseif ($this->dependencyTracker instanceof DependencyTrackerInterface
-                && $this->compiledCodeCache->has($src)
-            ) {
-                // Stale cache entry — source changed. Cascade invalidation to dependents.
-                $this->dependencyTracker->invalidateDependentsOf($namespace, $this->compiledCodeCache);
+            }
+
+            // What depends on a source that fails was compiled against the part
+            // that ran. That stays right for as long as the same source fails.
+            $hasFailedBefore = $this->compiledCodeCache->hasFailed($src, $sourceHash);
+            if (!$hasFailedBefore && $this->compiledCodeCache->has($src)) {
+                // Stale cache entry: the source changed.
+                $this->dependencyTracker?->invalidateDependentsOf($namespace, $this->compiledCodeCache);
             }
 
             // Fresh compile: register dependencies so future runs can cascade
@@ -157,7 +160,17 @@ final class FileEvaluator
                 ->setIsEnabledSourceMaps(true)
                 ->setOptimizationLevel($this->optimizationLevel);
 
-            $result = $this->compilerFacade->compileForCache($code, $options);
+            try {
+                $result = $this->compilerFacade->compileForCache($code, $options);
+            } catch (Throwable $e) {
+                $this->compiledCodeCache->markFailed($src, $namespace, $sourceHash);
+                throw $e;
+            }
+
+            if ($hasFailedBefore) {
+                $this->dependencyTracker?->invalidateDependentsOf($namespace, $this->compiledCodeCache);
+            }
+
             $this->compiledCodeCache->put($src, $namespace, $sourceHash, $result->getCodeWithSourceMap(), $result->getDeprecations());
 
             if ($this->isPartOfBuild($namespaceInfo)) {
@@ -181,9 +194,8 @@ final class FileEvaluator
 
         // `compileForCache()` evaluates each form as it emits (so later forms
         // still resolve) and produces the same output with a cache and without
-        // (forward-decl guards + inline source map). The "<?php\n" prefix mirrors
-        // CompiledCodeCache::put, so the file a build writes is byte-identical
-        // either way.
+        // (forward-decl guards + inline source map). A build strips the first
+        // line, so the file it writes is byte-identical either way.
         if ($this->compiledSecondaryStore instanceof CompiledSecondaryStore && BuildFacade::isBuildMode()) {
             $result = $this->compilerFacade->compileForCache($code, $options);
             $this->compiledSecondaryStore->put($src, "<?php\n" . $result->getCodeWithSourceMap());

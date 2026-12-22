@@ -63,6 +63,9 @@ final class NamespaceLoader
 
         $this->loadDataReaders($srcDirectories);
         $this->registerLazyBundledNamespaceResolver($srcDirectories);
+        // A prompt, a watcher or an nREPL server often ends with Ctrl+C, and
+        // PHP then writes no cache index any more.
+        $this->buildFacade->flushCompiledCodeCache();
     }
 
     /**

@@ -12,7 +12,7 @@ Namespace extraction, dependency ordering, compilation, caching.
 ## Facade notes
 
 - `unresolvedRequireError(...)`: error for a require with no source file, null when `BundledNamespaceIndex` resolves it. The emitted `ns` form (`NsEmitter`) throws it on its miss path.
-- `flushCompiledCodeCache()`: a parent calls it before spawning workers.
+- `flushCompiledCodeCache()`: a parent calls it before spawning workers, and `phel run`, the REPL, the nREPL server and `phel watch` before user code runs. It saves the dependency graph before the index: an entry without its edges would never be compiled again when a file it depends on changes.
 - `refreshNamespaceScans()`: drops process-local scans and the namespace restoration memo for daemon analysis; disk caches stay.
 - `clearCache()`: clears `<tempDir>` and `<cacheDir>`, empties `<phelDir>/opcache` in place.
 - `enableBuildMode()` / `disableBuildMode()` / `isBuildMode()` are static and write `*build-mode*` straight to `Registry`, avoiding `Phel::__callStatic` on the hot `(load ...)` path.
@@ -59,8 +59,10 @@ Non-facade edge, **Config**: `BuildConfig` and `Domain/Compile/Output/EntryPoint
 ## Compiled-code cache
 
 - `CompiledCodeCache` keys on `CompiledSourceHash::of(source, optimizationLevel, envFingerprint)` under an index stamped with the running Phel version. `SourceFilePath` canonicalizes parent dirs for index keys and emitted source paths but keeps file-symlink identity (source-relative loads can differ). Bump `CacheIndexFile::INDEX_FORMAT_VERSION` when entry shape or keys change.
+- `put()` writes the compiled file at once, the index follows when the process ends, and a signal skips that. So the first line of a compiled file holds the hash of its source, and `get()` treats another hash as a miss; `has()` stays true, which compiles the dependents again. Keep it on the first line: the source map starts on the second. `SecondaryFileHarvester` strips it.
+- A source that throws, cached or not, keeps an entry that is never served (`markFailed()`). `phel test` and the REPL go on after it and compile what requires it against the part that ran, and only a source with an entry reaches its dependents. They are compiled again when another version of it is compiled or when it loads to its end, and not while the same version fails.
 - An entry stores its compile's deprecation notices; `FileEvaluator` replays them on every hit via `CompilerFacadeInterface::replayDeprecations()`, so `--warn-deprecations` matches warm and cold. Never key the cache on the flag. `NamespaceExtractor` reads `ns` forms inside `withoutDeprecations()` and `withoutReferChecks()`: a scan runs before dependencies load, when `phel.core` already holds `*build-mode*`.
-- `put`/`invalidate` mutate the in-memory index only; it flushes once per process at shutdown (`DeferredFlushTrait`), keeping cold-build index I/O O(N). `CacheIndexFile::save()` does atomic write, `flock` and disk merge, so concurrent test workers lose no entries. Compiled `.php` files and `clear()` write eagerly.
+- `put`/`invalidate` mutate the in-memory index only; it flushes at shutdown (`DeferredFlushTrait`) and where `flushCompiledCodeCache()` is called, never per file, keeping cold-build index I/O O(N). `CacheIndexFile::save()` does atomic write, `flock` and disk merge, so concurrent test workers lose no entries. Compiled `.php` files and `clear()` write eagerly.
 - Test gotcha: a test needing cross-instance disk persistence in one process must call `save()`.
 - `put` over a file this process `require`d keeps its old header in `Shared\SourceMap\SupersededSourceMaps`, and `get` stops serving that path, so one path never runs two versions. `FileEvaluator` caches `getCodeWithSourceMap()` so cached errors map to `.phel`.
 - `FileEvaluator` is a singleton so repeated `(load ...)` calls keep the index.

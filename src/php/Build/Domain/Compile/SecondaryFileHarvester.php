@@ -16,6 +16,7 @@ use function dirname;
 use function file_exists;
 use function is_dir;
 use function mkdir;
+use function preg_replace;
 use function sprintf;
 use function strlen;
 
@@ -105,9 +106,8 @@ final readonly class SecondaryFileHarvester
      */
     private function separateSourceMap(string $phpCode): array
     {
-        if (str_starts_with($phpCode, "<?php\n")) {
-            $phpCode = substr($phpCode, strlen("<?php\n"));
-        }
+        // The cache writes the hash of the source behind the opening tag.
+        $phpCode = (string) preg_replace('/\A<\?php[^\n]*\n/', '', $phpCode, 1);
 
         $parts = explode("\n", $phpCode, 3);
         if (count($parts) === 3

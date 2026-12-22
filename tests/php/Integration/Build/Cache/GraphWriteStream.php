@@ -10,6 +10,9 @@ final class GraphWriteStream
 
     public static int $graphWrites = 0;
 
+    /** @var list<string> */
+    public static array $writes = [];
+
     private $stream;
 
     private $directory;
@@ -128,6 +131,9 @@ final class GraphWriteStream
         $renamed = $this->native(static fn(): bool => rename($from, $to));
         if ($renamed && basename($to) === '.gacela-scoped-cache-graph.php') {
             ++self::$graphWrites;
+            self::$writes[] = 'graph';
+        } elseif ($renamed && basename($to) === 'compiled-index.php') {
+            self::$writes[] = 'index';
         }
 
         return $renamed;
