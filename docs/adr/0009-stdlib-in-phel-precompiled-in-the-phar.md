@@ -36,8 +36,9 @@ Two load paths that must not diverge. A stale or mismatched sibling produces
 behaviour differing from a fresh compile and looks like a compiler bug rather than
 a packaging one, which is why the PHAR is smoke-tested in CI, not only built.
 
-A stale local `build/out/phel.phar` makes `composer test` fail for reasons
-unrelated to the working tree. Rebuild with `./build/phar.sh` first.
+A stale local `build/out/phel.phar` says nothing about the working tree.
+`PharExecutionTest` skips then and names a file that changed since. Rebuild with
+`./build/phar.sh` to test the archive.
 
 A stdlib in Phel means compiler changes can break it in ways unit tests miss, hence
 `composer test-core` in the default gate.

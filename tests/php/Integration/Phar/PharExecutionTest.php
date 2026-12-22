@@ -24,6 +24,7 @@ use function str_contains;
 use function str_ends_with;
 use function str_starts_with;
 use function strlen;
+
 use function substr;
 
 use const ARRAY_FILTER_USE_KEY;
@@ -37,8 +38,8 @@ use const ARRAY_FILTER_USE_KEY;
  *   2. Cache write failures caused by the cache dir resolving to a `phar://`
  *      location (which is read-only under `phar.readonly=1`).
  *
- * The test is skipped when the PHAR has not been built. Run `build/phar.sh`
- * first to generate it.
+ * The test is skipped when the PHAR has not been built, or when a file it is
+ * made of changed since. Run `build/phar.sh` first to generate it.
  */
 final class PharExecutionTest extends TestCase
 {
@@ -50,18 +51,25 @@ final class PharExecutionTest extends TestCase
 
     private string $tempProjectDir;
 
-    protected function setUp(): void
+    public static function setUpBeforeClass(): void
     {
         $repoRoot = dirname(__DIR__, 4);
-        $this->pharPath = $repoRoot . self::PHAR_RELATIVE_PATH;
-
-        if (!is_file($this->pharPath)) {
-            self::markTestSkipped(sprintf(
-                'phel.phar not found at %s; run build/phar.sh to generate it',
-                $this->pharPath,
-            ));
+        $archive = $repoRoot . self::PHAR_RELATIVE_PATH;
+        if (!is_file($archive)) {
+            self::markTestSkipped(sprintf('phel.phar not found at %s; run build/phar.sh to generate it', $archive));
         }
 
+        $newer = self::sourceNewerThan($archive, $repoRoot);
+        if ($newer !== null) {
+            $reason = sprintf('%s changed after phel.phar was built; run build/phar.sh to test it', $newer);
+            // CI builds the archive right before these tests, so there it is a fault of the job.
+            filter_var(getenv('CI'), FILTER_VALIDATE_BOOLEAN) ? self::fail($reason) : self::markTestSkipped($reason);
+        }
+    }
+
+    protected function setUp(): void
+    {
+        $this->pharPath = dirname(__DIR__, 4) . self::PHAR_RELATIVE_PATH;
         $this->tempProjectDir = sys_get_temp_dir() . '/phel-phar-test-' . bin2hex(random_bytes(6));
         mkdir($this->tempProjectDir, 0755, true);
         file_put_contents(
@@ -797,6 +805,30 @@ PHP);
         self::assertNotSame('', $workerPath);
         self::assertNotSame('', $cliPath);
         return [$cliPath, $workerPath];
+    }
+
+    /**
+     * An old archive fails on whatever changed since, which says nothing about
+     * the code. The files here are the ones that decide what the archive does:
+     * `build/phar.sh` packs tracked files only, and no agent notes.
+     */
+    private static function sourceNewerThan(string $archive, string $repoRoot): ?string
+    {
+        $built = filemtime($archive);
+        $sources = Subprocess::run(
+            [
+                'git', 'ls-files', '--',
+                'bin', 'resources', 'src', 'build/*.php', 'build/*.sh',
+                'composer.json', 'composer.lock', 'phel-config.php', 'phel.ini',
+                ':(exclude,glob)src/**/AGENTS.md',
+            ],
+            $repoRoot,
+        );
+
+        return array_find(
+            explode("\n", trim($sources->stdout)),
+            static fn(string $file): bool => is_file($repoRoot . '/' . $file) && filemtime($repoRoot . '/' . $file) > $built,
+        );
     }
 
     /**
