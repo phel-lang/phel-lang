@@ -47,7 +47,7 @@ final class ReplReferShadowTest extends AbstractTestCommand
 
     #[RunInSeparateProcess]
     #[PreserveGlobalState(false)]
-    public function test_a_def_at_the_prompt_beats_the_injected_refer_of_the_same_name(): void
+    public function test_a_def_at_the_prompt_beats_the_import_of_the_same_name(): void
     {
         $this->startCapturingCompilerWarnings();
         $io = $this->createReplTestIo();
@@ -76,7 +76,7 @@ final class ReplReferShadowTest extends AbstractTestCommand
 
     #[RunInSeparateProcess]
     #[PreserveGlobalState(false)]
-    public function test_an_injected_refer_the_user_never_defines_still_resolves(): void
+    public function test_an_import_that_the_user_never_defines_still_resolves(): void
     {
         $io = $this->createReplTestIo();
         $io->setInputs(

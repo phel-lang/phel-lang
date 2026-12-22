@@ -78,7 +78,7 @@ final class InNsSymbol implements SpecialFormAnalyzerInterface
         $this->analyzer->setNamespace($ns);
         DefaultLangAliasesRegistrar::register($this->analyzer, $ns);
 
-        ReplReferInjector::injectIfReplMode($this->analyzer, $ns);
+        ReplAliasRegistrar::register($this->analyzer, $ns);
 
         return new InNsNode($ns, $list->getStartLocation());
     }

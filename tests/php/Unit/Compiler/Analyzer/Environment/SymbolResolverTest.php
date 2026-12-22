@@ -338,6 +338,36 @@ final class SymbolResolverTest extends TestCase
         );
     }
 
+    public function test_a_name_of_the_prompt_comes_after_everything_else(): void
+    {
+        Phel::addDefinition('phel.core', '*repl-mode*', true);
+        foreach (['doc', 'source', 'use', 'load-file', 'fix'] as $name) {
+            Phel::addDefinition('phel.repl', $name, 1);
+        }
+
+        Phel::addDefinition('lib', 'source', 1);
+        Phel::addDefinition('mine', 'use', 1);
+        Phel::addDefinition('phel.core', 'load-file', 1);
+        $this->globalEnv->setNs('mine');
+        $this->globalEnv->addRefer('mine', Symbol::create('source'), Symbol::create('lib'));
+
+        foreach (['doc' => 'phel.repl', 'source' => 'lib', 'use' => 'mine', 'load-file' => 'phel.core'] as $name => $namespace) {
+            $node = $this->resolver->resolve(Symbol::create($name), NodeEnvironment::empty());
+
+            self::assertInstanceOf(GlobalVarNode::class, $node, $name);
+            self::assertSame($namespace, $node->getNamespace(), $name);
+        }
+
+        self::assertNotInstanceOf(AbstractNode::class, $this->resolver->resolve(Symbol::create('fix'), NodeEnvironment::empty()));
+    }
+
+    public function test_a_program_has_no_names_of_the_prompt(): void
+    {
+        Phel::addDefinition('phel.repl', 'doc', 1);
+
+        self::assertNotInstanceOf(AbstractNode::class, $this->resolver->resolve(Symbol::create('doc'), NodeEnvironment::empty()));
+    }
+
     public function test_resolve_returns_null_when_symbol_is_unknown(): void
     {
         self::assertNotInstanceOf(

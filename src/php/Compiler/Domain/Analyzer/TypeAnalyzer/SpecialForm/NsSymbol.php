@@ -130,7 +130,7 @@ TXT;
             }
         }
 
-        ReplReferInjector::injectIfReplMode($this->analyzer, $ns);
+        ReplAliasRegistrar::register($this->analyzer, $ns);
 
         return new NsNode($ns, $requireNs, $requireFiles, $list->getStartLocation());
     }

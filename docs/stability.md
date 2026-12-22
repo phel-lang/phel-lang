@@ -102,6 +102,7 @@ These Shared and Lang classes are internal despite their namespace:
 - `Phel\Shared\LoadedSourceLocator`
 - `Phel\Shared\NamespaceFileNames`
 - `Phel\Shared\NamespaceFiles`
+- `Phel\Shared\PromptNames`
 - `Phel\Shared\InvocationError`
 - `Phel\Shared\StandardError`
 - `Phel\Shared\EnvVar`

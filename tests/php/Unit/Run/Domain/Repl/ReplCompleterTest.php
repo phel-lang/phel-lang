@@ -148,6 +148,22 @@ final class ReplCompleterTest extends TestCase
         self::assertEquals([new CompletionResultTransfer('own', 'function')], $results);
     }
 
+    public function test_a_prompt_offers_its_names_in_each_namespace(): void
+    {
+        $globalEnv = new GlobalEnvironment();
+        $globalEnv->setNs('my-app.core');
+        $completer = new ReplCompleter(self::createStub(PhelFnLoaderInterface::class), globalEnvironment: $globalEnv);
+        Phel::addDefinition('phel.repl', 'source', self::createStub(FnInterface::class));
+
+        self::assertSame([], $completer->complete('sour'));
+
+        Phel::addDefinition('phel.core', '*repl-mode*', true);
+        self::assertSame(['source'], $completer->complete('sour'));
+
+        Phel::addDefinition('my_app.core', 'source', 1);
+        self::assertEquals([new CompletionResultTransfer('source', 'var')], $completer->completeWithTypes('sour'));
+    }
+
     public function test_empty_input_returns_nothing_with_types(): void
     {
         self::assertSame([], $this->completer->completeWithTypes(''));

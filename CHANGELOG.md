@@ -65,6 +65,7 @@ Tooling:
 - `phel watch` loads every change of a file, says why a file fails, and finds new files, as does the REPL. A required file that did not change keeps its state. (#4243 #4266)
 - `phel lint` looks into sets, so a local that is used only in `#{lock}` counts as used. (#4274)
 - Editors over nREPL: a form runs in the namespace of its buffer. "Go to definition", documentation and completion work for code that the editor sent and for a name behind an alias, such as `str/join`, and an error names the line in the file. Two sessions no longer move each other with `reload` or `run-tests`. (#4308 #4309)
+- A file means the same at a prompt as in a program: with its own `source`, `doc` or `use`, or its own alias `repl`, it loads there without a warning. `require`, `doc`, `dir` and the others work in each namespace, also over nREPL. (#4310)
 - Completion at any prompt offers the names that the current namespace defines, and the documentation on Tab knows its aliases. (#4308 #4309)
 - Windows: `phel test --parallel` and `phel mutate --parallel` work, and an app built with `phel.phar` starts. `ignore-when-building`, `no-cache-when-building` and the `:exclude` globs of `phel lint` find their files. (#4224 #4235)
 

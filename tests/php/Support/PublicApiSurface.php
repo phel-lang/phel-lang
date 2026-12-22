@@ -50,6 +50,7 @@ use Phel\Shared\Process\CpuCountDetector;
 use Phel\Shared\Process\ExternalProgram;
 use Phel\Shared\Process\WorkerStreams;
 use Phel\Shared\ProjectRootResolver;
+use Phel\Shared\PromptNames;
 use Phel\Shared\SourceMap\SupersededSourceMaps;
 use Phel\Shared\StandardError;
 use Phel\Shared\SymbolicLink;
@@ -247,6 +248,7 @@ final readonly class PublicApiSurface
             LintRuleExplainerInterface::class,
             LoadedSourceLocator::class,
             NamespaceFiles::class,
+            PromptNames::class,
             InvocationError::class,
             NamespaceFileNames::class,
             StandardError::class,

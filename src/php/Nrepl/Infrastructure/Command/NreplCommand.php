@@ -103,6 +103,7 @@ HELP)
         // duplicate-definition guard has to stand down here as it does at the
         // `phel repl` prompt (#2896).
         Phel::addDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::INTERACTIVE_MODE, true);
+        Phel::addDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::REPL_MODE, true);
 
         try {
             $server = $this->getFactory()->createSocketServer(
