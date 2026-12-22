@@ -12,10 +12,12 @@ use Phel\Shared\Facade\BuildFacadeInterface;
 use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\NamespaceInformation;
 
+use function array_diff;
 use function array_unique;
 use function array_values;
 use function dirname;
 use function is_file;
+use function realpath;
 use function str_replace;
 use function str_starts_with;
 
@@ -47,21 +49,31 @@ final readonly class FileRunner
         LoadClasspath::publish([...$primaryDirs, $scriptDir]);
         new DataReadersLoader($this->buildFacade)->load($primaryDirs);
 
-        $primaryInfos = $this->buildFacade->getDependenciesForNamespace(
-            $primaryDirs,
-            $this->primarySeeds($scriptInfo, $filename),
-        );
+        $namespace = $scriptInfo->getNamespace();
+        $seeds = $this->primarySeeds($scriptInfo, $filename);
+        $primaryInfos = $this->buildFacade->getDependenciesForNamespace($primaryDirs, $seeds);
 
         $evaluator = new ProgramEvaluator($this->buildFacade);
         $resolved = $this->indexByNamespace($primaryInfos);
 
-        if (isset($resolved[$scriptInfo->getNamespace()])) {
-            $evaluator->evaluate($primaryInfos, $scriptInfo->getNamespace());
+        if (isset($resolved[$namespace]) && $this->isSameFile($resolved[$namespace]->getFile(), $filename)) {
+            $evaluator->evaluate($primaryInfos, $namespace);
             return;
         }
 
+        if (isset($resolved[$namespace])) {
+            // Another file has the namespace of the script. The named one runs.
+            $primaryInfos = $this->buildFacade->getDependenciesForNamespace($primaryDirs, array_values(array_diff($seeds, [$namespace])));
+            $resolved = $this->indexByNamespace($primaryInfos);
+        }
+
         $fallbackInfos = $this->resolveAdHocFallback($scriptInfo, $scriptDir, $resolved);
-        $evaluator->evaluate([...$primaryInfos, ...$fallbackInfos, $scriptInfo], $scriptInfo->getNamespace());
+        $evaluator->evaluate([...$primaryInfos, ...$fallbackInfos, $scriptInfo], $namespace);
+    }
+
+    private function isSameFile(string $file, string $other): bool
+    {
+        return (realpath($file) ?: $file) === (realpath($other) ?: $other);
     }
 
     /**
