@@ -174,14 +174,38 @@ final class WatchRepeatEvaluationTest extends TestCase implements ReloadEventPub
     public function test_a_require_that_cannot_be_found_does_not_stop_the_other_changed_files(): void
     {
         $paths = [];
-        foreach (['bad' => '(ns bad (:require not.there))', 'good' => '(ns good)'] as $file => $source) {
+        foreach (['bad' => '(ns bad (:require not.there))', 'consumer' => '(ns consumer (:require good))', 'good' => "(ns good) (def value 1) {$this->append('loads', 'g')}"] as $file => $source) {
             $paths[$file] = $this->directory . '/' . $file . '.phel';
             file_put_contents($paths[$file], $source);
         }
 
-        self::assertSame(['good'], $this->watch->handleChanges([new WatchEvent($paths['bad']), new WatchEvent($paths['good'])], [$this->directory]));
+        self::assertSame(['good', 'consumer'], $this->watch->handleChanges(array_map(static fn(string $path): WatchEvent => new WatchEvent($path), array_values($paths)), [$this->directory]));
+        self::assertSame('g', $this->read('loads'));
         self::assertCount(1, $this->failures);
         self::assertStringContainsString('not.there', $this->failures[0]);
+    }
+
+    public function test_a_circular_require_is_reported_once(): void
+    {
+        $events = [];
+        foreach (['one' => 'two', 'two' => 'one'] as $file => $required) {
+            $path = $this->directory . '/' . $file . '.phel';
+            file_put_contents($path, "(ns {$file} (:require {$required}))");
+            $events[] = new WatchEvent($path);
+        }
+
+        self::assertSame([], $this->watch->handleChanges($events, [$this->directory]));
+        self::assertCount(1, $this->failures);
+    }
+
+    public function test_a_file_waits_for_the_one_it_requires_and_not_for_the_broken_one_behind(): void
+    {
+        file_put_contents($this->directory . '/dep.phel', '(ns dep) (def value (not-defined))');
+        file_put_contents($this->directory . '/mid.phel', '(ns mid (:require dep)) (def value dep/value)');
+        $this->save('watched', "(ns watched (:require mid)) {$this->write('result', 'mid/value')}");
+
+        self::assertSame(['mid', 'watched'], $this->save('mid', '(ns mid) (def value 7)'));
+        self::assertSame('7', $this->read('result'));
     }
 
     public function test_a_file_loads_with_the_last_good_version_of_what_it_requires(): void
