@@ -88,17 +88,36 @@ final class PharBuilder
         '/vendor/gacela-project/container/bin' => true,
         '/vendor/gacela-project/container/src/Container/Console' => true,
         '/vendor/gacela-project/gacela/bin' => true,
+        // For a Symfony or Laravel application, and the templates of `make:*`.
+        '/vendor/gacela-project/gacela/bridges' => true,
+        '/vendor/gacela-project/gacela/stubs' => true,
         '/vendor/gacela-project/gacela/src/Console/Infrastructure/Template' => true,
+        '/vendor/gacela-project/gacela/src/Console/Application/DebugPlugins' => true,
+        '/vendor/gacela-project/gacela/src/Console/Application/Doctor/Check' => true,
+        '/vendor/gacela-project/gacela/src/Console/Application/DtoGenerate' => true,
+        '/vendor/gacela-project/gacela/src/Console/Application/IdeMeta' => true,
         // Only the module-graph tooling and the two analyser hosts read the
         // shared analysers, and none of the gacela commands `phel` registers
         // (`FrameworkCommands`, `CacheClearCommand`) is one of them.
         '/vendor/gacela-project/gacela/src/StaticAnalysis' => true,
         '/vendor/gacela-project/gacela/src/Console/Domain/DtoGenerate' => true,
+        '/vendor/gacela-project/gacela/src/Console/Domain/IdeMeta' => true,
+        '/vendor/gacela-project/gacela/src/Console/Domain/PublicApi' => true,
         '/vendor/gacela-project/gacela/src/Console/Domain/ServiceMapMigration' => true,
         '/vendor/gacela-project/gacela/src/Console/Testing' => true,
         '/vendor/gacela-project/gacela/src/Framework/Testing' => true,
         '/vendor/gacela-project/gacela/src/PHPStan' => true,
         '/vendor/gacela-project/gacela/src/Psalm' => true,
+        // These need the Symfony framework, which is not in the archive.
+        '/vendor/symfony/console/DataCollector' => true,
+        '/vendor/symfony/console/Debug' => true,
+        '/vendor/symfony/console/DependencyInjection' => true,
+        '/vendor/symfony/console/Messenger' => true,
+        '/vendor/symfony/console/Resources/config' => true,
+        '/vendor/symfony/routing/CacheWarmer' => true,
+        '/vendor/symfony/routing/Controller' => true,
+        '/vendor/symfony/routing/DependencyInjection' => true,
+        '/vendor/symfony/routing/Resources/config' => true,
     ];
 
     private array $excludeDependencyFiles = [
@@ -108,10 +127,12 @@ final class PharBuilder
         // Gacela commands `phel` does not register (see `FrameworkCommands`):
         // scaffolding, doctor, graph, events, migration and generation tools
         // for a project's own gacela.php, none of which a PHAR user reaches.
+        '/vendor/gacela-project/gacela/src/Console/Infrastructure/Command/AgentsInstallCommand.php' => true,
         '/vendor/gacela-project/gacela/src/Console/Infrastructure/Command/DebugConfigCommand.php' => true,
         '/vendor/gacela-project/gacela/src/Console/Infrastructure/Command/DebugEventsCommand.php' => true,
         '/vendor/gacela-project/gacela/src/Console/Infrastructure/Command/DebugGraphCommand.php' => true,
         '/vendor/gacela-project/gacela/src/Console/Infrastructure/Command/DebugModuleCommand.php' => true,
+        '/vendor/gacela-project/gacela/src/Console/Infrastructure/Command/DebugPluginsCommand.php' => true,
         '/vendor/gacela-project/gacela/src/Console/Infrastructure/Command/DebugProvidesCommand.php' => true,
         '/vendor/gacela-project/gacela/src/Console/Infrastructure/Command/DoctorCommand.php' => true,
         '/vendor/gacela-project/gacela/src/Console/Infrastructure/Command/DtoGenerateCommand.php' => true,
@@ -120,7 +141,10 @@ final class PharBuilder
         '/vendor/gacela-project/gacela/src/Console/Infrastructure/Command/MakeFileCommand.php' => true,
         '/vendor/gacela-project/gacela/src/Console/Infrastructure/Command/MakeModuleCommand.php' => true,
         '/vendor/gacela-project/gacela/src/Console/Infrastructure/Command/MigrateServiceMapCommand.php' => true,
+        '/vendor/gacela-project/gacela/src/Console/Infrastructure/Command/ProfileReportCommand.php' => true,
         '/vendor/gacela-project/gacela/src/Console/Infrastructure/Command/StubsPublishCommand.php' => true,
+        '/vendor/symfony/console/ConsoleBundle.php' => true,
+        '/vendor/symfony/routing/RouterBundle.php' => true,
     ];
 
     private array $excludeFiles = [
@@ -218,6 +242,14 @@ final class PharBuilder
             $fullPath = $this->root . '/' . $file;
             if (!file_exists($fullPath)) {
                 throw new RuntimeException("Required file not found: {$file}");
+            }
+        }
+
+        // A path that moved in an update would ship again, and nobody would notice.
+        foreach ([...array_keys($this->excludeDependencyDirs), ...array_keys($this->excludeDependencyFiles)] as $path) {
+            $package = implode('/', \array_slice(explode('/', $path), 0, 4));
+            if (is_dir($this->root . $package) && !file_exists($this->root . $path)) {
+                throw new RuntimeException("The build leaves out {$path}, which does not exist. Did it move in an update?");
             }
         }
     }
