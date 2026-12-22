@@ -140,8 +140,8 @@ playground primitive, and why that needs isolation: [playground.md](playground.m
 - `phel build -O <level>`, for that build only. It beats the environment too.
 
 At level 2 a call can hold the body of a small function instead of calling it.
-When a program replaces a function while it runs, for example with `with-redefs`
-or `alter-var-root`, mark that function `^:redef`, so its calls see the change.
+When a program replaces a function with `with-redefs` or `alter-var-root` while
+it runs, mark that function `^:redef`, so its calls see the change.
 
 `phel mutate` always runs at 0: it sets `PHEL_OPTIMIZATION_LEVEL=0` for itself
 and its workers, because from level 1 up a caller inlines the body of the fn it
