@@ -4,63 +4,64 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm;
 
-use InvalidArgumentException;
 use Phel\Compiler\Domain\Analyzer\AnalyzerInterface;
 use Phel\Compiler\Domain\Analyzer\Ast\LoadNode;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
-use Phel\Compiler\Domain\Analyzer\Resolver\LoadPathResolver;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Shared\Exceptions\ErrorCode;
 
 use function get_debug_type;
 use function is_string;
+use function sprintf;
+use function str_ends_with;
+use function str_starts_with;
 
 /**
  * (load path).
  *
- * Loads a Phel source file into the caller namespace at runtime.
- * Path resolution follows the spirit of Clojure's `clojure.core/load`:
- * a path beginning with a slash is classpath-absolute (searched
- * against the `phel.core/*load-classpath*` roots); otherwise it is resolved relative to
- * the caller file's compile-time location, so mutations to runtime
- * `*file*` cannot break resolution.
+ * Runs a Phel source file in the namespace of the caller. A path that starts
+ * with `/` begins at a source directory, any other one at the directory of the
+ * file with the `ns` form (see {@see \Phel\Shared\LoadedSourceLocator}).
  *
  * @internal
  */
 final readonly class LoadSymbol implements SpecialFormAnalyzerInterface
 {
+    private const string EXTENSION = '.phel';
+
     public function __construct(
         private AnalyzerInterface $analyzer,
-        private LoadPathResolver $pathResolver = new LoadPathResolver(),
     ) {}
 
     public function analyze(PersistentListInterface $list, NodeEnvironmentInterface $env): LoadNode
     {
-        $pathArg = $this->extractPathArg($list);
-        $callerNamespace = $this->analyzer->getNamespace();
-
-        try {
-            $resolution = $this->pathResolver->resolve($callerNamespace, $pathArg);
-        } catch (InvalidArgumentException $invalidArgumentException) {
-            throw AnalyzerException::withLocation(
-                $invalidArgumentException->getMessage(),
-                $list,
-                $invalidArgumentException,
-            );
+        $path = $this->extractPath($list);
+        $error = $this->findError($path);
+        if ($error !== null) {
+            throw AnalyzerException::withLocation($error, $list);
         }
 
-        return new LoadNode(
-            $resolution,
-            $callerNamespace,
-            $list->getStartLocation(),
-        );
+        return new LoadNode($env, $path, $this->analyzer->getNamespace(), $list->getStartLocation());
+    }
+
+    private function findError(string $path): ?string
+    {
+        return match (true) {
+            $path === '' => "'load path must not be empty",
+            str_ends_with($path, self::EXTENSION) => sprintf("'load path must not include the '%s' extension, got: %s", self::EXTENSION, $path),
+            str_starts_with($path, './'), str_starts_with($path, '../') => sprintf(
+                "'load path must not start with './' or '../'; use a relative or classpath-absolute path, got: %s",
+                $path,
+            ),
+            default => null,
+        };
     }
 
     /**
      * @param PersistentListInterface<mixed> $list
      */
-    private function extractPathArg(PersistentListInterface $list): string
+    private function extractPath(PersistentListInterface $list): string
     {
         $listCount = $list->count();
 
@@ -72,12 +73,12 @@ final readonly class LoadSymbol implements SpecialFormAnalyzerInterface
             throw AnalyzerException::withLocation("'load requires exactly 1 argument, got " . ($listCount - 1), $list, errorCode: ErrorCode::ARITY_ERROR);
         }
 
-        $pathArg = $list->get(1);
+        $path = $list->get(1);
 
-        if (!is_string($pathArg)) {
-            throw AnalyzerException::withLocation("First argument of 'load must be a string, got: " . get_debug_type($pathArg), $list, errorCode: ErrorCode::TYPE_ERROR);
+        if (!is_string($path)) {
+            throw AnalyzerException::withLocation("First argument of 'load must be a string, got: " . get_debug_type($path), $list, errorCode: ErrorCode::TYPE_ERROR);
         }
 
-        return $pathArg;
+        return $path;
     }
 }

@@ -10,6 +10,7 @@ use Phel\Shared\LoadedSourceLocator;
 use Throwable;
 
 use function array_key_exists;
+use function dirname;
 
 /**
  * @internal
@@ -31,13 +32,13 @@ final class LintCacheLoadedSources
     {
         $hashes = [];
 
-        return $this->collect($file, $namespace, $hashes) ? $hashes : null;
+        return $this->collect($file, dirname($file), $namespace, $hashes) ? $hashes : null;
     }
 
     /**
      * @param array<string, string> $hashes
      */
-    private function collect(string $file, string $namespace, array &$hashes): bool
+    private function collect(string $file, string $directory, string $namespace, array &$hashes): bool
     {
         $file = realpath($file) ?: $file;
         if (isset($hashes[$file])) {
@@ -54,9 +55,9 @@ final class LintCacheLoadedSources
             return true;
         }
 
-        $key = $file . '|' . $namespace . '|' . $hashes[$file];
+        $key = $file . '|' . $directory . '|' . $namespace . '|' . $hashes[$file];
         if (!array_key_exists($key, $this->loads)) {
-            $this->loads[$key] = $this->findLoads($source, $file, $namespace);
+            $this->loads[$key] = $this->findLoads($source, $file, $directory, $namespace);
         }
 
         $paths = $this->loads[$key];
@@ -64,15 +65,15 @@ final class LintCacheLoadedSources
             return false;
         }
 
-        return array_all($paths, function (string $path) use ($namespace, &$hashes): bool {
-            return $this->collect($path, $namespace, $hashes);
+        return array_all($paths, function (string $path) use ($directory, $namespace, &$hashes): bool {
+            return $this->collect($path, $directory, $namespace, $hashes);
         });
     }
 
     /**
      * @return list<string>|null
      */
-    private function findLoads(string $source, string $file, string $namespace): ?array
+    private function findLoads(string $source, string $file, string $directory, string $namespace): ?array
     {
         $paths = [];
 
@@ -84,7 +85,7 @@ final class LintCacheLoadedSources
                 }
 
                 foreach (LoadForms::pathsIn($form) as $pathArg) {
-                    $path = $pathArg === null ? null : $this->locator->locate($namespace, $pathArg, $file);
+                    $path = $pathArg === null ? null : $this->locator->locate($namespace, $pathArg, $directory, $file);
                     if ($path === null) {
                         return null;
                     }

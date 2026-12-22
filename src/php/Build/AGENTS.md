@@ -50,10 +50,11 @@ Non-facade edge, **Config**: `BuildConfig` and `Domain/Compile/Output/EntryPoint
 
 ## Portable build sources
 
-- `ProjectCompiler` plans every primary and secondary source copy (`ArtifactSourcePaths`), and `ArtifactWriter` rewrites the paths in each file it writes. Match source-path slots, not arbitrary strings.
+- `ProjectCompiler` plans where the copy of each source goes (`ArtifactSourcePaths`), and `ArtifactWriter` rewrites the paths in each file it writes. Match source-path slots, not arbitrary strings.
 - Outside a build, `ArtifactSourcePath::resolve()` names the shipped `.phel` copy beside the compiled PHP. While compiling, a scoped map restores original paths when a warm artifact supplies `*file*`, definition metadata or magic constants; restore the previous map in `finally`.
 - `SourcePathNode` keeps bare `__FILE__` / `__DIR__` out of literal folding. Compiler FILE/CACHE output carries `SourcePathMarker` comments for the artifact pass; statement evaluation still gets the original value.
-- Harvested secondaries (`SecondaryFileHarvester`) use `BuiltFilePreamble` and sibling `.php.map` / `.phel` files, like primaries. They come from `CompiledSecondaryStore`, where `FileEvaluator` puts each one it runs in a build, never from the cache, which can be off. `ArtifactSourceMap` rebases generated map columns after token replacements without changing source coordinates or line counts.
+- What a namespace loads is not known from a scan: `PhelSourceLoader` notes it in `Shared\NamespaceFiles` while the build runs it. `SecondaryFileHarvester` writes each file where the built namespace looks for it (`CompiledTargetPathResolver::resolveLoaded()`), by the path in the `(load ...)`, not by the name of the source. One that stopped with an error stops the build, also when the program catches it.
+- Those files use `BuiltFilePreamble` and sibling `.php.map` / `.phel` files, like primaries. They come from `CompiledSecondaryStore`, where `FileEvaluator` puts each one it runs in a build, never from the cache, which can be off. `ArtifactSourceMap` rebases generated map columns after token replacements without changing source coordinates or line counts.
 - Rationale: `docs/adr/0023-build-source-paths-follow-the-artifact.md`.
 
 ## Compiled-code cache
@@ -115,7 +116,7 @@ Non-facade edge, **Config**: `BuildConfig` and `Domain/Compile/Output/EntryPoint
 - Before the cache, `FileEvaluator::evalFile` `require_once`s a `BuiltFilePreamble`-marked `<name>.php` next to the source. Use `require_once`, not `require`: a second load must not re-null forward-declared defs.
 - Reuse it only when its version stamp matches; otherwise compile. A built file has no `declare(strict_types=1)`: cached code has none, and PHP calls would treat types in another way in a built app and in the PHAR than in `phel run`.
 - The PHAR ships `phel.core`, `phel.test` and what the REPL starts with this way (`BUNDLED_STDLIB_PATHS` in `build/build-phar.php`). Bundle a namespace only with its full transitive `(:require ...)` closure: FILE-mode output `require_once`s dependency siblings, by their PHP name. A name with a hyphen is there twice, `http_client.php` for them and a stub `http-client.php` next to the source for the evaluator.
-- Disabled, with the emitted `(load ...)` `.php` preference, under `*build-mode*`, so `phel build` recompiles and harvests the stdlib. `PhelSourceLoader::load` keeps an outer build mode across every `(load ...)`.
+- Disabled, with the `.php` preference of `(load ...)`, under `*build-mode*`, so `phel build` recompiles and harvests the stdlib. `PhelSourceLoader::load` keeps an outer build mode across every `(load ...)`.
 
 ## `--timing` and `--report`
 

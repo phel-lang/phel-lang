@@ -100,6 +100,7 @@ These Shared and Lang classes are internal despite their namespace:
 - `Phel\Shared\SourceMap\SupersededSourceMaps`
 - `Phel\Shared\Lint\LintRuleExplainerInterface`
 - `Phel\Shared\LoadedSourceLocator`
+- `Phel\Shared\NamespaceFiles`
 - `Phel\Shared\InvocationError`
 - `Phel\Shared\StandardError`
 - `Phel\Shared\EnvVar`

@@ -23,7 +23,7 @@ use function str_replace;
  * Switches to an existing namespace without creating it. Two uses: at the
  * REPL, navigating into a namespace to inspect or test private functions;
  * and as the first form of a file pulled in with (load ...), which must
- * join its caller's namespace this way - LoadEmitter enforces it at runtime.
+ * join its caller's namespace this way. That is checked when it is loaded.
  *
  * Do not use it to switch namespace part-way through a file: the build
  * system assumes one namespace per file, and only the first declaration

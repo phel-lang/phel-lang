@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Domain\Analyzer\Ast;
 
-use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
-use Phel\Compiler\Domain\Analyzer\Resolver\LoadPathResolution;
+use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Lang\SourceLocation;
 
 /**
@@ -14,16 +13,20 @@ use Phel\Lang\SourceLocation;
 final class LoadNode extends AbstractNode
 {
     public function __construct(
-        private readonly LoadPathResolution $resolution,
+        NodeEnvironmentInterface $env,
+        private readonly string $path,
         private readonly string $callerNamespace,
         ?SourceLocation $sourceLocation = null,
     ) {
-        parent::__construct(NodeEnvironment::empty(), $sourceLocation);
+        parent::__construct($env, $sourceLocation);
     }
 
-    public function getResolution(): LoadPathResolution
+    /**
+     * As it is written: a leading `/` starts at a source directory.
+     */
+    public function getPath(): string
     {
-        return $this->resolution;
+        return $this->path;
     }
 
     public function getCallerNamespace(): string
