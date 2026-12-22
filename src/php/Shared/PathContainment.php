@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Shared;
 
 use function rtrim;
+use function str_contains;
 use function str_replace;
 use function str_starts_with;
 use function strlen;
@@ -12,10 +13,11 @@ use function strtolower;
 use function substr;
 
 /**
- * Whether a file lies under a directory, compared as strings: callers resolve
- * real paths first when they need to. On Windows a backslash is a separator,
- * letters compare case-insensitively (ASCII only) and the `\\?\` long-path
- * prefix is dropped. On other systems a backslash is part of a file name.
+ * Whether a file lies under a directory or its path contains a part, compared
+ * as strings: callers resolve real paths first when they need to. On Windows a
+ * backslash is a separator, letters compare case-insensitively (ASCII only)
+ * and the `\\?\` long-path prefix is dropped. On other systems a backslash is
+ * part of a file name.
  *
  * @internal
  */
@@ -55,6 +57,15 @@ final readonly class PathContainment
         }
 
         return substr($path, strlen($root) + 1);
+    }
+
+    /**
+     * Whether `$part` occurs in `$path`, such as `src/scratch.phel` from a
+     * config file, which is written with `/` on every system.
+     */
+    public function contains(string $path, string $part): bool
+    {
+        return str_contains($this->comparable($path), $this->comparable($part));
     }
 
     /**

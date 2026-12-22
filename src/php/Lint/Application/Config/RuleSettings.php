@@ -12,6 +12,7 @@ use function in_array;
 use function json_encode;
 use function ksort;
 use function md5;
+use function str_replace;
 
 use const JSON_THROW_ON_ERROR;
 
@@ -41,6 +42,7 @@ final readonly class RuleSettings
     public function __construct(
         public array $severities,
         public array $excludeGlobs = [],
+        private bool $windows = PHP_OS_FAMILY === 'Windows',
     ) {}
 
     /**
@@ -101,7 +103,7 @@ final readonly class RuleSettings
             $mergedGlobs[$code] = $existing;
         }
 
-        return new self($merged, $mergedGlobs);
+        return new self($merged, $mergedGlobs, $this->windows);
     }
 
     public function severityFor(string $ruleCode): string
@@ -144,10 +146,18 @@ final readonly class RuleSettings
         // both so a user doesn't have to know which representation we compare.
         // `FNM_NOESCAPE` keeps `\\` literal so Phel namespaces like
         // `phel\\core` match without the caller needing to escape them.
-        if (fnmatch($pattern, $filePath, FNM_NOESCAPE)) {
+        if (fnmatch($this->withSlashes($pattern), $this->withSlashes($filePath), FNM_NOESCAPE)) {
             return true;
         }
 
         return $namespace !== '' && fnmatch($pattern, $namespace, FNM_NOESCAPE);
+    }
+
+    /**
+     * On Windows both separators match, as they do for `phel format`.
+     */
+    private function withSlashes(string $path): string
+    {
+        return $this->windows ? str_replace('\\', '/', $path) : $path;
     }
 }
