@@ -590,8 +590,8 @@ final readonly class PhelConfig implements JsonSerializable
 
     /**
      * Cache the compiled PHP output per source file (keyed by content hash) in
-     * `<cacheDir>/compiled/`, so unchanged files are not recompiled. Invalidated
-     * when the source or optimization level changes. Default: `true`.
+     * `<cacheDir>/compiled/`, and in `<cacheDir>/O2/compiled/` at optimization
+     * level 2, so unchanged files are not recompiled. Default: `true`.
      */
     public function withEnableCompiledCodeCache(bool $flag = true): self
     {

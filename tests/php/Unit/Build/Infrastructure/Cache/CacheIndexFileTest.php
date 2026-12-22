@@ -113,7 +113,7 @@ final class CacheIndexFileTest extends TestCase
         namespace {
             require $argv[1];
             $index = new \Phel\Build\Infrastructure\Cache\CacheIndexFile(new \Phel\Build\Infrastructure\Cache\CacheDirectory($argv[2]), 'test');
-            $entry = ['namespace' => 'one', 'source_hash' => 'hash', 'compiled_path' => '/compiled/one.php', 'last_accessed' => 1, 'deprecations' => []];
+            $entry = ['namespace' => 'one', 'source_hash' => 'hash', 'compiled_path' => '/compiled/one.php', 'deprecations' => []];
             $GLOBALS['operations'] = ['tempnam' => 0, 'write' => 0, 'unlink' => 0];
             $index->save(['/a.phel' => $entry], []);
             $GLOBALS['operations'] = ['tempnam' => 0, 'write' => 0, 'unlink' => 0];
@@ -154,7 +154,7 @@ final class CacheIndexFileTest extends TestCase
         namespace {
             require $argv[1];
             $index = new \Phel\Build\Infrastructure\Cache\CacheIndexFile(new \Phel\Build\Infrastructure\Cache\CacheDirectory($argv[2]), 'test');
-            $entry = ['namespace' => 'one', 'source_hash' => 'hash', 'compiled_path' => '/compiled/one.php', 'last_accessed' => 1, 'deprecations' => []];
+            $entry = ['namespace' => 'one', 'source_hash' => 'hash', 'compiled_path' => '/compiled/one.php', 'deprecations' => []];
             $index->save(['/a.phel' => $entry], []);
             $GLOBALS['replacement'] = '<?php return ' . var_export(['version' => $index->version(), 'entries' => ['/replacement.phel' => $entry]], true) . ';';
             echo json_encode(array_keys($index->save(['/b.phel' => $entry], [])));
@@ -182,7 +182,7 @@ final class CacheIndexFileTest extends TestCase
         $process = Subprocess::run([PHP_BINARY, '-d', 'opcache.enable_cli=1', '-d', 'opcache.validate_timestamps=0', '-d', 'opcache.file_update_protection=0', '-r', <<<'PHP'
         require $argv[1];
         $index = new \Phel\Build\Infrastructure\Cache\CacheIndexFile(new \Phel\Build\Infrastructure\Cache\CacheDirectory($argv[2]), 'test');
-        $entry = ['namespace' => 'one', 'source_hash' => 'hash', 'compiled_path' => '/compiled/one.php', 'last_accessed' => 1, 'deprecations' => []];
+        $entry = ['namespace' => 'one', 'source_hash' => 'hash', 'compiled_path' => '/compiled/one.php', 'deprecations' => []];
         $index->save(['/a.phel' => $entry], []);
         $file = $argv[2] . '/compiled-index.php';
         opcache_compile_file($file);
@@ -215,7 +215,7 @@ final class CacheIndexFileTest extends TestCase
     }
 
     /**
-     * @return array{namespace: string, source_hash: string, compiled_path: string, last_accessed: int, deprecations: list<array{message: string, announced: bool}>}
+     * @return array{namespace: string, source_hash: string, compiled_path: string, deprecations: list<array{message: string, announced: bool}>}
      */
     private function entry(string $namespace): array
     {
@@ -223,7 +223,6 @@ final class CacheIndexFileTest extends TestCase
             'namespace' => $namespace,
             'source_hash' => 'hash-' . $namespace,
             'compiled_path' => '/compiled/' . $namespace . '.php',
-            'last_accessed' => 1,
             'deprecations' => [],
         ];
     }

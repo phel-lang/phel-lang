@@ -24,19 +24,19 @@ use function is_string;
  *
  * @phpstan-import-type DeprecationRecord from CompilerFacadeInterface
  *
- * @phpstan-type CacheEntry array{namespace: string, source_hash: string, compiled_path: string, last_accessed: int, deprecations: list<DeprecationRecord>}
+ * @phpstan-type CacheEntry array{namespace: string, source_hash: string, compiled_path: string, deprecations: list<DeprecationRecord>}
  *
  * @internal
  */
 final readonly class CacheIndexFile
 {
-    // Bump when the entry structure changes (namespace/source_hash/compiled_path/last_accessed keys)
+    // Bump when the entry structure changes (namespace/source_hash/compiled_path keys)
     // OR when the emitted PHP format changes within a release: the per-source `source_hash` only
     // tracks the .phel source, so a compiler change that alters output for unchanged source (e.g. the
     // #2729 cross-fn `:tag` inference) leaves stale compiled files that a same-version cache would
     // keep serving. Bumping here rejects the whole index once, forcing a cold recompile.
     // Decoupled from the Phel version for cache stability across minor releases.
-    private const string INDEX_FORMAT_VERSION = '1.15';
+    private const string INDEX_FORMAT_VERSION = '1.16';
 
     public function __construct(
         private CacheDirectory $directory,
@@ -153,7 +153,7 @@ final readonly class CacheIndexFile
 
     /**
      * Validates the raw decoded index payload and copies through only
-     * well-formed entries, defaulting `last_accessed` when absent.
+     * well-formed entries.
      *
      * @return array<string, CacheEntry>
      */
@@ -181,7 +181,6 @@ final readonly class CacheIndexFile
                     'namespace' => $entryData['namespace'],
                     'source_hash' => $entryData['source_hash'],
                     'compiled_path' => $entryData['compiled_path'],
-                    'last_accessed' => $entryData['last_accessed'] ?? time(),
                     'deprecations' => $this->deprecationRecords($entryData['deprecations'] ?? null),
                 ];
             }

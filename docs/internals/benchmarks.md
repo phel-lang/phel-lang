@@ -87,8 +87,8 @@ says so.
 
 ## OPcache for CLI runs
 
-Phel caches compiled PHP under `.phel/cache/compiled/`, so a warm `phel run` just
-`require`s it. The remaining gap versus native PHP is PHP re-parsing those files
+Phel caches compiled PHP under `.phel/cache/compiled/`, or `.phel/cache/O2/compiled/`
+at optimization level 2, so a warm `phel run` just `require`s it. The remaining gap versus native PHP is PHP re-parsing those files
 every process, because **OPcache is off on the CLI by default**
 (`opcache.enable_cli=0`):
 

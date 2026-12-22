@@ -189,8 +189,8 @@ opcache.preload_user=www-data   ; required when FPM starts as root
 | opcache + `opcache.preload=warmup.php` | 19ms | 16ms |
 
 Preload runs the load, not just the compile, because that links the Phel
-runtime classes the compiled files extend. Preloading the files under
-`.phel/cache/compiled/` with `opcache_compile_file()` instead prints a "Can't
+runtime classes the compiled files extend. Preloading the files in
+`compiled/` under `.phel/cache/` with `opcache_compile_file()` instead prints a "Can't
 preload unlinked class" warning for every compiled fn and still left the first
 request at 57ms. Preloaded code stays until PHP restarts, so restart FPM on
 every deploy. The per-request floor (about 16ms here) is the namespace

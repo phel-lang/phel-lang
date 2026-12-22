@@ -12,7 +12,6 @@ use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\SourceMap\SupersededSourceMaps;
 
 use function array_flip;
-use function count;
 use function file_get_contents;
 use function function_exists;
 
@@ -26,8 +25,10 @@ use const TOKEN_PARSE;
  * validation. Multiple files that share a namespace via `(in-ns ...)`
  * each get their own cache entry, so they do not clobber one another.
  *
- * This class owns the cache policy: the live entry index, LRU eviction, and
- * the put-time PHP-validity gate. It delegates the on-disk concerns to
+ * This class owns the cache policy: the live entry index and the put-time
+ * PHP-validity gate. An entry stays until `phel cache:clear`, also when its
+ * source is gone: without it, the next version of that source would not reach
+ * the files that depend on it. It delegates the on-disk concerns to
  * collaborators: {@see CacheIndexFile} serialises the entry index,
  * {@see NamespaceEnvironmentStore} stores per-namespace env data,
  * {@see CachePathResolver} computes paths, {@see AtomicFileWriter} writes
@@ -59,14 +60,6 @@ final class CompiledCodeCache implements CompiledCodeCacheInterface
     private array $tombstones = [];
 
     /**
-     * Source paths put or read in this process. LRU eviction triggered by a
-     * later `put` must never delete a file this run has just compiled or run.
-     *
-     * @var array<string, true>
-     */
-    private array $touchedThisProcess = [];
-
-    /**
      * Source paths whose compiled file this process was handed to `require`.
      * Their fns stay defined after an invalidation, and an error report maps
      * each frame through the file's inline source map, so `invalidate` and
@@ -94,7 +87,6 @@ final class CompiledCodeCache implements CompiledCodeCacheInterface
     public function __construct(
         string $cacheDir,
         string $phelVersion = '',
-        private readonly int $maxEntries = 500,
         ?CachePathResolver $pathResolver = null,
         ?AtomicFileWriter $fileWriter = null,
         ?CacheDirectory $directory = null,
@@ -142,8 +134,6 @@ final class CompiledCodeCache implements CompiledCodeCacheInterface
             return null;
         }
 
-        $this->entries[$sourcePath]['last_accessed'] = time();
-        $this->touchedThisProcess[$sourcePath] = true;
         $this->servedThisProcess[$sourcePath] = $compiledPath;
 
         return $compiledPath;
@@ -191,13 +181,10 @@ final class CompiledCodeCache implements CompiledCodeCacheInterface
             'namespace' => $namespace,
             'source_hash' => $sourceHash,
             'compiled_path' => $compiledPath,
-            'last_accessed' => time(),
             'deprecations' => $deprecations,
         ];
-        $this->touchedThisProcess[$sourcePath] = true;
         unset($this->tombstones[$sourcePath]);
 
-        $this->evictLRU();
         $this->markFlushPending();
 
         if (function_exists('opcache_compile_file')) {
@@ -266,7 +253,7 @@ final class CompiledCodeCache implements CompiledCodeCacheInterface
             FileCache::delete($this->getCompiledPath($sourcePath, $entry['namespace']));
         }
 
-        unset($this->entries[$sourcePath], $this->touchedThisProcess[$sourcePath]);
+        unset($this->entries[$sourcePath]);
         $this->tombstones[$sourcePath] = true;
         $this->markFlushPending();
     }
@@ -280,10 +267,8 @@ final class CompiledCodeCache implements CompiledCodeCacheInterface
             'namespace' => $namespace,
             'source_hash' => self::FAILED . $sourceHash,
             'compiled_path' => $this->getCompiledPath($sourcePath, $namespace),
-            'last_accessed' => time(),
             'deprecations' => [],
         ];
-        $this->touchedThisProcess[$sourcePath] = true;
         unset($this->tombstones[$sourcePath]);
         $this->markFlushPending();
     }
@@ -319,7 +304,6 @@ final class CompiledCodeCache implements CompiledCodeCacheInterface
 
         $this->entries = [];
         $this->tombstones = [];
-        $this->touchedThisProcess = [];
         $this->servedThisProcess = [];
         $this->saveEntries();
         $this->clearFlushPending();
@@ -389,50 +373,6 @@ final class CompiledCodeCache implements CompiledCodeCacheInterface
             return true;
         } catch (ParseError) {
             return false;
-        }
-    }
-
-    /**
-     * Evicts least-recently-used entries when the entry count exceeds
-     * `$maxEntries`. Removes ~10% of the oldest entries.
-     *
-     * Entries touched in this process are never evicted. This makes
-     * `maxEntries` a soft cap for the current run; stale entries from earlier
-     * runs reclaim space on the next process.
-     */
-    private function evictLRU(): void
-    {
-        if (count($this->entries) <= $this->maxEntries) {
-            return;
-        }
-
-        uasort(
-            $this->entries,
-            /**
-             * @param CacheEntry $a
-             * @param CacheEntry $b
-             */
-            static fn(array $a, array $b): int => $a['last_accessed'] <=> $b['last_accessed'],
-        );
-
-        $evictCount = max(1, (int) floor($this->maxEntries / 10));
-
-        $evicted = 0;
-        foreach (array_keys($this->entries) as $sourcePath) {
-            if ($evicted >= $evictCount) {
-                break;
-            }
-
-            if (isset($this->touchedThisProcess[$sourcePath])) {
-                continue;
-            }
-
-            $entry = $this->entries[$sourcePath];
-            $compiledPath = $this->getCompiledPath($sourcePath, $entry['namespace']);
-            FileCache::delete($compiledPath);
-
-            unset($this->entries[$sourcePath]);
-            ++$evicted;
         }
     }
 }
