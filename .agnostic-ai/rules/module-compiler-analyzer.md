@@ -57,6 +57,7 @@ Bare `__FILE__` / `__DIR__` become `Ast/SourcePathNode`, not string literals. Ke
 
 - `PureExpressionDetector` lets `(do ...)` drop pure non-tail expressions.
 - `CallInliner` inlines calls at opt level >= 2 (purity from `ConstantFolder` for known calls, `SymbolicPurityDetector` for structure). `^:pure` opts a `defn` in; the author owns correctness.
+- `InlinableFunctions` stores a function's node in the environment only when `InlinableBody` finds something to splice, and drops the one an earlier definition left. Nothing else that outlives a compile may hold AST nodes: PHP's cycle collector walks everything alive each time it runs, and keeping every function doubled the time of a cold run. `DefnSideTableTest` walks the environment for them.
 
 `UpdateLiteralFnLowering`: `InvokeSymbol` lowers an analyzed `(update m k (fn [v x ...] body) x ...)` with a literal single-arity `FnNode` into the `let` the runtime `update` runs.
 

@@ -74,6 +74,7 @@ final readonly class CallInliner
         private SymbolicPurityDetector $purity = new SymbolicPurityDetector(),
         private ConstantFolder $folder = new ConstantFolder(),
         private LetSimplifier $letSimplifier = new LetSimplifier(),
+        private InlinableBody $inlinableBody = new InlinableBody(),
     ) {}
 
     /**
@@ -101,7 +102,9 @@ final readonly class CallInliner
             return null;
         }
 
-        $fnNode = $this->spliceableArity($f, $args, $analyzer);
+        // Holds what InlinableBody accepted, single-arity and multi-arity defs
+        // alike (#2218); a call that matches no fixed arity keeps dispatching.
+        $fnNode = $analyzer->getDefFnNode($f->getNamespace(), $f->getName())?->arityFor(count($args));
         if (!$fnNode instanceof FnNode) {
             return null;
         }
@@ -115,7 +118,7 @@ final readonly class CallInliner
             return null;
         }
 
-        $ret = $this->spliceableRet($fnNode, $f);
+        $ret = $this->inlinableBody->of($fnNode, $f->getMeta());
         if (!$ret instanceof AbstractNode) {
             return null;
         }
@@ -151,28 +154,6 @@ final readonly class CallInliner
         $letNode = new LetNode($env, $bound->bindings, $folded, false, $callLocation);
 
         return $this->letSimplifier->simplify($letNode);
-    }
-
-    /**
-     * The fixed arity a spliceable callee offers for this call, or `null` when
-     * the call must keep dispatching.
-     *
-     * The side-table holds single-arity (`FnNode`) and multi-arity
-     * (`MultiFnNode`) defs; `arityFor` resolves the fixed arity whose parameter
-     * count matches the call (#2218), or `null` when the callee is unknown, not
-     * a `defn`, or only matches a variadic arity. An arity containing `recur`
-     * is a loop rather than an expression, so it is never spliced.
-     *
-     * @param list<AbstractNode> $args
-     */
-    private function spliceableArity(GlobalVarNode $f, array $args, AnalyzerInterface $analyzer): ?FnNode
-    {
-        $fnNode = $analyzer->getDefFnNode($f->getNamespace(), $f->getName())?->arityFor(count($args));
-        if (!$fnNode instanceof FnNode) {
-            return null;
-        }
-
-        return $fnNode->getRecurs() ? null : $fnNode;
     }
 
     /**
@@ -216,33 +197,6 @@ final readonly class CallInliner
     private function hasTaggedParam(array $params): bool
     {
         return array_any($params, static fn(Symbol $param): bool => TagResolver::fromMeta($param->getMeta()) !== null);
-    }
-
-    /**
-     * The single expression the callee body reduces to, or `null` when the body
-     * cannot be spliced.
-     *
-     * The body must be one pure expression: a `DoNode` with no leading
-     * statements, whose return expression is structurally pure. A `^:pure`
-     * callee asserts its own body is side-effect-free, so the annotation is
-     * trusted instead. Either way the rebaser still aborts on any unsupported
-     * node type.
-     */
-    private function spliceableRet(FnNode $fnNode, GlobalVarNode $f): ?AbstractNode
-    {
-        $body = $fnNode->getBody();
-        if (!$body instanceof DoNode || $body->getStmts() !== []) {
-            return null;
-        }
-
-        $ret = $body->getRet();
-        if (!$this->purity->isPureAnnotated($f->getMeta())
-            && !$this->purity->isPure($ret)
-        ) {
-            return null;
-        }
-
-        return $ret;
     }
 
     /**

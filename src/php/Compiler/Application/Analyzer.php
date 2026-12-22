@@ -166,7 +166,7 @@ final class Analyzer implements AnalyzerInterface
         $this->globalEnvironment->setCompileTimeMeta($ns, $symbol, $meta);
     }
 
-    public function setDefFnNode(string $ns, Symbol $symbol, FnNodeInterface $node): void
+    public function setDefFnNode(string $ns, Symbol $symbol, ?FnNodeInterface $node): void
     {
         $this->globalEnvironment->setDefFnNode($ns, $symbol, $node);
     }
