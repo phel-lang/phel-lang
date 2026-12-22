@@ -6,6 +6,7 @@ namespace Phel\Compiler\Domain\Analyzer\Ast;
 
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
+use Phel\Lang\Keyword;
 use Phel\Lang\SourceLocation;
 use Phel\Lang\Symbol;
 
@@ -95,6 +96,19 @@ final class FnNode extends AbstractNode implements FnNodeInterface
     public function getParams(): array
     {
         return $this->params;
+    }
+
+    /**
+     * Whether the argument at this place comes by reference (`^:by-ref`). Null
+     * when no argument can stand there. The rest arguments never do.
+     */
+    public function takesReferenceAt(int $position): ?bool
+    {
+        if ($position >= $this->getMinArity()) {
+            return $this->isVariadic ? false : null;
+        }
+
+        return $this->params[$position]->getMeta()?->find(Keyword::create('by-ref')) === true;
     }
 
     /**

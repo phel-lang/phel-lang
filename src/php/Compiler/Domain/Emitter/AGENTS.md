@@ -24,7 +24,7 @@ A cache-mode file also registers its definitions in the global environment.
 
 ## Call-site arity shortcut
 
-In build mode a call to a multi-arity global at a fixed arity emits `($__phel_call_N ??= \Phel::fnSlot(ns, name))->invokeArityN(args)`. `fnSlot` wraps a non-`AbstractFn` in `Lang\ForeignFn` and leaves a missing one `null`, so callee and arguments are written once. Never add an `instanceof` guard with arguments in both arms: nested calls double the code per level. For a variadic callee, `FixedAritySlots` checks that the count hits a fixed arity.
+In build mode a call to a multi-arity global at a fixed arity emits `($__phel_call_N ??= \Phel::fnSlot(ns, name))->invokeArityN(args)`. `fnSlot` wraps a non-`AbstractFn` in `Lang\ForeignFn` and leaves a missing one `null`, so callee and arguments are written once. Never add an `instanceof` guard with arguments in both arms: nested calls double the code per level. For a variadic callee, `FixedAritySlots` checks that the count hits a fixed arity. The slots take their arguments by value, so a callee with a `^:by-ref` param is called through `__invoke`. Only a call with a value at each such place takes the slot, in every mode: PHP refuses a value for a reference.
 
 Core fn values also get build-mode slots holding the registry value, not a `fnSlot` wrapper. Reference reads and `^:dynamic`/`^:redef` vars stay uncached. `BodyConstantScanner` skips global call heads when scanning values, so a consumed callee leaves no orphan value slot (`OrphanCallSlotAuditTest`).
 

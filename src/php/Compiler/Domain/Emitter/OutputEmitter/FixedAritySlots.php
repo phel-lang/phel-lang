@@ -7,6 +7,12 @@ namespace Phel\Compiler\Domain\Emitter\OutputEmitter;
 use Phel\Lang\AbstractFn;
 use Phel\Lang\Registry;
 use ReflectionMethod;
+use ReflectionParameter;
+
+use function array_filter;
+use function array_map;
+use function array_values;
+use function method_exists;
 
 /**
  * Whether a global fn defines a fixed arity of its own at a given count,
@@ -28,6 +34,9 @@ final class FixedAritySlots
     /** @var array<string, array<int, bool>> class name => arity => declares */
     private static array $declared = [];
 
+    /** @var array<string, list<int>> class name => places */
+    private static array $references = [];
+
     private function __construct() {}
 
     public static function declares(string $ns, string $name, int $arity): bool
@@ -41,5 +50,27 @@ final class FixedAritySlots
 
         return self::$declared[$class][$arity]
             ??= new ReflectionMethod($fn, 'invokeArity' . $arity)->getDeclaringClass()->getName() !== AbstractFn::class;
+    }
+
+    /**
+     * The places where the function takes a reference. A slot takes every
+     * argument by value.
+     *
+     * @return list<int>
+     */
+    public static function referencePositions(string $ns, string $name): array
+    {
+        $fn = Registry::getInstance()->getDefinition($ns, $name);
+        if (!$fn instanceof AbstractFn || !method_exists($fn, '__invoke')) {
+            return [];
+        }
+
+        return self::$references[$fn::class] ??= array_values(array_map(
+            static fn(ReflectionParameter $param): int => $param->getPosition(),
+            array_filter(
+                new ReflectionMethod($fn, '__invoke')->getParameters(),
+                static fn(ReflectionParameter $param): bool => $param->isPassedByReference(),
+            ),
+        ));
     }
 }

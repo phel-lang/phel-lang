@@ -48,16 +48,21 @@ final class ProfilerSession implements ProfilerHookInterface
     }
 
     /**
-     * Wrap a fn in a {@see ProfilingFn} proxy. Idempotent: an already-wrapped
+     * Wrap a fn in a proxy that times its calls. Idempotent: an already-wrapped
      * fn is returned unchanged so the registry hook never double-wraps.
      */
-    public function wrapFn(AbstractFn $fn): ProfilingFn
+    public function wrapFn(AbstractFn $fn): AbstractProfilingFn
     {
-        if ($fn instanceof ProfilingFn) {
+        if ($fn instanceof AbstractProfilingFn) {
             return $fn;
         }
 
-        return new ProfilingFn($fn, $this)->withMeta($fn->getMeta());
+        $references = ReferenceProfilingFn::positions($fn);
+        $proxy = $references === []
+            ? new ProfilingFn($fn, $this)
+            : ReferenceProfilingFn::create($fn, $this, $references);
+
+        return $proxy->withMeta($fn->getMeta());
     }
 
     /**

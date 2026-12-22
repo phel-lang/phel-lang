@@ -13,10 +13,13 @@ use Phel\Compiler\Domain\Emitter\OutputEmitterInterface;
 use Phel\Lang\AbstractFn;
 use Phel\Lang\Symbol;
 
+use function array_map;
 use function assert;
 use function count;
 use function implode;
+use function in_array;
 use function max;
+use function range;
 use function str_starts_with;
 
 /**
@@ -122,13 +125,17 @@ final readonly class MultiFnAsClassEmitter implements NodeEmitterInterface
      * keeps the signature variadic, which `variadic?` and `arity` report from
      * reflection, and costs nothing when empty.
      *
+     * A `^:by-ref` place is a reference here, too, or the writes of the arity
+     * would land in a copy (#4272).
+     *
      * @param list<FnNode> $fnNodes
      */
     private function emitInvoke(MultiFnNode $node, array $fnNodes): void
     {
         $loc = $node->getStartSourceLocation();
 
-        $this->outputEmitter->emitLine('public function __invoke(' . $this->invokeParams($fnNodes) . ') {', $loc);
+        $references = $node->getReferencePositions();
+        $this->outputEmitter->emitLine('public function __invoke(' . $this->invokeParams($fnNodes, $references) . ') {', $loc);
         $this->outputEmitter->increaseIndentLevel();
         $this->outputEmitter->emitLine('return match (\\func_num_args()) {', $loc);
         $this->outputEmitter->increaseIndentLevel();
@@ -155,7 +162,7 @@ final readonly class MultiFnAsClassEmitter implements NodeEmitterInterface
         if ($variadic instanceof FnNode) {
             $this->outputEmitter->emitLine(
                 'default => \\func_num_args() >= ' . $variadic->getMinArity()
-                . ' ? $this->' . self::VARIADIC_METHOD . '(...\\func_get_args())'
+                . ' ? $this->' . self::VARIADIC_METHOD . '(' . $this->variadicArguments($references) . ')'
                 . ' : throw new \\InvalidArgumentException("No matching function arity"),',
                 $loc,
             );
@@ -173,11 +180,29 @@ final readonly class MultiFnAsClassEmitter implements NodeEmitterInterface
     }
 
     /**
-     * @param list<FnNode> $fnNodes
+     * `func_get_args()` copies, so what comes before and at the last reference is
+     * handed on by name.
+     *
+     * @param list<int> $references
      */
-    private function invokeParams(array $fnNodes): string
+    private function variadicArguments(array $references): string
     {
-        $width = 0;
+        if ($references === []) {
+            return '...\\func_get_args()';
+        }
+
+        $named = array_map(static fn(int $position): string => '$a' . $position, range(0, max($references)));
+
+        return implode(', ', $named) . ', ...\\array_slice(\\func_get_args(), ' . count($named) . ')';
+    }
+
+    /**
+     * @param list<FnNode> $fnNodes
+     * @param list<int>    $references
+     */
+    private function invokeParams(array $fnNodes, array $references): string
+    {
+        $width = $references === [] ? 0 : max($references) + 1;
         foreach ($fnNodes as $fnNode) {
             if (!$fnNode->isVariadic()) {
                 $width = max($width, count($fnNode->getParams()));
@@ -186,7 +211,7 @@ final readonly class MultiFnAsClassEmitter implements NodeEmitterInterface
 
         $params = [];
         for ($p = 0; $p < $width; ++$p) {
-            $params[] = '$a' . $p . ' = null';
+            $params[] = (in_array($p, $references, true) ? '&' : '') . '$a' . $p . ' = null';
         }
 
         $params[] = '...$rest';
@@ -252,8 +277,9 @@ final readonly class MultiFnAsClassEmitter implements NodeEmitterInterface
 
     /**
      * `public function invokeArityN(mixed $a1, ...): mixed` calling the
-     * arity's own method, whose typed or by-ref params PHP then checks as it
-     * did on the closure.
+     * arity's own method, whose typed params PHP then checks as it did on the
+     * closure. PHP allows no reference here, so a by-ref param gets a copy; a
+     * call site takes `__invoke` for such a fn ({@see FixedAritySlots}).
      */
     private function emitAritySlotForwarder(MultiFnNode $node, FnNode $fnNode, string $methodName): void
     {

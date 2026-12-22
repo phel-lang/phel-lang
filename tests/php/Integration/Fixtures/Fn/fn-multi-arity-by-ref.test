@@ -1,0 +1,27 @@
+--PHEL--
+(fn ([^:by-ref parts] (php/array_push parts "x"))
+    ([^:by-ref parts x & more] (php/array_push parts x)))
+--PHP--
+new class() extends \Phel\Lang\AbstractFn {
+  public const BOUND_TO = "";
+
+  public function __invoke(&$a0 = null, ...$rest) {
+    return match (\func_num_args()) {
+      1 => $this->phelArity1($a0),
+      default => \func_num_args() >= 2 ? $this->phelArityVariadic($a0, ...\array_slice(\func_get_args(), 1)) : throw new \InvalidArgumentException("No matching function arity"),
+    };
+  }
+
+  public function phelArity1(&$parts) {
+    return array_push($parts, "x");
+  }
+
+  public function invokeArity1(mixed $a1): mixed {
+    return $this->phelArity1($a1);
+  }
+
+  public function phelArityVariadic(&$parts, $x, ...$more) {
+    $more = \Phel::vector($more);
+    return array_push($parts, $x);
+  }
+};
