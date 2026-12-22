@@ -13,8 +13,10 @@ use Phel\Shared\SourceMap\SupersededSourceMaps;
 
 use function array_flip;
 use function count;
+use function file_get_contents;
 use function function_exists;
 
+use function strlen;
 use function token_get_all;
 
 use const TOKEN_PARSE;
@@ -130,7 +132,7 @@ final class CompiledCodeCache implements CompiledCodeCacheInterface
 
         $compiledPath = $this->getCompiledPath($sourcePath, $entry['namespace']);
 
-        if (!file_exists($compiledPath)) {
+        if (!file_exists($compiledPath) || !$this->holdsCodeOf($compiledPath, $sourceHash)) {
             return null;
         }
 
@@ -173,7 +175,7 @@ final class CompiledCodeCache implements CompiledCodeCacheInterface
         $this->directory->ensure();
 
         $compiledPath = $this->getCompiledPath($sourcePath, $namespace);
-        $fullPhpCode = "<?php\n" . $phpCode;
+        $fullPhpCode = $this->header($sourceHash) . $phpCode;
 
         if (!$this->isValidPhp($fullPhpCode)) {
             return;
@@ -317,6 +319,26 @@ final class CompiledCodeCache implements CompiledCodeCacheInterface
 
         $this->saveEntries();
         $this->clearFlushPending();
+    }
+
+    /**
+     * The file is written at once and the index when the process ends. After a
+     * process that a signal stopped, the index can name one version of the
+     * source and the file hold the code of another.
+     */
+    private function holdsCodeOf(string $compiledPath, string $sourceHash): bool
+    {
+        $header = $this->header($sourceHash);
+
+        return @file_get_contents($compiledPath, length: strlen($header)) === $header;
+    }
+
+    /**
+     * One line, because the source map of the code starts on the second.
+     */
+    private function header(string $sourceHash): string
+    {
+        return '<?php // ' . $sourceHash . "\n";
     }
 
     private function loadEntries(): void

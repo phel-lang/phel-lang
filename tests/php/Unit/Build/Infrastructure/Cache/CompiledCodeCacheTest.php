@@ -138,7 +138,26 @@ final class CompiledCodeCacheTest extends TestCase
         $cache->put($this->sourceFile, 'test\\namespace', 'hash', '$x = 1;');
 
         $compiledPath = $cache->getCompiledPath($this->sourceFile, 'test\\namespace');
-        self::assertStringStartsWith('<?php', (string) file_get_contents($compiledPath));
+        // The source map starts on the second line, so the hash goes on the first.
+        self::assertSame("<?php // hash\n\$x = 1;", file_get_contents($compiledPath));
+    }
+
+    /**
+     * A process writes the file at once and the index when it ends.
+     */
+    public function test_get_returns_null_for_the_code_a_stopped_process_left(): void
+    {
+        $cache = new CompiledCodeCache($this->cacheDir);
+        $cache->put($this->sourceFile, 'test', 'old', '$x = 1;');
+        $cache->save();
+        new CompiledCodeCache($this->cacheDir)->put($this->sourceFile, 'test', 'new', '$x = 2;');
+
+        $next = new CompiledCodeCache($this->cacheDir);
+
+        self::assertNull($next->get($this->sourceFile, 'old'));
+        self::assertTrue($next->has($this->sourceFile), 'known, so the files that depend on it are compiled again, too');
+        $next->put($this->sourceFile, 'test', 'old', '$x = 1;');
+        self::assertNotNull($next->get($this->sourceFile, 'old'));
     }
 
     public function test_invalidate_removes_entry(): void
