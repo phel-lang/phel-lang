@@ -37,12 +37,12 @@ use function rename;
 use function rewind;
 use function scandir;
 use function sprintf;
-use function str_contains;
 use function stream_get_contents;
 use function strlen;
 use function strtok;
 use function tmpfile;
 use function trim;
+use function umask;
 use function unlink;
 
 use const LOCK_EX;
@@ -116,12 +116,12 @@ final readonly class PharUpdater
             throw new SelfUpdateException(sprintf('There is no earlier version to go back to: %s does not exist.', $backup));
         }
 
-        [$exitCode, $output] = $this->start($backup);
-        if ($exitCode !== 0 || preg_match('/\bv\d\S*/', $output, $version) !== 1) {
+        [$version, $output] = $this->start($backup);
+        if ($version === null) {
             throw new SelfUpdateException(sprintf('The earlier version in %s does not start, so nothing was changed. %s', $backup, $this->firstLine($output)));
         }
 
-        return new PharReplacement($version[0], $backup, $this->pharPath, $this->lock);
+        return new PharReplacement($version, $backup, $this->pharPath, $this->lock);
     }
 
     /**
@@ -148,10 +148,15 @@ final readonly class PharUpdater
     }
 
     /**
-     * What a run that was stopped halfway has left.
+     * What a run that was stopped halfway has left. Without a lock it could
+     * belong to one that still runs.
      */
     private function removeLeftovers(): void
     {
+        if ($this->lock === null) {
+            return;
+        }
+
         $dir = dirname($this->pharPath);
         $pattern = '/^' . preg_quote(basename($this->pharPath) . self::NEW_FILE_SUFFIX, '/') . '[0-9a-f]{16}$/';
         foreach (@scandir($dir) ?: [] as $name) {
@@ -163,12 +168,15 @@ final readonly class PharUpdater
 
     /**
      * Not `tempnam()`: it chooses the length of the name, so what it leaves
-     * could not be told from a file of the user.
+     * could not be told from a file of the user. Like there, nobody else can
+     * open the file: who has it open can write to it after the update.
      */
     private function createFile(): string
     {
         $path = $this->pharPath . self::NEW_FILE_SUFFIX . bin2hex(random_bytes(8));
+        $umask = umask(0o077);
         $file = @fopen($path, 'x');
+        umask($umask);
         if ($file === false) {
             throw new SelfUpdateException(sprintf('Cannot write to %s. Run the command as a user who can.', dirname($path)));
         }
@@ -215,8 +223,8 @@ final readonly class PharUpdater
      */
     private function assertStarts(Release $release, string $path): void
     {
-        [$exitCode, $output] = $this->start($path);
-        if ($exitCode === 0 && str_contains($output, $release->version)) {
+        [$version, $output] = $this->start($path);
+        if ($version === $release->version) {
             return;
         }
 
@@ -228,24 +236,30 @@ final readonly class PharUpdater
     }
 
     /**
-     * @return array{int, string} exit code, and stdout with stderr
+     * @return array{string|null, string} the version it reports, null when it
+     *                                    fails, and stdout with stderr
      */
     private function start(string $path): array
     {
         $log = tmpfile();
         if ($log === false) {
-            return [1, 'PHP cannot create a temporary file.'];
+            return [null, 'PHP cannot create a temporary file.'];
         }
 
-        $process = @proc_open([$this->phpBinary, $path, '--version'], [0 => ['null'], 1 => $log, 2 => $log], $pipes);
+        // A variable such as FORCE_COLOR would put colour codes around the version.
+        $process = @proc_open([$this->phpBinary, $path, '--version', '--no-ansi'], [0 => ['null'], 1 => $log, 2 => $log], $pipes);
         if (!is_resource($process)) {
-            return [1, 'PHP cannot start a process to try it.'];
+            return [null, 'PHP cannot start a process to try it.'];
         }
 
         $exitCode = proc_close($process);
         rewind($log);
+        $output = (string) stream_get_contents($log);
+        if ($exitCode !== 0 || preg_match('/\bv\d\S*/', $output, $version) !== 1) {
+            return [null, $output];
+        }
 
-        return [$exitCode, (string) stream_get_contents($log)];
+        return [$version[0], $output];
     }
 
     private function firstLine(string $output): string
@@ -262,7 +276,7 @@ final readonly class PharUpdater
             }
 
             // Another update can have finished just before this one got the lock.
-            if (!str_contains($this->start($copy)[1], $current)) {
+            if ($this->start($copy)[0] !== $current) {
                 throw new SelfUpdateException(sprintf('%s is not Phel %s any more, so nothing was changed. Run the command again.', $this->pharPath, $current));
             }
 

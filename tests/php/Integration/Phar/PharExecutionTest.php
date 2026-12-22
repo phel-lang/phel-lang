@@ -621,6 +621,23 @@ PHP);
         self::assertSame($earlier, file_get_contents($phar));
     }
 
+    public function test_replacing_the_running_archive_works_with_colours_forced(): void
+    {
+        $phar = $this->tempProjectDir . '/phel.phar';
+        copy($this->pharPath, $phar);
+        copy($this->pharPath, $phar . '.old');
+
+        $result = Subprocess::run(
+            [PHP_BINARY, $phar, 'self-update', '--rollback'],
+            $this->tempProjectDir,
+            env: ['FORCE_COLOR' => '1'] + getenv(),
+        );
+
+        self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
+        self::assertStringContainsString('Went back from Phel v', $result->stdout);
+        self::assertFileDoesNotExist($phar . '.old');
+    }
+
     public function test_an_archive_that_cannot_be_replaced_stays_and_says_so(): void
     {
         if (CurrentUser::id() === 0) {

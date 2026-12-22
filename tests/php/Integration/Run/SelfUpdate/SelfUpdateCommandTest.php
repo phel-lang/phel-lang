@@ -29,6 +29,7 @@ use function sprintf;
 use function symlink;
 use function sys_get_temp_dir;
 use function touch;
+use function umask;
 
 use const LOCK_EX;
 use const PHP_OS_FAMILY;
@@ -184,7 +185,7 @@ final class SelfUpdateCommandTest extends TestCase
             $whileItRuns = $this->files();
         };
         $this->selfUpdate($source);
-        self::assertCount(2, $whileItRuns);
+        self::assertCount(2, (array) $whileItRuns);
         touch($this->dir . '/' . $whileItRuns[1]);
         touch($this->phar . '.new-backup');
 
@@ -193,16 +194,38 @@ final class SelfUpdateCommandTest extends TestCase
         self::assertSame(['phel.phar', 'phel.phar.new-backup', 'phel.phar.old'], $this->files());
     }
 
+    public function test_nobody_else_can_open_the_new_file_while_it_is_written(): void
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('Windows has no such mode.');
+        }
+
+        $source = $this->source('v1.1.0');
+        $source->onDownload = function () use (&$mode): void {
+            $mode = (int) fileperms($this->dir . '/' . $this->files()[1]) & 0o777;
+        };
+
+        $umask = umask(0);
+        try {
+            $this->selfUpdate($source);
+        } finally {
+            umask($umask);
+        }
+
+        self::assertSame(0o600, $mode);
+        self::assertSame(0o754, fileperms($this->phar) & 0o777);
+    }
+
     public function test_an_archive_replaced_meanwhile_is_not_kept_as_the_earlier_one(): void
     {
-        file_put_contents($this->phar, FakeReleaseSource::archive('v1.1.0'));
-        file_put_contents($this->phar . '.old', FakeReleaseSource::archive('v1.0.0'));
+        file_put_contents($this->phar, FakeReleaseSource::archive('v1.0.0-rc1'));
+        file_put_contents($this->phar . '.old', FakeReleaseSource::archive('v0.9.0'));
 
         $tester = $this->selfUpdate($this->source('v1.1.0'));
 
         self::assertSame(1, $tester->getStatusCode());
         self::assertStringContainsString($this->phar . ' is not Phel v1.0.0 any more, so nothing was changed.', $tester->getErrorOutput());
-        self::assertSame(FakeReleaseSource::archive('v1.0.0'), file_get_contents($this->phar . '.old'));
+        self::assertSame(FakeReleaseSource::archive('v0.9.0'), file_get_contents($this->phar . '.old'));
         self::assertSame(['phel.phar', 'phel.phar.old'], $this->files());
     }
 
