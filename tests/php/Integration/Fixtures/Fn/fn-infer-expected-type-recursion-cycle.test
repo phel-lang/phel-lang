@@ -21,6 +21,7 @@
         (\Phel\Lang\Symbol::create("n"))
       ])
     ]),
+    \Phel\Lang\Keyword::create("param-tags"), \Phel::vector(["int"]),
     \Phel\Lang\Keyword::create("tag"), "int"
   )
 );

@@ -710,6 +710,25 @@ final class SymbolResolverTest extends TestCase
         self::assertSame([], $this->capturedDeprecations());
     }
 
+    public function test_the_parameter_types_of_a_library_function_are_for_the_library(): void
+    {
+        $types = Keyword::create('param-tags');
+        Phel::addDefinition('phel.string', 'repeat', null, Phel::map($types, 'string'));
+        Phel::addDefinition('app.lib', 'repeat', null, Phel::map($types, 'string'));
+
+        $typesSeenFrom = function (string $namespace, string $name) use ($types): mixed {
+            $this->globalEnv->setNs($namespace);
+            $node = $this->resolver->resolve(Symbol::createForNamespace($name, 'repeat'), NodeEnvironment::empty());
+            self::assertInstanceOf(GlobalVarNode::class, $node);
+
+            return $node->getMeta()->find($types);
+        };
+
+        self::assertNull($typesSeenFrom('app.main', 'phel.string'));
+        self::assertSame('string', $typesSeenFrom('phel.html', 'phel.string'));
+        self::assertSame('string', $typesSeenFrom('app.main', 'app.lib'));
+    }
+
     public function test_resolve_clojure_fqn_uses_munged_registry_lookup(): void
     {
         Registry::getInstance()->addDefinition('phel.my_lib', '__ns_marker', true);

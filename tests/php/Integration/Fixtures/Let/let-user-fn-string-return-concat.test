@@ -22,6 +22,7 @@
         (\Phel\Lang\Symbol::create("name"))
       ])
     ]),
+    \Phel\Lang\Keyword::create("param-tags"), \Phel::vector(["string"]),
     \Phel\Lang\Keyword::create("tag"), "string"
   )
 );
@@ -48,6 +49,7 @@
         (\Phel\Lang\Symbol::create("name"))
       ])
     ]),
+    \Phel\Lang\Keyword::create("param-tags"), \Phel::vector(["string"]),
     \Phel\Lang\Keyword::create("tag"), "string"
   )
 );

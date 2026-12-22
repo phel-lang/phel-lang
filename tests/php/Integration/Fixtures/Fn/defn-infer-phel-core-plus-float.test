@@ -20,6 +20,7 @@
       \Phel::vector([
         (\Phel\Lang\Symbol::create("a"))
       ])
-    ])
+    ]),
+    \Phel\Lang\Keyword::create("param-tags"), \Phel::vector(["float"])
   )
 );

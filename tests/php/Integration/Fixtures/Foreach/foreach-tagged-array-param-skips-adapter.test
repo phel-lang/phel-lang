@@ -24,6 +24,7 @@
       \Phel::vector([
         (\Phel\Lang\Symbol::create("arr"))
       ])
-    ])
+    ]),
+    \Phel\Lang\Keyword::create("param-tags"), \Phel::vector(["array"])
   )
 );

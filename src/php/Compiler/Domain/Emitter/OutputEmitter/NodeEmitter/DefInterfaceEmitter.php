@@ -41,6 +41,7 @@ final readonly class DefInterfaceEmitter implements NodeEmitterInterface
                 $this->emitInterfaceBody($node);
             },
         );
+        $this->emitTypeRegistration($node->getNamespace(), $node->getName()->getName());
     }
 
     private function emitInterfaceBody(DefInterfaceNode $node): void
