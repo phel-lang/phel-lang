@@ -1,0 +1,12 @@
+user:1> (defonce state 1)
+#'user/state
+user:2> (defonce state 2)
+nil
+user:3> state
+1
+user:4> (defonce nothing nil)
+#'user/nothing
+user:5> (defonce nothing 1)
+nil
+user:6> nothing
+nil
