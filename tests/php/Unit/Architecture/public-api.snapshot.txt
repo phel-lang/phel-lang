@@ -1220,9 +1220,10 @@ final readonly class Phel\Lang\PhelType
   public const string UNKNOWN = 'unknown'
   public static function nameOf(mixed $value): string
 
-final readonly class Phel\Lang\PhelVar implements Phel\Lang\EqualsInterface, Phel\Lang\FnInterface, Phel\Lang\HashableInterface, Phel\Lang\MetaInterface
+final readonly class Phel\Lang\PhelVar implements Phel\Lang\EqualsInterface, Phel\Lang\FnInterface, Phel\Lang\HashableInterface, Phel\Lang\MetaInterface, Stringable
   public function __construct(string $namespace, string $name)
   public function __invoke(mixed ...$args): mixed
+  public function __toString(): string
   public function addWatch(mixed $key, callable $fn): void
   public function alterMeta(callable $f, mixed ...$args): ?Phel\Lang\Collections\Map\PersistentMapInterface
   public function alterRoot(callable $f, mixed ...$args): mixed

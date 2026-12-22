@@ -20,6 +20,16 @@
        InvalidArgumentException)
       "bound? throws on non-var input"))
 
+;; ---- string form ---------------------------------------------------------
+
+(deftest test-a-var-prints-as-it-is-written
+  (let [written "#'phel-test.core.var-introspection/*intro-static*"]
+    (is (= written (str #'*intro-static*)))
+    (is (= written (pr-str #'*intro-static*)))
+    (is (= written (format "%s" #'*intro-static*)))
+    (is (= (str "<" written ">") (str "<" #'*intro-static* ">")))
+    (is (= "#'phel.core/map" (str #'map)))))
+
 ;; ---- thread-bound? -------------------------------------------------------
 
 (deftest test-thread-bound-false-outside-binding

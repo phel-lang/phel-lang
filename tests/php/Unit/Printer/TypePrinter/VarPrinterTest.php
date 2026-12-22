@@ -23,4 +23,11 @@ final class VarPrinterTest extends TestCase
 
         self::assertSame("#'phel.core/map", new VarPrinter()->print($ref));
     }
+
+    public function test_prints_the_namespace_as_it_is_written(): void
+    {
+        $ref = new PhelVar('my_app.my_lib', 'my-var');
+
+        self::assertSame("#'my-app.my-lib/my-var", new VarPrinter()->print($ref));
+    }
 }

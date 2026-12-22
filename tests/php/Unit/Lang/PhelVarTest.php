@@ -40,6 +40,11 @@ final class PhelVarTest extends TestCase
         self::assertSame('user/x', $var->getFullName());
     }
 
+    public function test_its_string_form_is_what_the_reader_takes(): void
+    {
+        self::assertSame("#'my-app.core/my-fn?", (string) new PhelVar('my_app.core', 'my-fn?'));
+    }
+
     public function test_deref_returns_current_root_value(): void
     {
         $var = $this->registry->addDefinition('user', 'x', 42);
