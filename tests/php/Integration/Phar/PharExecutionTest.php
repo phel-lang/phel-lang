@@ -476,6 +476,16 @@ PHEL);
         self::assertStringContainsString('6', $result['stdout']);
     }
 
+    public function test_the_repl_of_the_phar_has_its_helpers(): void
+    {
+        $result = $this->runPharWithStdin(['repl'], "(require 'phel.json)\n(println (phel.json/encode [1 2]))\n(pprint {:a 1})\n(doc inc)\n");
+
+        self::assertStringNotContainsString('Cannot resolve', $result['stdout'] . $result['stderr']);
+        self::assertStringContainsString('[1,2]', $result['stdout']);
+        self::assertStringContainsString('{:a 1}', $result['stdout']);
+        self::assertStringContainsString('Increments `x` by one', $result['stdout']);
+    }
+
     public function test_phar_config_reports_the_cwd_project_root_not_the_phar_dir(): void
     {
         // Regression #2640: a PHAR must root at the user's project (the CWD),
