@@ -48,7 +48,6 @@ final readonly class SecondaryFileHarvester
         private FileContentsIoInterface $fileIo,
         private CompiledSecondaryStore $compiledSecondaryStore,
         private ?CompiledCodeCacheInterface $compiledCodeCache = null,
-        private int $optimizationLevel = 0,
         private bool $stripSymbolMeta = false,
         private string $cacheEnvFingerprint = '',
     ) {}
@@ -56,13 +55,20 @@ final readonly class SecondaryFileHarvester
     /**
      * @param list<string> $sourceDirectories
      * @param string|null  $primaryFile       source file of the secondary's `(ns X)`
+     * @param int          $optimizationLevel of the build that compiled it
      */
-    public function harvest(NamespaceInformation $secondary, string $destDir, array $sourceDirectories, ?string $primaryFile = null, bool $enableSourceMaps = true): void
-    {
+    public function harvest(
+        NamespaceInformation $secondary,
+        string $destDir,
+        array $sourceDirectories,
+        ?string $primaryFile = null,
+        bool $enableSourceMaps = true,
+        int $optimizationLevel = 0,
+    ): void {
         $sourceFile = $secondary->getFile();
         $sourceCode = $this->fileIo->getContents($sourceFile);
 
-        $phpCode = $this->compiledPhp($sourceFile, $sourceCode);
+        $phpCode = $this->compiledPhp($sourceFile, $sourceCode, $optimizationLevel);
         if ($phpCode === null) {
             // The primary never (load ...)ed this secondary during the build
             // (e.g. an orphaned file) — nothing to emit, the build still
@@ -113,14 +119,14 @@ final readonly class SecondaryFileHarvester
         return [$phpCode, null];
     }
 
-    private function compiledPhp(string $sourceFile, string $sourceCode): ?string
+    private function compiledPhp(string $sourceFile, string $sourceCode, int $optimizationLevel): ?string
     {
         if ($this->compiledCodeCache instanceof CompiledCodeCacheInterface) {
             // Must key identically to FileEvaluator's writer, or an -O>0 build
             // misses every secondary and ships a broken artifact (the #2449 mode).
             $cachedPath = $this->compiledCodeCache->get(
                 $sourceFile,
-                CompiledSourceHash::of($sourceCode, $this->optimizationLevel, $this->cacheEnvFingerprint),
+                CompiledSourceHash::of($sourceCode, $optimizationLevel, $this->cacheEnvFingerprint),
             );
             if ($cachedPath !== null) {
                 return $this->fileIo->getContents($cachedPath);

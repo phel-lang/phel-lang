@@ -158,11 +158,21 @@ final class BuildCommandLoadE2ETest extends TestCase
             "\n(defn add2 [a b] (+ a b))\n(def folded (add2 1 2))\n",
             FILE_APPEND,
         );
+        $folded = '/"folded",\s+3,/';
+        $environment = getenv(OptimizationLevel::PIN_ENV);
+
+        $this->runBuild(options: ['--optimization-level' => '0']);
+        self::assertDoesNotMatchRegularExpression($folded, $this->builtLoadedFile());
 
         $this->runBuild(options: ['--optimization-level' => '2']);
+        self::assertMatchesRegularExpression($folded, $this->builtLoadedFile());
 
-        self::assertMatchesRegularExpression('/"folded",\s+3,/', (string) file_get_contents($this->destDir() . '/loade2e/core/util.php'));
-        self::assertFalse(getenv(OptimizationLevel::PIN_ENV), 'the level holds for this build only');
+        self::assertSame($environment, getenv(OptimizationLevel::PIN_ENV), 'the level holds for one build only');
+    }
+
+    private function builtLoadedFile(): string
+    {
+        return (string) file_get_contents($this->destDir() . '/loade2e/core/util.php');
     }
 
     private function writeRunner(): string

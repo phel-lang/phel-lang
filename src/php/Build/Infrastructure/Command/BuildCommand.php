@@ -17,7 +17,6 @@ use Phel\Shared\ByteSize;
 use Phel\Shared\CompiledFile;
 use Phel\Shared\Exceptions\CompilerException;
 use Phel\Shared\InvocationError;
-use Phel\Shared\OptimizationLevel;
 use Phel\Shared\ResourceUsageFormatter;
 use Phel\Shared\ScalarCoercion;
 use Phel\Shared\VersionFinder;
@@ -30,10 +29,8 @@ use Throwable;
 
 use function array_filter;
 use function count;
-use function getenv;
 use function hrtime;
 use function preg_match;
-use function putenv;
 use function sprintf;
 
 /**
@@ -103,13 +100,6 @@ HELP)
             ));
         }
 
-        $pinnedLevel = getenv(OptimizationLevel::PIN_ENV);
-        if ($rawLevel !== null) {
-            // The build runs what it compiles, and that compiles each file a
-            // `(load ...)` pulls in, which knows nothing of the build options.
-            OptimizationLevel::pin((int) $level);
-        }
-
         $this->warnAboutLockedVersion($output);
         $buildOptions = $this->getBuildOptions($input);
         $report = (bool) $input->getOption(self::OPTION_REPORT);
@@ -143,7 +133,6 @@ HELP)
             $this->getFacade()->writeStackTrace($output, $e);
             $failed = true;
         } finally {
-            putenv(OptimizationLevel::PIN_ENV . ($pinnedLevel === false ? '' : '=' . $pinnedLevel));
             if ($timingHook instanceof PhaseTimingProfilerHook) {
                 Registry::setProfilerHook(null);
             }
