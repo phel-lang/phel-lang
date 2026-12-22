@@ -28,7 +28,6 @@ use function array_map;
 use function basename;
 use function file_put_contents;
 use function mkdir;
-use function str_replace;
 use function sys_get_temp_dir;
 use function time;
 use function touch;
@@ -37,7 +36,8 @@ use function uniqid;
 /**
  * `ignore-when-building` and `no-cache-when-building` name files with `/`,
  * while a scanned path has `\` on Windows. The entries here are written the
- * other way around, which needs the same rule and runs on every system.
+ * other way around, which needs the same rule and runs on every system. The
+ * namespaces have one segment, so no path here holds a separator of the system.
  */
 final class ProjectCompilerConfiguredPathsTest extends TestCase
 {
@@ -49,10 +49,10 @@ final class ProjectCompilerConfiguredPathsTest extends TestCase
     protected function setUp(): void
     {
         $this->dir = sys_get_temp_dir() . '/phel-configured-' . uniqid();
-        mkdir($this->dir . '/src/app', 0o755, true);
+        mkdir($this->dir . '/src', 0o755, true);
         foreach (['main', 'scratch'] as $name) {
-            $file = $this->dir . '/src/app/' . $name . '.phel';
-            file_put_contents($file, '(ns app.' . $name . ')');
+            $file = $this->dir . '/src/' . $name . '.phel';
+            file_put_contents($file, '(ns ' . $name . ')');
             // A source as young as its compile is never taken from the cache.
             touch($file, time() - 60);
         }
@@ -74,15 +74,15 @@ final class ProjectCompilerConfiguredPathsTest extends TestCase
 
     public static function ignoredPaths(): iterable
     {
-        yield 'with the separator of the scan' => [false, 'app/scratch.phel', ['main.phel']];
-        yield 'with the other separator on Windows' => [true, 'app\\scratch.phel', ['main.phel']];
-        yield 'with a backslash elsewhere, part of a name' => [false, 'app\\scratch.phel', ['main.phel', 'scratch.phel']];
+        yield 'with the separator of the scan' => [false, 'src/scratch.phel', ['main.phel']];
+        yield 'with the other separator on Windows' => [true, 'src\\scratch.phel', ['main.phel']];
+        yield 'with a backslash elsewhere, part of a name' => [false, 'src\\scratch.phel', ['main.phel', 'scratch.phel']];
     }
 
     #[DataProvider('uncachedPaths')]
     public function test_a_file_without_cache_is_built_again(bool $windows, string $entry, bool $isCached): void
     {
-        $compiler = $this->compiler($windows, ignore: ['scratch'], uncached: [$entry]);
+        $compiler = $this->compiler($windows, ignore: ['src/scratch.phel'], uncached: [$entry]);
         $options = new BuildOptions(enableCache: true, enableSourceMap: false);
         $compiler->compileProject($options);
 
@@ -91,10 +91,10 @@ final class ProjectCompilerConfiguredPathsTest extends TestCase
 
     public static function uncachedPaths(): iterable
     {
-        yield 'no entry matches' => [false, 'app/other.php', true];
-        yield 'with the separator of the target' => [false, 'app/main.php', false];
-        yield 'with the other separator on Windows' => [true, 'app\\main.php', false];
-        yield 'with a backslash elsewhere, part of a name' => [false, 'app\\main.php', true];
+        yield 'no entry matches' => [false, 'out/other.php', true];
+        yield 'with the separator of the target' => [false, 'out/main.php', false];
+        yield 'with the other separator on Windows' => [true, 'out\\main.php', false];
+        yield 'with a backslash elsewhere, part of a name' => [false, 'out\\main.php', true];
     }
 
     /**
@@ -105,7 +105,7 @@ final class ProjectCompilerConfiguredPathsTest extends TestCase
     {
         $namespaceExtractor = $this->createStub(NamespaceExtractorInterface::class);
         $namespaceExtractor->method('getNamespacesFromDirectories')->willReturn(array_map(
-            fn(string $name): NamespaceInformation => new NamespaceInformation($this->dir . '/src/app/' . $name . '.phel', 'app.' . $name, []),
+            fn(string $name): NamespaceInformation => new NamespaceInformation($this->dir . '/src/' . $name . '.phel', $name, []),
             ['main', 'scratch'],
         ));
 
@@ -115,7 +115,7 @@ final class ProjectCompilerConfiguredPathsTest extends TestCase
         $commandFacade->method('getOutputDirectory')->willReturn($this->dir . '/out');
 
         $compilerFacade = $this->createStub(CompilerFacadeInterface::class);
-        $compilerFacade->method('encodeNs')->willReturnCallback(static fn(string $ns): string => str_replace('.', '\\', $ns));
+        $compilerFacade->method('encodeNs')->willReturnArgument(0);
 
         $config = $this->createStub(BuildConfigInterface::class);
         $config->method('getPathsToIgnore')->willReturn($ignore);
@@ -125,7 +125,7 @@ final class ProjectCompilerConfiguredPathsTest extends TestCase
         $fileCompiler->method('compileFile')->willReturnCallback(static function (string $source, string $target): CompiledFile {
             file_put_contents($target, '<?php');
 
-            return new CompiledFile($source, $target, 'app');
+            return new CompiledFile($source, $target, 'main');
         });
 
         $fileIo = new SystemFileIo();

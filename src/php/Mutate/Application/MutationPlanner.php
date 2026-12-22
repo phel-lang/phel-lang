@@ -191,9 +191,7 @@ final readonly class MutationPlanner
      */
     private function isPhpUnitFixture(NamespaceInformation $info): bool
     {
-        $paths = new PathContainment();
-
-        return $paths->contains($info->getFile(), 'tests/php/Integration/')
-            || $paths->contains($info->getFile(), 'tests/php/Benchmark/');
+        return $this->paths->contains($info->getFile(), 'tests/php/Integration/')
+            || $this->paths->contains($info->getFile(), 'tests/php/Benchmark/');
     }
 }
