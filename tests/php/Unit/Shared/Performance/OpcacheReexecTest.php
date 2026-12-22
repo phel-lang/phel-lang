@@ -26,7 +26,7 @@ final class OpcacheReexecTest extends TestCase
         self::assertSame(
             [
                 '-d', 'opcache.enable_cli=1',
-                '-d', 'opcache.file_cache=/var/phel/opcache',
+                '-d', 'opcache.file_cache="/var/phel/opcache"',
                 '-d', 'opcache.jit=disable',
                 '-d', 'opcache.file_cache_only=1',
             ],
@@ -201,7 +201,10 @@ final class OpcacheReexecTest extends TestCase
         yield 'no command starts the repl' => [['bin/phel'], false];
         yield 'run' => [['bin/phel', 'run', 'main.phel'], false];
         yield 'help of run still compiles nothing' => [['bin/phel', 'help', 'run'], true];
-        yield 'run --help' => [['bin/phel', 'run', '--help'], false];
+        yield 'run --help' => [['bin/phel', 'run', '--help'], true];
+        yield 'test -h after a global option' => [['bin/phel', '--no-ansi', 'test', '-h'], true];
+        yield 'an argument of the program' => [['bin/phel', 'run', 'main.phel', '--help'], false];
+        yield 'an argument of a script' => [['bin/phel', __FILE__, '--help'], false];
         yield 'a file named list' => [['bin/phel', 'test', 'list'], false];
     }
 }

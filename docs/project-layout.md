@@ -1,8 +1,8 @@
 # Project Layout
 
 Phel writes per-project runtime state under a single `.phel/` directory at the
-project root. It is created lazily on first use, by every command, and
-auto-ignored by Git via a self-seeded `.phel/.gitignore` (`*`).
+project root. The first command that has something to keep creates it, and Git
+ignores it via a self-seeded `.phel/.gitignore` (`*`).
 
 | Path                            | Owner            | Purpose                              |
 | ------------------------------- | ---------------- | ------------------------------------ |
@@ -25,6 +25,22 @@ auto-ignored by Git via a self-seeded `.phel/.gitignore` (`*`).
 - **`PHEL_CACHE_DIR` env var**: final cache override; wins over `PHEL_DIR` and `withCacheDir()`. Useful for CI / Nix builds.
 
 For the full list of `phel-config.php` options, caching flags, and precedence, see [Configuration](https://phel-lang.org/documentation/configuration/).
+
+## Outside a project
+
+`phel eval`, `phel doc` and a script started by its path (`phel ./tool.phel`)
+work in any directory, and create no `.phel/` in one that is no project: neither
+it nor a parent has a `phel-config.php` or a `vendor/autoload.php`, and it has no
+`.phel/` yet. Their state goes to the user's cache directory instead:
+
+- `$XDG_CACHE_HOME/phel` when that variable is set,
+- else `~/.cache/phel`, `~/Library/Caches/phel` on macOS or `%LOCALAPPDATA%\phel`
+  on Windows.
+
+Each working directory has a directory of its own there. `phel cache:clear`
+clears the one of the directory it runs in, and Phel removes those nobody used
+for 30 days. When the cache directory belongs to another user, is open to others
+or cannot be written, the state stays in `.phel/`. `PHEL_DIR` wins here too.
 
 ## Read-only filesystems
 

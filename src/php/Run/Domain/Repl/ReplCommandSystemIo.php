@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Run\Domain\Repl;
 
+use Closure;
 use Phel\Shared\Facade\ApiFacadeInterface;
 use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\ScalarCoercion;
@@ -17,8 +18,11 @@ final readonly class ReplCommandSystemIo implements ReplCommandIoInterface
 {
     use ReplOutputTrait;
 
+    /**
+     * @param Closure(): string $historyFile called on first use, since it creates the directory
+     */
     public function __construct(
-        private string $historyFile,
+        private Closure $historyFile,
         private CommandFacadeInterface $commandFacade,
         private ApiFacadeInterface $apiFacade,
     ) {
@@ -30,13 +34,13 @@ final readonly class ReplCommandSystemIo implements ReplCommandIoInterface
     public function readHistory(): void
     {
         readline_clear_history();
-        readline_read_history($this->historyFile);
+        readline_read_history(($this->historyFile)());
     }
 
     public function addHistory(string $line): void
     {
         readline_add_history($line);
-        readline_write_history($this->historyFile);
+        readline_write_history(($this->historyFile)());
     }
 
     public function readline(?string $prompt = null): ?string

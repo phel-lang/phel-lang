@@ -269,7 +269,7 @@ the `Gacela\` and `Phel\Config\` rows drop out and `Phel\Shared\` falls to 3.
 | Tier | Platforms | Meaning |
 |---|---|---|
 | Supported | Linux, macOS | Full compiler, core and PHAR suites run in CI on every push. A failure blocks a release. |
-| Best effort | Windows | A reduced suite runs in CI. Bugs are fixed, but a Windows-only failure does not block a release. |
+| Best effort | Windows | A reduced suite and the PHAR run in CI. Bugs are fixed, but a Windows-only failure does not block a release. |
 
 The distinction is about what the project commits to, not about what works. The
 platform-sensitive parts are narrow: path separators, `readline` in the REPL, and
@@ -288,7 +288,7 @@ the `phel watch` backends, which fall back to polling.
 
 The `.phel/` layout ([project-layout.md](project-layout.md)) is likewise frozen: a
 tool may rely on `.phel/cache/` and `.phel/repl-history` being where they are.
-`PHEL_DIR` relocates the tree.
+`PHEL_DIR` relocates the tree. Where it goes outside a project is not frozen.
 
 ## Command-line interface
 

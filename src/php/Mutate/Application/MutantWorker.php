@@ -6,6 +6,7 @@ namespace Phel\Mutate\Application;
 
 use Phel\Mutate\Domain\Exception\WorkerFailedException;
 use Phel\Shared\Process\WorkerFrame;
+use Phel\Shared\Process\WorkerStreams;
 use RuntimeException;
 
 use function fclose;
@@ -81,11 +82,7 @@ final class MutantWorker
     public static function spawn(array $command): self
     {
         $pipes = [];
-        $process = @proc_open(
-            $command,
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-        );
+        $process = @proc_open($command, WorkerStreams::descriptors(), $pipes);
 
         if (!is_resource($process)) {
             throw new RuntimeException('Failed to spawn the Phel mutation worker.');

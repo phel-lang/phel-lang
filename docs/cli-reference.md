@@ -41,6 +41,17 @@ enables tab-completion (setup in the [README](../README.md)).
 | `test` `t` | Run the test suite (all tests, or the files/namespaces you pass) |
 | `watch` | Watch Phel files and reload changed namespaces on change |
 
+`phel <file> [args]` runs a file like `phel run <file> [args]`. The path needs a
+dot or a slash, so a command always wins over a file of the same name. An
+executable file that starts with this line runs by itself, with its arguments in
+`*argv*`:
+
+```phel
+#!/usr/bin/env phel
+(ns greet)
+(println "Hello," (first *argv*))
+```
+
 Symfony adds `help`, `list` and `completion`. Gacela registers a few more
 through `Console/Infrastructure/Command/FrameworkCommands`: `cache:warm`,
 `debug:container`, `debug:dependencies`, `debug:modules`, `list:modules`,
@@ -143,6 +154,7 @@ Phel reads these from the environment of every command:
 | `PHEL_TEST_WORKERS` | number, 1 or more | Worker count for `test --parallel` and `mutate --parallel`, over the CPU count and its cap of 8. |
 | `PHEL_DIR` | path | Where Phel keeps its state, instead of `<project>/.phel` ([project layout](project-layout.md)). |
 | `PHEL_CACHE_DIR` | path | Where the compiled-code cache goes, over `PHEL_DIR`. |
+| `XDG_CACHE_HOME`, `HOME`, `LOCALAPPDATA` | path | Where `phel eval`, `phel doc` and scripts keep their state [outside a project](project-layout.md#outside-a-project). |
 | `PHEL_OPCACHE_REEXEC` | switch | Restart with the OPcache file cache for every command ([runtime](internals/runtime.md)). |
 | `PHEL_NO_OPCACHE_REEXEC` | switch | Never restart with the OPcache file cache. |
 | `CI` | switch, lenient | A `^:focus` left in fails `phel test`. |

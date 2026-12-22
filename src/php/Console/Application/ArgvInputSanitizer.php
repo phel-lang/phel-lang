@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Console\Application;
 
+use Phel\Shared\Performance\ScriptPath;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputDefinition;
 use Symfony\Component\Console\Input\InputOption;
@@ -53,6 +54,7 @@ final readonly class ArgvInputSanitizer
      *   phel run --with-time         => [script, run, --with-time]
      *   phel run --debug app.phel    => [script, run, --debug=, app.phel]
      *   phel -v run app.phel --flag  => [script, -v, run, app.phel, --, --flag]
+     *   phel ./app.phel --flag       => [script, run, ./app.phel, --, --flag]
      *
      * @param list<string> $argv
      *
@@ -83,14 +85,18 @@ final readonly class ArgvInputSanitizer
         }
 
         // Nothing to do if this isn't a `run` invocation (or argv too short).
-        if (!in_array($argv[$i] ?? null, $this->runNames(), true)) {
+        $command = $argv[$i] ?? '';
+        $isScript = ScriptPath::matches($command);
+        if ($isScript) {
+            $result[] = (string) $this->runCommand->getName();
+        } elseif (in_array($command, $this->runNames(), true)) {
+            $result[] = $command;
+            ++$i;
+        } else {
             return $argv;
         }
 
-        $result[] = $argv[$i];
-        ++$i;
-
-        while ($i < $argc) {
+        while (!$isScript && $i < $argc) {
             $arg = $argv[$i] ?? '';
             if ($arg === '--') {
                 return [...$result, ...array_slice($argv, $i)];
