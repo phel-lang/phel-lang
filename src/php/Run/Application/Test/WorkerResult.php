@@ -37,6 +37,7 @@ final readonly class WorkerResult
         public bool $focused = false,
         public string $junitXml = '',
         public float $seconds = 0.0,
+        public SlowestTests $slowestTests = new SlowestTests(),
     ) {}
 
     /**
@@ -61,6 +62,7 @@ final readonly class WorkerResult
             (bool) ($frame[FrameKey::FOCUSED] ?? false),
             ScalarCoercion::toString($frame[FrameKey::JUNIT_XML] ?? null),
             ScalarCoercion::toFloat($frame[FrameKey::SECONDS] ?? null),
+            SlowestTests::fromFrameValue($frame[FrameKey::SLOWEST_TESTS] ?? null),
         );
     }
 

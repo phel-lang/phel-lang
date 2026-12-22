@@ -187,7 +187,7 @@ final class BenchCommand extends Command
         try {
             /** @var list<string> $paths */
             $paths = (array) $input->getArgument(self::ARG_PATHS);
-            $namespaces = $this->loadNamespaces($this->getFacade()->getDependenciesFromPaths($paths));
+            $namespaces = $this->loadNamespaces($this->getFacade()->getDependenciesFromPaths($paths, ['phel.bench']));
 
             if ($namespaces === []) {
                 $output->writeln('<error>No benchmarks found in the given paths.</error>');

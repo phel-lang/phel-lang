@@ -168,7 +168,7 @@ HELP);
             return;
         }
 
-        $this->getFacade()->eval('(add-tap phel.repl/print-tap)', new CompileOptions());
+        $this->getFacade()->eval('(phel.core/add-tap phel.repl/print-tap)', new CompileOptions());
     }
 
     private function loopReadLineAndAnalyze(): int

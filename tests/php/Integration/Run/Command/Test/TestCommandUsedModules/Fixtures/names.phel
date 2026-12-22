@@ -1,0 +1,8 @@
+(ns fixture.names)
+
+(defn count-leaves
+  "Names its module without requiring it. Not one the runner loads anyway."
+  [xs]
+  (let [leaves (atom 0)]
+    (phel.walk/postwalk (fn [x] (when (int? x) (swap! leaves inc)) x) xs)
+    (deref leaves)))
