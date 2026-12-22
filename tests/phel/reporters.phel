@@ -294,17 +294,20 @@
 ;; Default reporter: the Form line carries the asserted source form
 ;; ---------------------------------------------------------------------------
 
-(defn- default-reporter-failure-output
-  "The default reporter's output for the one real failing assertion in
-  `assert-thunk`, so the rendered event carries a genuine source form."
-  [assert-thunk]
-  (let [rep (t/resolve-reporter :default)]
+(defn- failure-output
+  "The reporter's output for the one real failing assertion in `assert-thunk`,
+  so the rendered event carries a genuine source form."
+  [reporter assert-thunk]
+  (let [rep (t/resolve-reporter reporter)]
     (with-output-buffer
       (t/with-isolated-reporters [rep]
         (t/with-isolated-stats
           (rep {:type :begin-test-run})
           (assert-thunk)
           (rep (summary-of-current-stats)))))))
+
+(defn- default-reporter-failure-output [assert-thunk]
+  (failure-output :default assert-thunk))
 
 (deftest test-default-reporter-binary-failure-shows-the-asserted-form
   (let [out (default-reporter-failure-output (fn [] (is (= 1 2))))]
@@ -321,6 +324,31 @@
         "the evaluated-to line still carries the computed value")
     (is (php/str_contains out "but is: = to 2 (it shouldn't be)")
         (str "a negated `=` says the values were equal, got: " out))))
+
+(deftest test-default-reporter-shows-the-operands-of-a-comparison-in-their-order
+  (let [xs [1 2 3 4 5 6 7]]
+    (dofor [[expected assertion] :in
+            [["Form: (< (count xs) 3)\n  evaluated to: (< 7 3) (which is not truthy)\n"
+              (fn [] (is (< (count xs) 3)))]
+             ["Form: (contains? (set [1]) \"a\")\n  evaluated to: (contains? #{1} \"a\") (which is not truthy)\n"
+              (fn [] (is (contains? (set [1]) "a")))]
+             ["Form: (< 1 (inc 1))\n  evaluated to: (< 1 2) (which is truthy)\n"
+              (fn [] (is (not (< 1 (inc 1)))))]
+             ["Form: (not= 2 (inc 1))\n  evaluated to: (not= 2 2) (which is not truthy)\n"
+              (fn [] (is (not= 2 (inc 1))))]]]
+      (let [out (default-reporter-failure-output assertion)]
+        (is (php/str_contains out expected) (str "want " expected "got " out))))))
+
+(deftest test-tap-reporter-shows-expected-and-actual-of-a-comparison
+  (dofor [[expected actual assertion] :in
+          [["1" "2" (fn [] (is (= 1 (inc 1))))]
+           ["1" "\"1\"" (fn [] (is (= 1 (str 1))))]
+           ["nil" "1" (fn [] (is (= nil 1)))]
+           ["(not (= 2 (inc 1)))" "(= 2 2)" (fn [] (is (not (= 2 (inc 1)))))]
+           ["(< (inc 6) 3)" "(not (< 7 3))" (fn [] (is (< (inc 6) 3)))]
+           ["(not (< 1 (inc 1)))" "(< 1 2)" (fn [] (is (not (< 1 (inc 1)))))]]]
+    (let [out (failure-output :tap assertion)]
+      (is (php/str_contains out (str "  expected: " expected "\n  actual: " actual "\n")) out))))
 
 (deftest test-default-reporter-predicate-failure-shows-the-asserted-form
   (let [out (default-reporter-failure-output (fn [] (is (pos? -3))))]
