@@ -36,6 +36,7 @@ stale exactly that way. See [Editing](#editing).
 | [0022](0022-the-cli-machine-surface-is-under-semver.md) | The CLI's machine surface is under semver, its human text is not | Accepted |
 | [0023](0023-build-source-paths-follow-the-artifact.md) | Build source paths follow the artifact | Accepted |
 | [0024](0024-mcp-evaluates-in-a-child-process-and-keeps-no-session.md) | The MCP server evaluates in a child process and keeps no session | Accepted |
+| [0025](0025-a-regex-is-a-string-until-2.0.md) | A regex is a string in 1.x and gets a type of its own in 2.0 | Accepted |
 
 Statuses: **Proposed**, **Accepted**, **Amended by NNNN** (in force, narrowed by a
 later record), **Superseded by NNNN**, **Deprecated** (in force, being unwound).
