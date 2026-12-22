@@ -44,9 +44,22 @@ final class SecondaryFileHarvesterTest extends TestCase
     public function test_it_writes_what_the_build_ran(): void
     {
         $store = new CompiledSecondaryStore();
-        $store->put($this->sourceFile, "<?php\n\$compiledSecondary = true;");
+        $store->open();
+        $store->put(dirname($this->sourceFile) . '/../core//meta.phel', "<?php\n\$compiledSecondary = true;");
 
         self::assertStringContainsString('$compiledSecondary = true;', (string) file_get_contents($this->harvest($store)));
+    }
+
+    public function test_it_keeps_nothing_outside_a_build(): void
+    {
+        $store = new CompiledSecondaryStore();
+        $store->put($this->sourceFile, '<?php // a program ran it');
+        self::assertNull($store->get($this->sourceFile));
+
+        $store->open();
+        $store->put($this->sourceFile, '<?php // a build ran it');
+        $store->close();
+        self::assertNull($store->get($this->sourceFile));
     }
 
     public function test_it_writes_nothing_for_a_part_that_did_not_run(): void

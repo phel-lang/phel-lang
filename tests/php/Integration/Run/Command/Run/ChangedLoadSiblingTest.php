@@ -8,11 +8,9 @@ use PhelTest\Support\RemoveDirTrait;
 use PhelTest\Support\Subprocess;
 use PHPUnit\Framework\TestCase;
 
-use function array_diff_key;
 use function bin2hex;
 use function dirname;
 use function file_put_contents;
-use function getenv;
 use function mkdir;
 use function random_bytes;
 use function sprintf;
@@ -100,7 +98,7 @@ final class ChangedLoadSiblingTest extends TestCase
             // A cache of its own: the shared test cache would let other tests
             // and paratest workers rewrite the same compiled files mid-test.
             env: [
-                ...array_diff_key(getenv(), ['PHEL_CACHE_DIR' => '', 'PHEL_TEST_SHARED_CACHE_DIR' => '']),
+                ...Subprocess::ownStateEnvironment(),
                 'PHEL_CACHE_DIR' => $this->projectDir . '/.phel-cache',
                 'PHEL_NO_OPCACHE_REEXEC' => '1',
             ],

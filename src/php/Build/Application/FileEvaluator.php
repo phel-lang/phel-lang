@@ -142,7 +142,7 @@ final class FileEvaluator
                     $this->compilerFacade->replayDeprecations($this->compiledCodeCache->getDeprecations($src));
 
                     if ($this->isPartOfBuild($namespaceInfo)) {
-                        $this->compiledSecondaryStore?->put($src, (string) file_get_contents($cachedPath));
+                        $this->compiledSecondaryStore?->put($src, $this->read($cachedPath));
                     }
 
                     return new CompiledFile($src, $cachedPath, $namespace);
@@ -210,15 +210,10 @@ final class FileEvaluator
             ->setIsEnabledSourceMaps(true)
             ->setOptimizationLevel($this->optimizationLevel);
 
-        // With no persistent cache there is nowhere for the harvester to pick up
-        // a built `(load ...)` secondary. During a build, capture the compiled
-        // PHP here — the one point the registry is warm in the right order — so
-        // the harvester can still emit `out/<ns>/*.php`. `compileForCache()`
-        // evaluates each form as it emits (so later forms still resolve) and
-        // produces the same cache-mode output (forward-decl guards + inline
-        // source map) the harvester would otherwise copy from the cache. The
-        // harvester strips the first line, so the harvested file is byte-identical
-        // whether it came from the cache or from here.
+        // `compileForCache()` evaluates each form as it emits (so later forms
+        // still resolve) and produces the same output with a cache and without
+        // (forward-decl guards + inline source map). A build strips the first
+        // line, so the file it writes is byte-identical either way.
         if ($this->compiledSecondaryStore instanceof CompiledSecondaryStore && BuildFacade::isBuildMode()) {
             $result = $this->compilerFacade->compileForCache($code, $options);
             $this->compiledSecondaryStore->put($src, "<?php\n" . $result->getCodeWithSourceMap());
@@ -238,7 +233,17 @@ final class FileEvaluator
      */
     private function isPartOfBuild(NamespaceInformation $namespaceInfo): bool
     {
-        return BuildFacade::isBuildMode() && !$namespaceInfo->isPrimaryDefinition();
+        return $this->compiledSecondaryStore?->isOpen() === true && !$namespaceInfo->isPrimaryDefinition();
+    }
+
+    private function read(string $file): string
+    {
+        $content = file_get_contents($file);
+        if ($content === false) {
+            throw new RuntimeException('Unable to read compiled file ' . $file);
+        }
+
+        return $content;
     }
 
     /**
@@ -251,9 +256,8 @@ final class FileEvaluator
         return array_all(
             // `phel.core` is there before any other file runs.
             array_diff($namespaceInfo->getDependencies(), [CompilerConstants::PHEL_CORE_NAMESPACE]),
-            static fn(string $required): bool => Phel::isNamespaceLoaded(
-                FrameworkNamespaces::clojureTarget($required) ?? Munge::canonicalNs($required),
-            ),
+            static fn(string $required): bool => Phel::isNamespaceLoaded(Munge::canonicalNs($required))
+                || Phel::isNamespaceLoaded(FrameworkNamespaces::clojureTarget($required) ?? $required),
         );
     }
 
@@ -278,7 +282,7 @@ final class FileEvaluator
     private function precompiledSiblingPath(string $src): ?string
     {
         // `phel build` must compile every namespace into its output tree
-        // (including `(load ...)` secondaries harvested from the cache), so the
+        // (including the `(load ...)` secondaries it runs), so the
         // runtime fast path is disabled while building a deployable artifact —
         // otherwise a bundled sibling would short-circuit compilation and the
         // emitted tree would miss those secondaries.

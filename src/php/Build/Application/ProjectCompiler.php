@@ -143,6 +143,7 @@ final readonly class ProjectCompiler
         // A failed pass can leave fresh timestamps on a mix of old and new macro expansions.
         $this->storeMarker($dest, self::INCOMPLETE_BUILD_FILE, '1');
         $previousSources = ArtifactSourcePath::setOriginalSources($sourcePaths->originalSources());
+        $this->secondaryFileHarvester->start();
         try {
             /** @var list<CompiledFile> $result */
             $result = [];
@@ -220,6 +221,7 @@ final readonly class ProjectCompiler
 
             return $result;
         } finally {
+            $this->secondaryFileHarvester->finish();
             ArtifactSourcePath::setOriginalSources($previousSources);
         }
     }

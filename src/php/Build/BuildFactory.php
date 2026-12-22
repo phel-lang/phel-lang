@@ -225,8 +225,7 @@ final class BuildFactory extends AbstractFactory
 
     private function createCompiledSecondaryStore(): CompiledSecondaryStore
     {
-        // Shared singleton: the FileEvaluator writes built secondaries into it
-        // and the harvester drains it within the same build process.
+        // Shared: the FileEvaluator writes into it what the harvester reads.
         return $this->singleton(
             CompiledSecondaryStore::class,
             static fn(): CompiledSecondaryStore => new CompiledSecondaryStore(),
@@ -234,11 +233,8 @@ final class BuildFactory extends AbstractFactory
     }
 
     /**
-     * One derivation for every cache-key site: the evaluator writes entries and
-     * the harvester reads them back, and a drift between the two silently drops
-     * every `(load ...)` secondary from the build. Memoized because the two are
-     * constructed at different moments, and a `putenv` in between would be
-     * exactly that drift.
+     * Memoized, so a `putenv` between two of its readers does not give them two
+     * different fingerprints.
      */
     private function cacheEnvFingerprint(): string
     {

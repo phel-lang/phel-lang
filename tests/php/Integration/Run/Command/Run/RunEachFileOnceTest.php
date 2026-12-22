@@ -9,14 +9,13 @@ use PhelTest\Support\Subprocess;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-use function array_diff_key;
 use function bin2hex;
 use function dirname;
 use function file_get_contents;
 use function file_put_contents;
-use function getenv;
 use function mkdir;
 use function random_bytes;
+use function substr_count;
 use function sys_get_temp_dir;
 
 use const PHP_BINARY;
@@ -67,14 +66,17 @@ final class RunEachFileOnceTest extends TestCase
 
     /**
      * The first run compiles every file, and no later one does: not for a file
-     * without definitions, a part of a namespace or a Clojure name.
+     * without definitions, a part of a namespace, a Clojure name that stands
+     * for one of Phel or one that is a namespace of the project.
      */
     public function test_a_second_run_compiles_nothing(): void
     {
         mkdir($this->directory . '/src/my-app/main');
         $compiled = '(defmacro compiled [] (php/file_put_contents "compiled.txt" "x" php/FILE_APPEND) nil) (compiled)';
         file_put_contents($this->directory . '/src/my-app/empty.phel', '(ns my-app.empty)');
-        file_put_contents($this->directory . '/src/my-app/main.phel', '(ns my-app.main (:require my-app.empty) (:require clojure.string :as str)) (load "main/part") (println (str/upper-case (part)))' . $compiled);
+        mkdir($this->directory . '/src/clojure');
+        file_put_contents($this->directory . '/src/clojure/of-this-project.phel', '(ns clojure.of-this-project)');
+        file_put_contents($this->directory . '/src/my-app/main.phel', '(ns my-app.main (:require my-app.empty) (:require clojure.string :as str) (:require clojure.of-this-project)) (load "main/part") (println (str/upper-case (part)))' . $compiled);
         file_put_contents($this->directory . '/src/my-app/main/part.phel', '(in-ns my-app.main) (defn part [] "part")' . $compiled);
 
         self::assertSame("PART\n", $this->phel('src/my-app/main.phel'));
@@ -90,9 +92,28 @@ final class RunEachFileOnceTest extends TestCase
         file_put_contents($this->directory . '/src/my-app/dep.phel', '(ns my-app.dep) (println "dep") (defn text [] "one")');
         file_put_contents($this->directory . '/scripts/tool.phel', '(ns my-app.tool (:require my-app.helper :as h)) (println "scripts" (h/text))');
         file_put_contents($this->directory . '/scripts/helper.phel', '(ns my-app.helper) (defn text [] "two")');
+        file_put_contents($this->directory . '/src/my-app/broken.phel', '(ns my-app.broken (:require my-app.not-there))');
+        file_put_contents($this->directory . '/scripts/broken.phel', '(ns my-app.broken) (println "scripts")');
+        mkdir($this->directory . '/src/my-app/split');
+        file_put_contents($this->directory . '/src/my-app/split.phel', '(ns my-app.split (:require phel.string :as s)) (def text "split") (load "split/part")');
+        file_put_contents($this->directory . '/src/my-app/split/part.phel', '(in-ns my-app.split) (println "part of" (s/upper-case text))');
 
-        self::assertSame($expected, $this->phel($name), 'compiled');
-        self::assertSame($expected, $this->phel($name), 'from the cache');
+        self::assertSame($expected, $this->phel($name), 'the first run');
+        self::assertSame($expected, $this->phel($name), 'the second run');
+    }
+
+    public function test_the_repl_loads_a_required_file_once(): void
+    {
+        file_put_contents($this->directory . '/src/my-app/server.phel', '(ns my-app.server) (println "serving")');
+
+        $output = Subprocess::run(
+            [PHP_BINARY, dirname(__DIR__, 6) . '/bin/phel', 'repl'],
+            $this->directory,
+            stdin: "(require 'my-app.server)\n(require 'my-app.server)\n",
+            env: Subprocess::ownStateEnvironment(),
+        )->stdout;
+
+        self::assertSame(1, substr_count($output, 'serving'), $output);
     }
 
     /**
@@ -101,6 +122,8 @@ final class RunEachFileOnceTest extends TestCase
     public static function provideNames(): iterable
     {
         yield 'a script outside the source directories' => ['scripts/tool.phel', "scripts two\n"];
+        yield 'a script with the namespace of a file that cannot run' => ['scripts/broken.phel', "scripts\n"];
+        yield 'a part, which runs with its namespace' => ['src/my-app/split/part.phel', "part of SPLIT\n"];
         yield 'a file in the source directories' => ['src/my-app/tool.phel', "dep\nsrc one\n"];
         yield 'the namespace' => ['my-app.tool', "dep\nsrc one\n"];
     }
@@ -110,8 +133,7 @@ final class RunEachFileOnceTest extends TestCase
         return Subprocess::run(
             [PHP_BINARY, dirname(__DIR__, 6) . '/bin/phel', 'run', $name],
             $this->directory,
-            // A cache of its own, since the tests share one otherwise.
-            env: array_diff_key(getenv(), ['PHEL_CACHE_DIR' => '', 'PHEL_TEST_SHARED_CACHE_DIR' => '']),
+            env: Subprocess::ownStateEnvironment(),
         )->stdout;
     }
 }

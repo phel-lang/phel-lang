@@ -8,8 +8,8 @@ use Phel\Shared\Facade\CompilerFacadeInterface;
 
 /**
  * Contract for the compiled-code cache. Lives in Domain so Application
- * collaborators (FileEvaluator, SecondaryFileHarvester, DependencyTracker)
- * can depend on the abstraction instead of the Infrastructure concrete.
+ * collaborators (FileEvaluator, DependencyTracker) can depend on the
+ * abstraction instead of the Infrastructure concrete.
  *
  * @phpstan-import-type SerializedNamespaceEnvironment from CompilerFacadeInterface
  *
