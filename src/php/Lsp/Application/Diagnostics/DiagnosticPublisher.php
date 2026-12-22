@@ -25,6 +25,9 @@ final class DiagnosticPublisher
     /** @var Closure(): float */
     private readonly Closure $clock;
 
+    /**
+     * @param (Closure(): float)|null $clock
+     */
     public function __construct(
         private readonly ApiFacadeInterface $apiFacade,
         private readonly LintFacade $lintFacade,

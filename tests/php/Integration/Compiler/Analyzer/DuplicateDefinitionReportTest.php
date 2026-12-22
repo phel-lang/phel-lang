@@ -9,6 +9,7 @@ use Phel\Shared\CompileOptions;
 use Phel\Shared\Exceptions\CompilerException;
 use PhelTest\Integration\Compiler\AbstractCompilerRuntimeTestCase;
 use PhelTest\Support\RendersExceptionReportTrait;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 
 /**
  * Pins what a redefinition actually prints: the error code, the wording, the
@@ -146,13 +147,12 @@ final class DuplicateDefinitionReportTest extends AbstractCompilerRuntimeTestCas
         self::assertSame($expected, $this->report($phelCode));
     }
 
+    #[DoesNotPerformAssertions]
     public function test_a_struct_rejected_for_its_fields_does_not_claim_its_php_class(): void
     {
         $this->report("(ns repro.i)\n(defstruct* point 1)");
 
         $this->compilerFacade->compile("(ns repro.i)\n(defstruct Point [x])", new CompileOptions()->setSource(self::SOURCE));
-
-        $this->expectNotToPerformAssertions();
     }
 
     /**

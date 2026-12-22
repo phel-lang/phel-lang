@@ -42,7 +42,7 @@ final class OpDispatcher
     }
 
     /**
-     * @param array<string, mixed>|int|list<mixed>|string $message decoded bencode value (expected to be an assoc array)
+     * @param array<array-key, mixed>|int|string $message decoded bencode value (expected to be an assoc array)
      *
      * @return list<OpResponse>
      */

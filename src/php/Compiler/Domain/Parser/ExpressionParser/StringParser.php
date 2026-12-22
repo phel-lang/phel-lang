@@ -80,7 +80,7 @@ final class StringParser
     }
 
     /**
-     * @param array<int, string> $matches
+     * @param array<array-key, string> $matches
      *
      * @throws StringParserException
      */
@@ -112,7 +112,7 @@ final class StringParser
     }
 
     /**
-     * @param array<int, string> $matches
+     * @param array<array-key, string> $matches
      *
      * @throws StringParserException
      */

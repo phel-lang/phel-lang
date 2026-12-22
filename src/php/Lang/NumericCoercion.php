@@ -218,6 +218,11 @@ final class NumericCoercion
             return (int) $value;
         }
 
+        return self::wholeFloatToBigInt($value);
+    }
+
+    private static function wholeFloatToBigInt(float $value): BigInt
+    {
         $exponent = 0;
         while (abs($value) >= self::TWO_POW_53) {
             $value /= 2.0;

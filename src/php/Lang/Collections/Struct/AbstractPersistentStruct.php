@@ -32,6 +32,7 @@ use function sprintf;
  */
 abstract class AbstractPersistentStruct extends AbstractPersistentMap
 {
+    /** @var list<string> */
     protected const array ALLOWED_KEYS = [];
 
     /**
@@ -237,10 +238,10 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
      */
     public function getAllowedKeys(): array
     {
-        return array_values(array_map(
+        return array_map(
             static fn(string $k): Keyword => Keyword::create($k),
             static::ALLOWED_KEYS,
-        ));
+        );
     }
 
     protected function validateKey(Keyword $key): string
@@ -276,6 +277,7 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
 
     private function sharedEncoder(): Munge
     {
+        /** @var Munge|null $encoder */
         static $encoder = null;
 
         return $encoder ??= new Munge();

@@ -10,6 +10,7 @@ use Phel\Compiler\Domain\Deprecation\SupersededFormRejector;
 use Phel\Lang\Symbol;
 use Phel\Shared\Exceptions\ErrorCode;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\TestCase;
 
 use function sprintf;
@@ -79,10 +80,9 @@ final class SupersededFormRejectorTest extends TestCase
      * this runs, so a macro template reads as `(apply list (concat …))` and
      * keeps the name as a quoted symbol rather than a head.
      */
+    #[DoesNotPerformAssertions]
     public function test_a_quoted_subtree_is_left_alone(): void
     {
-        $this->expectNotToPerformAssertions();
-
         new SupersededFormRejector()->rejectIfWritten(
             Phel::list([
                 Symbol::create(Symbol::NAME_QUOTE),
@@ -91,10 +91,9 @@ final class SupersededFormRejectorTest extends TestCase
         );
     }
 
+    #[DoesNotPerformAssertions]
     public function test_a_form_phel_still_spells_this_way_is_left_alone(): void
     {
-        $this->expectNotToPerformAssertions();
-
         new SupersededFormRejector()->rejectIfWritten(
             Phel::list([Symbol::create(Symbol::NAME_PHP_OBJECT_SET), Symbol::create('x')]),
         );

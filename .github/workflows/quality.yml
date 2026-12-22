@@ -28,6 +28,9 @@ jobs:
       - name: Validate composer configuration
         run: composer validate --strict --quiet --no-interaction --no-check-all --no-check-lock
 
+      - name: Run ergebnis/composer-normalize
+        run: composer check-composer
+
       - name: Run friendsofphp/php-cs-fixer
         run: ./vendor/bin/php-cs-fixer fix --allow-risky=yes --dry-run --show-progress=dots --using-cache=no --verbose
 
@@ -66,5 +69,5 @@ jobs:
       - name: Run Psalm on internal code
         run: ./vendor/bin/psalm --config=psalm.xml --no-progress --shepherd --show-info=false --stats --php-version=8.6
 
-      - name: Run PHPStan (level 9) on internal code
+      - name: Run PHPStan (level 10) on internal code
         run: ./vendor/bin/phpstan --memory-limit=1G

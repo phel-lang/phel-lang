@@ -120,9 +120,8 @@
 
              ENABLED, so new leaks are caught: MixedFunctionCall,
              MixedArrayAssignment (never had an occurrence), MixedOperand and
-             MixedMethodCall (both went to zero), MixedArrayAccess, plus
-             MixedArrayOffset with the file exceptions listed below. Each file
-             listed is an irreducible position, not a to-do. -->
+             MixedMethodCall (both went to zero), MixedArrayAccess and
+             MixedArrayOffset. -->
         <MixedArgument errorLevel="suppress" />
         <MixedArgumentTypeCoercion errorLevel="suppress" />
         <MixedAssignment errorLevel="suppress" />
@@ -130,15 +129,6 @@
         <MixedReturnStatement errorLevel="suppress" />
         <MixedReturnTypeCoercion errorLevel="suppress" />
 
-        <MixedArrayOffset>
-            <errorLevel type="suppress">
-                <!-- Property keys are `string` by declaration; psalm loses them
-                     across the `walk()` call that fills the property. -->
-                <file name="src/php/Compiler/Domain/Analyzer/TypeAnalyzer/SpecialForm/ParamTypeInferrer.php" />
-                <!-- Symfony's `Command::getAliases(): array` carries no value type. -->
-                <file name="src/php/Console/Infrastructure/Command/LazyCommandLoader.php" />
-            </errorLevel>
-        </MixedArrayOffset>
         <!-- md5 and sha1 here key caches and name files; none guards a secret. -->
         <WeakHash>
             <errorLevel type="suppress">

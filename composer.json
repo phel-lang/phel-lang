@@ -31,9 +31,9 @@
         "gacela-project/gacela": "^2.9",
         "phpdocumentor/type-resolver": "^2.0",
         "phpstan/phpdoc-parser": "^2.3",
-        "symfony/console": "^7.3|^8.0",
+        "symfony/console": "^7.3 || ^8.0",
         "symfony/polyfill-mbstring": "^1.30",
-        "symfony/routing": "^7.3|^8.0"
+        "symfony/routing": "^7.3 || ^8.0"
     },
     "require-dev": {
         "ext-readline": "*",
@@ -45,7 +45,7 @@
         "phpstan/phpstan": "^2.2",
         "phpstan/phpstan-deprecation-rules": "^2.0",
         "phpstan/phpstan-phpunit": "^2.0",
-        "phpunit/phpunit": "^11.0|^12.0|^13.0",
+        "phpunit/phpunit": "^11.0 || ^12.0 || ^13.0",
         "psalm/plugin-phpunit": "^1.3.7",
         "rector/rector": "^2.6.7",
         "vimeo/psalm": "^7.24"
@@ -82,17 +82,20 @@
     },
     "scripts": {
         "api-surface:update": "@php tools/dump-public-api.php",
-        "core-api:update": "@php tools/dump-core-api.php",
-        "error-docs:update": "@php tools/dump-error-docs.php",
         "bench-jit-baseline": "XDEBUG_MODE=off ./vendor/bin/phpbench run --filter=TypedSignatureBench --report=aggregate --progress=plain --ansi --php-config='{\"opcache.enable_cli\":0,\"xdebug.mode\":\"off\"}'",
         "bench-jit-tracing": "XDEBUG_MODE=off ./vendor/bin/phpbench run --filter=TypedSignatureBench --report=aggregate --progress=plain --ansi --php-config='{\"opcache.enable_cli\":1,\"opcache.jit_buffer_size\":\"64M\",\"opcache.jit\":\"tracing\",\"xdebug.mode\":\"off\"}'",
+        "check-composer": "@composer normalize --dry-run --no-interaction",
+        "check-hooks": "./tools/git-hooks/check.sh",
+        "core-api:update": "@php tools/dump-core-api.php",
+        "create-pr": "./tools/create-pr",
         "csfix": "./vendor/bin/php-cs-fixer fix",
-        "infection": "XDEBUG_MODE=coverage ./vendor/bin/infection --threads=max --no-progress",
         "csrun": "./vendor/bin/php-cs-fixer fix --dry-run",
+        "error-docs:update": "@php tools/dump-error-docs.php",
         "fix": [
             "@rector:fix",
             "@csfix"
         ],
+        "infection": "XDEBUG_MODE=coverage ./vendor/bin/infection --threads=max --no-progress",
         "phpbench": "./vendor/bin/phpbench run --report=aggregate --ansi",
         "phpbench-base": "./vendor/bin/phpbench run --tag=baseline --report=aggregate --progress=plain --ansi",
         "phpbench-ref": "./vendor/bin/phpbench run --ref=baseline --report=aggregate --progress=plain --ansi",
@@ -105,37 +108,35 @@
             "vendor/bin/phpstan clear-result-cache"
         ],
         "test": "@test-all",
+        "test-agents": "./tools/validate-agents.sh",
         "test-all": [
             "Composer\\Config::disableProcessTimeout",
             "@php tools/run-stages.php test-quality test-compiler test-core"
         ],
-        "test-commit": [
-            "Composer\\Config::disableProcessTimeout",
-            "@php tools/run-stages.php test-quality test-unit test-core"
-        ],
         "test-all:fresh": [
             "@static-clear-cache",
             "@test-all"
+        ],
+        "test-commit": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php tools/run-stages.php test-quality test-unit test-core"
         ],
         "test-compiler": [
             "Composer\\Config::disableProcessTimeout",
             "@php tools/run-stages.php test-unit:junit test-integration"
         ],
         "test-compiler:coverage": "XDEBUG_MODE=coverage ./vendor/bin/phpunit --testsuite=unit,integration --coverage-html=data/coverage-html --coverage-xml=data/coverage-xml --log-junit=data/coverage-xml/junit.xml",
-        "test-unit": "./vendor/bin/phpunit --testsuite=unit",
-        "test-unit:junit": "./vendor/bin/phpunit --testsuite=unit --log-junit=data/log-junit.xml",
-        "test-integration": "./vendor/bin/paratest --testsuite=integration --runner=WrapperRunner --display-skipped",
-        "test-integration:serial": "./vendor/bin/phpunit --testsuite=integration",
-        "test-agents": "./tools/validate-agents.sh",
-        "test-tools": "./tools/bashunit tools/*-test.sh --simple --jobs auto",
         "test-core": "php ./bin/phel test --parallel=auto",
         "test-core:serial": "php ./bin/phel test",
+        "test-integration": "./vendor/bin/paratest --testsuite=integration --runner=WrapperRunner --display-skipped",
+        "test-integration:serial": "./vendor/bin/phpunit --testsuite=integration",
         "test-quality": [
             "Composer\\Config::disableProcessTimeout",
-            "@php tools/run-stages.php csrun psalm phpstan rector validate-config check-hooks"
+            "@php tools/run-stages.php check-composer csrun psalm phpstan rector validate-config check-hooks"
         ],
-        "validate-config": "./bin/phel validate:config",
-        "check-hooks": "./tools/git-hooks/check.sh",
-        "create-pr": "./tools/create-pr"
+        "test-tools": "./tools/bashunit tools/*-test.sh --simple --jobs auto",
+        "test-unit": "./vendor/bin/phpunit --testsuite=unit",
+        "test-unit:junit": "./vendor/bin/phpunit --testsuite=unit --log-junit=data/log-junit.xml",
+        "validate-config": "./bin/phel validate:config"
     }
 }

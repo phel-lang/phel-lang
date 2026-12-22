@@ -71,7 +71,7 @@ final class JsonRpcDispatcher
     }
 
     /**
-     * @param array<string, mixed> $params
+     * @param array<array-key, mixed> $params
      */
     private function invoke(string $method, array $params): mixed
     {
@@ -93,7 +93,7 @@ final class JsonRpcDispatcher
     }
 
     /**
-     * @param array<string, mixed> $params
+     * @param array<array-key, mixed> $params
      *
      * @return array<string, mixed>
      */
@@ -116,7 +116,7 @@ final class JsonRpcDispatcher
     }
 
     /**
-     * @param array<string, mixed> $params
+     * @param array<array-key, mixed> $params
      *
      * @return array<string, mixed>|null
      */
@@ -133,7 +133,7 @@ final class JsonRpcDispatcher
     }
 
     /**
-     * @param array<string, mixed> $params
+     * @param array<array-key, mixed> $params
      *
      * @return list<array<string, mixed>>
      */
@@ -150,7 +150,7 @@ final class JsonRpcDispatcher
     }
 
     /**
-     * @param array<string, mixed> $params
+     * @param array<array-key, mixed> $params
      *
      * @return list<array<string, mixed>>
      */

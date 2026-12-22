@@ -35,6 +35,7 @@ final readonly class VersionResolver
 
     public static function current(): string
     {
+        /** @var string|null $version */
         static $version = null;
 
         return $version ??= new self()->resolve();
@@ -42,6 +43,7 @@ final readonly class VersionResolver
 
     public static function currentReference(): string
     {
+        /** @var string|null $reference */
         static $reference = null;
 
         return $reference ??= new self()->currentCommit();

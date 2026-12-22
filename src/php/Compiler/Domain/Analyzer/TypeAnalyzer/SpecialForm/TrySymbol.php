@@ -183,12 +183,9 @@ final class TrySymbol implements SpecialFormAnalyzerInterface
             return null;
         }
 
-        /** @var PersistentListInterface<mixed> $rest */
-        $rest = $finally->rest();
-        /** @psalm-suppress InvalidOperand */
         $finallyList = Phel::list([
             Symbol::create(Symbol::NAME_DO),
-            ...$rest,
+            ...$finally->rest()->toArray(),
         ])->copyLocationFrom($finally);
 
         return $this->analyzer->analyze(

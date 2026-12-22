@@ -9,6 +9,7 @@ use Phel\Shared\Exceptions\CompilerException;
 use PhelTest\Integration\Compiler\AbstractCompilerRuntimeTestCase;
 use PhelTest\Support\RendersExceptionReportTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -58,6 +59,7 @@ final class UnresolvedTypeTagReportTest extends AbstractCompilerRuntimeTestCase
         self::assertStringContainsString('[PHEL001] Unable to resolve ' . $message, $this->report("(ns tag.b)\n" . $form));
     }
 
+    #[DoesNotPerformAssertions]
     public function test_builtin_alias_import_class_and_composite_fn_tags_still_compile(): void
     {
         $this->compilerFacade->compile(
@@ -69,10 +71,9 @@ final class UnresolvedTypeTagReportTest extends AbstractCompilerRuntimeTestCase
                 PHEL,
             new CompileOptions()->setSource(self::SOURCE),
         );
-
-        $this->expectNotToPerformAssertions();
     }
 
+    #[DoesNotPerformAssertions]
     public function test_types_the_namespace_declares_still_compile(): void
     {
         $this->compilerFacade->compile(
@@ -91,8 +92,6 @@ final class UnresolvedTypeTagReportTest extends AbstractCompilerRuntimeTestCase
                 PHEL,
             new CompileOptions()->setSource(self::SOURCE),
         );
-
-        $this->expectNotToPerformAssertions();
     }
 
     private function report(string $phelCode): string

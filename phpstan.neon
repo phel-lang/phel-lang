@@ -78,7 +78,7 @@ services:
                 - Phel\Config
 
 parameters:
-    level: 9
+    level: 10
     parallel:
         maximumNumberOfProcesses: 4
         processTimeout: 3000.0

@@ -117,7 +117,7 @@ final class TableFormatter
             return "Runtime fn profile: no profiled calls recorded.\n";
         }
 
-        uasort($stats, $this->sortComparator($sort));
+        uasort($stats, fn(array $a, array $b): int => $this->compare($sort, $a, $b));
         $rows = array_slice($stats, 0, $top, true);
 
         $names = array_map($this->displayName(...), array_keys($rows));
@@ -165,16 +165,27 @@ final class TableFormatter
     }
 
     /**
-     * @return callable(FnStat, FnStat): int
+     * The larger value first.
+     *
+     * @param FnStat $a
+     * @param FnStat $b
      */
-    private function sortComparator(SortOrder $sort): callable
+    private function compare(SortOrder $sort, array $a, array $b): int
     {
         return match ($sort) {
-            SortOrder::TotalTime => static fn(array $a, array $b): int => $b['totalNs'] <=> $a['totalNs'],
-            SortOrder::Calls => static fn(array $a, array $b): int => $b['calls'] <=> $a['calls'],
-            SortOrder::Avg => static fn(array $a, array $b): int => ((float) $b['totalNs'] / (float) max($b['calls'], 1)) <=> ((float) $a['totalNs'] / (float) max($a['calls'], 1)),
-            SortOrder::SelfTime => static fn(array $a, array $b): int => $b['selfNs'] <=> $a['selfNs'],
+            SortOrder::TotalTime => $b['totalNs'] <=> $a['totalNs'],
+            SortOrder::Calls => $b['calls'] <=> $a['calls'],
+            SortOrder::Avg => $this->averageNs($b) <=> $this->averageNs($a),
+            SortOrder::SelfTime => $b['selfNs'] <=> $a['selfNs'],
         };
+    }
+
+    /**
+     * @param FnStat $stat
+     */
+    private function averageNs(array $stat): float
+    {
+        return (float) $stat['totalNs'] / (float) max($stat['calls'], 1);
     }
 
     /**
