@@ -8,7 +8,7 @@ All notable changes to this project are documented in this file. Releases before
 
 - `phel.phar self-update` installs a newer release over the old file, and `phel.phar agent-install` installs the agent skills. When PHP lacks something it needs, one line says what.
 - The REPL of `phel.phar` has all its helpers, such as `doc`, `require` and `pprint`, and completes names.
-- A Phel file runs like a script: `phel tool.phel`, or an executable file that starts with `#!/usr/bin/env phel`. `phel eval` is fast in any directory, also in one that holds other projects.
+- A Phel file runs like a script: `phel tool.phel`, or an executable file that starts with `#!/usr/bin/env phel`. `phel eval` no longer reads every file below the directory it runs in.
 - A built app converts PHP types as `phel run` does, and has every part of a namespace that is split with `load`.
 - Compiling a large project without a cache takes about half the time and half the memory, and `phel watch` next to `phel run` no longer compiles the project again.
 - The first `phel test` of a project compiles only the library modules it uses, and `--parallel` starts the longest namespace first.
