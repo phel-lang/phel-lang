@@ -44,6 +44,7 @@ final class OpcacheReexec
     private const array COMMANDS_WITHOUT_COMPILATION = [
         'list', 'help', 'completion', '_complete', 'config', 'init',
         'agent-install', 'cache:clear', 'explain', 'validate:config',
+        'self-update',
     ];
 
     /**

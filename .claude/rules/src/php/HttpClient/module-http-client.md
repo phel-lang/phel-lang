@@ -9,7 +9,7 @@ paths:
 
 # HttpClient Module
 
-Outbound HTTP for `phel.http-client` via PHP's built-in stream context (no cURL or Guzzle). No Gacela pattern: stateless static utilities called from Phel interop by class name. No module facades.
+Outbound HTTP for `phel.http-client` via PHP's built-in stream context (no cURL or Guzzle). No Gacela pattern: stateless static utilities called from Phel interop by class name, and by Run's `GithubReleaseSource`. No module facades.
 
 ## Public API
 
