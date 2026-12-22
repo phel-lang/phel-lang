@@ -11,6 +11,7 @@ bashunit, git hooks) lives in [`../tools/`](../tools/README.md).
 |---|---|
 | [`phar.sh`](phar.sh) | Bash entry point. Sets up the build sandbox and invokes `build-phar.php`. |
 | [`build-phar.php`](build-phar.php) | Compiles the PHAR: precompiles the bundled stdlib, collects sources, sets the stub, writes `out/phel.phar`. |
+| [`compare-phars.php`](compare-phars.php) | Tells whether two archives hold the same, whatever their checksums. `attest-release.yml` runs it. |
 | [`preload.php`](preload.php) | Standalone `opcache.preload` script for production PHP-FPM / CLI-server deploys. Not part of the PHAR. |
 | `out/` | PHAR output. Gitignored. |
 | `.phar-cache/` | Composer/PHAR build cache. Gitignored. |
@@ -33,6 +34,11 @@ A release build (`OFFICIAL_RELEASE=true`) gives the same bytes on a branch,
 from a tag checkout, and with or without the vendor cache: it pins the Composer
 root version to `VersionFinder::LATEST_VERSION` instead of reading it from git.
 Other builds keep the git commit, which `--version` shows as `-beta#<hash>`.
+
+Another machine gives the same content, not the same bytes: how well a file is
+compressed depends on its zlib. The files in `vendor/composer/` depend on its
+Composer, which the archive names in its metadata. `attest-release.yml` rebuilds
+a release with that version and signs it when `compare-phars.php` finds the same.
 
 CI runs the same command (see `.github/workflows/smoke.yml`) and smoke-tests the
 resulting PHAR with `PharExecutionTest`. Release flow is driven from

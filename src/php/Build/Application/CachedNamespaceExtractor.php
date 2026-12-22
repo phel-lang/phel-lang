@@ -216,6 +216,7 @@ final class CachedNamespaceExtractor implements NamespaceExtractorInterface
 
         foreach ($this->existingDirectories($directories) as $realpath) {
             $perDir[$realpath] = ['mtime' => @filemtime($realpath) ?: 0];
+            $found = [];
             try {
                 foreach ($this->phelFileIterator($realpath, $perDir) as $file) {
                     if (!is_array($file)) {
@@ -229,13 +230,14 @@ final class CachedNamespaceExtractor implements NamespaceExtractorInterface
 
                     $resolvedFile = SourcePathResolver::resolve($file[0]);
                     if ($resolvedFile !== null) {
-                        $files[] = $resolvedFile;
+                        $found[] = $resolvedFile;
                     }
                 }
             } catch (UnexpectedValueException) {
                 $perDir[$realpath] = ['mtime' => 0];
-                continue;
             }
+
+            $files = [...$files, ...SourcePathResolver::inOrder($found)];
         }
 
         return array_values(array_unique($files));

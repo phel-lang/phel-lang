@@ -48,6 +48,10 @@ final class PharPackagingTest extends TestCase
         copy(dirname(__DIR__, 4) . '/src/php/Shared/VersionFinder.php', $this->root . '/src/php/Shared/VersionFinder.php');
         file_put_contents($this->root . '/stubs/composer', <<<'BASH'
             #!/usr/bin/env bash
+            if [[ "$1" == --version ]]; then
+                echo 'Composer version 2.11.4 2026-12-09 16:36:26'
+                exit
+            fi
             mkdir -p vendor
             cp composer.json vendor/build-config.txt
             printf '<?php' > vendor/autoload.php
@@ -256,6 +260,16 @@ final class PharPackagingTest extends TestCase
         $this->build(['OFFICIAL_RELEASE' => 'true']);
 
         self::assertSame(VersionFinder::LATEST_VERSION, $this->rootVersionInPhar());
+    }
+
+    /**
+     * `attest-release.yml` rebuilds the archive with it.
+     */
+    public function test_the_archive_names_the_composer_that_it_was_built_with(): void
+    {
+        $this->build();
+
+        self::assertSame(['composer' => '2.11.4'], new Phar($this->root . '/build/out/phel.phar')->getMetadata());
     }
 
     public function test_development_build_leaves_the_root_version_to_composer(): void

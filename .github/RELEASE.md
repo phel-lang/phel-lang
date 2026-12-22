@@ -76,6 +76,11 @@ Before releasing, ensure you have:
     start at the last release tag, because the notes cover every change since
     then, RCs included
 
+Publishing also starts `attest-release.yml`. It rebuilds the PHAR from the tag,
+with the Composer that the released one names, and signs the released one when
+both hold the same. A red run names the files that differ. Once it is green,
+`gh attestation verify phel.phar -R phel-lang/phel-lang` accepts the download.
+
 A pre-release (`tools/release.sh 1.0.0-rc1`) differs in three ways: step 4 is
 skipped so `## Unreleased` stays where it is, the notes come from that section
 as it stands, and step 10 publishes with `--prerelease` and skips the
@@ -109,6 +114,7 @@ release once it is tagged. Background: [#3535](https://github.com/phel-lang/phel
 ### For an RC (`1.0.0-rc3`)
 
 - [ ] Release with `tools/release.sh`.
+- [ ] The `attest-release` run is green, and `gh attestation verify` accepts the released PHAR.
 - [ ] `tools/upgrade-ecosystem.sh --dry-run --version=1.0.0-rc3`, then the same with `--yes`. The constraint becomes `^1.0.0-rc3`.
 - [ ] Each PR branch passes on the RC. Any `minimum-stability: RC` stays on the PR branch only.
 - [ ] Leave the PRs open. Do not tag libraries on an RC.
@@ -116,6 +122,7 @@ release once it is tagged. Background: [#3535](https://github.com/phel-lang/phel
 ### For a stable major (`1.0.0`)
 
 - [ ] Hand edits from "What the script does not do at a major", then `tools/release.sh`.
+- [ ] The `attest-release` run is green, and `gh attestation verify` accepts the released PHAR.
 - [ ] Once Packagist lists the release: `tools/upgrade-ecosystem.sh --version=1.0.0 --yes`. The constraint becomes `^1.0`, with no stability keys.
 - [ ] Merge each PR once green, and tag each library within the hour:
 

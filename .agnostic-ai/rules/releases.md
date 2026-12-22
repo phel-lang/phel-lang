@@ -8,6 +8,8 @@ globs:
   - tools/release*
   - .github/RELEASE.md
   - .github/workflows/announce-release.yml
+  - .github/workflows/attest-release.yml
+  - build/compare-phars.php
   - src/php/Shared/VersionFinder.php
   - resources/agents/VERSION
   - CITATION.cff
@@ -22,6 +24,7 @@ Cut a release only with `tools/release.sh`, or the `/release` skill that wraps i
 - Leave `## Unreleased` populated. The script moves it. Never pre-convert it to a versioned heading.
 - `--dry-run` first. It previews everything and restores the files.
 - The real run pushes to `main` and publishes a public release. Get an explicit human go.
+- Publishing starts `attest-release.yml`, which rebuilds the PHAR from the tag and signs the released one when both hold the same. The release is done when that run is green. A red run names the files that differ.
 - Name: 1-3 words about the content, `--name "Floor Raised"`. Without a terminal pass `--name`, or the script prompts.
 - A pre-release (`1.0.0-rc1`) keeps `## Unreleased` and publishes as a GitHub pre-release.
 - At a major (`X.0.0`), edit docs by hand first: do what each `RELEASE-STEP(X.0.0)` marker says (`grep -rn 'RELEASE-STEP(' docs/`), and check that the major's upgrade guide in `docs/migration/` covers the releases that exist. For `1.0.0` this is done.

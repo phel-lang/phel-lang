@@ -220,7 +220,7 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
             $iterator = new RecursiveIteratorIterator($directoryIterator);
             $phelIterator = new RegexIterator($iterator, '/^.+\.(phel|cljc)$/is', RegexIterator::GET_MATCH);
 
-            $result = [];
+            $files = [];
             foreach ($phelIterator as $file) {
                 if (!is_array($file)) {
                     continue;
@@ -231,8 +231,13 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
                     continue;
                 }
 
+                $files[] = $file[0];
+            }
+
+            $result = [];
+            foreach (SourcePathResolver::inOrder($files) as $file) {
                 try {
-                    $result[] = $this->getNamespaceFromFile($file[0]);
+                    $result[] = $this->getNamespaceFromFile($file);
                 } catch (AnalyzerException|ExtractorException|MissingNsFormException) {
                     // Skip files that cannot be parsed/lexed, or whose first
                     // form is not ns and does not analyse, so one stray file

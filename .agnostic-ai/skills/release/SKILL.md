@@ -31,7 +31,7 @@ Follow `.agnostic-ai/rules/releases.md`. Never hand-edit the version, changelog 
    ```
    Without a terminal, pass `--name` (otherwise it prompts for one) and `--force` (otherwise it prompts to confirm). Pass `--force` only after the user's go.
 
-6. **Verify** with `gh release view v<version>` and report the release URL.
+6. **Verify** with `gh release view v<version>`. Wait for the `attest-release` run, download `phel.phar` and run `gh attestation verify phel.phar -R phel-lang/phel-lang`. Report the release URL and what both said.
 
 ## Reference
 

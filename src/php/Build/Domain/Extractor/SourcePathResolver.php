@@ -6,6 +6,9 @@ namespace Phel\Build\Domain\Extractor;
 
 use function realpath;
 use function str_starts_with;
+use function strcmp;
+use function strtr;
+use function usort;
 
 /**
  * Canonicalises a source path before it is used as a cache key or compared
@@ -29,5 +32,21 @@ final class SourcePathResolver
         $real = realpath($path);
 
         return $real !== false ? $real : null;
+    }
+
+    /**
+     * Sorts what a directory scan found. Each file system lists a directory in
+     * an order of its own, and the order that files compile in shows in the
+     * output of a build.
+     *
+     * @param list<string> $files
+     *
+     * @return list<string>
+     */
+    public static function inOrder(array $files): array
+    {
+        usort($files, static fn(string $a, string $b): int => strcmp(strtr($a, '\\', '/'), strtr($b, '\\', '/')));
+
+        return $files;
     }
 }
