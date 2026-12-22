@@ -1,0 +1,83 @@
+name: Attest release PHAR
+
+# The PHAR of a release is built on the machine of the maintainer. This rebuilds
+# it from the tag. When both hold the same, it signs a statement about the
+# released file, which `gh attestation verify` checks.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.1.0)'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  attest:
+    # A pre-release too: it is a release that people download.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      # For the comparison, which an older tag does not have.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
+          path: source
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-phel
+        with:
+          ini-values: phar.readonly=0
+
+      - name: Download the released PHAR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: gh release download "$TAG" -p phel.phar -D released
+
+      # Not `composer self-update`: root owns the installed one.
+      - name: Use the Composer that the release was built with
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(php -r 'echo (new Phar($argv[1]))->getMetadata(["allowed_classes" => false])["composer"] ?? "";' released/phel.phar)
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|RC)[0-9]+)?$ ]]; then
+            mkdir -p "$RUNNER_TEMP/composer"
+            gh release download "$version" -R composer/composer -p composer.phar -O "$RUNNER_TEMP/composer/composer"
+            chmod +x "$RUNNER_TEMP/composer/composer"
+            echo "$RUNNER_TEMP/composer" >> "$GITHUB_PATH"
+          else
+            echo "The released PHAR names no Composer release. The installed one builds."
+          fi
+
+      - name: Rebuild it from the tag
+        working-directory: source
+        env:
+          OFFICIAL_RELEASE: 'true'
+          SKIP_CACHE: '1'
+        run: |
+          composer --version
+          ./build/phar.sh
+
+      # The checksums can differ: how well a file is compressed depends on the
+      # zlib of the machine. What is in it must not.
+      - name: Compare both
+        run: |
+          sha256sum released/phel.phar source/build/out/phel.phar
+          php build/compare-phars.php released/phel.phar source/build/out/phel.phar
+
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: released/phel.phar

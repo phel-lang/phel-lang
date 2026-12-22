@@ -330,6 +330,7 @@ final class PharBuilder
             $this->addReplStartupFile($phar);
             $this->addAgentResources($phar);
             $this->setStub($phar);
+            $this->noteComposer($phar);
             $this->compressPhar($phar);
             $phar->setSignatureAlgorithm(Phar::SHA256);
 
@@ -753,6 +754,19 @@ __HALT_COMPILER();
 EOF;
 
         $phar->setStub(\sprintf($stub, $this->platformCheck()));
+    }
+
+    /**
+     * The files in `vendor/composer/` depend on the Composer that wrote them.
+     * Who rebuilds a release to check it takes the same one: see
+     * `.github/workflows/attest-release.yml`.
+     */
+    private function noteComposer(Phar $phar): void
+    {
+        $version = getenv('PHAR_COMPOSER_VERSION');
+        if (\is_string($version) && $version !== '') {
+            $phar->setMetadata(['composer' => $version]);
+        }
     }
 
     /**

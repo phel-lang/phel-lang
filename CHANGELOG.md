@@ -25,6 +25,7 @@ All notable changes to this project are documented in this file. Releases before
 - `phel.phar self-update` installs the newest release of the same major version, after it has checked the sha256 and started the new file once. `--check` only reports, `--major` accepts a new major version, and `--rollback` goes back. (#4224)
 - `phel src/main.phel a b` runs a file without the `run` command, so `#!/usr/bin/env phel` works. A command of the same name wins; `phel ./doc` runs the file. (#4224)
 - `phel.test/get-slowest-tests` returns the slowest tests of a run as data, for a custom reporter. (#4225)
+- `gh attestation verify phel.phar -R phel-lang/phel-lang` proves that the PHAR of a release was built from its tag. (#3933)
 
 ### Removed
 
@@ -43,6 +44,7 @@ Compiler:
 
 - Cache: compiled code is always what the sources say, also after a change in a file that `load` pulls in, after a macro typed at the REPL, and with a CI cache that was put back in part. A server that a signal stops starts in 0.3 s the next time, instead of 2 s. (#4248 #4263)
 - `phel build` ships every file that `load` pulls in, at the optimization level of the build, and nothing of a deleted file. It fails when the app needs a namespace that is not there, or when a loaded file stops with an error. `binding` and `eval` work in an app built with `withStripSymbolMeta()`. (#4236 #4252 #4258 #4259 #4288 #4299)
+- `phel build` gives the same output for the same source on Linux and macOS. (#3933)
 - Loading: `(load ...)` takes the same file on every run and in a built app, the one beside its namespace first. Required namespaces load in the order they are listed, on every file system. (#4259 #4261 #4283)
 - PHP types: a built app and the library in `phel.phar` convert them as `phel run` does, so `(php/str_repeat 5 3)` is `"555"`. The compiler knows the interfaces, enums and parameter types of other namespaces on every run, and reports a literal of the wrong type (`PHEL003`) each time. (#4244 #4260 #4262 #4275)
 - `def` and `defonce` work inside any other form, such as `[(def x 1)]`, and give their var. `defonce` works at the REPL and in `phel eval`. Optimization level 2 gives the same result as level 0 for a definition inside an `if` or a `case`. (#4239 #4242 #4247)

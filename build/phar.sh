@@ -209,7 +209,8 @@ fi
 # ============================================================================
 # Build PHAR Archive
 # ============================================================================
-export OFFICIAL_RELEASE SCRIPT_DIR
+PHAR_COMPOSER_VERSION=$(composer --version --no-ansi | sed -n 's/^Composer version \([^ ]*\).*/\1/p')
+export OFFICIAL_RELEASE SCRIPT_DIR PHAR_COMPOSER_VERSION
 
 if ! php -d phar.readonly=0 "$BUILD_SCRIPT" "$WORK_DIR"; then
     error "PHAR build failed"

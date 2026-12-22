@@ -24,6 +24,7 @@ cases = {
     'infection': ('.github/workflows/mutation.yml', 'Run Infection', {'min-msi': '80'}, {'MIN_MSI': '80', 'MIN_COVERED_MSI': '80'}),
     'coverage': ('.github/workflows/coverage.yml', 'Publish the figure and enforce the floor', {'coverage-floor': '85'}, {'COVERAGE_FLOOR': '85'}),
     'composer': ('.github/actions/setup-phel/action.yml', 'Install dependencies', {'composer-args': ''}, {}),
+    'attest': ('.github/workflows/attest-release.yml', 'Download the released PHAR', {'tag': ''}, {}),
 }
 expression = re.compile(r'\$\{\{\s*(.*?)\s*\}\}')
 
@@ -53,6 +54,8 @@ def render(source, inputs, defaults):
         if provided or len(parts) == 1:
             return provided
         fallback = parts[1]
+        if fallback.startswith('inputs.'):
+            return inputs.get(fallback.removeprefix('inputs.'), '')
         return defaults[fallback[4:]] if fallback.startswith('env.') else fallback.strip("'")
     return expression.sub(value, source)
 
@@ -71,7 +74,7 @@ def run_case(key, inputs):
         fixture = Path(directory)
         (fixture / 'bin').mkdir()
         stub = '#!/usr/bin/env bash\nprintf "%s\\0" "$@" > "$CAPTURE"\n'
-        for command in ['phel', 'php', 'composer']:
+        for command in ['phel', 'php', 'composer', 'gh']:
             path = fixture / 'bin' / command
             path.write_text(stub)
             path.chmod(0o755)
@@ -93,6 +96,8 @@ def expected(key, inputs):
         return ['-d', 'memory_limit=2G', 'vendor/bin/infection', '--threads=max', '--no-progress', '--no-interaction', '--skip-initial-tests', '--coverage=data/coverage-xml', '--min-msi=' + values['min-msi'], '--min-covered-msi=80']
     if key == 'coverage':
         return ['tools/check-coverage.php', 'data/clover.xml', values['coverage-floor']]
+    if key == 'attest':
+        return ['release', 'download', values['tag'], '-p', 'phel.phar', '-D', 'released']
     return ['install', '--no-interaction', '--no-ansi', '--no-progress'] + values['composer-args'].split()
 
 def indent_of(line):
@@ -194,13 +199,39 @@ elif mode == 'floor':
         assert result.returncode != 0, file + ': the mutation step exits 0 when phel mutate fails'
     print('floor: a failing phel mutate fails the step')
     sys.exit(0)
+elif mode == 'built-with':
+    # What an archive names as its Composer is data from a file, so it reaches a command only as a version.
+    script, _ = selected_step('.github/workflows/attest-release.yml', 'Use the Composer that the release was built with')
+    named_and_taken = [('2.8.12', True), ('2.12.0-RC1', True), ('', False), ('2.12-dev+0123456', False), ('--help', False), ('2.8.12; printf injected > injected', False), ('$(printf injected > injected)', False), ('2.8.12\n--help', False)]
+    for named, taken in named_and_taken:
+        with disposable_directory() as directory:
+            fixture = Path(directory)
+            (fixture / 'bin').mkdir()
+            (fixture / 'bin' / 'php').write_text('#!/usr/bin/env bash\nprintf %s "$NAMED"\n')
+            (fixture / 'bin' / 'gh').write_text('#!/usr/bin/env bash\nprintf "%s\\0" "$@" > "$CAPTURE"\ntouch "${!#}"\n')
+            for command in ['php', 'gh']:
+                (fixture / 'bin' / command).chmod(0o755)
+            env = dict(os.environ, NAMED=named, CAPTURE=str(fixture / 'args'), RUNNER_TEMP=str(fixture), GITHUB_PATH=str(fixture / 'path'))
+            env['PATH'] = str(fixture / 'bin') + os.pathsep + env['PATH']
+            result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', script], cwd=fixture, env=env, capture_output=True, text=True)
+            assert result.returncode == 0, (named, result.stderr)
+            assert not (fixture / 'injected').exists(), (named, 'executed shell code')
+            assert (fixture / 'args').exists() == (fixture / 'path').exists() == taken, (named, result.stdout)
+            if taken:
+                composer = fixture / 'composer' / 'composer'
+                arguments = (fixture / 'args').read_text().split('\0')[:-1]
+                assert arguments == ['release', 'download', named, '-R', 'composer/composer', '-p', 'composer.phar', '-O', str(composer)], arguments
+                assert (fixture / 'path').read_text() == str(composer.parent) + '\n'
+                assert os.access(composer, os.X_OK), (named, 'not executable')
+    print('built-with: only a version is taken from the archive')
+    sys.exit(0)
 elif mode == 'defaults':
     for key in cases:
         for inputs in [{}, {name: '' for name in cases[key][2]}]:
             actual = run_case(key, inputs)
             assert actual == expected(key, inputs), (key, actual)
 elif mode == 'ordinary':
-    for key, inputs in [('phel', {'paths': 'src/phel/path with spaces', 'min-msi': '81'}), ('infection', {'min-msi': '82'}), ('coverage', {'coverage-floor': '86.5'}), ('composer', {'composer-args': '--prefer-dist\n--no-dev\t--optimize-autoloader'})]:
+    for key, inputs in [('phel', {'paths': 'src/phel/path with spaces', 'min-msi': '81'}), ('infection', {'min-msi': '82'}), ('coverage', {'coverage-floor': '86.5'}), ('composer', {'composer-args': '--prefer-dist\n--no-dev\t--optimize-autoloader'}), ('attest', {'tag': 'v1.1.0'})]:
         actual = run_case(key, inputs)
         assert actual == expected(key, inputs), (key, actual)
 else:
@@ -234,6 +265,18 @@ function test_coverage_floor_is_literal() {
 function test_composer_arguments_do_not_execute_shell_syntax() {
     local output status=0
     output=$(_check_workflow_inputs composer:composer-args 2>&1) || status=$?
+    assert_equals 0 "$status" "$output"
+}
+
+function test_the_tag_to_attest_is_literal() {
+    local output status=0
+    output=$(_check_workflow_inputs attest:tag 2>&1) || status=$?
+    assert_equals 0 "$status" "$output"
+}
+
+function test_only_a_version_is_taken_from_a_released_archive() {
+    local output status=0
+    output=$(_check_workflow_inputs built-with 2>&1) || status=$?
     assert_equals 0 "$status" "$output"
 }
 
