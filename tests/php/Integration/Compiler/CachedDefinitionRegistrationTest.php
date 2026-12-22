@@ -13,6 +13,7 @@ use Phel\Shared\CompileOptions;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
+use function array_keys;
 use function file_put_contents;
 use function putenv;
 use function strpos;
@@ -76,6 +77,19 @@ final class CachedDefinitionRegistrationTest extends TestCase
         self::assertArrayHasKey('x', $definitions);
         self::assertArrayHasKey('f', $definitions);
         self::assertArrayNotHasKey('y', $definitions, 'A nested def registers only once it runs');
+    }
+
+    public function test_loading_the_file_registers_its_interfaces_and_enums(): void
+    {
+        $source = '(ns probe.cached-types) (definterface Greets (greet [this])) (defenum Suit :hearts :spades)';
+        $code = new CompilerFacade()->compileForCache($source, new CompileOptions())->getPhpCode();
+        $file = (string) tempnam(sys_get_temp_dir(), 'phel-cached-types');
+        file_put_contents($file, "<?php\n" . $code);
+        $env = GlobalEnvironmentSingleton::initializeNew();
+
+        require $file;
+
+        self::assertSame(['Greets', 'Suit'], array_keys($env->getInterfaces('probe.cached-types')));
     }
 
     public function test_definitions_before_a_form_that_throws_are_registered(): void

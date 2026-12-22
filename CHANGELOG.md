@@ -37,6 +37,8 @@ Compiler:
 
 - A function defined inside an `if` or a `case` gives the same result at optimization level 2 as at level 0, and so does a second `defonce`. (#4239)
 - `defonce` works at the REPL, in `phel eval` and as the last form of a function. (#4242)
+- After an edit, a file still finds the interfaces and enums of other namespaces. (#4275)
+- A call is checked against the parameter types of a function (`PHEL003`) on every run, also when only the caller is compiled again, and never against a branch of a condition that did not run. A function of the library converts a literal as PHP does. (#4262 #4244)
 - `phel build -O2` compiles a file that `load` pulls in at that level, too, as `withOptimizationLevel(2)` does. (#4236)
 - `phel build` ships every part of a namespace that is split with `load`, also when only one of them changed. (#4252)
 - PHP calls convert types in a built app as in `phel run`: `(php/str_repeat 5 3)` is `"555"`. The library in `phel.phar` does the same. The first build after an upgrade writes every file again. (#4260)

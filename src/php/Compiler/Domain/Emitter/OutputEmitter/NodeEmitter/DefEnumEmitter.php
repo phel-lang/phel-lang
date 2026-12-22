@@ -40,6 +40,7 @@ final readonly class DefEnumEmitter implements NodeEmitterInterface
                 $this->emitEnumBody($node);
             },
         );
+        $this->emitTypeRegistration($node->getNamespace(), $node->getName()->getName());
     }
 
     private function emitEnumBody(DefEnumNode $node): void

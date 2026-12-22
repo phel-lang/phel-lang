@@ -17,6 +17,7 @@ Read `.agnostic-ai/rules/module-compiler.md` for the pipeline and constraints.
 A cache-mode file also registers its definitions in the global environment.
 
 - A top-level `def` of a fn or constant joins an `addCompiledDefinitions([...])` batch (`OutputEmitter/DeferredDefinitionRegistrations`, fed by `FileEmitter`), emitted before any other top-level form, since one may `(load ...)` or throw. Any other `def` keeps the inline `hasDefinition` guard.
+- An interface or enum registers its name after its declaration (`EvalGuardedEmitterTrait`).
 - Never prepend a line: it shifts source map mappings, and `namespace` must come first.
 - The batch marks only absent names and never raises duplicate-definition, so reloading a cached file is safe.
 

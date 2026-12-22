@@ -22,6 +22,7 @@
         (\Phel\Lang\Symbol::create("b"))
       ])
     ]),
+    \Phel\Lang\Keyword::create("param-tags"), \Phel::vector(["int", "int"]),
     \Phel\Lang\Keyword::create("tag"), "int"
   )
 );

@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitter;
 
 use Closure;
+use Phel\Compiler\Domain\Emitter\OutputEmitter\PhpStringEscape;
 use Phel\Compiler\Domain\Emitter\OutputEmitterInterface;
+use Phel\Compiler\Infrastructure\GlobalEnvironmentSingleton;
 use Phel\Lang\SourceLocation;
+use Phel\Lang\Symbol;
 
 use function ob_get_clean;
 use function ob_start;
+use function sprintf;
 use function var_export;
 
 /**
@@ -76,5 +80,24 @@ trait EvalGuardedEmitterTrait
         );
         $this->outputEmitter->decreaseIndentLevel();
         $this->outputEmitter->emitLine('}', $sourceLocation);
+    }
+
+    /**
+     * A cached file declares the type without the analyzer, which would not
+     * know the name when it compiles a file that uses it.
+     */
+    private function emitTypeRegistration(string $namespace, string $name): void
+    {
+        if (!$this->outputEmitter->getOptions()->isCacheEmitMode()) {
+            return;
+        }
+
+        $this->outputEmitter->emitLine(sprintf(
+            '\\%s::getInstance()->addInterface("%s", \\%s::create("%s"));',
+            GlobalEnvironmentSingleton::class,
+            PhpStringEscape::doubleQuoted($namespace),
+            Symbol::class,
+            PhpStringEscape::doubleQuoted($name),
+        ));
     }
 }

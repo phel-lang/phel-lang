@@ -8,6 +8,7 @@ use Phel;
 use Phel\Compiler\Domain\Analyzer\Ast\FnNodeInterface;
 use Phel\Compiler\Domain\Analyzer\Exceptions\DuplicateDefinitionException;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
+use Phel\Lang\Equalizer;
 use Phel\Lang\Keyword;
 use Phel\Lang\SourceLocation;
 use Phel\Lang\Symbol;
@@ -15,14 +16,16 @@ use Phel\Shared\BuildConstants;
 use Phel\Shared\CompilerConstants;
 use Phel\Shared\ReplConstants;
 
+use function array_all;
 use function array_key_exists;
 use function array_key_last;
 use function array_pop;
 
 /**
+ * @phpstan-type CompileTimeMeta array{meta: PersistentMapInterface<mixed, mixed>, unit: int|null}
  * @phpstan-type DefinitionAnalysisSnapshot array{
  *     definitionLocations: array<string, array<string, SourceLocation>>,
- *     compileTimeMeta: array<string, array<string, PersistentMapInterface<mixed, mixed>>>,
+ *     compileTimeMeta: array<string, array<string, CompileTimeMeta>>,
  *     defFnNodes: array<string, array<string, FnNodeInterface>>,
  *     analysisOnlyDefinitions: array<string, array<string, int>>,
  * }
@@ -48,9 +51,9 @@ final class DefinitionRegistry
      * current session. Lets `getDefinition` return a richer map than
      * the runtime registry can offer for forms that have not yet been
      * evaluated (e.g. a `defn` followed by a call to it in the same
-     * file under compile-only flows).
+     * file under compile-only flows), with the compile unit it is from.
      *
-     * @var array<string, array<string, PersistentMapInterface<mixed, mixed>>>
+     * @var array<string, array<string, CompileTimeMeta>>
      */
     private array $compileTimeMeta = [];
 
@@ -69,11 +72,14 @@ final class DefinitionRegistry
      * Names each open compile defined that had no runtime value yet, innermost
      * last: a `ns` form compiles the files it requires while its own compile
      * is still open. A name an earlier load already set is left out, so a
-     * `declare` reading back that value stays redefinable.
+     * `declare` reading back that value stays redefinable. The key is the
+     * number of the compile.
      *
      * @var array<int, array<string, array<string, true>>>
      */
     private array $compileUnits = [];
+
+    private int $compileUnitCount = 0;
 
     /**
      * Names an analysis pass defined that had no definition before it, with
@@ -128,7 +134,14 @@ final class DefinitionRegistry
      */
     public function setCompileTimeMeta(string $namespace, Symbol $name, PersistentMapInterface $meta): void
     {
-        $this->compileTimeMeta[$namespace][$name->getName()] = $meta;
+        $key = $name->getName();
+        $unit = array_key_last($this->compileUnits);
+        $other = $this->compileTimeMeta[$namespace][$key] ?? null;
+        if ($unit !== null && $other !== null && $other['unit'] === $unit) {
+            $meta = $this->withoutContradictions($meta, $other['meta']);
+        }
+
+        $this->compileTimeMeta[$namespace][$key] = ['meta' => $meta, 'unit' => $unit];
     }
 
     public function setDefFnNode(string $namespace, Symbol $name, ?FnNodeInterface $node): void
@@ -175,42 +188,39 @@ final class DefinitionRegistry
     }
 
     /**
+     * The metadata of the definition that ran wins: it belongs to the branch
+     * that ran, and an `:inline` in it is a function, not a form. An analysis
+     * pass runs nothing, so there the source can have newer parameter types.
+     *
      * @return PersistentMapInterface<mixed, mixed>|null
      */
-    public function getDefinition(string $namespace, Symbol $name): ?PersistentMapInterface
+    public function getDefinition(string $namespace, Symbol $name, bool $isAnalysisMode = false): ?PersistentMapInterface
     {
         if (!$this->hasDefinition($namespace, $name)) {
             return null;
         }
 
         $key = $name->getName();
-        $registryMeta = Phel::getDefinitionMetaData($this->mungeEncodeNs($namespace), $key);
-        $compileMeta = $this->compileTimeMeta[$namespace][$key] ?? null;
-
-        if ($registryMeta instanceof PersistentMapInterface) {
-            // Runtime meta wins because forms like `:inline` carry an
-            // evaluated callable that the analyzer-time map only has
-            // as a source-form `(fn ...)` list. The compile-time-only
-            // `:param-tags` channel is folded back in so the static
-            // type checker has its inputs even after the def has been
-            // evaluated into the registry.
-            if ($compileMeta instanceof PersistentMapInterface) {
-                return $this->mergeCompileTimeChannels($registryMeta, $compileMeta);
-            }
-
-            return $registryMeta;
+        $ran = Phel::getDefinitionMetaData($this->mungeEncodeNs($namespace), $key);
+        $analyzed = $this->compileTimeMeta[$namespace][$key]['meta'] ?? null;
+        if (!$ran instanceof PersistentMapInterface) {
+            return $analyzed ?? Phel::map();
         }
 
-        if ($compileMeta instanceof PersistentMapInterface) {
-            return $compileMeta;
+        if (!$isAnalysisMode || !$analyzed instanceof PersistentMapInterface) {
+            return $ran;
         }
 
-        return Phel::map();
+        $paramTags = Keyword::create('param-tags');
+
+        return $analyzed->contains($paramTags)
+            ? $ran->put($paramTags, $analyzed->find($paramTags))
+            : $ran->remove($paramTags);
     }
 
     public function enterCompileUnit(): void
     {
-        $this->compileUnits[] = [];
+        $this->compileUnits[++$this->compileUnitCount] = [];
     }
 
     public function leaveCompileUnit(): void
@@ -253,7 +263,7 @@ final class DefinitionRegistry
 
             unset($this->analysisOnlyDefinitions[$namespace][$name]);
 
-            $meta = $this->compileTimeMeta[$namespace][$name] ?? null;
+            $meta = $this->compileTimeMeta[$namespace][$name]['meta'] ?? null;
             $isMacro = $meta instanceof PersistentMapInterface && $meta->find(Keyword::create('macro')) === true;
             if (!$isMacro || Phel::hasDefinition($this->mungeEncodeNs($namespace), $name)) {
                 continue;
@@ -327,6 +337,37 @@ final class DefinitionRegistry
         $this->analysisOnlyDefinitions = $snapshot['analysisOnlyDefinitions'];
     }
 
+    /**
+     * A name that one source defines twice, in both branches of a condition,
+     * can become either function. While none ran, a call is checked only
+     * against what both have in common.
+     *
+     * @param PersistentMapInterface<mixed, mixed> $meta
+     * @param PersistentMapInterface<mixed, mixed> $other
+     *
+     * @return PersistentMapInterface<mixed, mixed>
+     */
+    private function withoutContradictions(PersistentMapInterface $meta, PersistentMapInterface $other): PersistentMapInterface
+    {
+        if (!$other->contains(Keyword::create('arglists'))) {
+            return $meta;
+        }
+
+        $equalizer = new Equalizer();
+        $arity = ['min-arity', 'max-arity', 'is-variadic'];
+        foreach ([$arity, [Keyword::create('tag')], [Keyword::create('param-tags')]] as $facts) {
+            if (array_all($facts, static fn(mixed $fact): bool => $equalizer->equals($meta->find($fact), $other->find($fact)))) {
+                continue;
+            }
+
+            foreach ($facts as $fact) {
+                $meta = $meta->remove($fact);
+            }
+        }
+
+        return $meta;
+    }
+
     private function initializeNamespace(string $namespace): void
     {
         if (!array_key_exists($namespace, $this->definitions)) {
@@ -365,28 +406,5 @@ final class DefinitionRegistry
     private function mungeEncodeNs(string $ns): string
     {
         return str_replace(['\\', '-'], ['.', '_'], $ns);
-    }
-
-    /**
-     * Folds the compile-time-only `:param-tags` static-checker channel
-     * into the registry meta read at call sites, leaving every other
-     * key on the registry side untouched.
-     *
-     * @param PersistentMapInterface<mixed, mixed> $registryMeta
-     * @param PersistentMapInterface<mixed, mixed> $compileMeta
-     *
-     * @return PersistentMapInterface<mixed, mixed>
-     */
-    private function mergeCompileTimeChannels(
-        PersistentMapInterface $registryMeta,
-        PersistentMapInterface $compileMeta,
-    ): PersistentMapInterface {
-        $key = Keyword::create('param-tags');
-        $value = $compileMeta->find($key);
-        if ($value !== null) {
-            return $registryMeta->put($key, $value);
-        }
-
-        return $registryMeta;
     }
 }

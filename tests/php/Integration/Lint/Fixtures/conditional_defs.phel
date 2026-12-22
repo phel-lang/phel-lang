@@ -1,0 +1,12 @@
+(ns phel-lint-fixtures.conditional-defs)
+
+(if (php/function_exists "strlen")
+  (defn either-arity [x] x)
+  (defn either-arity [x y] [x y]))
+
+(if (php/function_exists "strlen")
+  (defn either-type [x] (str x "!"))
+  (defn either-type [x] (php/+ x 1)))
+
+(defn calls []
+  [(either-arity 1) (either-arity 1 2) (either-type "a")])

@@ -23,6 +23,7 @@
         (\Phel\Lang\Symbol::create("lo")),
         (\Phel\Lang\Symbol::create("hi"))
       ])
-    ])
+    ]),
+    \Phel\Lang\Keyword::create("param-tags"), \Phel::vector(["int", "int"])
   )
 );

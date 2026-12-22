@@ -111,12 +111,8 @@ final readonly class CallTypeExpectationResolver
     private const array ORDERING_CORE_OBSERVERS = ['<' => true, '<=' => true, '>' => true, '>=' => true, '<=>' => true];
 
     /**
-     * Static fallback for `phel.core` callees whose compile-time
-     * `:param-tags` channel is not available (the runtime registry is
-     * populated from a precompiled cache, so the analyzer never sees
-     * the sub-namespaces' defns and the `:param-tags` vector stays
-     * empty). The mapping mirrors the strict slot-by-slot
-     * primitive-tag contract that the runtime fn already enforces.
+     * The `phel.core` functions whose parameter types count outside of the
+     * library too, where {@see SymbolResolver} hides `:param-tags`.
      *
      * @var array<string, list<?string>>
      */
@@ -338,11 +334,7 @@ final readonly class CallTypeExpectationResolver
 
     /**
      * Builds a per-slot list of expected pure-primitive tags for the
-     * callee. Compile-time `:param-tags` win; if that channel is empty
-     * (e.g. core sub-namespaces loaded from a precompiled cache that
-     * the analyzer never sees), `phel.core` fns fall back to the
-     * `CORE_FN_SIGNATURES` allowlist so cross-namespace inference can
-     * still propagate.
+     * callee: its `:param-tags`, or `CORE_FN_SIGNATURES`.
      *
      * @return list<?string>
      */
