@@ -58,8 +58,8 @@
         dependencies (.getDependenciesForNamespace build-facade (get-src-dirs) (php-indexed-array canonical))
         found        (php/> (php/count dependencies) 0)]
     (when-not found
-      (throw (new RuntimeException
-                  (str "Could not locate namespace '" canonical "' on the source paths."))))
+      (when-let [error (.unresolvedRequireError build-facade canonical *ns* "" (get-src-dirs))]
+        (throw error)))
     (foreach [dep dependencies]
       (when-not (Phel/isNamespaceLoaded (.getNamespace dep))
         (eval-file (.getFile dep))))))

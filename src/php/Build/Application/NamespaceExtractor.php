@@ -183,7 +183,8 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
 
             throw ExtractorException::cannotExtractNamespaceFromPath($path);
         } catch (AbstractParserException|ReaderException|LexerValueException $e) {
-            throw ExtractorException::cannotParseFile($path, $e);
+            // With its snippet, as below, so that it prints with its place.
+            throw ExtractorException::cannotParseFile($path, new CompilerException($e, $e->getCodeSnippet()));
         }
     }
 

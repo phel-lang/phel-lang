@@ -25,8 +25,9 @@ use function implode;
 use function is_file;
 
 /**
- * Builds the error for a require that resolves to nothing. It points at the
- * required namespace in the requiring file's `ns` form, like an analyzer
+ * Builds the error for a require that resolves to nothing. When a file has the
+ * name of the namespace and cannot be read, that is the error. Else it points at
+ * the required namespace in the requiring file's `ns` form, like an analyzer
  * error, and lists the directories searched. A requirer with no readable
  * source (REPL input, an eval'd string) gets the bare message.
  *
@@ -36,6 +37,7 @@ final readonly class MissingRequireReporter
 {
     public function __construct(
         private CompilerFacadeInterface $compilerFacade,
+        private NamedFileError $namedFileError,
         private PathContainment $paths = new PathContainment(),
     ) {}
 
@@ -48,6 +50,11 @@ final readonly class MissingRequireReporter
         string $requiringFile,
         array $searchedDirectories,
     ): RuntimeException {
+        $error = $this->namedFileError->find($requiredNs, $searchedDirectories);
+        if ($error instanceof RuntimeException) {
+            return $error;
+        }
+
         try {
             $located = $this->locate($message, $requiredNs, $requiringFile, $searchedDirectories);
         } catch (Throwable) {

@@ -11,6 +11,7 @@ use Phel\Build\Application\CachedNamespaceExtractor;
 use Phel\Build\Application\DependenciesForNamespace;
 use Phel\Build\Application\LooseFiles;
 use Phel\Build\Application\MissingRequireReporter;
+use Phel\Build\Application\NamedFileError;
 use Phel\Build\Domain\Extractor\ExtractorException;
 use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
 use Phel\Build\Domain\Extractor\SourcePrecedence;
@@ -127,6 +128,23 @@ final class DependenciesForNamespaceTest extends TestCase
             ['phel.core', 'phel.async', 'app.main'],
             $this->namesOf($this->deps($extractor)->getDependenciesForNamespace(['/'], ['app.main', 'phel.async'])),
         );
+    }
+
+    public function test_it_asserts_that_a_namespace_has_all_that_it_requires(): void
+    {
+        $infos = [
+            new NamespaceInformation('/core.phel', 'phel.core', []),
+            new NamespaceInformation('/main.phel', 'app.main', ['app.mid', 'phel.core']),
+            new NamespaceInformation('/mid.phel', 'app.mid', ['phel.core']),
+            new NamespaceInformation('/optional.phel', 'app.optional', ['acme.redis']),
+        ];
+        $deps = $this->deps($this->createStub(NamespaceExtractorInterface::class));
+
+        $deps->assertComplete($infos, ['/src'], 'app.main');
+        $deps->assertComplete($infos, ['/src'], 'app.nowhere');
+
+        $this->expectExceptionMessage("Cannot find namespace 'acme.redis' required by 'app.optional'");
+        $deps->assertComplete($infos, ['/src'], 'app\\optional');
     }
 
     public function test_a_cycle_that_the_scan_let_through_ends(): void
@@ -616,9 +634,10 @@ final class DependenciesForNamespaceTest extends TestCase
         return new DependenciesForNamespace(
             $extractor,
             new BundledNamespaceIndex($bundledExtractor, $commandFacade, new CompilerFacade()),
-            new MissingRequireReporter(new CompilerFacade()),
+            new MissingRequireReporter(new CompilerFacade(), new NamedFileError($extractor)),
             $commandFacade,
             new LooseFiles($extractor),
+            new NamedFileError($extractor),
             $precedence,
         );
     }

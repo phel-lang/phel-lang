@@ -201,7 +201,7 @@ problem on stderr and leaves stdout empty. The rule and what it covers:
 | `run` | the program threw | no entry point, a path or namespace that is not there |
 | `ns` | | a namespace that is not there |
 | `profile` | the program threw, or the `-o` file could not be written | a path or namespace that is not there, an unknown `--format` or `--sort`, a bad `--top` value |
-| `build` | a namespace does not compile | a bad `-O` value |
+| `build` | a namespace does not compile, or the app needs one that is not there | a bad `-O` value |
 | `index` | the `-o` file could not be written | a directory is missing |
 | `config` | | an unknown `--format` |
 | `doc` | | an unknown `--format`; no match is not an error |

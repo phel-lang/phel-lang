@@ -47,6 +47,7 @@ final readonly class ProjectCompiler
         private BuildConfigInterface $config,
         private SecondaryFileHarvester $secondaryFileHarvester,
         private ArtifactWriter $artifactWriter,
+        private DependenciesForNamespace $dependencies,
         private PathContainment $paths = new PathContainment(),
     ) {
         $this->targetPathResolver = new CompiledTargetPathResolver($compilerFacade);
@@ -99,6 +100,12 @@ final readonly class ProjectCompiler
         $optimizationLevel = $buildOptions->getOptimizationLevel() ?? $this->config->getOptimizationLevel();
         $namespaceInformation = $this->namespaceExtractor->getNamespacesFromDirectories($srcDirectories, failOnInvalidNsForm: true);
         $this->assertDistinctNamespaces($namespaceInformation);
+        $mainNamespace = $this->config->getMainNamespace();
+        if ($mainNamespace !== '') {
+            // Not the other files: one can be for a library that is not installed.
+            $this->dependencies->assertComplete($namespaceInformation, $srcDirectories, $mainNamespace);
+        }
+
         $primaries = array_values(array_filter(
             $namespaceInformation,
             fn(NamespaceInformation $info): bool => $info->isPrimaryDefinition() && !$this->isIgnored($info->getFile()),
