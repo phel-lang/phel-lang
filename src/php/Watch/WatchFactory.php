@@ -13,6 +13,7 @@ use Phel\Shared\Facade\RunFacadeInterface;
 use Phel\Watch\Application\ApiProjectReindexer;
 use Phel\Watch\Application\ConsoleReloadEventPublisher;
 use Phel\Watch\Application\MtimeFileSystemScanner;
+use Phel\Watch\Application\NamespaceReloader;
 use Phel\Watch\Application\NamespaceResolver;
 use Phel\Watch\Application\ReloadOrchestrator;
 use Phel\Watch\Application\SystemClock;
@@ -62,12 +63,14 @@ final class WatchFactory extends AbstractFactory
 
     public function createReloadOrchestrator(?ReloadEventPublisherInterface $publisher = null): ReloadOrchestratorInterface
     {
+        $publisher ??= $this->createConsolePublisher();
+
         return new ReloadOrchestrator(
             $this->createNamespaceResolver(),
+            new NamespaceReloader($this->getRunFacade(), $this->getBuildFacade(), $publisher),
             $this->getRunFacade(),
-            $this->getBuildFacade(),
             $this->createProjectReindexer(),
-            $publisher ?? $this->createConsolePublisher(),
+            $publisher,
         );
     }
 

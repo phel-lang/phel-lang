@@ -6,7 +6,6 @@ namespace Phel\Watch\Application;
 
 use Phel;
 use Phel\Shared\CompileOptions;
-use Phel\Shared\Facade\BuildFacadeInterface;
 use Phel\Shared\Facade\RunFacadeInterface;
 use Phel\Watch\Domain\NamespaceResolverInterface;
 use Phel\Watch\Domain\ProjectReindexerInterface;
@@ -26,17 +25,13 @@ use function sprintf;
  */
 final readonly class ReloadOrchestrator implements ReloadOrchestratorInterface
 {
-    private NamespaceReloader $reloader;
-
     public function __construct(
         private NamespaceResolverInterface $namespaceResolver,
+        private NamespaceReloader $reloader,
         private RunFacadeInterface $runFacade,
-        BuildFacadeInterface $buildFacade,
         private ProjectReindexerInterface $reindexer,
         private ReloadEventPublisherInterface $publisher,
-    ) {
-        $this->reloader = new NamespaceReloader($runFacade, $buildFacade, $publisher);
-    }
+    ) {}
 
     /**
      * @param list<WatchEvent> $events

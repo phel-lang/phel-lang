@@ -17,6 +17,7 @@ use Throwable;
 use function array_diff_key;
 use function array_filter;
 use function array_find;
+use function array_flip;
 use function array_keys;
 use function array_map;
 use function array_values;
@@ -42,11 +43,26 @@ final class NamespaceReloader
 
     /**
      * Namespaces that could not load yet, each with the required one that is
-     * missing. They load as soon as that one does.
+     * missing: one that never loaded. They load as soon as that one does.
      *
      * @var array<string, string>
      */
     private array $waiting = [];
+
+    /**
+     * Namespaces with a require that does not exist, their own or one behind
+     * it. They load once all are found, such as after the file was created.
+     *
+     * @var array<string, true>
+     */
+    private array $unresolved = [];
+
+    /**
+     * Files that failed in this save. Several can require one, it runs once.
+     *
+     * @var array<string, true>
+     */
+    private array $failed = [];
 
     public function __construct(
         private readonly RunFacadeInterface $runFacade,
@@ -65,13 +81,15 @@ final class NamespaceReloader
         // The scan of the source directories is kept for the whole process. A
         // file that is new, renamed or moved to another namespace is not in it.
         $this->buildFacade->refreshNamespaceScans();
+        $this->failed = [];
 
         // A changed file defines the names of its earlier version again, which
         // only the interactive mode allows.
         $previous = Phel::getDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::INTERACTIVE_MODE);
         Phel::addDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::INTERACTIVE_MODE, true);
         try {
-            $reloaded = $this->load($namespaces, $srcDirs);
+            $reloaded = $this->load([...$namespaces, ...$this->takeResolved($srcDirs)], $srcDirs);
+            // It ends, because each round needs a namespace that never loaded before.
             while (($ready = $this->takeReady()) !== []) {
                 $reloaded = [...$reloaded, ...$this->load($ready, $srcDirs)];
             }
@@ -80,6 +98,30 @@ final class NamespaceReloader
         } finally {
             Phel::addDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::INTERACTIVE_MODE, $previous);
         }
+    }
+
+    /**
+     * @param list<string> $srcDirs
+     *
+     * @return list<string> the namespaces of which every require exists by now
+     */
+    private function takeResolved(array $srcDirs): array
+    {
+        $resolved = [];
+        foreach (array_keys($this->unresolved) as $namespace) {
+            try {
+                $this->buildFacade->getDependenciesForNamespace($srcDirs, [$namespace]);
+            } catch (Throwable) {
+                // Reported when it was saved.
+                continue;
+            }
+
+            $resolved[] = $namespace;
+        }
+
+        $this->unresolved = array_diff_key($this->unresolved, array_flip($resolved));
+
+        return $resolved;
     }
 
     /**
@@ -120,16 +162,7 @@ final class NamespaceReloader
                 static fn(string $required): bool => in_array($required, $missing, true),
             );
             if ($waitsFor !== null) {
-                $missing[] = $namespace;
                 $this->waiting[$namespace] = $waitsFor;
-                continue;
-            }
-
-            unset($this->waiting[$namespace]);
-            try {
-                $this->runFacade->evalFile($file);
-            } catch (Throwable $throwable) {
-                $this->publisher->publishFailure($throwable);
                 if ($loaded === null) {
                     $missing[] = $namespace;
                 }
@@ -137,11 +170,34 @@ final class NamespaceReloader
                 continue;
             }
 
-            $this->loaded[$namespace] = $source;
-            $reloaded[] = $file->getNamespace();
+            unset($this->waiting[$namespace]);
+            if ($this->runs($file)) {
+                $this->loaded[$namespace] = $source;
+                $reloaded[] = $file->getNamespace();
+            } elseif ($loaded === null) {
+                $missing[] = $namespace;
+            }
         }
 
         return $reloaded;
+    }
+
+    private function runs(NamespaceInformation $file): bool
+    {
+        if (isset($this->failed[$file->getNamespace()])) {
+            return false;
+        }
+
+        try {
+            $this->runFacade->evalFile($file);
+        } catch (Throwable $throwable) {
+            $this->failed[$file->getNamespace()] = true;
+            $this->publisher->publishFailure($throwable);
+
+            return false;
+        }
+
+        return true;
     }
 
     /**
@@ -166,6 +222,7 @@ final class NamespaceReloader
                         $files[$file->getNamespace()] ??= $file;
                     }
                 } catch (Throwable $throwable) {
+                    $this->unresolved[Munge::canonicalNs($namespace)] = true;
                     $failures[$throwable->getMessage()] = $throwable;
                 }
             }

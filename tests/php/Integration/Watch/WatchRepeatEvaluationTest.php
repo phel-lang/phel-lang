@@ -10,6 +10,7 @@ use Phel\Compiler\Infrastructure\GlobalEnvironmentSingleton;
 use Phel\Run\RunFacade;
 use Phel\Shared\CompilerConstants;
 use Phel\Shared\ReplConstants;
+use Phel\Watch\Application\NamespaceReloader;
 use Phel\Watch\Application\NamespaceResolver;
 use Phel\Watch\Application\ReloadOrchestrator;
 use Phel\Watch\Domain\ProjectReindexerInterface;
@@ -38,8 +39,8 @@ final class WatchRepeatEvaluationTest extends TestCase implements ReloadEventPub
         mkdir($this->directory, 0o700);
         $this->watch = new ReloadOrchestrator(
             new NamespaceResolver(),
+            new NamespaceReloader(new RunFacade(), new BuildFacade(), $this),
             new RunFacade(),
-            new BuildFacade(),
             $this->createStub(ProjectReindexerInterface::class),
             $this,
         );
@@ -185,6 +186,15 @@ final class WatchRepeatEvaluationTest extends TestCase implements ReloadEventPub
         self::assertStringContainsString('not.there', $this->failures[0]);
     }
 
+    public function test_a_file_loads_once_the_one_it_requires_is_created(): void
+    {
+        self::assertSame([], $this->save('watched', "(ns watched (:require dep)) {$this->write('result', 'dep/value')}"));
+
+        self::assertSame(['dep', 'watched'], $this->save('dep', '(ns dep) (def value 5)'));
+        self::assertSame('5', $this->read('result'));
+        self::assertCount(1, $this->failures);
+    }
+
     public function test_a_circular_require_is_reported_once(): void
     {
         $events = [];
@@ -206,6 +216,21 @@ final class WatchRepeatEvaluationTest extends TestCase implements ReloadEventPub
 
         self::assertSame(['mid', 'watched'], $this->save('mid', '(ns mid) (def value 7)'));
         self::assertSame('7', $this->read('result'));
+    }
+
+    /**
+     * The new version of `dep` waits, the old one is still in memory. This one
+     * made the watcher load the same files without end.
+     */
+    public function test_a_file_loads_while_the_new_version_of_what_it_requires_waits(): void
+    {
+        $this->save('dep', '(ns dep) (def value 1)');
+        file_put_contents($this->directory . '/broken.phel', '(ns broken) (def value (not-defined))');
+        self::assertSame([], $this->save('dep', '(ns dep (:require broken)) (def value broken/value)'));
+
+        self::assertSame(['watched'], $this->save('watched', "(ns watched (:require dep)) {$this->write('result', 'dep/value')}"));
+        self::assertSame('1', $this->read('result'));
+        self::assertSame(['broken', 'dep'], $this->save('broken', '(ns broken) (def value 3)'));
     }
 
     public function test_a_file_loads_with_the_last_good_version_of_what_it_requires(): void
