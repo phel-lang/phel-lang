@@ -498,9 +498,11 @@ HELP);
         $testOptions = TestCommandOptions::fromArray($options);
         $phelOptions = $testOptions->asPhelHashMap();
 
+        // Runs in the namespace loaded last, which can have excluded or
+        // redefined any core name, so every one is qualified.
         return sprintf(
-            '(do (phel.test/run-tests %s %s) [(phel.test/successful?) (get (get (phel.test/get-stats) :counts) :total) (phel.test/focused-run?)])',
-            $testOptions->ownsStdout() ? sprintf('(assoc %s :output-to-stderr true)', $phelOptions) : $phelOptions,
+            '(do (phel.test/run-tests %s %s) [(phel.test/successful?) (:total (:counts (phel.test/get-stats))) (phel.test/focused-run?)])',
+            $testOptions->ownsStdout() ? sprintf('(phel.core/assoc %s :output-to-stderr true)', $phelOptions) : $phelOptions,
             QuotedNamespaceList::of($namespacesInformation),
         );
     }

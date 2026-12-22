@@ -51,7 +51,8 @@ final class ParallelTimeoutTest extends TestCase
         );
         file_put_contents(
             self::$projectDir . '/tests/app/hang_test.phel',
-            "(ns app.hang-test\n  (:require phel.test :refer [deftest is]))\n\n"
+            "(ns app.hang-test\n  (:refer-clojure :exclude [str when])\n  (:require phel.test :refer [deftest is]))\n\n"
+            . "(defn str [& _] \"mine\")\n\n"
             . "(deftest passes-first\n  (is (= 1 1)))\n\n"
             . "(deftest spins-forever\n  (loop [] (recur)))\n",
         );
