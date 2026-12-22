@@ -246,7 +246,7 @@ final class DocCommandTest extends TestCase
             $result = Subprocess::run(
                 [PHP_BINARY, dirname(__DIR__, 4) . '/bin/phel', 'doc', 'map', '--ns=phel.core'],
                 $directory,
-                env: [...Subprocess::ownStateEnvironment(), 'PHEL_DIR' => $directory . '/state'],
+                env: [...Subprocess::ownStateEnvironment(), 'PHEL_DIR' => $directory . '/state', 'PHEL_OPTIMIZATION_LEVEL' => '0'],
             );
             $compiled = (array) glob($directory . '/state/cache/compiled/*.php');
 

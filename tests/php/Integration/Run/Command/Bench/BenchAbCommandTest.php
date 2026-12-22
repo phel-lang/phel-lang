@@ -16,6 +16,7 @@ use function escapeshellarg;
 use function exec;
 use function file_get_contents;
 use function file_put_contents;
+use function getenv;
 use function implode;
 use function mkdir;
 use function preg_match;
@@ -115,8 +116,9 @@ final class BenchAbCommandTest extends TestCase
         $this->commit($this->speed('ref'), self::BENCH . $this->onlyBench('ref'));
         file_put_contents($this->projectDir . '/src/Speed.php', $this->speed('working-tree'));
         file_put_contents($this->projectDir . '/bench/speed.phel', self::BENCH . $this->onlyBench('working-tree'));
+        $sharedCache = getenv('PHEL_CACHE_DIR') ?: $this->markerDir . '/cache';
 
-        [$exitCode, $output] = $this->runPhel(['bench', '--ab=HEAD', '--pairs=2']);
+        [$exitCode, $output] = $this->runPhel(['bench', '--ab=HEAD', '--pairs=2'], cacheDir: $sharedCache);
 
         self::assertSame(0, $exitCode, $output);
         self::assertMatchesRegularExpression('#^fixture\.speed/bench-speed\s+\S+\s+\S+\s+\S+%\s+\d/2(?:\s+noise)?$#m', $output);
@@ -126,6 +128,10 @@ final class BenchAbCommandTest extends TestCase
         self::assertSame(1, preg_match('/^A: HEAD \(\w+\), in (\S+)$/m', $output, $matches), $output);
         self::assertSame($matches[1] . '/src', $this->marker('ref'), 'side A ran the committed class from its worktree');
         self::assertSame(realpath($this->projectDir) . '/src', $this->marker('working-tree'), 'side B ran the working tree class');
+
+        $sharedIndex = (string) file_get_contents($sharedCache . '/compiled-index.php');
+        self::assertStringContainsString($this->projectDir . '/bench/speed.phel', $sharedIndex);
+        self::assertStringNotContainsString(dirname($matches[1]), $sharedIndex, 'side A has a cache of its own');
     }
 
     public function test_it_removes_the_worktree_after_a_failing_run(): void
@@ -260,11 +266,12 @@ final class BenchAbCommandTest extends TestCase
      *
      * @return array{0: int, 1: string}
      */
-    private function runPhel(array $arguments, string $subdirectory = ''): array
+    private function runPhel(array $arguments, string $subdirectory = '', ?string $cacheDir = null): array
     {
         $command = sprintf(
-            'cd %s && php %s %s 2>&1',
+            'cd %s && %s php %s %s 2>&1',
             escapeshellarg($this->projectDir . $subdirectory),
+            $cacheDir === null ? '' : 'PHEL_CACHE_DIR=' . escapeshellarg($cacheDir),
             escapeshellarg($this->repoRoot . '/bin/phel'),
             implode(' ', array_map(escapeshellarg(...), $arguments)),
         );
