@@ -1,0 +1,11 @@
+(ns phel-test.core.lazy-seq-large-nested-one
+  (:require phel.test :refer [deftest is]))
+
+;; A long seq whose elements are one-element lazy seqs, released. See
+;; `lazy-seq-large-nested.phel` for why the elements are lazy and what the
+;; offsets are for.
+(deftest ^:slow test-a-seq-of-one-element-lazy-seqs-is-released
+  (doseq [offset (range 4)]
+    (dotimes [_ offset] (lazy-seq nil))
+    (is (= 1 (let [s (map (fn [x] (lazy-seq (cons x nil))) (range 300000))] (count s) (count (first s))))
+        (str "offset " offset))))

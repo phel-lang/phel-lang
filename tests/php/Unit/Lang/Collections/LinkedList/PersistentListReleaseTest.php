@@ -754,7 +754,14 @@ final class PersistentListReleaseTest extends TestCase
                 public $self;
                 public $heads = [];
             }
-            $collect = static function (int $tailLength): int {
+            // CPU time of the fastest round: on a busy machine a collection
+            // also waits for its turn, and the ratio of two waits says nothing.
+            $cpuMicroseconds = static function (): int {
+                $usage = getrusage();
+                return ($usage['ru_utime.tv_sec'] + $usage['ru_stime.tv_sec']) * 1_000_000
+                    + $usage['ru_utime.tv_usec'] + $usage['ru_stime.tv_usec'];
+            };
+            $collect = static function (int $tailLength) use ($cpuMicroseconds): int {
                 $times = [];
                 for ($round = 0; $round < 3; ++$round) {
                     $tail = \Phel::list(range(1, $tailLength));
@@ -765,12 +772,11 @@ final class PersistentListReleaseTest extends TestCase
                     }
                     $tail = null;
                     $owner = null;
-                    $start = hrtime(true);
+                    $start = $cpuMicroseconds();
                     gc_collect_cycles();
-                    $times[] = hrtime(true) - $start;
+                    $times[] = $cpuMicroseconds() - $start;
                 }
-                sort($times);
-                return max(1, $times[1]);
+                return max(1, min($times));
             };
             $plainHeads = $collect(2046);
             $anchorHeads = $collect(2047);

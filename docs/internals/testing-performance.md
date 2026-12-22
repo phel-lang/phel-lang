@@ -10,7 +10,7 @@ than a benchmark. Re-measure before acting on them.
 |-------|---------|-------|-----------|----------|
 | PHPUnit `unit` | `composer test-unit` | 5220 tests | ~18 s | no |
 | PHPUnit `integration` | `composer test-integration` | 1547 tests | ~115-130 s | yes (paratest) |
-| Phel core | `composer test-core` | 10368 tests | ~9 s cold, ~1.5 s warm | yes (`--parallel=auto`) |
+| Phel core | `composer test-core` | 21806 tests | ~11 s cold, ~3 s warm (December 2026) | yes (`--parallel=auto`) |
 
 The full gate is `composer test` → `test-all`: `test-quality` (cs-fixer, psalm,
 phpstan, rector), `test-compiler` (unit + integration), `test-core`. It reuses the
@@ -23,7 +23,7 @@ when any stage failed; the summary shows the code each stage returned.
 
 `test-core` wall-clock swings with the compiled-PHP cache: a cold first run after
 a checkout pays the full compile. That compile is most of the cost, and workers
-split it: cold, serial takes ~49 s and `--parallel=auto` ~9 s. So `test-core`
+split it: cold, serial takes ~46 s and `--parallel=auto` ~11 s. So `test-core`
 runs in workers. The async concurrency tests check the order in which tasks
 start and end, not the wall clock, so they run in the same pass.
 `composer test-core:serial` keeps the one-process path.
@@ -65,6 +65,27 @@ with the same test-to-line map (#4113).
   `--functional` (per-method)
   and fewer processes were both measured slower (208 s and 187 s before the
   cache change), because the cost is CPU-bound compiling, not scheduling.
+- **The longest namespace sets the floor of `test-core`.** Workers start the
+  longest one first, by the times of the last run in `.phel/test-timings.json`.
+  `lazy-seq-large-nested` took 8.4 s, so 14 workers were as slow as 4; its two
+  cases have a namespace each now, 2.5 s and 2.2 s (#4225). The next candidates:
+  `./bin/phel test --parallel=8 --slowest=10`.
+
+  | Workers | Cold | Warm | CPU, warm |
+  |---|---|---|---|
+  | 1 | 46 s (104 s) | 11.5 s (12.7 s) | 10 s |
+  | 4 | 13.5 s (14.7 s) | 3.5 s (4.5 s) | 12 s |
+  | 8 | 11.3 s (11.1 s) | 2.9 s (4.7 s) | 14 s |
+  | 14 | 10.7 s (11.6 s) | 3.4 s (5.2 s) | 20 s |
+
+  December 2026, 14 cores with other work running. Two rounds that alternate
+  with v1.0.0 (in brackets), one for a single process. 14 workers gain nothing
+  over 8, so `--parallel=auto` stops at 8. Cold, one process loads the library
+  before any test runs, which takes about 4 s.
+- **Cold time follows what stays in memory.** PHP's cycle collector walks
+  everything alive each time it runs. The compiler used to keep the syntax tree
+  of every function, and the collector took 54 s of a 97 s run in one process
+  (#4236). `gc_status()` at the end of a process gives its share.
 - **`test-core --parallel` reuses per-worker state.** Workers are long-lived and
   used to re-evaluate their whole dependency closure (mostly the shared `phel.*`
   stdlib) on every namespace frame, so `--parallel=2` was *slower* than serial and

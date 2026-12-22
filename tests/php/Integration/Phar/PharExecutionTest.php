@@ -15,6 +15,7 @@ use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 
+use function array_key_exists;
 use function dirname;
 use function extension_loaded;
 use function function_exists;
@@ -24,6 +25,7 @@ use function str_contains;
 use function str_ends_with;
 use function str_starts_with;
 use function strlen;
+
 use function substr;
 
 use const ARRAY_FILTER_USE_KEY;
@@ -37,8 +39,8 @@ use const ARRAY_FILTER_USE_KEY;
  *   2. Cache write failures caused by the cache dir resolving to a `phar://`
  *      location (which is read-only under `phar.readonly=1`).
  *
- * The test is skipped when the PHAR has not been built. Run `build/phar.sh`
- * first to generate it.
+ * The test is skipped when the PHAR has not been built, or when a file it is
+ * made of changed since. Run `build/phar.sh` first to generate it.
  */
 final class PharExecutionTest extends TestCase
 {
@@ -60,6 +62,13 @@ final class PharExecutionTest extends TestCase
                 'phel.phar not found at %s; run build/phar.sh to generate it',
                 $this->pharPath,
             ));
+        }
+
+        $newer = $this->sourceNewerThan($this->pharPath, $repoRoot);
+        if ($newer !== null) {
+            $reason = sprintf('%s changed after phel.phar was built; run build/phar.sh to test it', $newer);
+            // CI builds the archive right before these tests, so there it is a fault of the job.
+            getenv('CI') === false ? self::markTestSkipped($reason) : self::fail($reason);
         }
 
         $this->tempProjectDir = sys_get_temp_dir() . '/phel-phar-test-' . bin2hex(random_bytes(6));
@@ -797,6 +806,28 @@ PHP);
         self::assertNotSame('', $workerPath);
         self::assertNotSame('', $cliPath);
         return [$cliPath, $workerPath];
+    }
+
+    /**
+     * An old archive fails on whatever changed since, which says nothing about
+     * the code. `build/phar.sh` packs tracked files, but not the agent notes.
+     */
+    private function sourceNewerThan(string $archive, string $repoRoot): ?string
+    {
+        static $newer = [];
+        if (!array_key_exists($archive, $newer)) {
+            $built = filemtime($archive);
+            $packed = Subprocess::run(
+                ['git', 'ls-files', '--', 'bin', 'build', 'composer.lock', 'resources', 'src', ':(exclude,glob)src/**/AGENTS.md'],
+                $repoRoot,
+            );
+            $newer[$archive] = array_find(
+                explode("\n", trim($packed->stdout)),
+                static fn(string $file): bool => is_file($repoRoot . '/' . $file) && filemtime($repoRoot . '/' . $file) > $built,
+            );
+        }
+
+        return $newer[$archive];
     }
 
     /**
