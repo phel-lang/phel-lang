@@ -70,10 +70,12 @@ final readonly class PhelFunctionRuntimeLoader
             );
 
             // What a documented namespace prints is not documentation:
-            // `doc --format=json` and the LSP own stdout.
-            StandardError::redirectEcho(function () use ($namespaceInformation): void {
+            // `doc --format=json` and the LSP own stdout. The generated file
+            // does not run: all it requires comes before it, and each of its
+            // paths would stay in the cache, one for every hover in an editor.
+            StandardError::redirectEcho(function () use ($namespaceInformation, $namespace): void {
                 foreach ($namespaceInformation as $info) {
-                    if (!$this->isLoaded($info->getNamespace())) {
+                    if ($info->getNamespace() !== $namespace && !$this->isLoaded($info->getNamespace())) {
                         $this->runFacade->evalFile($info);
                     }
                 }

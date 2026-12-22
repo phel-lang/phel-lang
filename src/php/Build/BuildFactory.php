@@ -243,30 +243,47 @@ final class BuildFactory extends AbstractFactory
 
     private function createCompiledCodeCache(): ?CompiledCodeCache
     {
+        $directory = $this->compiledCodeDirectory();
+
         return $this->singleton(
-            CompiledCodeCache::class,
-            fn(): ?CompiledCodeCache => $this->buildCompiledCodeCache(),
+            CompiledCodeCache::class . '@' . $directory,
+            fn(): ?CompiledCodeCache => $this->buildCompiledCodeCache($directory),
         );
     }
 
-    private function buildCompiledCodeCache(): ?CompiledCodeCache
+    /**
+     * A directory for each optimization level, since a source compiles to other
+     * code at each. With one for all, `phel watch` and `phel mutate`, which run
+     * at level 0, and `phel run` at level 2 would overwrite each other's files
+     * and compile the whole project again at every switch.
+     */
+    private function compiledCodeDirectory(): string
+    {
+        $level = $this->getConfig()->getOptimizationLevel();
+
+        return $this->getConfig()->getCacheDir() . ($level > 0 ? '/O' . $level : '');
+    }
+
+    private function buildCompiledCodeCache(string $directory): ?CompiledCodeCache
     {
         if (!$this->getConfig()->isCompiledCodeCacheEnabled()) {
             return null;
         }
 
         return new CompiledCodeCache(
-            $this->getConfig()->getCacheDir(),
+            $directory,
             VersionResolver::current(),
         );
     }
 
     private function createDependencyTracker(): ?DependencyTracker
     {
+        $directory = $this->compiledCodeDirectory();
+
         return $this->singleton(
-            DependencyTracker::class,
+            DependencyTracker::class . '@' . $directory,
             fn(): ?DependencyTracker => $this->getConfig()->isCompiledCodeCacheEnabled()
-                ? new DependencyTracker($this->getConfig()->getCacheDir())
+                ? new DependencyTracker($directory)
                 : null,
         );
     }
