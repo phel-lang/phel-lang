@@ -163,7 +163,8 @@ final class ReplCompleter implements ReplCompleterInterface
             }
         }
 
-        // Referred symbol names (short names available in current namespace)
+        // Short names available in the current namespace: what it refers to, and
+        // what it defines itself
         if ($this->globalEnvironment instanceof GlobalEnvironmentInterface) {
             $currentNs = $this->globalEnvironment->getNs();
             foreach ($this->globalEnvironment->getRefers($currentNs) as $name => $sourceNs) {
@@ -173,6 +174,10 @@ final class ReplCompleter implements ReplCompleterInterface
                     $type = $this->resolveDefinitionType($nsName, $name, $definition);
                     $matches[$name] = new CompletionResultTransfer($name, $type);
                 }
+            }
+
+            foreach ($this->completeFromNamespaceWithTypes($currentNs, $input, '') as $result) {
+                $matches[$result->candidate] = $result;
             }
         }
 

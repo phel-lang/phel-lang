@@ -69,14 +69,14 @@ final class NreplFactory extends AbstractFactory
         $dispatcher->register(new CloseOp($sessions));
         $dispatcher->register(new EvalOp($this->getRunFacade(), $responder, $namespaceBinder));
         $dispatcher->register(new LoadFileOp($this->getRunFacade(), $responder, $namespaceBinder));
-        $dispatcher->register(new ReloadOp($this->getRunFacade(), $responder));
-        $dispatcher->register(new RunTestsOp($this->getRunFacade(), $responder));
+        $dispatcher->register(new ReloadOp($this->getRunFacade(), $responder, $namespaceBinder));
+        $dispatcher->register(new RunTestsOp($this->getRunFacade(), $responder, $namespaceBinder));
         foreach ([InspectOp::START, InspectOp::PAGE, InspectOp::RELEASE] as $operation) {
             $dispatcher->register(new InspectOp($operation, $this->getRunFacade(), $namespaceBinder));
         }
 
         $dispatcher->register(new InterruptOp());
-        $dispatcher->register(new CompletionsOp($this->getApiFacade()));
+        $dispatcher->register(new CompletionsOp($this->getApiFacade(), $namespaceBinder));
         $dispatcher->register(new LookupOp($this->getApiFacade(), 'lookup', $sessions));
         $dispatcher->register(new LookupOp($this->getApiFacade(), 'info', $sessions));
         $dispatcher->register(new LookupOp($this->getApiFacade(), 'eldoc', $sessions));

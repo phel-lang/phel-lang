@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Nrepl\Application\Op;
 
+use Phel\Nrepl\Application\Session\SessionNamespaceBinder;
 use Phel\Nrepl\Domain\Op\OpHandlerInterface;
 use Phel\Nrepl\Domain\Op\OpRequest;
 use Phel\Shared\CompileOptions;
@@ -22,6 +23,7 @@ final readonly class ReloadOp implements OpHandlerInterface
     public function __construct(
         private RunFacadeInterface $runFacade,
         private EvalResultResponder $responder,
+        private SessionNamespaceBinder $namespaceBinder,
     ) {}
 
     public function name(): string
@@ -34,11 +36,10 @@ final readonly class ReloadOp implements OpHandlerInterface
         $all = $request->stringParam('all');
         $reloadFn = ($all === '1' || $all === 'true') ? 'reload-all!' : 'reload!';
 
-        $result = $this->runFacade->structuredEval(
-            '(phel.repl/' . $reloadFn . ')',
-            new CompileOptions(),
-        );
-
-        return $this->responder->respond($request, $result, 'reload failed.');
+        return $this->namespaceBinder->within($request, fn(): array => $this->responder->respond(
+            $request,
+            $this->runFacade->structuredEval('(phel.repl/' . $reloadFn . ')', new CompileOptions()),
+            'reload failed.',
+        ));
     }
 }

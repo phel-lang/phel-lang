@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Phel\Nrepl\Application\Session;
 
+use Closure;
 use Phel;
+use Phel\Lang\Registry;
 use Phel\Nrepl\Domain\Op\OpRequest;
 use Phel\Nrepl\Domain\Session\Session;
 use Phel\Nrepl\Domain\Session\SessionRegistry;
@@ -43,36 +45,58 @@ final readonly class SessionNamespaceBinder
     }
 
     /**
-     * Point the shared environment at the session's namespace, so the code
-     * about to be evaluated compiles where that session left off rather than
+     * An `ns` form alone makes a namespace: an editor sends that of the buffer
+     * first, and then the forms below it.
+     */
+    public function exists(string $namespace): bool
+    {
+        return Registry::getInstance()->hasNamespace(new Munge()->encodeRegistryKey($namespace))
+            || ($this->compilerFacade->isGlobalEnvironmentInitialized()
+                && $this->compilerFacade->getGlobalEnvironment()->getUseAliases(Munge::canonicalNs($namespace)) !== []);
+    }
+
+    /**
+     * Run the work of a request where its session left off, rather than
      * wherever another session last went.
      *
      * A session-less request is left alone: it has no namespace of its own, so
      * the only sensible ambient namespace is the one already in place.
      *
-     * The namespace can only be one this process created — a session starts at
-     * `user` and moves only by evaluating an `ns`/`in-ns` form — so this never
-     * points the environment at something that does not exist.
+     * An editor names the namespace of the buffer that a form comes from. That
+     * one counts for this request alone, as in the reference server: the
+     * session and the ambient namespace are back in place after it.
      *
-     * "The current namespace" is two pieces of state, and both have to move
-     * together or `*ns*` disagrees with where the code actually compiled:
-     * the analyzer's `GlobalEnvironment::ns` and the runtime `phel.core/*ns*`
-     * var. `NamespaceLoader::restoreStartupNamespace()` writes the same pair.
+     * @template T
+     *
+     * @param Closure(): T $work
+     * @param string       $named an existing namespace, or '' for the one of the session
+     *
+     * @return T
      */
-    public function bind(OpRequest $request): void
+    public function within(OpRequest $request, Closure $work, string $named = ''): mixed
     {
         $session = $this->sessionFor($request);
-        if (!$session instanceof Session) {
-            return;
-        }
-
         if (!$this->compilerFacade->isGlobalEnvironmentInitialized()) {
-            return;
+            return $work();
         }
 
-        $namespace = $session->namespace();
-        $this->compilerFacade->getGlobalEnvironment()->setNs($namespace);
-        Phel::setVar(CompilerConstants::PHEL_CORE_NAMESPACE, '*ns*', $namespace);
+        if ($named === '') {
+            if ($session instanceof Session) {
+                $this->moveTo($session->namespace());
+            }
+
+            return $work();
+        }
+
+        $ambient = $this->compilerFacade->getGlobalEnvironment()->getNs();
+        $ofSession = $session instanceof Session ? $session->namespace() : '';
+        $this->moveTo(Munge::canonicalNs($named));
+        try {
+            return $work();
+        } finally {
+            $this->moveTo($ambient);
+            $session?->setNamespace($ofSession);
+        }
     }
 
     /**
@@ -98,5 +122,17 @@ final readonly class SessionNamespaceBinder
         }
 
         return $session instanceof Session ? $session->namespace() : Session::DEFAULT_NAMESPACE;
+    }
+
+    /**
+     * "The current namespace" is two pieces of state, and both have to move
+     * together or `*ns*` disagrees with where the code actually compiled:
+     * the analyzer's `GlobalEnvironment::ns` and the runtime `phel.core/*ns*`
+     * var. `NamespaceLoader::restoreStartupNamespace()` writes the same pair.
+     */
+    private function moveTo(string $namespace): void
+    {
+        $this->compilerFacade->getGlobalEnvironment()->setNs($namespace);
+        Phel::setVar(CompilerConstants::PHEL_CORE_NAMESPACE, '*ns*', $namespace);
     }
 }

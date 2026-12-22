@@ -57,6 +57,7 @@ final class RunTestsOpTest extends TestCase
         return new RunTestsOp(
             $run,
             new EvalResultResponder($this->createStub(PrinterInterface::class), $binder),
+            $binder,
         );
     }
 }

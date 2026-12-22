@@ -18,6 +18,7 @@ use RuntimeException;
 use Throwable;
 
 use function is_int;
+use function sprintf;
 use function strlen;
 
 /**
@@ -81,7 +82,19 @@ final readonly class InspectOp implements OpHandlerInterface
     {
         $session->requireInspectionCapacity();
         $code = $request->optionalStringParam('code') ?? throw new RuntimeException('Inspection requires code.');
-        $this->namespaceBinder->bind($request);
+        $named = $request->stringParam('ns');
+        if ($named !== '' && !$this->namespaceBinder->exists($named)) {
+            throw new RuntimeException(sprintf("Namespace '%s' is not loaded.", $named));
+        }
+
+        return $this->namespaceBinder->within($request, fn(): array => $this->evaluate($request, $session, $code), $named);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function evaluate(OpRequest $request, Session $session, string $code): array
+    {
         $result = $this->runFacade->structuredEval($code, new CompileOptions());
         $namespace = $this->namespaceBinder->sync($session);
         if ($this->namespaceBinder->sessionFor($request) !== $session) {

@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Nrepl\Domain\Op;
 
 use Phel\Nrepl\Application\Op\CompletionsOp;
+use Phel\Nrepl\Application\Session\SessionNamespaceBinder;
 use Phel\Nrepl\Domain\Op\OpRequest;
+use Phel\Nrepl\Domain\Session\SessionRegistry;
 use Phel\Shared\Api\CompletionResultTransfer;
 use Phel\Shared\Facade\ApiFacadeInterface;
+use Phel\Shared\Facade\CompilerFacadeInterface;
 use PHPUnit\Framework\TestCase;
 
 final class CompletionsOpTest extends TestCase
@@ -20,7 +23,7 @@ final class CompletionsOpTest extends TestCase
             new CompletionResultTransfer('map?', 'function'),
         ]);
 
-        $op = new CompletionsOp($api);
+        $op = $this->completionsOp($api);
         $responses = $op->handle(new OpRequest('completions', 'r1', null, [
             'op' => 'completions',
             'prefix' => 'ma',
@@ -35,7 +38,15 @@ final class CompletionsOpTest extends TestCase
 
     public function test_op_name_is_completions(): void
     {
-        $op = new CompletionsOp($this->createStub(ApiFacadeInterface::class));
+        $op = $this->completionsOp($this->createStub(ApiFacadeInterface::class));
         self::assertSame('completions', $op->name());
+    }
+
+    private function completionsOp(ApiFacadeInterface $api): CompletionsOp
+    {
+        return new CompletionsOp(
+            $api,
+            new SessionNamespaceBinder($this->createStub(CompilerFacadeInterface::class), new SessionRegistry()),
+        );
     }
 }
