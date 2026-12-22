@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Phel\Watch\Application;
 
+use Phel;
 use Phel\Shared\CompileOptions;
-use Phel\Shared\Facade\BuildFacadeInterface;
 use Phel\Shared\Facade\RunFacadeInterface;
 use Phel\Watch\Domain\NamespaceResolverInterface;
 use Phel\Watch\Domain\ProjectReindexerInterface;
@@ -27,8 +27,8 @@ final readonly class ReloadOrchestrator implements ReloadOrchestratorInterface
 {
     public function __construct(
         private NamespaceResolverInterface $namespaceResolver,
+        private NamespaceReloader $reloader,
         private RunFacadeInterface $runFacade,
-        private BuildFacadeInterface $buildFacade,
         private ProjectReindexerInterface $reindexer,
         private ReloadEventPublisherInterface $publisher,
     ) {}
@@ -51,7 +51,7 @@ final readonly class ReloadOrchestrator implements ReloadOrchestratorInterface
             return [];
         }
 
-        $reloaded = $this->reloadNamespaces($namespaces, $srcDirs);
+        $reloaded = $this->reloader->reload($namespaces, $srcDirs);
         $this->runReloadHooks($reloaded);
         $this->reindex($srcDirs);
         $this->publisher->publish($events, $reloaded);
@@ -92,46 +92,22 @@ final readonly class ReloadOrchestrator implements ReloadOrchestratorInterface
     }
 
     /**
-     * @param list<string> $namespaces
-     * @param list<string> $srcDirs
-     *
-     * @return list<string>
-     */
-    private function reloadNamespaces(array $namespaces, array $srcDirs): array
-    {
-        try {
-            $deps = $this->buildFacade->getDependenciesForNamespace($srcDirs, $namespaces);
-        } catch (Throwable) {
-            return [];
-        }
-
-        $reloaded = [];
-        foreach ($deps as $info) {
-            try {
-                $this->runFacade->evalFile($info);
-            } catch (Throwable) {
-                // Keep going so one broken file doesn't prevent the rest of
-                // the chain from reloading.
-                continue;
-            }
-
-            $reloaded[] = $info->getNamespace();
-        }
-
-        return $reloaded;
-    }
-
-    /**
      * @param list<string> $reloadedNamespaces
      */
     private function runReloadHooks(array $reloadedNamespaces): void
     {
+        // Without the namespace that registers them there are no hooks.
+        if (!Phel::hasDefinition('phel.watch', 'run-on-reload-hooks')) {
+            return;
+        }
+
         foreach ($reloadedNamespaces as $namespace) {
             $code = sprintf('(phel.watch/run-on-reload-hooks "%s")', $namespace);
             try {
-                $this->runFacade->structuredEval($code, new CompileOptions());
-            } catch (Throwable) {
+                $this->runFacade->eval($code, new CompileOptions());
+            } catch (Throwable $throwable) {
                 // Hooks are best-effort. Do not fail the watch loop.
+                $this->publisher->publishFailure($throwable);
             }
         }
     }
