@@ -75,6 +75,11 @@ final class BuildConfig extends AbstractConfig implements BuildConfigInterface
         return ScalarCoercion::toStringList($this->get(PhelConfig::CACHE_ENV_VARS, []));
     }
 
+    public function areAssertsEnabled(): bool
+    {
+        return (bool) $this->get(PhelConfig::ASSERTS_ENABLED, true);
+    }
+
     public function isNamespaceCacheEnabled(): bool
     {
         return (bool) $this->get(PhelConfig::ENABLE_NAMESPACE_CACHE, true);

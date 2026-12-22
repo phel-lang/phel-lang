@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Build\Application;
 
 use Override;
+use Phel\Build\Application\LoadedSources;
 use Phel\Build\Application\ProjectCompiler;
 use Phel\Build\BuildConfigInterface;
 use Phel\Build\Domain\Compile\CompiledSecondaryStore;
@@ -102,6 +103,7 @@ final class ProjectCompilerCacheEnvMarkerTest extends TestCase
                 new CompiledSecondaryStore(),
             ),
             $this->fileIo(),
+            new LoadedSources('test'),
             $fingerprint,
         );
     }

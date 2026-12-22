@@ -17,6 +17,7 @@ use function exec;
 use function file_get_contents;
 use function file_put_contents;
 use function getenv;
+use function glob;
 use function implode;
 use function mkdir;
 use function preg_match;
@@ -129,9 +130,7 @@ final class BenchAbCommandTest extends TestCase
         self::assertSame($matches[1] . '/src', $this->marker('ref'), 'side A ran the committed class from its worktree');
         self::assertSame(realpath($this->projectDir) . '/src', $this->marker('working-tree'), 'side B ran the working tree class');
 
-        $sharedIndex = (string) file_get_contents($sharedCache . '/compiled-index.php');
-        self::assertStringContainsString($this->projectDir . '/bench/speed.phel', $sharedIndex);
-        self::assertStringNotContainsString(dirname($matches[1]), $sharedIndex, 'side A has a cache of its own');
+        self::assertCount(1, (array) glob($sharedCache . '/compiled/fixture.speed__*.php'), 'side A has a cache of its own');
     }
 
     public function test_it_removes_the_worktree_after_a_failing_run(): void

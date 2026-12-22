@@ -62,13 +62,15 @@ final class SupersededSourceMaps
     }
 
     /**
+     * Also of a file that was deleted since: a frame names the resolved path.
+     *
      * @return list<string>|null the header lines the loaded code was compiled with
      */
     public static function headerOf(string $compiledPath): ?array
     {
         $path = realpath($compiledPath);
 
-        return $path === false ? null : self::$headers[$path] ?? null;
+        return self::$headers[$path === false ? $compiledPath : $path] ?? null;
     }
 
     public static function has(string $compiledPath): bool

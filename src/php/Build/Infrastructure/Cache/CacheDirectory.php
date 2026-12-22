@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace Phel\Build\Infrastructure\Cache;
 
 /**
- * Owns the on-disk layout of the compiled-code cache: the root directory,
- * the `compiled/` subdirectory that holds every compiled and environment
- * file, and the index file that lists the entries.
+ * Owns the on-disk layout of the compiled-code cache: the root directory and
+ * the `compiled/` subdirectory that holds every compiled file.
  *
  * Creating `compiled/` with a recursive `mkdir` also guarantees the root
  * directory exists, so callers only ever need {@see ensure()}.
@@ -28,11 +27,6 @@ final readonly class CacheDirectory
     public function compiledDir(): string
     {
         return $this->cacheDir . '/compiled';
-    }
-
-    public function indexFile(): string
-    {
-        return $this->cacheDir . '/compiled-index.php';
     }
 
     public function ensure(): void

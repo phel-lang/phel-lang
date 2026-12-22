@@ -28,7 +28,7 @@ use const PHP_BINARY;
 
 /**
  * A server ends with a signal: Ctrl+C, `docker stop` or a supervisor. PHP then
- * runs no shutdown function, which is where the index of the cache is written.
+ * runs no shutdown function.
  */
 final class StoppedProgramCacheTest extends TestCase
 {
@@ -67,10 +67,9 @@ final class StoppedProgramCacheTest extends TestCase
     }
 
     /**
-     * The program runs in a file that another one requires, so it stops before
-     * the index is saved. Only the compiled files themselves can tell then.
+     * The program runs in a file that another one requires.
      */
-    public function test_a_program_stopped_before_the_index_is_saved_leaves_no_wrong_code(): void
+    public function test_a_program_stopped_in_a_required_file_leaves_no_wrong_code(): void
     {
         $this->write('main', '(ns app.main (:require app.server :as s)) (println "end")');
         $this->write('server', '(ns app.server (:require app.page :as p)) (def state 1) (println "ready" (p/text)) (when (= "1" (php/getenv "KEEP_RUNNING")) (php/sleep 300))');
@@ -85,9 +84,6 @@ final class StoppedProgramCacheTest extends TestCase
         self::assertStringContainsString("ready v1\n", Subprocess::run($this->command(), $this->directory, env: $this->environment())->stdout);
     }
 
-    /**
-     * Without its entry the next change of the file would not be seen as one.
-     */
     public function test_a_file_that_threw_while_loading_still_reaches_what_depends_on_it(): void
     {
         $this->write('lib', '(ns app.lib) (defmacro version [] "v1") (when (= "1" (php/getenv "KEEP_RUNNING")) (throw (new \\Exception "stop")))');

@@ -288,8 +288,6 @@ final class FakeRunFacade implements RunFacadeInterface
         }
     }
 
-    public function flushCompiledCodeCache(): void {}
-
     public function beginPerTestCoverage(): ?string
     {
         return null;

@@ -14,6 +14,7 @@ use Phel\Build\Application\CachedNamespaceExtractor;
 use Phel\Build\Application\DependenciesForNamespace;
 use Phel\Build\Application\FileCompiler;
 use Phel\Build\Application\FileEvaluator;
+use Phel\Build\Application\LoadedSources;
 use Phel\Build\Application\MissingRequireReporter;
 use Phel\Build\Application\NamespaceExtractor;
 use Phel\Build\Application\NamespaceScanRefresher;
@@ -29,14 +30,12 @@ use Phel\Build\Domain\Compile\Output\EntryPointPhpFileInterface;
 use Phel\Build\Domain\Compile\Output\NamespacePathTransformer;
 use Phel\Build\Domain\Compile\SecondaryFileHarvester;
 use Phel\Build\Domain\Extractor\ExcludedScanPaths;
-use Phel\Build\Domain\Extractor\FirstFormExtractor;
 use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
 use Phel\Build\Domain\Extractor\NamespaceSorterInterface;
 use Phel\Build\Domain\Extractor\SourcePathResolver;
 use Phel\Build\Domain\Extractor\TopologicalNamespaceSorter;
 use Phel\Build\Domain\IO\FileContentsIoInterface;
 use Phel\Build\Infrastructure\Cache\CompiledCodeCache;
-use Phel\Build\Infrastructure\Cache\DependencyTracker;
 use Phel\Build\Infrastructure\Cache\EnvCacheFingerprint;
 use Phel\Build\Infrastructure\Cache\PhpNamespaceCache;
 use Phel\Build\Infrastructure\Cache\PhpScanIndexCache;
@@ -66,6 +65,7 @@ final class BuildFactory extends AbstractFactory
             $this->getConfig(),
             $this->createSecondaryFileHarvester(),
             $this->createFileIo(),
+            $this->createLoadedSources(),
             $this->cacheEnvFingerprint(),
         );
     }
@@ -108,6 +108,7 @@ final class BuildFactory extends AbstractFactory
             $this->getCompilerFacade(),
             $this->createNamespaceExtractor(),
             $this->createFileIo(),
+            $this->createLoadedSources(),
             $this->getConfig()->getOptimizationLevel(),
             $this->getConfig()->shouldStripSymbolMeta(),
         );
@@ -117,22 +118,18 @@ final class BuildFactory extends AbstractFactory
     {
         $optimizationLevel = $this->getConfig()->getOptimizationLevel();
 
-        // `singleton()` so repeated `(load ...)` calls reuse one
-        // evaluator — otherwise each fresh `new BuildFacade()` would
-        // rebuild its dependency tree and the on-disk compiled-code
-        // index would be re-included per load. One for each level, since
-        // a build can pin another one.
+        // `singleton()` so repeated `(load ...)` calls, each with a fresh
+        // `new BuildFacade()`, reuse one evaluator. One for each directory of
+        // compiled code: the level and a build can change within a process.
         return $this->singleton(
-            FileEvaluator::class . '@' . $optimizationLevel,
+            FileEvaluator::class . '@' . $this->compiledCodeDirectory(),
             fn(): FileEvaluator => new FileEvaluator(
                 $this->getCompilerFacade(),
                 $this->createNamespaceExtractor(),
+                $this->createLoadedSources(),
                 $this->createCompiledCodeCache(),
-                $this->createFirstFormExtractor(),
-                $this->createDependencyTracker(),
                 $optimizationLevel,
                 $this->createCompiledSecondaryStore(),
-                $this->cacheEnvFingerprint(),
             ),
         );
     }
@@ -200,20 +197,6 @@ final class BuildFactory extends AbstractFactory
         return $this->getProvidedDependency(CommandFacadeInterface::class);
     }
 
-    /**
-     * The index only flushes at shutdown ({@see Infrastructure\Cache\DeferredFlushTrait}). A parent
-     * about to hand work to subprocesses flushes it early so they see its
-     * entries, and a program before it starts to run, since a signal can stop
-     * it. Same singleton the evaluator writes through, so nothing is lost.
-     */
-    public function flushCompiledCodeCache(): void
-    {
-        // The graph first: stopped between the two, an entry without its edges
-        // would never be compiled again when a file it depends on changes.
-        $this->createDependencyTracker()?->save();
-        $this->createCompiledCodeCache()?->save();
-    }
-
     private function createSecondaryFileHarvester(): SecondaryFileHarvester
     {
         return new SecondaryFileHarvester(
@@ -234,12 +217,15 @@ final class BuildFactory extends AbstractFactory
     }
 
     /**
-     * Memoized, so a `putenv` between two of its readers does not give them two
-     * different fingerprints.
+     * What goes into compiled code besides sources and level: the environment
+     * variables that the project declares, and whether pre and post conditions
+     * are checked. Memoized, so a `putenv` between two of its readers does not
+     * give them two different fingerprints.
      */
     private function cacheEnvFingerprint(): string
     {
-        return $this->cacheEnvFingerprint ??= EnvCacheFingerprint::of($this->getConfig()->getCacheEnvVars());
+        return $this->cacheEnvFingerprint ??= ($this->getConfig()->areAssertsEnabled() ? '' : 'no-asserts-')
+            . EnvCacheFingerprint::of($this->getConfig()->getCacheEnvVars());
     }
 
     private function createCompiledCodeCache(): ?CompiledCodeCache
@@ -257,12 +243,16 @@ final class BuildFactory extends AbstractFactory
      * code at each. With one for all, `phel watch` and `phel mutate`, which run
      * at level 0, and `phel run` at level 2 would overwrite each other's files
      * and compile the whole project again at every switch.
+     *
+     * And one for builds. In a file that goes into an artifact a call keeps the
+     * function it found first, so in a program it would miss a redefinition.
      */
     private function compiledCodeDirectory(): string
     {
+        $isForArtifact = BuildFacade::isBuildMode() && !BuildFacade::isLoadingDependencies();
         $level = $this->getConfig()->getOptimizationLevel();
 
-        return $this->getConfig()->getCacheDir() . ($level > 0 ? '/O' . $level : '');
+        return $this->getConfig()->getCacheDir() . ($isForArtifact ? '/build' : '') . ($level > 0 ? '/O' . $level : '');
     }
 
     private function buildCompiledCodeCache(string $directory): ?CompiledCodeCache
@@ -271,21 +261,21 @@ final class BuildFactory extends AbstractFactory
             return null;
         }
 
-        return new CompiledCodeCache(
-            $directory,
-            VersionResolver::current(),
-        );
+        return new CompiledCodeCache($directory);
     }
 
-    private function createDependencyTracker(): ?DependencyTracker
+    /**
+     * One for the process: a build starts under another level than the files it
+     * loads run at.
+     */
+    private function createLoadedSources(): LoadedSources
     {
-        $directory = $this->compiledCodeDirectory();
-
         return $this->singleton(
-            DependencyTracker::class . '@' . $directory,
-            fn(): ?DependencyTracker => $this->getConfig()->isCompiledCodeCacheEnabled()
-                ? new DependencyTracker($directory)
-                : null,
+            LoadedSources::class,
+            fn(): LoadedSources => new LoadedSources(
+                CompiledCodeCache::FORMAT_VERSION . ':' . VersionResolver::current(),
+                $this->cacheEnvFingerprint(),
+            ),
         );
     }
 
@@ -352,8 +342,4 @@ final class BuildFactory extends AbstractFactory
         return new NamespacePathTransformer();
     }
 
-    private function createFirstFormExtractor(): FirstFormExtractor
-    {
-        return new FirstFormExtractor();
-    }
 }

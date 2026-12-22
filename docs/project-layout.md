@@ -6,7 +6,7 @@ ignores it via a self-seeded `.phel/.gitignore` (`*`).
 
 | Path                            | Owner            | Purpose                              |
 | ------------------------------- | ---------------- | ------------------------------------ |
-| `.phel/cache/`                  | Build / compiler | Namespace + compiled-code cache; `O1/` and `O2/` in it hold the code compiled at that [optimization level](cli-reference.md#optimization-level) |
+| `.phel/cache/`                  | Build / compiler | Namespace + compiled-code cache; `O1/` and `O2/` in it hold the code compiled at that [optimization level](cli-reference.md#optimization-level), `build/` that of `phel build` and of the library's own files |
 | `.phel/opcache/`                | `bin/phel`       | OPcache file cache; `phel cache:clear` empties it |
 | `.phel/lint-cache/index.json`   | Lint             | Per-file diagnostic cache            |
 | `.phel/last-failed.txt`         | Test runner      | Backing file for `phel test --last-failed` |

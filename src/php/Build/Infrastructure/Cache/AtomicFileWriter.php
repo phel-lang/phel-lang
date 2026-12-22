@@ -24,7 +24,14 @@ final class AtomicFileWriter
      */
     public static function writeQuietly(string $path, string $content): bool
     {
-        return FileCache::writeContentsAtomically($path, $content) && @chmod($path, 0o666 & ~umask());
+        if (!FileCache::writeContentsAtomically($path, $content)) {
+            return false;
+        }
+
+        // Not every file system has permissions, and the file is there.
+        @chmod($path, 0o666 & ~umask());
+
+        return true;
     }
 
     public function write(string $path, string $content): bool
