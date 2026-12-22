@@ -57,6 +57,8 @@ final class OrderedResultBuffer
 
     private readonly JunitXmlReport $junitXml;
 
+    private readonly SlowestTests $slowestTests;
+
     private readonly ProgressBar $progressBar;
 
     public function __construct(
@@ -67,6 +69,7 @@ final class OrderedResultBuffer
         $this->slots = array_fill(0, $total, null);
         $this->totals = new Counts();
         $this->junitXml = new JunitXmlReport();
+        $this->slowestTests = new SlowestTests();
         $this->progressBar = $this->buildProgressBar($output, $total);
     }
 
@@ -90,6 +93,7 @@ final class OrderedResultBuffer
         $this->measuredTimes->add($result);
         $this->totals->add($result->counts);
         $this->junitXml->add($result->index, $result->junitXml);
+        $this->slowestTests->add($result->slowestTests);
         $this->advanceProgress($result->ns);
         $this->flushReady();
     }
@@ -131,6 +135,11 @@ final class OrderedResultBuffer
     public function junitXml(): string
     {
         return $this->junitXml->render();
+    }
+
+    public function slowestTests(): SlowestTests
+    {
+        return $this->slowestTests;
     }
 
     public function finishProgress(): void

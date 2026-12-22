@@ -183,20 +183,25 @@ final class PharExecutionTest extends TestCase
         self::assertMatchesRegularExpression('/php .*phel\\.phar\\S* test/', $init['stdout']);
         self::assertStringNotContainsString('vendor/bin/phel', $init['stdout']);
 
-        $test = $this->runPharInDir($projectDir, ['test']);
+        // `tests/bootstrap.php` can move the compiled files this looks at.
+        $test = Subprocess::run(
+            [PHP_BINARY, $this->pharPath, 'test'],
+            $projectDir,
+            env: array_diff_key(getenv(), ['PHEL_CACHE_DIR' => '']),
+        );
         self::assertSame(
             0,
-            $test['exit'],
-            sprintf(
-                "phel test from PHAR must pass on scaffolded project.\nstdout:\n%s\nstderr:\n%s",
-                $test['stdout'],
-                $test['stderr'],
-            ),
+            $test->exitCode,
+            sprintf("phel test from PHAR must pass on scaffolded project.\nstdout:\n%s\nstderr:\n%s", $test->stdout, $test->stderr),
         );
+
+        $compiled = array_map(basename(...), glob($projectDir . '/.phel/cache/compiled/*.php') ?: []);
+        self::assertNotSame([], $compiled, 'the files of the project are compiled');
+        self::assertSame([], preg_grep('/^phel\./', $compiled), 'a new project must not compile any of the bundled library');
 
         self::assertStringNotContainsString(
             'TestCommandOptions',
-            $test['stderr'],
+            $test->stderr,
             'PHAR must bundle src/php/Run/Domain/Test/ classes (classmap regression guard)',
         );
     }
@@ -232,7 +237,7 @@ PHP, $this->pharPath], $this->tempProjectDir);
         $build = $this->runPharInDir($app, ['build']);
         self::assertSame(0, $build['exit'], $build['stderr']);
 
-        foreach (['string.php', 'test/selector.php', 'test.php'] as $file) {
+        foreach (['json.php', 'string.php', 'test/selector.php', 'test.php'] as $file) {
             self::assertFileExists($app . '/out/phel/' . $file);
         }
 

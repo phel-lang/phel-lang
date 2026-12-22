@@ -111,6 +111,7 @@ final readonly class ParallelTestOrchestrator
         }
 
         $this->printSummary($progress, $buffer->totals(), $total, $effectiveWorkerCount, microtime(true) - $startedAt, $recoveredByRetry);
+        $progress->write($buffer->slowestTests()->report($testOptions->slowestLimit()), false, OutputInterface::OUTPUT_RAW);
         if ($testOptions->hasReporter('junit-xml')) {
             $this->writeJunitXml($output, $testOptions->junitOutput(), $buffer->junitXml());
         }

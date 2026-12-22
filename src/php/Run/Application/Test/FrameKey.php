@@ -49,6 +49,9 @@ final class FrameKey
     /** Time the namespace took to run, without loading the library or its file. */
     public const string SECONDS = 'seconds';
 
+    /** With `--slowest`, the namespace's slowest tests with their times. */
+    public const string SLOWEST_TESTS = 'slowest-tests';
+
     /** The namespace's `junit-xml` reporter document; empty without that reporter. */
     public const string JUNIT_XML = 'junit-xml';
 
