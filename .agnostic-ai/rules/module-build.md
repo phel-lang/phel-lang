@@ -108,7 +108,8 @@ The incremental check is mtime-only, so `ProjectCompiler` writes a marker per se
 
 - Before the cache, `FileEvaluator::evalFile` `require_once`s a `BuiltFilePreamble`-marked `<name>.php` next to the source. Use `require_once`, not `require`: a second load must not re-null forward-declared defs.
 - Reuse it only when its version stamp matches; otherwise compile. A built file has no `declare(strict_types=1)`: cached code has none, and PHP calls would treat types in another way in a built app and in the PHAR than in `phel run`.
-- The PHAR ships `phel.core`, `phel.json`, `phel.string`, `phel.test.selector` and `phel.test` this way (`build/build-phar.php::addPrecompiledStdlibSiblings`). Bundle a namespace only with its full transitive `(:require ...)` closure (FILE-mode output `require_once`s dependency siblings).
+- The PHAR ships `phel.core`, `phel.test` and what the REPL starts with this way (`BUNDLED_STDLIB_PATHS` in `build/build-phar.php`). Bundle a namespace only with its full transitive `(:require ...)` closure: FILE-mode output `require_once`s dependency siblings, by their PHP name. A name with a hyphen is there twice, `http_client.php` for them and a stub `http-client.php` next to the source for the evaluator.
+- `ProjectCompiler` takes a file over from the output directory only with the same stamp, too.
 - Disabled, with the emitted `(load ...)` `.php` preference, under `*build-mode*`, so `phel build` recompiles and harvests the stdlib. `PhelSourceLoader::load` keeps an outer build mode across every `(load ...)`.
 
 ## `--timing` and `--report`

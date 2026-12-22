@@ -23,6 +23,7 @@ use Phel\Shared\Munge;
 use Phel\Shared\NamespaceInformation;
 use Phel\Shared\OptimizationLevel;
 use Phel\Shared\PathContainment;
+use Phel\Shared\SourceMap\BuiltFilePreamble;
 use Phel\Shared\SourceMap\SourceMapSiblings;
 use RuntimeException;
 
@@ -32,6 +33,7 @@ use function function_exists;
 use function getenv;
 use function putenv;
 use function sprintf;
+use function strlen;
 use function strtolower;
 use function time;
 
@@ -387,6 +389,7 @@ final readonly class ProjectCompiler
         if (!$buildOptions->isCacheEnabled()
             || !is_file($targetFile)
             || $this->getFileMtime($targetFile) !== $this->getFileMtime($info->getFile())
+            || !$this->isBuiltByThisVersion($targetFile)
         ) {
             return false;
         }
@@ -397,6 +400,13 @@ final readonly class ProjectCompiler
         }
 
         return array_all($this->config->getPathsToAvoidCache(), fn(string $path): bool => !$this->paths->contains($targetFile, $path));
+    }
+
+    private function isBuiltByThisVersion(string $targetFile): bool
+    {
+        $head = file_get_contents($targetFile, length: strlen(BuiltFilePreamble::prepend('')));
+
+        return $head !== false && BuiltFilePreamble::isCurrent($head);
     }
 
     // A source not older than its compile's second may have changed after the read, so its target never matches.
