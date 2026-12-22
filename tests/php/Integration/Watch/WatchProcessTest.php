@@ -40,8 +40,13 @@ final class WatchProcessTest extends TestCase
 
     protected function setUp(): void
     {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('Windows keeps the files of a process it ends locked.');
+        }
+
         $this->directory = sys_get_temp_dir() . '/phel-watch-' . bin2hex(random_bytes(6));
         mkdir($this->directory . '/src', 0o700, true);
+        file_put_contents($this->directory . '/phel-config.php', "<?php\nreturn (new \\Phel\\Config\\PhelConfig())->withSrcDirs(['src'])->withTestDirs([])->withOptimizationLevel(2);\n");
     }
 
     protected function tearDown(): void
@@ -59,11 +64,6 @@ final class WatchProcessTest extends TestCase
      */
     public function test_each_save_runs_and_a_failure_is_shown(): void
     {
-        if (PHP_OS_FAMILY === 'Windows') {
-            self::markTestSkipped('Windows keeps the files of a process it ends locked.');
-        }
-
-        file_put_contents($this->directory . '/phel-config.php', "<?php\nreturn (new \\Phel\\Config\\PhelConfig())->withSrcDirs(['src'])->withTestDirs([])->withOptimizationLevel(2);\n");
         $this->save('lib', '(defn add [x] (+ x 10))');
         $this->save('main', '(println "not run at the start")');
         $this->start();
@@ -80,6 +80,28 @@ final class WatchProcessTest extends TestCase
         $this->save('main', '(println "still the old total" (total)) (defn total [] (l/add 2)) (println "then" (total))');
         $this->waitFor('still the old total 21');
         $this->waitFor('then 22');
+    }
+
+    /**
+     * The `ns` form of `main` loads what is on disk and not in memory yet,
+     * also for the new version of `lib`, while the old one is in memory.
+     */
+    public function test_a_file_waits_for_one_that_waits(): void
+    {
+        $this->save('lib', '(defn add [x] (+ x 10))');
+        $this->start();
+        $this->save('main', '(println "main has" (l/add 1))');
+        $this->waitFor('main has 11');
+
+        $this->save('broken', '(def value (nope))');
+        $this->waitFor("Cannot resolve symbol 'nope'");
+        $this->save('lib', '(defn add [x] (+ x b/value))', '(:require app.broken :as b)');
+        $this->save('main', '(println "main has now" (l/add 1))');
+        $this->save('other', '(println "other is loaded")');
+        self::assertStringNotContainsString('main has now', $this->waitFor('other is loaded'));
+
+        $this->save('broken', '(def value 100)');
+        $this->waitFor('main has now 101');
     }
 
     private function printed(): string
@@ -109,10 +131,10 @@ final class WatchProcessTest extends TestCase
         }
     }
 
-    private function save(string $name, string $code): void
+    private function save(string $name, string $code, string $requires = ''): void
     {
-        $requires = $name === 'main' ? ' (:require app.lib :as l)' : '';
-        file_put_contents($this->directory . '/src/' . $name . '.phel', sprintf("(ns app.%s%s)\n%s\n", $name, $requires, $code));
+        $requires = $name === 'main' ? '(:require app.lib :as l)' : $requires;
+        file_put_contents($this->directory . '/src/' . $name . '.phel', sprintf("(ns app.%s %s)\n%s\n", $name, $requires, $code));
     }
 
     private function waitFor(string $text): string

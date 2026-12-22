@@ -219,18 +219,28 @@ final class WatchRepeatEvaluationTest extends TestCase implements ReloadEventPub
     }
 
     /**
-     * The new version of `dep` waits, the old one is still in memory. This one
-     * made the watcher load the same files without end.
+     * The old version of `dep` is in memory, but the `ns` form of `watched`
+     * would load what the new one requires.
      */
-    public function test_a_file_loads_while_the_new_version_of_what_it_requires_waits(): void
+    public function test_a_file_waits_for_the_new_version_of_what_it_requires_when_that_one_waits(): void
     {
         $this->save('dep', '(ns dep) (def value 1)');
         file_put_contents($this->directory . '/broken.phel', '(ns broken) (def value (not-defined))');
         self::assertSame([], $this->save('dep', '(ns dep (:require broken)) (def value broken/value)'));
+        self::assertSame([], $this->save('watched', "(ns watched (:require dep)) {$this->write('result', 'dep/value')}"));
 
-        self::assertSame(['watched'], $this->save('watched', "(ns watched (:require dep)) {$this->write('result', 'dep/value')}"));
-        self::assertSame('1', $this->read('result'));
-        self::assertSame(['broken', 'dep'], $this->save('broken', '(ns broken) (def value 3)'));
+        self::assertSame(['broken', 'dep', 'watched'], $this->save('broken', '(ns broken) (def value 3)'));
+        self::assertSame('3', $this->read('result'));
+    }
+
+    public function test_a_file_that_failed_runs_again_when_one_it_requires_was_fixed(): void
+    {
+        $this->save('dep', '(ns dep) (def value 1)');
+        self::assertSame([], $this->save('watched', "(ns watched (:require dep)) {$this->write('result', 'dep/other')}"));
+        self::assertCount(1, $this->failures);
+
+        self::assertSame(['dep', 'watched'], $this->save('dep', '(ns dep) (def value 1) (def other 2)'));
+        self::assertSame('2', $this->read('result'));
     }
 
     public function test_a_file_loads_with_the_last_good_version_of_what_it_requires(): void
