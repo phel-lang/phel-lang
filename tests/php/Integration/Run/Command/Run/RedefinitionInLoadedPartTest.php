@@ -8,10 +8,13 @@ use PhelTest\Support\RemoveDirTrait;
 use PhelTest\Support\Subprocess;
 use PHPUnit\Framework\TestCase;
 
+use function array_map;
 use function bin2hex;
 use function dirname;
 use function file_get_contents;
 use function file_put_contents;
+use function glob;
+use function implode;
 use function mkdir;
 use function random_bytes;
 use function sys_get_temp_dir;
@@ -66,6 +69,18 @@ final class RedefinitionInLoadedPartTest extends TestCase
 
         self::assertStringContainsString('$__phel_call_0 ??=', (string) file_get_contents($this->directory . '/out/app/main/part.php'));
         self::assertSame(self::OUTPUT, $this->phel('run', 'app.main'));
+    }
+
+    /**
+     * Nobody replaces what the library calls inside, and some of its functions
+     * take twice as long without this.
+     */
+    public function test_the_loaded_files_of_the_library_keep_what_their_calls_found(): void
+    {
+        $this->phel('run', 'app.main');
+
+        $compiled = array_map(file_get_contents(...), (array) glob($this->directory . '/.phel/cache/build/compiled/phel.core__*.php'));
+        self::assertStringContainsString('$__phel_call_0 ??=', implode('', $compiled));
     }
 
     private function phel(string ...$arguments): string

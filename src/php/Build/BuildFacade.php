@@ -7,6 +7,9 @@ namespace Phel\Build;
 use Gacela\Framework\AbstractFacade;
 use Gacela\Framework\Health\ModuleHealthCheckInterface;
 use Gacela\Framework\ServiceResolver\ServiceMap;
+use Phel;
+use Phel\Lang\Collections\Map\PersistentMapInterface;
+use Phel\Lang\Keyword;
 use Phel\Lang\Registry;
 use Phel\Shared\BuildConstants;
 use Phel\Shared\BuildOptions;
@@ -67,22 +70,14 @@ final class BuildFacade extends AbstractFacade implements BuildFacadeInterface
     public static function enterDependencyLoad(): bool
     {
         $previous = self::isLoadingDependencies();
-        Registry::getInstance()->addDefinition(
-            CompilerConstants::PHEL_CORE_NAMESPACE,
-            BuildConstants::LOADING_DEPENDENCIES,
-            true,
-        );
+        self::setLoadingDependencies(true);
 
         return $previous;
     }
 
     public static function leaveDependencyLoad(bool $previous): void
     {
-        Registry::getInstance()->addDefinition(
-            CompilerConstants::PHEL_CORE_NAMESPACE,
-            BuildConstants::LOADING_DEPENDENCIES,
-            $previous,
-        );
+        self::setLoadingDependencies($previous);
     }
 
     public static function isLoadingDependencies(): bool
@@ -234,5 +229,16 @@ final class BuildFacade extends AbstractFacade implements BuildFacadeInterface
         return $this->getFactory()
             ->getCommandFacade()
             ->getOutputDirectory();
+    }
+
+    private static function setLoadingDependencies(bool $isLoading): void
+    {
+        Registry::getInstance()->addDefinition(
+            CompilerConstants::PHEL_CORE_NAMESPACE,
+            BuildConstants::LOADING_DEPENDENCIES,
+            $isLoading,
+            // Public, it would be listed with the functions of `phel.core`.
+            static fn(): PersistentMapInterface => Phel::map(Keyword::create('private'), true),
+        );
     }
 }
