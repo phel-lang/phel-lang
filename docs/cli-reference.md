@@ -145,7 +145,8 @@ it runs, mark that function `^:redef`, so its calls see the change.
 
 `phel mutate` always runs at 0: it sets `PHEL_OPTIMIZATION_LEVEL=0` for itself
 and its workers, because from level 1 up a caller inlines the body of the fn it
-calls, and a mutant of that fn would never run.
+calls, and a mutant of that fn would never run. `phel watch` does, too: a caller
+would keep the old body of a function that changed.
 
 ## Environment variables
 
