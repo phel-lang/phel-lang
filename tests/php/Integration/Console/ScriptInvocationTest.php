@@ -6,6 +6,7 @@ namespace PhelTest\Integration\Console;
 
 use PhelTest\Support\RemoveDirTrait;
 use PhelTest\Support\Subprocess;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 use function array_diff;
@@ -159,13 +160,16 @@ final class ScriptInvocationTest extends TestCase
     }
 
     /**
-     * `phel build` copies the library, of its own version, into a project.
+     * `phel build` copies the library, of its own version, into a project. And
+     * without a config a `src/` counts as a source directory by its name.
      */
-    public function test_another_project_in_the_directory_is_left_alone(): void
+    #[TestWith(['other'])]
+    #[TestWith(['src/other'])]
+    public function test_another_project_in_the_directory_is_left_alone(string $project): void
     {
-        mkdir($this->work . '/other/out/phel', 0755, true);
+        mkdir($this->work . '/' . $project . '/out/phel', 0755, true);
         foreach (['core', 'html', 'repl', 'string'] as $name) {
-            file_put_contents($this->work . '/other/out/phel/' . $name . '.phel', '(ns phel.' . $name . ') (throw (new \\Exception "of another project"))');
+            file_put_contents($this->work . '/' . $project . '/out/phel/' . $name . '.phel', '(ns phel.' . $name . ') (throw (new \\Exception "of another project"))');
         }
 
         foreach ([
@@ -182,6 +186,41 @@ final class ScriptInvocationTest extends TestCase
         file_put_contents($this->work . '/page.phel', '(ns page (:require phel.html :as h)) (defn text [] (h/html [:b "x"]))');
         $result = $this->phel('eval', "(require 'page) (page/text)");
         self::assertStringContainsString('"<b>x</b>"', $result->stdout, $result->stderr);
+    }
+
+    public function test_a_script_finds_the_files_beside_it_by_their_names(): void
+    {
+        mkdir($this->work . '/a');
+        file_put_contents($this->work . '/my_helper.phel', '(ns my-helper (:require a.b :as b)) (defn text [] (str "helped " (b/text)))');
+        file_put_contents($this->work . '/a/b.cljc', '(ns a.b) (defn text [] "by b")');
+        file_put_contents($this->work . '/run.phel', '(ns run (:require my-helper :as h)) (println (h/text))');
+        // Reading the directory would say that these two are the same.
+        foreach (['one', 'two'] as $project) {
+            mkdir($this->work . '/' . $project);
+            file_put_contents($this->work . '/' . $project . '/main.phel', '(ns app.main)');
+        }
+
+        foreach ([$this->phel('run', 'run.phel'), $this->phel('eval', "(require 'my-helper) (println (my-helper/text))")] as $result) {
+            self::assertStringContainsString("helped by b\n", $result->stdout, $result->stderr);
+            self::assertStringNotContainsString('WARNING', $result->stderr . $result->stdout);
+        }
+
+        file_put_contents($this->work . '/named.phel', '(ns not.named) (println "not this one")');
+        file_put_contents($this->work . '/other.phel', '(ns named) (defn text [] "in other.phel")');
+        file_put_contents($this->work . '/run.phel', '(ns run (:require named)) (println (named/text))');
+        self::assertSame("in other.phel\n", $this->phel('run', 'run.phel')->stdout);
+    }
+
+    public function test_a_folder_without_a_config_is_a_project_as_before(): void
+    {
+        mkdir($this->work . '/src/phel', 0755, true);
+        mkdir($this->work . '/tests');
+        file_put_contents($this->work . '/src/phel/edn.phel', '(ns phel.edn) (defn owner [] "this project")');
+        file_put_contents($this->work . '/src/phel/app.phel', '(ns app (:require phel.edn :as e)) (defn text [] (e/owner)) (println (text))');
+
+        self::assertStringEndsWith("this project\n", $this->phel('run', 'src/phel/app.phel')->stdout);
+        self::assertStringEndsWith("\"this project\"\n", $this->phel('eval', '(phel.edn/owner)')->stdout);
+        self::assertStringEndsWith("\"this project\"\n", $this->phel('eval', "(require 'app) (app/text)")->stdout);
     }
 
     public function test_a_project_with_its_sources_in_the_directory_can_replace_a_library_namespace(): void

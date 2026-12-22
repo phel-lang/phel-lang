@@ -15,6 +15,7 @@ use Phel\Build\Application\DependenciesForNamespace;
 use Phel\Build\Application\FileCompiler;
 use Phel\Build\Application\FileEvaluator;
 use Phel\Build\Application\LoadedSources;
+use Phel\Build\Application\LooseFiles;
 use Phel\Build\Application\MissingRequireReporter;
 use Phel\Build\Application\NamespaceExtractor;
 use Phel\Build\Application\NamespaceScanRefresher;
@@ -34,6 +35,7 @@ use Phel\Build\Domain\Extractor\ExcludedScanPaths;
 use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
 use Phel\Build\Domain\Extractor\NamespaceSorterInterface;
 use Phel\Build\Domain\Extractor\SourcePathResolver;
+use Phel\Build\Domain\Extractor\SourcePrecedence;
 use Phel\Build\Domain\Extractor\TopologicalNamespaceSorter;
 use Phel\Build\Domain\IO\FileContentsIoInterface;
 use Phel\Build\Infrastructure\Cache\CompiledCodeCache;
@@ -44,6 +46,9 @@ use Phel\Build\Infrastructure\IO\SystemFileIo;
 use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\VersionResolver;
+
+use function array_diff;
+use function array_values;
 
 /**
  * @extends AbstractFactory<BuildConfig>
@@ -76,6 +81,8 @@ final class BuildFactory extends AbstractFactory
             $this->createBundledNamespaceIndex(),
             $this->createMissingRequireReporter(),
             $this->getCommandFacade(),
+            new LooseFiles($this->createNamespaceExtractor()),
+            $this->createSourcePrecedence(),
         );
     }
 
@@ -145,12 +152,14 @@ final class BuildFactory extends AbstractFactory
             NamespaceExtractorInterface::class,
             function (): NamespaceExtractorInterface {
                 $excludedPaths = $this->createExcludedScanPaths();
+                $precedence = $this->createSourcePrecedence();
 
                 $innerExtractor = new NamespaceExtractor(
                     $this->getCompilerFacade(),
                     $this->createNamespaceSorter(),
                     $this->createFileIo(),
                     $excludedPaths,
+                    precedence: $precedence,
                 );
 
                 if (!$this->getConfig()->isNamespaceCacheEnabled()) {
@@ -163,6 +172,7 @@ final class BuildFactory extends AbstractFactory
                     $this->createNamespaceSorter(),
                     $excludedPaths,
                     $this->createScanIndexCache(),
+                    $precedence,
                 );
             },
         );
@@ -308,6 +318,22 @@ final class BuildFactory extends AbstractFactory
             $this->getConfig()->getAppRootDir(),
             $this->getConfig()->getVendorDir(),
             $this->createFileIo(),
+        );
+    }
+
+    private function createSourcePrecedence(): SourcePrecedence
+    {
+        $commandFacade = $this->getCommandFacade();
+        if (!$this->getConfig()->hasGuessedDirectories()) {
+            return new SourcePrecedence($commandFacade->getAllPhelDirectories());
+        }
+
+        $project = $commandFacade->getProjectSourceDirectories();
+        $library = array_values(array_diff($commandFacade->getSourceDirectories(), $project));
+
+        return new SourcePrecedence(
+            [...$library, ...$commandFacade->getVendorSourceDirectories()],
+            [...$project, ...$commandFacade->getTestDirectories()],
         );
     }
 

@@ -39,6 +39,7 @@ use Phel\Shared\FrameworkNamespaces;
 use Phel\Shared\InvocationError;
 use Phel\Shared\Lint\LintRuleExplainerInterface;
 use Phel\Shared\LoadedSourceLocator;
+use Phel\Shared\NamespaceFileNames;
 use Phel\Shared\NamespaceFiles;
 use Phel\Shared\NoColor;
 use Phel\Shared\NumericOption;
@@ -247,6 +248,7 @@ final readonly class PublicApiSurface
             LoadedSourceLocator::class,
             NamespaceFiles::class,
             InvocationError::class,
+            NamespaceFileNames::class,
             StandardError::class,
             EnvVar::class,
             FloatFormatter::class,

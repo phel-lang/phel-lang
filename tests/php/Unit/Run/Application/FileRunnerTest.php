@@ -23,6 +23,7 @@ use function is_dir;
 use function mkdir;
 use function rmdir;
 use function sys_get_temp_dir;
+use function touch;
 use function uniqid;
 use function unlink;
 
@@ -393,6 +394,35 @@ final class FileRunnerTest extends TestCase
         $this->createFileRunner($buildFacade, $commandFacade)->run($script);
 
         self::assertSame(['/phel/core.phel', $script], $evalled);
+    }
+
+    public function test_a_sibling_runs_only_with_the_required_namespace_in_it(): void
+    {
+        $script = $this->tmpDir . '/demo.phel';
+        file_put_contents($script, "(ns demo (:require helper) (:require my-lib))\n");
+        $namespaces = [
+            $script => new NamespaceInformation($script, 'demo', ['helper', 'my-lib'], true),
+            Paths::native($this->tmpDir . '/helper.phel') => new NamespaceInformation('/helper', 'not.helper', [], true),
+            Paths::native($this->tmpDir . '/my_lib.phel') => new NamespaceInformation('/my_lib', 'my-lib', [], true),
+        ];
+        touch($this->tmpDir . '/helper.phel');
+        touch($this->tmpDir . '/my_lib.phel');
+
+        $evalled = [];
+        $buildFacade = $this->createStub(BuildFacadeInterface::class);
+        $buildFacade->method('getNamespaceFromFile')->willReturnCallback(static fn(string $path): NamespaceInformation => $namespaces[$path]);
+        $buildFacade->method('getDependenciesForNamespace')->willReturn([]);
+        $buildFacade->method('evalFile')->willReturnCallback(static function (string $file) use (&$evalled): CompiledFile {
+            $evalled[] = $file;
+
+            return new CompiledFile($file, '', '', false);
+        });
+        $commandFacade = $this->createStub(CommandFacadeInterface::class);
+        $commandFacade->method('getSourceDirectories')->willReturn([$this->primarySrc]);
+
+        $this->createFileRunner($buildFacade, $commandFacade)->run($script);
+
+        self::assertSame(['/my_lib', $script], $evalled);
     }
 
     public function test_throws_when_ad_hoc_sibling_dependency_cannot_be_parsed(): void

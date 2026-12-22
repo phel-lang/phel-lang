@@ -42,6 +42,15 @@ clears the one of the directory it runs in, and Phel removes those nobody used
 for 30 days. When the cache directory belongs to another user, is open to others
 or cannot be written, the state stays in `.phel/`. `PHEL_DIR` wins here too.
 
+A file can require others in the working directory. Phel looks for `a.b` in
+`a/b.phel` and `a/b.cljc`, and reads the whole directory only when neither has
+that namespace.
+
+Without a `phel-config.php`, `src/` and `tests/` count as source directories. A
+file in them replaces a namespace of the library only at its path, such as
+`src/phel/walk.phel` for `phel.walk`, so the build of another project further
+down is left alone.
+
 ## Read-only filesystems
 
 Directory creation is best-effort. On a read-only filesystem (Lambda, Docker

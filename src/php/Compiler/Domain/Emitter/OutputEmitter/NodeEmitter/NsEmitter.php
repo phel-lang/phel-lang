@@ -92,6 +92,9 @@ final class NsEmitter implements NodeEmitterInterface
             $this->outputEmitter->emitLine('}');
 
             foreach ($node->getRequireNs() as $ns) {
+                // A lookup can read every directory that has sources.
+                $this->outputEmitter->emitLine("if (!\\Phel::isNamespaceLoaded('" . addslashes($ns->getName()) . "')) {");
+                $this->outputEmitter->increaseIndentLevel();
                 $this->outputEmitter->emitLine(
                     '$__phelNsInfos = $__phelBuildFacade->getDependenciesForNamespace($__phelSrcDirs, ['
                     . "'" . addslashes($ns->getName()) . "'"
@@ -134,6 +137,8 @@ final class NsEmitter implements NodeEmitterInterface
                 $this->outputEmitter->decreaseIndentLevel();
                 $this->outputEmitter->emitLine('}');
                 $this->outputEmitter->emitLine('\\Phel\\Compiler\\Infrastructure\\GlobalEnvironmentSingleton::getInstance()->setNs("' . addslashes($node->getNamespace()) . '");');
+                $this->outputEmitter->decreaseIndentLevel();
+                $this->outputEmitter->emitLine('}');
                 $this->outputEmitter->decreaseIndentLevel();
                 $this->outputEmitter->emitLine('}');
                 $this->outputEmitter->decreaseIndentLevel();

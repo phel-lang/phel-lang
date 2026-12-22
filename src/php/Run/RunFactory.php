@@ -272,7 +272,6 @@ class RunFactory extends AbstractFactory
             $this->getBuildFacade(),
             $this->getCommandFacade(),
             $this->getCompilerFacade(),
-            $this->createBundledNamespaces(),
             new NamespaceFileTracker(),
             $this->getConfig()->getReplStartupFile(),
         );
