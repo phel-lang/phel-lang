@@ -59,7 +59,10 @@ interface GlobalEnvironmentInterface
      */
     public function enterCompileUnit(): void;
 
-    public function leaveCompileUnit(): void;
+    /**
+     * @return list<string> the namespaces whose definitions the unit has used
+     */
+    public function leaveCompileUnit(): array;
 
     /**
      * @param PersistentMapInterface<mixed, mixed> $meta

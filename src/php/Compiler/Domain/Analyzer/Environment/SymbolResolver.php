@@ -386,7 +386,8 @@ final readonly class SymbolResolver
 
     /**
      * Single construction point for {@see GlobalVarNode}, so every resolved
-     * definition passes the `:deprecated`-metadata check exactly once.
+     * definition passes the `:deprecated`-metadata check exactly once and is
+     * noted as used.
      *
      * The parameter types of a library function are for the library alone. They
      * are inferred from its body, and with a new one, source that has compiled
@@ -401,6 +402,7 @@ final readonly class SymbolResolver
         PersistentMapInterface $def,
     ): GlobalVarNode {
         $this->deprecatedDefinitionWarner?->maybeWarn($ns, $name, $def);
+        $this->globalEnv->noteUse($ns);
         $paramTags = Keyword::create('param-tags');
         if ($def->contains($paramTags) && FrameworkNamespaces::isPhel($ns) && !FrameworkNamespaces::isPhel($this->globalEnv->getNs())) {
             $def = $def->remove($paramTags);
@@ -418,6 +420,8 @@ final readonly class SymbolResolver
         if (!isset($interfaces[$name->getName()])) {
             return null;
         }
+
+        $this->globalEnv->noteUse($ns);
 
         return new PhpClassNameNode(
             $env,

@@ -81,9 +81,10 @@ PHP);
 
     private function compiledPath(string $name): string
     {
-        $index = include $this->project . '/cache/compiled-index.php';
+        $files = glob($this->project . '/cache/compiled/app.' . $name . '__*.php');
+        self::assertCount(1, (array) $files);
 
-        return $index['entries'][$this->project . '/src/' . $name . '.phel']['compiled_path'];
+        return $files[0];
     }
 
     private function writeMacro(int $value): void

@@ -6,6 +6,7 @@ namespace Phel\Build\Application;
 
 use Phel\Build\BuildConfigInterface;
 use Phel\Build\BuildFacade;
+use Phel\Build\Domain\Cache\SourceFilePath;
 use Phel\Build\Domain\Compile\ArtifactSourcePath;
 use Phel\Build\Domain\Compile\ArtifactSourcePaths;
 use Phel\Build\Domain\Compile\CompiledTargetPathResolver;
@@ -81,6 +82,7 @@ final readonly class ProjectCompiler
         private BuildConfigInterface $config,
         private SecondaryFileHarvester $secondaryFileHarvester,
         private FileContentsIoInterface $fileIo,
+        private LoadedSources $loadedSources,
         private string $cacheEnvFingerprint = '',
         private PathContainment $paths = new PathContainment(),
     ) {
@@ -177,6 +179,8 @@ final readonly class ProjectCompiler
                     && !$this->dependsOnRecompiled($info, $recompiledNamespaces)
                     && $this->canUseCache($buildOptions, $targetFile, $info, $expectSourceMap)
                 ) {
+                    $source = $info->getFile();
+                    $file = $this->loadedSources->start($info, SourceFilePath::normalize($source), $this->fileIo->getContents($source), $optimizationLevel);
                     BuildFacade::enableBuildMode();
                     ob_start();
                     try {
@@ -186,6 +190,8 @@ final readonly class ProjectCompiler
                         ob_end_clean();
                         BuildFacade::disableBuildMode();
                     }
+
+                    $this->loadedSources->finish($file);
 
                     $result[] = new CompiledFile(
                         $info->getFile(),

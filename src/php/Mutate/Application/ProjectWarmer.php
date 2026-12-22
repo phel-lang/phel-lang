@@ -7,12 +7,10 @@ namespace Phel\Mutate\Application;
 use Phel\Shared\Facade\RunFacadeInterface;
 
 /**
- * Compiles the whole load order once, in the parent, before any worker
- * exists, and writes the compiled-code cache index to disk. Without it a
- * cold cache is compiled by every worker at the same time, and two
- * processes compiling the same namespace do not agree on what they wrote
- * (the same reason `phel test --parallel` warms its shared prefix first).
- * On a warm cache this is a second of `require`s.
+ * Compiles the whole load order once, in the parent, before any worker exists.
+ * Without it every worker would compile a cold cache at the same time, as those
+ * of `phel test --parallel` would. On a warm cache this is a second of
+ * `require`s.
  *
  * @internal
  */
@@ -30,7 +28,5 @@ final readonly class ProjectWarmer
         foreach ($loadOrder as $file) {
             $this->runFacade->evalFile($this->runFacade->getNamespaceFromFile($file));
         }
-
-        $this->runFacade->flushCompiledCodeCache();
     }
 }

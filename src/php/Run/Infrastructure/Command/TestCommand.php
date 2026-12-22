@@ -166,9 +166,6 @@ HELP);
                     $feedback,
                 );
                 $this->reportCompileErrors($this->outsideReport($output, $options), $compileErrors);
-                // The cache index only reaches disk at shutdown; the workers
-                // need it now, or they recompile the shared prefix themselves.
-                $this->getFacade()->flushCompiledCodeCache();
 
                 $namespacesToRun = $this->withoutPhpUnitFixtures($namespacesInformation);
                 if ($namespacesToRun === []) {

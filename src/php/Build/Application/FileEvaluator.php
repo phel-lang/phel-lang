@@ -8,31 +8,28 @@ use ParseError;
 use Phel;
 use Phel\Build\BuildFacade;
 use Phel\Build\Domain\Cache\CompiledCodeCacheInterface;
-use Phel\Build\Domain\Cache\DependencyTrackerInterface;
+use Phel\Build\Domain\Cache\CompiledEntry;
 use Phel\Build\Domain\Cache\SourceFilePath;
 use Phel\Build\Domain\Compile\CompiledSecondaryStore;
-use Phel\Build\Domain\Extractor\FirstFormExtractor;
 use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
 use Phel\Lang\Registry;
-use Phel\Lang\TypeInterface;
 use Phel\Shared\CompiledFile;
-use Phel\Shared\CompiledSourceHash;
 use Phel\Shared\CompileOptions;
 use Phel\Shared\CompilerConstants;
 use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\FrameworkNamespaces;
 use Phel\Shared\Munge;
 use Phel\Shared\NamespaceInformation;
-use Phel\Shared\Parser\Node\NodeInterface;
-use Phel\Shared\Parser\Node\TriviaNodeInterface;
 use Phel\Shared\SourceMap\BuiltFilePreamble;
 use RuntimeException;
 use Throwable;
 
 use function array_all;
 use function array_diff;
+use function array_keys;
 use function is_file;
 use function preg_replace;
+use function realpath;
 use function sprintf;
 use function strlen;
 
@@ -44,24 +41,21 @@ use function strlen;
 final class FileEvaluator
 {
     /**
-     * Per-process record of namespaces whose env data was already restored
-     * from cache. Restoring re-iterates every refer/alias of a namespace, so
-     * repeating it for `phel.core` or other large namespaces during a single
-     * `bin/phel test` run is pure overhead.
+     * What each namespace was restored to in this process. Restoring goes over
+     * every refer and alias, and the parts of a large namespace such as
+     * `phel.core` all hold the same.
      *
-     * @var array<string, true>
+     * @var array<string, SerializedNamespaceEnvironment>
      */
-    private static array $restoredNamespaces = [];
+    private static array $restoredEnvironments = [];
 
     public function __construct(
         private readonly CompilerFacadeInterface $compilerFacade,
         private readonly NamespaceExtractorInterface $namespaceExtractor,
+        private readonly LoadedSources $loadedSources,
         private readonly ?CompiledCodeCacheInterface $compiledCodeCache = null,
-        private readonly FirstFormExtractor $firstFormExtractor = new FirstFormExtractor(),
-        private readonly ?DependencyTrackerInterface $dependencyTracker = null,
         private readonly int $optimizationLevel = CompileOptions::DEFAULT_OPTIMIZATION_LEVEL,
         private readonly ?CompiledSecondaryStore $compiledSecondaryStore = null,
-        private readonly string $cacheEnvFingerprint = '',
     ) {}
 
     /**
@@ -70,23 +64,26 @@ final class FileEvaluator
      */
     public static function resetState(): void
     {
-        self::$restoredNamespaces = [];
+        self::$restoredEnvironments = [];
     }
 
     public function evalFile(string $src): CompiledFile
     {
-        $code = @file_get_contents($src);
-        if ($code === false) {
-            $error = error_get_last();
-            throw new RuntimeException(sprintf(
-                'Unable to read file "%s": %s',
-                $src,
-                $error['message'] ?? 'unknown error',
-            ));
+        $precompiledSibling = $this->precompiledSiblingPath($src);
+        $code = $precompiledSibling === null ? $this->read($src) : null;
+        $namespaceInfo = $this->namespaceExtractor->getNamespaceFromFile($src);
+        $file = $this->loadedSources->start($namespaceInfo, SourceFilePath::normalize($src), $code, $this->optimizationLevel);
+        try {
+            $compiledFile = $code === null
+                ? $this->runPrecompiled($src, (string) $precompiledSibling, $namespaceInfo)
+                : $this->runFromCache($src, $namespaceInfo, $file) ?? $this->compile($src, $code, $namespaceInfo, $file);
+        } catch (Throwable $throwable) {
+            $this->loadedSources->fail($file);
+
+            throw $throwable;
         }
 
-        $namespaceInfo = $this->namespaceExtractor->getNamespaceFromFile($src);
-        $compiledFile = $this->evaluate($src, $code, $namespaceInfo);
+        $this->loadedSources->finish($file);
 
         // A file that defines nothing leaves no trace of its namespace, and the
         // `ns` form of one that requires it would run it a second time.
@@ -95,141 +92,123 @@ final class FileEvaluator
         return $compiledFile;
     }
 
-    private function evaluate(string $src, string $code, NamespaceInformation $namespaceInfo): CompiledFile
+    private function runPrecompiled(string $src, string $precompiledSibling, NamespaceInformation $namespaceInfo): CompiledFile
+    {
+        $this->compilerFacade->initializeGlobalEnvironment();
+        // #2673: `require_once`, not `require` — the primary forward-declares
+        // defs (`map`/`seq`/`nil?`) as null and refills them via `require_once`
+        // secondaries; a second plain `require` re-nulls them while the secondaries no-op.
+        /** @psalm-suppress UnresolvableInclude */
+        require_once $precompiledSibling;
+
+        return new CompiledFile($src, $precompiledSibling, $namespaceInfo->getNamespace());
+    }
+
+    private function runFromCache(string $src, NamespaceInformation $namespaceInfo, LoadingFile $file): ?CompiledFile
+    {
+        if (!$this->compiledCodeCache instanceof CompiledCodeCacheInterface || !$this->isAllItRequiresLoaded($namespaceInfo)) {
+            return null;
+        }
+
+        $namespace = $namespaceInfo->getNamespace();
+        $key = $this->loadedSources->key($file);
+        $entry = $key === null ? null : $this->compiledCodeCache->find($src, $namespace, $key);
+        if (!$entry instanceof CompiledEntry || !$this->loadedSources->isCurrent($file, $entry)) {
+            return null;
+        }
+
+        $this->loadedSources->noteUses($file, array_keys($entry->uses));
+        $this->compilerFacade->initializeGlobalEnvironment();
+        $this->restoreEnvironment($namespace, $entry->environment);
+        $compiledPath = $this->compiledCodeCache->getCompiledPath($src, $namespace);
+        try {
+            /** @psalm-suppress UnresolvableInclude */
+            require $compiledPath;
+        } catch (ParseError $parseError) {
+            // A damaged file did not start to run.
+            if (realpath($parseError->getFile()) === realpath($compiledPath)) {
+                return null;
+            }
+
+            throw $parseError;
+        }
+
+        if ($file->loads !== $entry->loads) {
+            // A `load` that depends on the moment took another file than when
+            // this was compiled, so the code does not go with it.
+            $this->loadedSources->distrust($file);
+            $this->compiledCodeCache->remove($src, $namespace);
+        }
+
+        // What the cold compile of this source said is said again: a deprecation
+        // is found while compiling, and a warm cache used to hide every one of
+        // them (#3222).
+        $this->compilerFacade->replayDeprecations($entry->deprecations);
+
+        if ($this->isPartOfBuild($namespaceInfo)) {
+            $this->compiledSecondaryStore?->put($src, $this->read($compiledPath));
+        }
+
+        return new CompiledFile($src, $compiledPath, $namespace);
+    }
+
+    /**
+     * @param SerializedNamespaceEnvironment $environment
+     */
+    private function restoreEnvironment(string $namespace, array $environment): void
+    {
+        if ((self::$restoredEnvironments[$namespace] ?? null) !== $environment) {
+            $this->compilerFacade->restoreNamespaceEnvironmentData($namespace, $environment);
+            self::$restoredEnvironments[$namespace] = $environment;
+        }
+    }
+
+    private function compile(string $src, string $code, NamespaceInformation $namespaceInfo, LoadingFile $file): CompiledFile
     {
         $namespace = $namespaceInfo->getNamespace();
-
-        $precompiledSibling = $this->precompiledSiblingPath($src);
-        if ($precompiledSibling !== null) {
-            $this->compilerFacade->initializeGlobalEnvironment();
-            // #2673: `require_once`, not `require` — the primary forward-declares
-            // defs (`map`/`seq`/`nil?`) as null and refills them via `require_once`
-            // secondaries; a second plain `require` re-nulls them while the secondaries no-op.
-            /** @psalm-suppress UnresolvableInclude */
-            require_once $precompiledSibling;
-
-            return new CompiledFile($src, $precompiledSibling, $namespace);
-        }
-
-        if ($this->compiledCodeCache instanceof CompiledCodeCacheInterface) {
-            $sourceHash = $this->sourceHash($code);
-            $cachedPath = $this->compiledCodeCache->get($src, $sourceHash);
-
-            if ($cachedPath !== null && $this->isAllItRequiresLoaded($namespaceInfo)) {
-                $this->compilerFacade->initializeGlobalEnvironment();
-                try {
-                    if (!isset(self::$restoredNamespaces[$namespace])) {
-                        $envData = $this->compiledCodeCache->getEnvironment($namespace);
-
-                        if ($envData !== null) {
-                            $this->compilerFacade->restoreNamespaceEnvironmentData($namespace, $envData);
-                        } else {
-                            // The replay below reports what this `ns` form carries.
-                            $this->compilerFacade->withoutDeprecations(
-                                fn() => $this->analyzeNsForm($code, $src),
-                            );
-                        }
-
-                        self::$restoredNamespaces[$namespace] = true;
-                    }
-
-                    /** @psalm-suppress UnresolvableInclude */
-                    require $cachedPath;
-
-                    // What the cold compile of this source said is said again:
-                    // a deprecation is found while compiling, and a warm cache
-                    // used to hide every one of them (#3222).
-                    $this->compilerFacade->replayDeprecations($this->compiledCodeCache->getDeprecations($src));
-
-                    if ($this->isPartOfBuild($namespaceInfo)) {
-                        $this->compiledSecondaryStore?->put($src, $this->read($cachedPath));
-                    }
-
-                    return new CompiledFile($src, $cachedPath, $namespace);
-                } catch (ParseError) {
-                    $this->compiledCodeCache->markFailed($src, $namespace, $sourceHash);
-                } catch (Throwable $e) {
-                    $this->compiledCodeCache->markFailed($src, $namespace, $sourceHash);
-                    throw $e;
-                }
-            }
-
-            // What depends on a source that fails was compiled against the part
-            // that ran. That stays right for as long as the same source fails.
-            $hasFailedBefore = $this->compiledCodeCache->hasFailed($src, $sourceHash);
-            if ($cachedPath === null && !$hasFailedBefore && $this->compiledCodeCache->has($src)) {
-                // Stale cache entry: the source changed.
-                $this->dependencyTracker?->invalidateDependentsOf($namespace, $this->compiledCodeCache);
-            }
-
-            // Fresh compile: register dependencies so future runs can cascade
-            // invalidations. Skipped on cache hit since the previous fresh
-            // compile already registered them.
-            if ($this->dependencyTracker instanceof DependencyTrackerInterface) {
-                $this->dependencyTracker->registerDependencies(
-                    $src,
-                    $namespace,
-                    $namespaceInfo->getDependencies(),
-                );
-            }
-
-            $options = new CompileOptions()
-                ->setSource(SourceFilePath::normalize($src))
-                ->setIsEnabledSourceMaps(true)
-                ->setOptimizationLevel($this->optimizationLevel);
-
-            try {
-                $result = $this->compilerFacade->compileForCache($code, $options);
-            } catch (Throwable $e) {
-                $this->compiledCodeCache->markFailed($src, $namespace, $sourceHash);
-                throw $e;
-            }
-
-            if ($hasFailedBefore) {
-                $this->dependencyTracker?->invalidateDependentsOf($namespace, $this->compiledCodeCache);
-            }
-
-            $this->compiledCodeCache->put($src, $namespace, $sourceHash, $result->getCodeWithSourceMap(), $result->getDeprecations());
-
-            if ($this->isPartOfBuild($namespaceInfo)) {
-                $this->compiledSecondaryStore?->put($src, "<?php\n" . $result->getCodeWithSourceMap());
-            }
-
-            $envData = $this->compilerFacade->getNamespaceEnvironmentData($namespace);
-            $this->compiledCodeCache->putEnvironment($namespace, $envData);
-
-            return new CompiledFile(
-                $src,
-                $this->compiledCodeCache->getCompiledPath($src, $namespace),
-                $namespace,
-            );
-        }
-
         $options = new CompileOptions()
             ->setSource(SourceFilePath::normalize($src))
             ->setIsEnabledSourceMaps(true)
             ->setOptimizationLevel($this->optimizationLevel);
 
-        // `compileForCache()` evaluates each form as it emits (so later forms
-        // still resolve) and produces the same output with a cache and without
-        // (forward-decl guards + inline source map). A build strips the first
-        // line, so the file it writes is byte-identical either way.
-        if ($this->compiledSecondaryStore instanceof CompiledSecondaryStore && BuildFacade::isBuildMode()) {
-            $result = $this->compilerFacade->compileForCache($code, $options);
-            $this->compiledSecondaryStore->put($src, "<?php\n" . $result->getCodeWithSourceMap());
+        $isForBuild = $this->compiledSecondaryStore instanceof CompiledSecondaryStore && BuildFacade::isBuildMode();
+        if (!$this->compiledCodeCache instanceof CompiledCodeCacheInterface && !$isForBuild) {
+            $this->compilerFacade->eval($code, $options);
 
             return new CompiledFile($src, '', $namespace);
         }
 
-        $this->compilerFacade->eval($code, $options);
+        // `compileForCache()` evaluates each form as it emits (so later forms
+        // still resolve) and produces the same output with a cache and without
+        // (forward-decl guards + inline source map). A build strips the first
+        // line, so the file it writes is byte-identical either way.
+        unset(self::$restoredEnvironments[$namespace]);
+        $result = $this->compilerFacade->compileForCache($code, $options);
+        if ($this->isPartOfBuild($namespaceInfo)) {
+            $this->compiledSecondaryStore?->put($src, "<?php\n" . $result->getCodeWithSourceMap());
+        }
 
-        return new CompiledFile($src, '', $namespace);
+        $uses = $this->loadedSources->noteUses($file, $result->getUsedNamespaces());
+        $key = $this->loadedSources->key($file);
+        if ($key === null || !$this->compiledCodeCache instanceof CompiledCodeCacheInterface) {
+            return new CompiledFile($src, '', $namespace);
+        }
+
+        $this->compiledCodeCache->put($src, $namespace, new CompiledEntry(
+            $key,
+            $file->loadedBefore,
+            $file->loads,
+            $uses,
+            $this->compilerFacade->getNamespaceEnvironmentData($namespace),
+            $result->getDeprecations(),
+        ), $result->getCodeWithSourceMap());
+
+        return new CompiledFile($src, $this->compiledCodeCache->getCompiledPath($src, $namespace), $namespace);
     }
 
     /**
      * A build writes the parts it ran next to their primary when all have run.
-     * The cache is no place to find them then: a part that changed takes the
-     * others of its namespace out of it.
+     * They do not come from the cache then, which can be off.
      */
     private function isPartOfBuild(NamespaceInformation $namespaceInfo): bool
     {
@@ -238,9 +217,10 @@ final class FileEvaluator
 
     private function read(string $file): string
     {
-        $content = file_get_contents($file);
+        $content = @file_get_contents($file);
         if ($content === false) {
-            throw new RuntimeException('Unable to read compiled file ' . $file);
+            $error = error_get_last();
+            throw new RuntimeException(sprintf('Unable to read file "%s": %s', $file, $error['message'] ?? 'unknown error'));
         }
 
         return $content;
@@ -259,11 +239,6 @@ final class FileEvaluator
             static fn(string $required): bool => Phel::isNamespaceLoaded(Munge::canonicalNs($required))
                 || Phel::isNamespaceLoaded(FrameworkNamespaces::clojureTarget($required) ?? $required),
         );
-    }
-
-    private function sourceHash(string $code): string
-    {
-        return CompiledSourceHash::of($code, $this->optimizationLevel, $this->cacheEnvFingerprint);
     }
 
     /**
@@ -301,37 +276,5 @@ final class FileEvaluator
         }
 
         return $sibling;
-    }
-
-    private function analyzeNsForm(string $code, string $src): void
-    {
-        try {
-            $nsFormText = $this->firstFormExtractor->extract($code);
-            $tokenStream = $this->compilerFacade->lexString($nsFormText, $src);
-
-            while (true) {
-                $parseTree = $this->compilerFacade->parseNext($tokenStream);
-
-                if (!$parseTree instanceof NodeInterface) {
-                    break;
-                }
-
-                if ($parseTree instanceof TriviaNodeInterface) {
-                    continue;
-                }
-
-                $readerResult = $this->compilerFacade->read($parseTree);
-                /** @var bool|float|int|string|TypeInterface|null $ast */
-                $ast = $readerResult->getAst();
-                $this->compilerFacade->analyze(
-                    $ast,
-                    $this->compilerFacade->emptyNodeEnvironment(),
-                );
-
-                break;
-            }
-        } catch (Throwable) {
-            // Analysis failure is non-fatal
-        }
     }
 }

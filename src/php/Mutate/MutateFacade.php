@@ -44,9 +44,8 @@ final class MutateFacade extends AbstractFacade
     }
 
     /**
-     * Compiles the plan's load order once and flushes the cache index, so the
-     * workers spawned afterwards find everything compiled instead of racing
-     * each other on a cold cache.
+     * Compiles the plan's load order once, so the workers spawned afterwards
+     * find everything compiled.
      */
     public function warm(MutationPlan $plan): void
     {

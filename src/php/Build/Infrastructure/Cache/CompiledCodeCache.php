@@ -7,362 +7,146 @@ namespace Phel\Build\Infrastructure\Cache;
 use Gacela\Framework\Cache\FileCache;
 use ParseError;
 use Phel\Build\Domain\Cache\CompiledCodeCacheInterface;
+use Phel\Build\Domain\Cache\CompiledEntry;
 use Phel\Build\Domain\Cache\SourceFilePath;
 use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\SourceMap\SupersededSourceMaps;
 
-use function array_flip;
-use function file_get_contents;
+use function fclose;
+use function fgets;
+use function fopen;
 use function function_exists;
-
+use function is_array;
+use function is_file;
+use function json_decode;
+use function json_encode;
+use function str_starts_with;
 use function strlen;
+use function substr;
 use function token_get_all;
 
+use const JSON_HEX_TAG;
+use const JSON_UNESCAPED_SLASHES;
+use const JSON_UNESCAPED_UNICODE;
 use const TOKEN_PARSE;
 
 /**
- * Caches compiled PHP code keyed by source file path with content-hash
- * validation. Multiple files that share a namespace via `(in-ns ...)`
- * each get their own cache entry, so they do not clobber one another.
+ * Keeps the compiled PHP of each source file in a file of its own, together with
+ * its {@see CompiledEntry}. There is nothing else to keep in step with it: a
+ * file is written at once, and it has the code for the key in its first line.
  *
- * This class owns the cache policy: the live entry index and the put-time
- * PHP-validity gate. An entry stays until `phel cache:clear`, also when its
- * source is gone: without it, the next version of that source would not reach
- * the files that depend on it. It delegates the on-disk concerns to
- * collaborators: {@see CacheIndexFile} serialises the entry index,
- * {@see NamespaceEnvironmentStore} stores per-namespace env data,
- * {@see CachePathResolver} computes paths, {@see AtomicFileWriter} writes
- * files, and {@see CacheDirectory} owns the directory layout.
+ * The files of a namespace that is split with `(load ...)` each have their own,
+ * named after the path of the source.
  *
- * @phpstan-import-type CacheEntry from CacheIndexFile
  * @phpstan-import-type SerializedNamespaceEnvironment from CompilerFacadeInterface
  * @phpstan-import-type DeprecationRecord from CompilerFacadeInterface
  *
  * @internal
  */
-final class CompiledCodeCache implements CompiledCodeCacheInterface
+final readonly class CompiledCodeCache implements CompiledCodeCacheInterface
 {
-    use DeferredFlushTrait;
-
-    /** Before the source hash of an entry that is never served. */
-    private const string FAILED = 'failed:';
-
-    /** @var array<string, CacheEntry> */
-    private array $entries = [];
-
     /**
-     * Source paths invalidated in this process that have not been re-`put`.
-     * Used as tombstones so the disk-merge in `CacheIndexFile::save()` cannot
-     * resurrect entries that downstream cascades meant to remove.
-     *
-     * @var array<string, true>
+     * Change it when the compiler writes other PHP for the same source, or when
+     * the first line changes. It is part of every key.
      */
-    private array $tombstones = [];
+    public const string FORMAT_VERSION = '2.0';
 
-    /**
-     * Source paths whose compiled file this process was handed to `require`.
-     * Their fns stay defined after an invalidation, and an error report maps
-     * each frame through the file's inline source map, so `invalidate` and
-     * `clear` drop the entry but keep the file. The next `put` overwrites it,
-     * after {@see SupersededSourceMaps} kept the map those frames need.
-     * Keyed by source path, holding the compiled path, which `clear` needs
-     * after `invalidate` has removed the entry.
-     *
-     * @var array<string, string>
-     */
-    private array $servedThisProcess = [];
+    private const string OPENING = '<?php // ';
 
-    private bool $loaded = false;
+    private CacheDirectory $directory;
 
-    private readonly CacheDirectory $directory;
+    private CachePathResolver $pathResolver;
 
-    private readonly CachePathResolver $pathResolver;
-
-    private readonly AtomicFileWriter $fileWriter;
-
-    private readonly CacheIndexFile $indexFile;
-
-    private readonly NamespaceEnvironmentStore $environmentStore;
+    private AtomicFileWriter $fileWriter;
 
     public function __construct(
         string $cacheDir,
-        string $phelVersion = '',
         ?CachePathResolver $pathResolver = null,
         ?AtomicFileWriter $fileWriter = null,
         ?CacheDirectory $directory = null,
-        ?CacheIndexFile $indexFile = null,
-        ?NamespaceEnvironmentStore $environmentStore = null,
     ) {
         $this->directory = $directory ?? new CacheDirectory($cacheDir);
         $this->pathResolver = $pathResolver ?? new CachePathResolver($cacheDir);
         $this->fileWriter = $fileWriter ?? new AtomicFileWriter();
-        $this->indexFile = $indexFile ?? new CacheIndexFile($this->directory, $phelVersion);
-        $this->environmentStore = $environmentStore
-            ?? new NamespaceEnvironmentStore($this->directory, $this->pathResolver, $this->fileWriter);
     }
 
-    /**
-     * Returns the path to the cached compiled PHP file if it exists and
-     * matches the source content, or null otherwise.
-     *
-     * @param string $sourcePath Absolute path to the .phel source file
-     * @param string $sourceHash MD5 hash of the source file content
-     */
-    public function get(string $sourcePath, string $sourceHash): ?string
+    public function find(string $sourcePath, string $namespace, string $key): ?CompiledEntry
     {
-        $sourcePath = SourceFilePath::normalize($sourcePath);
-        $this->loadEntries();
-
-        $entry = $this->entries[$sourcePath] ?? null;
-        if ($entry === null) {
+        $path = $this->getCompiledPath($sourcePath, $namespace);
+        $opening = self::OPENING . $key . ' ';
+        $line = $this->firstLine($path);
+        // PHP already runs other code from this path when the source map was
+        // superseded; requiring the new code there too would leave one path
+        // with two source maps.
+        if (!str_starts_with($line, $opening) || SupersededSourceMaps::has($path)) {
             return null;
         }
 
-        if ($entry['source_hash'] !== $sourceHash) {
+        // `put()` writes the line, never a user.
+        /** @var array{before: array<string, string>, loads: array<string, string>, uses: array<string, string>, environment: SerializedNamespaceEnvironment, deprecations: list<DeprecationRecord>}|null $data */
+        $data = json_decode(substr($line, strlen($opening)), true);
+        if (!is_array($data)) {
             return null;
         }
 
-        $compiledPath = $this->getCompiledPath($sourcePath, $entry['namespace']);
-
-        if (!file_exists($compiledPath) || !$this->holdsCodeOf($compiledPath, $sourceHash)) {
-            return null;
-        }
-
-        // PHP already runs other code from this path; requiring the new code
-        // there too would leave one path with two source maps.
-        if (SupersededSourceMaps::has($compiledPath)) {
-            return null;
-        }
-
-        $this->servedThisProcess[$sourcePath] = $compiledPath;
-
-        return $compiledPath;
+        return new CompiledEntry($key, $data['before'], $data['loads'], $data['uses'], $data['environment'], $data['deprecations']);
     }
 
-    /**
-     * Returns true if an entry exists for this source file, regardless
-     * of whether the hash matches. Used to distinguish "first build"
-     * (no entry at all) from "source changed" (stale entry).
-     */
-    public function has(string $sourcePath): bool
+    public function put(string $sourcePath, string $namespace, CompiledEntry $entry, string $phpCode): void
     {
-        $sourcePath = SourceFilePath::normalize($sourcePath);
-        $this->loadEntries();
+        // On one line, because the source map of the code starts on the second.
+        // The flag for tags keeps a closing PHP tag out of it.
+        $data = json_encode([
+            'before' => $entry->loadedBefore,
+            'loads' => $entry->loads,
+            'uses' => $entry->uses,
+            'environment' => $entry->environment,
+            'deprecations' => $entry->deprecations,
+        ], JSON_HEX_TAG | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($data === false) {
+            return;
+        }
 
-        return isset($this->entries[$sourcePath]);
-    }
-
-    /**
-     * Caches compiled PHP code for a source file, with the deprecation
-     * notices its compile found so a hit can replay them (#3222).
-     *
-     * @param list<DeprecationRecord> $deprecations
-     */
-    public function put(string $sourcePath, string $namespace, string $sourceHash, string $phpCode, array $deprecations = []): void
-    {
-        $sourcePath = SourceFilePath::normalize($sourcePath);
-        $this->loadEntries();
-        $this->directory->ensure();
-
-        $compiledPath = $this->getCompiledPath($sourcePath, $namespace);
-        $fullPhpCode = $this->header($sourceHash) . $phpCode;
-
+        $fullPhpCode = self::OPENING . $entry->key . ' ' . $data . "\n" . $phpCode;
         if (!$this->isValidPhp($fullPhpCode)) {
             return;
         }
 
-        SupersededSourceMaps::keepBeforeOverwrite($compiledPath, $fullPhpCode);
-
-        if (!$this->fileWriter->write($compiledPath, $fullPhpCode)) {
+        $this->directory->ensure();
+        $path = $this->getCompiledPath($sourcePath, $namespace);
+        SupersededSourceMaps::keepBeforeOverwrite($path, $fullPhpCode);
+        if (!$this->fileWriter->write($path, $fullPhpCode)) {
             return;
         }
-
-        $this->entries[$sourcePath] = [
-            'namespace' => $namespace,
-            'source_hash' => $sourceHash,
-            'compiled_path' => $compiledPath,
-            'deprecations' => $deprecations,
-        ];
-        unset($this->tombstones[$sourcePath]);
-
-        $this->markFlushPending();
 
         if (function_exists('opcache_compile_file')) {
-            @opcache_compile_file($compiledPath);
+            @opcache_compile_file($path);
         }
     }
 
-    public function getDeprecations(string $sourcePath): array
+    public function remove(string $sourcePath, string $namespace): void
     {
-        $sourcePath = SourceFilePath::normalize($sourcePath);
-        $this->loadEntries();
-
-        return $this->entries[$sourcePath]['deprecations'] ?? [];
+        $path = $this->getCompiledPath($sourcePath, $namespace);
+        SupersededSourceMaps::keepBeforeOverwrite($path, '');
+        FileCache::delete($path);
     }
 
-    /**
-     * Returns the path where compiled PHP for a source file would live.
-     */
     public function getCompiledPath(string $sourcePath, string $namespace): string
     {
-        return $this->pathResolver->compiledPath($namespace, SourceFilePath::normalize($sourcePath), '.php');
+        return $this->pathResolver->compiledPath($namespace, SourceFilePath::normalize($sourcePath));
     }
 
-    /**
-     * Returns the path where namespace-level environment data would live.
-     * Environment data (refers/aliases) is shared across all files of the
-     * namespace, so it is keyed by namespace alone.
-     */
-    public function getEnvironmentPath(string $namespace): string
+    private function firstLine(string $path): string
     {
-        return $this->environmentStore->path($namespace);
-    }
-
-    /**
-     * @param SerializedNamespaceEnvironment $envData
-     */
-    public function putEnvironment(string $namespace, array $envData): void
-    {
-        $this->environmentStore->put($namespace, $envData);
-    }
-
-    /**
-     * @return SerializedNamespaceEnvironment|null
-     */
-    public function getEnvironment(string $namespace): ?array
-    {
-        return $this->environmentStore->get($namespace);
-    }
-
-    /**
-     * Invalidates the cached compiled code for a single source file.
-     * Environment data for the namespace is NOT removed because other
-     * files of the same namespace may still rely on it.
-     */
-    public function invalidate(string $sourcePath): void
-    {
-        $sourcePath = SourceFilePath::normalize($sourcePath);
-        $this->loadEntries();
-
-        $entry = $this->entries[$sourcePath] ?? null;
-        if ($entry === null) {
-            return;
+        $handle = is_file($path) ? @fopen($path, 'r') : false;
+        if ($handle === false) {
+            return '';
         }
 
-        if (!isset($this->servedThisProcess[$sourcePath])) {
-            FileCache::delete($this->getCompiledPath($sourcePath, $entry['namespace']));
-        }
+        $line = fgets($handle);
+        fclose($handle);
 
-        unset($this->entries[$sourcePath]);
-        $this->tombstones[$sourcePath] = true;
-        $this->markFlushPending();
-    }
-
-    public function markFailed(string $sourcePath, string $namespace, string $sourceHash): void
-    {
-        $sourcePath = SourceFilePath::normalize($sourcePath);
-        $this->loadEntries();
-
-        $this->entries[$sourcePath] = [
-            'namespace' => $namespace,
-            'source_hash' => self::FAILED . $sourceHash,
-            'compiled_path' => $this->getCompiledPath($sourcePath, $namespace),
-            'deprecations' => [],
-        ];
-        unset($this->tombstones[$sourcePath]);
-        $this->markFlushPending();
-    }
-
-    public function hasFailed(string $sourcePath, string $sourceHash): bool
-    {
-        $sourcePath = SourceFilePath::normalize($sourcePath);
-        $this->loadEntries();
-
-        return ($this->entries[$sourcePath]['source_hash'] ?? null) === self::FAILED . $sourceHash;
-    }
-
-    /**
-     * Clears every cached compiled file and every namespace env file, except
-     * the files this process already required, for the reason `invalidate`
-     * keeps them. The index forgets them all, so the next run recompiles.
-     */
-    public function clear(): void
-    {
-        $served = array_flip($this->servedThisProcess);
-
-        $compiledDir = $this->directory->compiledDir();
-        if (is_dir($compiledDir)) {
-            $files = glob($compiledDir . '/*.php');
-            if ($files !== false) {
-                foreach ($files as $file) {
-                    if (!isset($served[$file])) {
-                        FileCache::delete($file);
-                    }
-                }
-            }
-        }
-
-        $this->entries = [];
-        $this->tombstones = [];
-        $this->servedThisProcess = [];
-        $this->saveEntries();
-        $this->clearFlushPending();
-        $this->environmentStore->clearMemo();
-    }
-
-    /**
-     * Flushes the in-memory index to disk if it has unsaved mutations.
-     *
-     * Registered as a `register_shutdown_function` handler by `put`/
-     * `invalidate` so the index is written exactly once per process instead
-     * of once per `put`. The underlying {@see CacheIndexFile::save()} keeps
-     * its atomic write + `flock` + read-merge-from-disk step, so concurrent
-     * `phel test` workers still merge their entries without clobbering one
-     * another even though each only writes at shutdown.
-     */
-    public function save(): void
-    {
-        if (!$this->isFlushPending()) {
-            return;
-        }
-
-        $this->saveEntries();
-        $this->clearFlushPending();
-    }
-
-    /**
-     * The file is written at once and the index when the process ends. After a
-     * process that a signal stopped, the index can name one version of the
-     * source and the file hold the code of another.
-     */
-    private function holdsCodeOf(string $compiledPath, string $sourceHash): bool
-    {
-        $header = $this->header($sourceHash);
-
-        return @file_get_contents($compiledPath, length: strlen($header)) === $header;
-    }
-
-    /**
-     * One line, because the source map of the code starts on the second.
-     */
-    private function header(string $sourceHash): string
-    {
-        return '<?php // ' . $sourceHash . "\n";
-    }
-
-    private function loadEntries(): void
-    {
-        if ($this->loaded) {
-            return;
-        }
-
-        $this->entries = $this->indexFile->load();
-        $this->loaded = true;
-    }
-
-    private function saveEntries(): void
-    {
-        $this->entries = $this->indexFile->save($this->entries, $this->tombstones);
+        return $line === false ? '' : $line;
     }
 
     private function isValidPhp(string $phpCode): bool

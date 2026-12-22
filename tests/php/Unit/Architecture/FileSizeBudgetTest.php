@@ -50,7 +50,6 @@ final class FileSizeBudgetTest extends TestCase
         'src/php/Lang/NumericOperations.php' => [609, 'predates the budget (#4153)'],
         'tests/php/Benchmark/Phel/CoreSeqBench.php' => [1143, 'predates the budget (#4153)'],
         'tests/php/Integration/Nrepl/NreplServerTest.php' => [1039, 'predates the budget (#4153)'],
-        'tests/php/Unit/Build/Application/FileEvaluatorTest.php' => [1019, 'predates the budget (#4153)'],
     ];
 
     public function test_no_file_passes_its_budget_unlisted(): void

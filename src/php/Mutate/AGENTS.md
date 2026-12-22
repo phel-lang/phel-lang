@@ -11,7 +11,7 @@ Mutation testing for Phel `defn` / `defn-` forms (`phel mutate`). Infection cove
 
 ## Facade
 
-Parent side: `plan()` -> `MutationPlan` (source files, worker load order, test namespaces), `generate()` -> mutants, `warm()` compiles the load order and flushes the cache index before workers spawn (no cold-cache race), `run()` -> `MutationReport` (throws `BaselineFailedException` on a red suite, `WorkerFailedException` when a worker cannot load). Worker side: `createWorkerSession()` for hidden `phel _mutate-worker`.
+Parent side: `plan()` -> `MutationPlan` (source files, worker load order, test namespaces), `generate()` -> mutants, `warm()` compiles the load order before workers spawn, so it is compiled once, `run()` -> `MutationReport` (throws `BaselineFailedException` on a red suite, `WorkerFailedException` when a worker cannot load). Worker side: `createWorkerSession()` for hidden `phel _mutate-worker`.
 
 ## Dependencies
 
