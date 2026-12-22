@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PhelTest\Integration\Build\Command;
 
 use Phel\Build\Infrastructure\Command\BuildCommand;
+use Phel\Shared\OptimizationLevel;
 use PhelTest\Integration\Util\DirectoryUtil;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
@@ -17,7 +18,9 @@ use Symfony\Component\Console\Output\StreamOutput;
 use function dirname;
 use function escapeshellarg;
 use function file_get_contents;
+use function file_put_contents;
 use function fopen;
+use function getenv;
 use function ob_end_clean;
 use function ob_start;
 use function rename;
@@ -26,6 +29,8 @@ use function shell_exec;
 use function sprintf;
 use function stream_get_contents;
 use function trim;
+
+use const FILE_APPEND;
 
 /**
  * End-to-end guarantees for `bin/phel build` when a namespace is split
@@ -141,16 +146,38 @@ final class BuildCommandLoadE2ETest extends TestCase
         self::assertFileExists($this->destDir() . '/loade2e/core/greet.php');
     }
 
+    /**
+     * The namespace that loads the file compiles it, not the build itself.
+     */
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function test_the_level_of_the_command_line_reaches_a_loaded_file(): void
+    {
+        file_put_contents(
+            $this->srcDir() . '/loade2e/core/util.phel',
+            "\n(defn add2 [a b] (+ a b))\n(def folded (add2 1 2))\n",
+            FILE_APPEND,
+        );
+
+        $this->runBuild(options: ['--optimization-level' => '2']);
+
+        self::assertMatchesRegularExpression('/"folded",\s+3,/', (string) file_get_contents($this->destDir() . '/loade2e/core/util.php'));
+        self::assertFalse(getenv(OptimizationLevel::PIN_ENV), 'the level holds for this build only');
+    }
+
     private function writeRunner(): string
     {
         return $this->workspace->writeRunner(self::DEST_DIR, 'loade2e/core.php');
     }
 
-    private function runBuild(bool $noCache = true): void
+    /**
+     * @param array<string, string> $options
+     */
+    private function runBuild(bool $noCache = true, array $options = []): void
     {
         $this->workspace->bootstrapGacela('phel-config-load-e2e.php');
 
-        $args = ['--no-source-map' => true];
+        $args = ['--no-source-map' => true, ...$options];
         if ($noCache) {
             $args['--no-cache'] = true;
         }

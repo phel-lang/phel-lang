@@ -158,6 +158,13 @@ final class DefnSideTableTest extends AbstractCompilerRuntimeTestCase
         PHEL_WRAP, new CompileOptions());
 
         self::assertSame($before, $this->syntaxNodesReachableFrom(self::$globalEnv));
+
+        $this->compilerFacade->compile(
+            '(defn keeps-nothing-at-two [x] (println (loop [i x] (if (pos? i) (recur (dec i)) i))))',
+            new CompileOptions()->setOptimizationLevel(2),
+        );
+
+        self::assertSame($before, $this->syntaxNodesReachableFrom(self::$globalEnv));
     }
 
     public function test_def_with_literal_init_does_not_populate_side_table(): void
