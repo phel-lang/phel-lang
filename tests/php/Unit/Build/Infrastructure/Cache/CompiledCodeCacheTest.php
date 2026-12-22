@@ -183,6 +183,31 @@ final class CompiledCodeCacheTest extends TestCase
         self::assertFileDoesNotExist($compiledPath);
     }
 
+    public function test_an_expired_entry_is_kept_and_not_served(): void
+    {
+        $writer = new CompiledCodeCache($this->cacheDir);
+        $writer->put($this->sourceFile, 'test\\namespace', 'hash', '// code');
+        $writer->save();
+
+        $cache = new CompiledCodeCache($this->cacheDir);
+        $cache->expire($this->sourceFile, 'test\\namespace');
+        $cache->save();
+
+        $next = new CompiledCodeCache($this->cacheDir);
+        self::assertTrue($next->has($this->sourceFile));
+        self::assertNull($next->get($this->sourceFile, 'hash'));
+        self::assertNull($next->get($this->sourceFile, ''));
+    }
+
+    public function test_a_source_can_expire_before_it_was_ever_compiled(): void
+    {
+        $cache = new CompiledCodeCache($this->cacheDir);
+        $cache->expire($this->sourceFile, 'test\\namespace');
+        $cache->save();
+
+        self::assertTrue(new CompiledCodeCache($this->cacheDir)->has($this->sourceFile));
+    }
+
     public function test_clear_keeps_a_file_this_process_was_served(): void
     {
         $cache = new CompiledCodeCache($this->cacheDir);

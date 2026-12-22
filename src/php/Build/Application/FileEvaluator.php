@@ -124,15 +124,16 @@ final class FileEvaluator
 
                     return new CompiledFile($src, $cachedPath, $namespace);
                 } catch (ParseError) {
-                    $this->invalidateWithDependents($src, $namespace);
+                    $this->compiledCodeCache->expire($src, $namespace);
                 } catch (Throwable $e) {
-                    $this->invalidateWithDependents($src, $namespace);
+                    $this->compiledCodeCache->expire($src, $namespace);
                     throw $e;
                 }
             } elseif ($this->dependencyTracker instanceof DependencyTrackerInterface
                 && $this->compiledCodeCache->has($src)
             ) {
-                // Stale cache entry — source changed. Cascade invalidation to dependents.
+                // Stale cache entry: the source changed, or it did not load to
+                // its end. Cascade invalidation to dependents.
                 $this->dependencyTracker->invalidateDependentsOf($namespace, $this->compiledCodeCache);
             }
 
@@ -152,7 +153,13 @@ final class FileEvaluator
                 ->setIsEnabledSourceMaps(true)
                 ->setOptimizationLevel($this->optimizationLevel);
 
-            $result = $this->compilerFacade->compileForCache($code, $options);
+            try {
+                $result = $this->compilerFacade->compileForCache($code, $options);
+            } catch (Throwable $e) {
+                $this->compiledCodeCache->expire($src, $namespace);
+                throw $e;
+            }
+
             $this->compiledCodeCache->put($src, $namespace, $sourceHash, $result->getCodeWithSourceMap(), $result->getDeprecations());
 
             $envData = $this->compilerFacade->getNamespaceEnvironmentData($namespace);
@@ -189,20 +196,6 @@ final class FileEvaluator
         $this->compilerFacade->eval($code, $options);
 
         return new CompiledFile($src, '', $namespace);
-    }
-
-    /**
-     * Without an entry the next change of this source would not reach the
-     * files that depend on it, so theirs go with it.
-     */
-    private function invalidateWithDependents(string $src, string $namespace): void
-    {
-        if (!$this->compiledCodeCache instanceof CompiledCodeCacheInterface) {
-            return;
-        }
-
-        $this->dependencyTracker?->invalidateDependentsOf($namespace, $this->compiledCodeCache);
-        $this->compiledCodeCache->invalidate($src);
     }
 
     private function sourceHash(string $code): string

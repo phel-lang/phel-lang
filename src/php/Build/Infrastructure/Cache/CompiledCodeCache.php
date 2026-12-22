@@ -152,7 +152,7 @@ final class CompiledCodeCache implements CompiledCodeCacheInterface
     /**
      * Returns true if an entry exists for this source file, regardless
      * of whether the hash matches. Used to distinguish "first build"
-     * (no entry at all) from "source changed" (stale entry).
+     * (no entry at all) from "source changed" or expired (stale entry).
      */
     public function has(string $sourcePath): bool
     {
@@ -268,6 +268,23 @@ final class CompiledCodeCache implements CompiledCodeCacheInterface
 
         unset($this->entries[$sourcePath], $this->touchedThisProcess[$sourcePath]);
         $this->tombstones[$sourcePath] = true;
+        $this->markFlushPending();
+    }
+
+    public function expire(string $sourcePath, string $namespace): void
+    {
+        $sourcePath = SourceFilePath::normalize($sourcePath);
+        $this->loadEntries();
+
+        $this->entries[$sourcePath] = [
+            'namespace' => $namespace,
+            'source_hash' => '',
+            'compiled_path' => $this->getCompiledPath($sourcePath, $namespace),
+            'last_accessed' => time(),
+            'deprecations' => [],
+        ];
+        $this->touchedThisProcess[$sourcePath] = true;
+        unset($this->tombstones[$sourcePath]);
         $this->markFlushPending();
     }
 

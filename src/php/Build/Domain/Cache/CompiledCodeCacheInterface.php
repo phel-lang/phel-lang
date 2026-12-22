@@ -57,5 +57,13 @@ interface CompiledCodeCacheInterface
 
     public function invalidate(string $sourcePath): void;
 
+    /**
+     * For a source that did not load to its end. It has an entry from now on,
+     * but one that is never served: what requires it can be compiled in this
+     * state all the same, and only a source with an entry reaches those when
+     * it is compiled the next time ({@see has()}).
+     */
+    public function expire(string $sourcePath, string $namespace): void;
+
     public function clear(): void;
 }
