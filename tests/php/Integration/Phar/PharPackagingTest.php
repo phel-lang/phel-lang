@@ -8,6 +8,7 @@ use Phar;
 use Phel\Shared\VersionFinder;
 use PhelTest\Support\RemoveDirTrait;
 use PhelTest\Support\Subprocess;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RecursiveIteratorIterator;
 
@@ -86,6 +87,47 @@ final class PharPackagingTest extends TestCase
         foreach (new RecursiveIteratorIterator($phar) as $entry) {
             self::assertSame(1700000000, $entry->getMTime(), $entry->getPathname());
         }
+    }
+
+    /**
+     * PHP adds a byte to a manifest whose length starts with a line break, so
+     * one file more or less can change how the archive has to be read.
+     */
+    #[DataProvider('manifestLengths')]
+    public function test_a_manifest_length_near_a_line_break_builds(int $firstByte, int $writtenByte): void
+    {
+        $this->build();
+        $path = $this->root . '/build/out/phel.phar';
+        $length = $this->manifestLength($path);
+
+        // One more entry takes 28 bytes and its name.
+        $nameLength = ($firstByte - $length - 28) % 256;
+        $nameLength += $nameLength < 1 ? 256 : 0;
+        $name = str_repeat('a', $nameLength);
+        if ($nameLength > 200) {
+            $name[100] = '/';
+            mkdir($this->root . '/' . dirname($name));
+        }
+
+        file_put_contents($this->root . '/' . $name, 'padding');
+        $this->command(['git', 'add', $name]);
+        $this->build();
+
+        self::assertSame($writtenByte, $this->manifestLength($path) & 0xFF);
+        self::assertContains($name, $this->manifestPaths($path));
+    }
+
+    /**
+     * The length the archive needs, and the one PHP writes.
+     *
+     * @return iterable<string, array{int, int}>
+     */
+    public static function manifestLengths(): iterable
+    {
+        yield 'line feed, padded' => [0x0A, 0x0B];
+        yield 'one more, as long as the padded one' => [0x0B, 0x0B];
+        yield 'carriage return, padded' => [0x0D, 0x0E];
+        yield 'one more than a carriage return' => [0x0E, 0x0E];
     }
 
     public function test_repeated_builds_are_byte_identical(): void
@@ -346,6 +388,11 @@ final class PharPackagingTest extends TestCase
         copy($this->root . '/build/out/phel.phar', $copy);
 
         return new Phar($copy)['vendor/root-version.txt']->getContent();
+    }
+
+    private function manifestLength(string $path): int
+    {
+        return unpack('V', substr((string) file_get_contents($path), strlen(new Phar($path)->getStub()), 4))[1];
     }
 
     /**

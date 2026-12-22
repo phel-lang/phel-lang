@@ -21,6 +21,7 @@ final class PhelLauncherTest extends TestCase
 
         self::assertFalse($launcher->isPhar());
         self::assertSame('./vendor/bin/phel', $launcher->command('/any/project'));
+        self::assertTrue($launcher->hasShellCompletion('/any/project'));
     }
 
     public function test_an_empty_phar_path_means_composer(): void
@@ -34,6 +35,7 @@ final class PhelLauncherTest extends TestCase
 
         self::assertTrue($launcher->isPhar());
         self::assertSame('php tools/phel.phar', $launcher->command('/work/app'));
+        self::assertFalse($launcher->hasShellCompletion('/work/app'));
     }
 
     public function test_a_phar_outside_the_project_keeps_its_absolute_path(): void
@@ -110,7 +112,9 @@ final class PhelLauncherTest extends TestCase
         chmod($bin . '/phel', 0755);
 
         try {
-            self::assertSame('phel', PhelLauncher::fromPharPath($bin . '/phel', '/nowhere' . PATH_SEPARATOR . $bin)->command('/work/app'));
+            $launcher = PhelLauncher::fromPharPath($bin . '/phel', '/nowhere' . PATH_SEPARATOR . $bin);
+            self::assertSame('phel', $launcher->command('/work/app'));
+            self::assertTrue($launcher->hasShellCompletion('/work/app'));
             self::assertSame('php ' . $bin . '/phel', PhelLauncher::fromPharPath($bin . '/phel', '/nowhere')->command('/work/app'));
 
             chmod($bin . '/phel', 0644);
