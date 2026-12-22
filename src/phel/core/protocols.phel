@@ -590,37 +590,47 @@ When x is an object with no implementation for its exact type, dispatch looks fo
   spec is a method appended to the current group. Used by `extend-type`,
   `extend-protocol`, and `reify`, which differ only in the header predicate."
   [specs header?]
-  (loop [remaining       specs
-         current-header  nil
-         current-methods []
-         result          []]
-    (if (nil? remaining)
-      (if current-header
-        (conj result [current-header current-methods])
-        result)
-      (let [item (first remaining)
-            rst  (next remaining)]
-        (if (header? item)
-          (recur rst item []
-                 (if current-header
-                   (conj result [current-header current-methods])
-                   result))
-          (recur rst current-header
-                 (conj current-methods item)
-                 result))))))
+  (reduce (fn [groups spec]
+            (cond
+              (header? spec)  (conj groups [spec []])
+              (empty? groups) groups
+              :else           (update-in groups [(dec (count groups)) 1] conj spec)))
+          []
+          specs))
+
+(defn- protocol-symbol
+  "The protocol `header` names, with the namespace that defines it: `s/Shape`
+  is `app.shapes/Shape`. Returns `header` when the name is unknown."
+  [header]
+  (or (.resolveAsSymbol (GlobalEnvironmentSingleton/getInstance) header (NodeEnvironment/empty))
+      header))
+
+(defn- protocol-tag
+  "The string that stands for `protocol`, a result of `protocol-symbol`, in the hierarchy."
+  [protocol]
+  (php/. (.getNamespace protocol) "\\" (.getName protocol)))
+
+(defn- protocol-dispatch-symbol
+  "The definition in which `defprotocol` keeps the implementations of a method."
+  [protocol method-name]
+  (Symbol/createForNamespace (.getNamespace protocol)
+                             (php/. (.getName protocol) "--" method-name "--dispatch")))
 
 (defn- assert-protocol-methods!
-  "Throws when `header` resolves to a protocol that does not declare one of
-  `methods`. A header that does not resolve to a protocol is left to the caller."
+  "Throws when `header` names something that is no protocol, or a protocol that
+  does not declare one of `methods`. A definition that did not run, as in
+  `phel lint`, is taken for a protocol that has them."
   [macro-name header methods]
-  (let [resolved (.resolveAsSymbol (GlobalEnvironmentSingleton/getInstance) header (NodeEnvironment/empty))]
-    (when resolved
-      (let [registry-ns (.encodeRegistryKey (new Munge) (.getNamespace resolved))
-            definition  (Phel/getDefinition registry-ns (.getName resolved))]
-        (when (and (map? definition) (contains? definition :dispatch))
+  (let [protocol (protocol-symbol header)]
+    (when (.getNamespace protocol)
+      (let [registry-ns (.encodeRegistryKey (new Munge) (.getNamespace protocol))
+            definition  (Phel/getDefinition registry-ns (.getName protocol))]
+        (when-not (nil? definition)
+          (when-not (and (map? definition) (contains? definition :dispatch))
+            (throw (new InvalidArgumentException (str macro-name ": " header " is not a protocol"))))
           (foreach [method methods]
             (let [method-name (.getName (first method))]
-              (when (nil? (Phel/getDefinition registry-ns (php/. (.getName resolved) "--" method-name "--dispatch")))
+              (when (nil? (Phel/getDefinition registry-ns (.getName (protocol-dispatch-symbol protocol method-name))))
                 (throw (new InvalidArgumentException
                             (str macro-name ": protocol " header " has no method " method-name)))))))))))
 
@@ -644,6 +654,9 @@ When x is an object with no implementation for its exact type, dispatch looks fo
 
 (defmacro extend-type
   "Extends a type with protocol method implementations.
+
+  The protocol can be one of another namespace: `(extend-type :string
+  shapes/Shape ...)`, or its name when the `ns` form refers it.
 
   type-spec can be:
   - `nil` for the nil type
@@ -682,20 +695,16 @@ When x is an object with no implementation for its exact type, dispatch looks fo
                   (fn [acc group]
                     (let [proto-name (first group)
                           methods    (second group)
-                          proto-str  (.getName proto-name)
-                          proto-ns   (.getNamespace proto-name)
-                          proto-tag  (if proto-ns
-                                       (.getFullName proto-name)
-                                       (php/. *ns* "\\" proto-str))]
+                          protocol   (protocol-symbol proto-name)]
                       (assert-protocol-methods! "extend-type" proto-name methods)
                       ;; Group the impls by method name so a method declared
                       ;; with several arities installs ONE multi-arity fn,
                       ;; instead of each arity overwriting the previous swap.
                       (concat
                        (conj acc
-                             `(register-protocol-implementor! ~type-key ~proto-name ~proto-tag))
+                             `(register-protocol-implementor! ~type-key ~proto-name ~(protocol-tag protocol)))
                        (for [[mname-str method-group] :pairs (group-by (fn [m] (.getName (first m))) methods)]
-                         (let [dsym (Symbol/create (php/. proto-str "--" mname-str "--dispatch"))]
+                         (let [dsym (protocol-dispatch-symbol protocol mname-str)]
                            `(swap! ~dsym assoc ~type-key
                                    (fn ~@(for [arity :in method-group]
                                            `(~(second arity) ~@(next (next arity)))))))))))
@@ -835,10 +844,9 @@ Equivalent to multiple `extend-type` calls."
                                    `(~syms (~(Symbol/create (str "." (.encode munge (.getName (first m))))) ~@syms))))
         dispatch-registrations
         (for [group :in proto-arity-groups
-              :let [proto     (first group)
-                    proto-str (.getName proto)]
+              :let [protocol (protocol-symbol (first group))]
               [mname-str arities] :in (second group)
-              :let [dispatch-var (Symbol/create (php/. proto-str "--" mname-str "--dispatch"))]]
+              :let [dispatch-var (protocol-dispatch-symbol protocol mname-str)]]
           `(swap! ~dispatch-var assoc ~class-name-sym
                   (fn ~@(map reify-call arities))))
         marker-registrations   (for [group :in proto-groups
@@ -846,7 +854,7 @@ Equivalent to multiple `extend-type` calls."
                                      :let [proto (first group)]]
                                  `(register-protocol-implementor!
                                    ~class-name-sym ~proto
-                                   ~(if (.getNamespace proto) (.getFullName proto) (php/. *ns* "\\" (.getName proto)))))
+                                   ~(protocol-tag (protocol-symbol proto))))
         form-meta              (meta &form)
         instance-form          (if form-meta `(with-meta ~instance-sym ~form-meta) instance-sym)]
     `(let [~instance-sym   (reify* ~@proto-methods ~@interface-specs)

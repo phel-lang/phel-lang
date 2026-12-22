@@ -477,6 +477,48 @@ final class GlobalEnvironmentTest extends TestCase
         self::assertNull($env->getDefinition('from-file', Symbol::create('missing')));
     }
 
+    public function test_the_definition_that_ran_has_its_own_types_and_an_analysis_those_of_the_source(): void
+    {
+        $env = new GlobalEnvironment();
+        $name = Symbol::create('f');
+        $types = Keyword::create('param-tags');
+        $env->addDefinition('app', $name);
+        $env->setCompileTimeMeta('app', $name, Phel::map($types, 'of another branch'));
+        Phel::addDefinition('app', 'f', null, Phel::map($types, 'of the branch that ran'));
+
+        self::assertSame('of the branch that ran', $env->getDefinition('app', $name)?->find($types));
+
+        $env->enterAnalysisMode();
+        $env->setCompileTimeMeta('app', $name, Phel::map($types, 'of the edited source'));
+        self::assertSame('of the edited source', $env->getDefinition('app', $name)?->find($types));
+        $env->setCompileTimeMeta('app', $name, Phel::map());
+        self::assertNull($env->getDefinition('app', $name)?->find($types));
+        $env->leaveAnalysisMode();
+
+        self::assertSame('of the branch that ran', $env->getDefinition('app', $name)?->find($types));
+    }
+
+    public function test_an_analysis_checks_against_the_newest_source_and_not_against_an_earlier_pass(): void
+    {
+        $env = new GlobalEnvironment();
+        $name = Symbol::create('f');
+        $arglists = Keyword::create('arglists');
+        $env->addDefinition('app', $name);
+
+        foreach ([1, 2] as $arity) {
+            $env->enterAnalysisMode();
+            $env->setCompileTimeMeta('app', $name, Phel::map($arglists, true, 'min-arity', $arity));
+            self::assertSame($arity, $env->getDefinition('app', $name)?->find('min-arity'));
+            $env->leaveAnalysisMode();
+        }
+
+        $env->enterAnalysisMode();
+        $env->setCompileTimeMeta('app', $name, Phel::map($arglists, true, 'min-arity', 1));
+        $env->setCompileTimeMeta('app', $name, Phel::map($arglists, true, 'min-arity', 2));
+        self::assertNull($env->getDefinition('app', $name)?->find('min-arity'), 'two definitions in one pass');
+        $env->leaveAnalysisMode();
+    }
+
     public function test_add_duplicate_definition_points_at_the_redefinition_and_names_the_first_one(): void
     {
         $env = new GlobalEnvironment();

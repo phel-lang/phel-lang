@@ -12,6 +12,11 @@
   (defn- in-if-at-runtime [x] (+ x 1))
   (defn- in-if-at-runtime [x] (+ x 100)))
 
+;; `php/+` says the argument is an int, but only in the branch that did not run.
+(if (php/function_exists "strlen")
+  (defn- with-a-string [x] (str x "!"))
+  (defn- with-a-string [x] (php/+ x 1)))
+
 (if true
   (defn- with-arities ([x] (+ x 1)) ([x y] (+ x y)))
   (defn- with-arities ([x] (+ x 100)) ([x y] (* x y))))
@@ -38,6 +43,7 @@
 (deftest test-a-call-runs-the-branch-that-defined-the-function
   (is (= 2 (in-if 1)))
   (is (= 2 (in-if-at-runtime 1)))
+  (is (= "a!" (with-a-string "a")))
   (is (= [2 7] [(with-arities 1) (with-arities 3 4)]))
   (is (= 2 (in-let 1)))
   (is (= 2 (in-case 1)))

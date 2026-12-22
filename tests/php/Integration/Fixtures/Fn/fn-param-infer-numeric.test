@@ -21,7 +21,8 @@
       \Phel::vector([
         (\Phel\Lang\Symbol::create("x"))
       ])
-    ])
+    ]),
+    \Phel\Lang\Keyword::create("param-tags"), \Phel::vector(["int"])
   )
 );
 (\Phel\Lang\Registry::readRoot("user", "add1"))->__invoke(42);

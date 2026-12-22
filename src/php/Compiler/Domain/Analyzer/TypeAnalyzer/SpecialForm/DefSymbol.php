@@ -17,7 +17,6 @@ use Phel\Compiler\Domain\Analyzer\Environment\ReferShadowWarner;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
-use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 use Phel\Lang\Keyword;
 use Phel\Lang\SourceLocation;
 use Phel\Lang\Symbol;
@@ -25,6 +24,7 @@ use Phel\Shared\Exceptions\AbstractLocatedException;
 use Phel\Shared\Exceptions\ErrorCode;
 use Phel\Shared\Munge;
 
+use function array_all;
 use function array_map;
 use function array_pop;
 use function array_slice;
@@ -120,6 +120,9 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
             $metaMap = $metaMap->put('min-arity', max(0, $initNode->getMinArity() - $skip));
             $metaMap = $metaMap->put('is-variadic', $initNode->isVariadic());
             $metaMap = $this->withArglists($metaMap, new DefArglistBuilder()->buildFnNodeArglists($initNode, $skip));
+            if (!$isMacro) {
+                $metaMap = $this->withParamTags($metaMap, $initNode);
+            }
         } elseif ($initNode instanceof MultiFnNode) {
             $metaMap = $metaMap->put('min-arity', max(0, $initNode->getMinArity() - $skip));
             $metaMap = $metaMap->put('is-variadic', $initNode->isVariadic());
@@ -130,20 +133,7 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
 
         $metaMap = $this->persistInferredReturnTag($metaMap, $this->inferredReturnTypeOf($initNode));
 
-        // Stash a compile-time-only superset of the meta with `:param-tags`
-        // attached so subsequent calls in the same compilation unit can
-        // run static type checks against the def's declared param tags
-        // without round-tripping through the runtime registry (which
-        // `compile`-only flows never populate). The runtime `$meta`
-        // built below intentionally omits `:param-tags` so the emitted
-        // PHP keeps its existing shape.
-        if ($initNode instanceof FnNode) {
-            $paramTags = $this->buildParamTags($initNode, $skip);
-            $compileTimeMeta = $metaMap->put(Keyword::create('param-tags'), $paramTags);
-            $this->analyzer->setCompileTimeMeta($namespace, $nameSymbol, $compileTimeMeta);
-        } else {
-            $this->analyzer->setCompileTimeMeta($namespace, $nameSymbol, $metaMap);
-        }
+        $this->analyzer->setCompileTimeMeta($namespace, $nameSymbol, $metaMap);
 
         $meta = $this->analyzer->analyze($metaMap, $env->withExpressionContext());
         assert($meta instanceof MapNode);
@@ -473,22 +463,22 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
     }
 
     /**
-     * Static-checker view of the params: a Phel vector with the same
-     * arity, where each slot is the param's `:tag` (string) or `null`
-     * if untagged. The variadic tail is excluded; its `:tag` describes
-     * element type, not the bound `Vector`.
+     * Keeps the type of each parameter, declared or inferred, next to the
+     * return type in `:tag`, `null` for one without. A call is checked against
+     * them, also when the definition comes from the compile cache.
      *
-     * @return PersistentVectorInterface<mixed>
+     * @param PersistentMapInterface<mixed, mixed> $metaMap
+     *
+     * @return PersistentMapInterface<mixed, mixed>
      */
-    private function buildParamTags(FnNode $fnNode, int $skipFirst = 0): PersistentVectorInterface
+    private function withParamTags(PersistentMapInterface $metaMap, FnNode $fnNode): PersistentMapInterface
     {
-        $params = $this->scalarParamSlice($fnNode, $skipFirst);
-        $tags = array_map(
-            TagCompatibility::extractParamTag(...),
-            $params,
-        );
+        $tags = array_map(TagCompatibility::extractParamTag(...), $this->scalarParamSlice($fnNode, 0));
+        if (array_all($tags, static fn(?string $tag): bool => $tag === null)) {
+            return $metaMap;
+        }
 
-        return Phel::vector($tags);
+        return $metaMap->put(Keyword::create('param-tags'), Phel::vector($tags));
     }
 
     /**

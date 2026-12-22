@@ -140,7 +140,7 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
      */
     public function getDefinition(string $namespace, Symbol $name): ?PersistentMapInterface
     {
-        return $this->definitionRegistry->getDefinition($namespace, $name);
+        return $this->definitionRegistry->getDefinition($namespace, $name, $this->isAnalysisMode());
     }
 
     /**
@@ -273,6 +273,7 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
             ++$this->analysisPass;
             $this->analysisSnapshot = $this->snapshotForAnalysis();
             $this->namespaceRejected = false;
+            $this->enterCompileUnit();
         }
 
         ++$this->analysisModeCounter;
@@ -289,6 +290,7 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
             return;
         }
 
+        $this->leaveCompileUnit();
         $snapshot = $this->analysisSnapshot;
         $this->analysisSnapshot = null;
         $rejected = $this->namespaceRejected;

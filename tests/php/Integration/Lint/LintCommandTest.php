@@ -64,6 +64,18 @@ final class LintCommandTest extends TestCase
 
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
+    public function test_a_call_that_is_right_for_one_branch_of_a_condition_is_no_finding(): void
+    {
+        $this->bootstrap();
+
+        $tester = new CommandTester(new LintCommand());
+        $exit = $tester->execute(['paths' => [__DIR__ . '/Fixtures/conditional_defs.phel'], '--no-cache' => true]);
+
+        self::assertSame(0, $exit, $tester->getDisplay());
+    }
+
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
     public function test_human_format_prints_a_one_based_column(): void
     {
         $this->bootstrap();

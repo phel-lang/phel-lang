@@ -11,6 +11,8 @@ use PhelTest\Integration\Run\Command\AbstractTestCommand;
 use Symfony\Component\Console\Tester\CommandCompletionTester;
 use Symfony\Component\Console\Tester\CommandTester;
 
+use function sprintf;
+
 final class CompileCommandTest extends AbstractTestCommand
 {
     public static function setUpBeforeClass(): void
@@ -125,6 +127,25 @@ final class CompileCommandTest extends AbstractTestCommand
         $tester->assertCommandIsSuccessful();
         self::assertStringNotContainsString('compile-time-leak', $phpStdout);
         self::assertStringContainsString('"println"', $tester->getDisplay());
+    }
+
+    public function test_a_call_is_checked_against_what_two_definitions_of_a_name_have_in_common(): void
+    {
+        $either = '(if (php/function_exists "strlen") (defn either [x] (str x "!")) (defn either %s))';
+        $tester = new CommandTester(new CompileCommand());
+
+        self::assertSame(0, $tester->execute(['source' => sprintf($either, '[x y] y') . ' (either 1) (either 1 2)']), $tester->getDisplay());
+        self::assertSame(0, $tester->execute(['source' => sprintf($either, '[x] (php/+ x 1)') . ' (either "a")']), $tester->getDisplay());
+        self::assertSame(1, $tester->execute(['source' => sprintf($either, '[x] (php/+ x 1)') . ' (either "a" "b")']));
+        self::assertStringContainsString('Wrong number of arguments', $tester->getDisplay());
+    }
+
+    public function test_a_declaration_before_a_definition_takes_no_check_away(): void
+    {
+        $tester = new CommandTester(new CompileCommand());
+
+        self::assertSame(1, $tester->execute(['source' => '(declare declared) (defn declared [x] x) (declared 1 2)']));
+        self::assertStringContainsString('Wrong number of arguments', $tester->getDisplay());
     }
 
     public function test_target_option_completes_supported_targets(): void

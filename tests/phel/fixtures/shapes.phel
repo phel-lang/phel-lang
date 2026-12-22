@@ -1,0 +1,12 @@
+(ns phel-test.fixtures.shapes)
+
+;; Protocols for tests that implement them in another namespace.
+
+(defprotocol Shape
+  (area [this])
+  (scale [this factor] [this x y]))
+
+(defprotocol Solid)
+
+(defn twice-the-area [shape]
+  (* 2 (area shape)))

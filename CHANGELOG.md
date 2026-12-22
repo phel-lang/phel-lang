@@ -37,11 +37,18 @@ Compiler:
 
 - A function defined inside an `if` or a `case` gives the same result at optimization level 2 as at level 0, and so does a second `defonce`. (#4239)
 - `defonce` works at the REPL, in `phel eval` and as the last form of a function. (#4242)
+- After an edit, a file still finds the interfaces and enums of other namespaces. (#4275)
+- A call is checked against the parameter types of a function (`PHEL003`) on every run, also when only the caller is compiled again, and never against a branch of a condition that did not run. A function of the library converts a literal as PHP does. (#4262 #4244)
 - `phel build -O2` compiles a file that `load` pulls in at that level, too, as `withOptimizationLevel(2)` does. (#4236)
 - `phel build` ships every part of a namespace that is split with `load`, also when only one of them changed. (#4252)
 - `with-redefs` reaches the calls in a file that `load` pulls in, also after a `phel build`. (#4279)
 - PHP calls convert types in a built app as in `phel run`: `(php/str_repeat 5 3)` is `"555"`. The library in `phel.phar` does the same. The first build after an upgrade writes every file again. (#4260)
 - After a program was stopped with Ctrl+C or a signal, and after a file threw while it was loaded, the next run uses what the source says. A server that is always stopped by a signal starts from the cache: in 0.3 s instead of 2 s with a Composer install. (#4248)
+
+Runtime:
+
+- A protocol can be implemented in any namespace, by alias, by referred name or by full name: `(extend-type :string shapes/Shape ...)`. The same goes for `extend-protocol`, `defrecord`, `deftype` and `reify`. (#4276)
+- `extend-protocol` accepts `nil` as a type, at any place. (#4277)
 
 Tooling:
 

@@ -76,6 +76,11 @@ Bare `__FILE__` / `__DIR__` become `Ast/SourcePathNode`, not string literals. Ke
 
 `ParamTypeInferrer` and `ReturnTypeInferrer` graft `:tag` meta onto binding symbols. Propagate only analyzer-published types; never fabricate.
 
+`DefSymbol` keeps the types of a function's parameters in the metadata of the definition (`:param-tags`), as it keeps the return type in `:tag`. What a caller needs must be in the metadata or in the compiled file: with only the caller changed, nobody analyzes the definition (`ChangedCallerCacheTest`).
+
+- `SymbolResolver` hides `:param-tags` of a `phel.*` function from other namespaces. With a type inferred later, source that compiles today would not any more.
+- `DefinitionRegistry::getDefinition()` returns the metadata of the definition that ran. While one compile unit has two definitions of a name and none ran, it keeps only what both say.
+
 `TagCanonicalizer` rewrites a tag naming a `:use` import to the rooted class where it is declared: `FnSymbol`, `AnalyzeBindingsTrait` (`let`/`loop`), `DefSymbol`, `ForeachSymbol`, `DefStructSymbol`, `DefInterfaceSymbol`. Union (list) and intersection (vector) tags are rewritten per member, since `PhpAttributeEmitterTrait` joins them verbatim. Downstream readers resolve through stateless `Shared\TagResolver`, never the active `:use` table. A new form binding a tagged symbol must canonicalize too, or imported tags emit unqualified.
 
 Inferred tags replace AST symbols with metadata-bearing copies. `NodeEnvironment` clones share an object-keyed inferred-type table, so a late result (loop fixpoint, inferred defn param) reaches nodes analyzed earlier. Never restore in-place `Symbol::withMeta()` mutation.
