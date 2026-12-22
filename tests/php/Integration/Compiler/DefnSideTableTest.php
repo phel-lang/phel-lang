@@ -191,6 +191,34 @@ final class DefnSideTableTest extends AbstractCompilerRuntimeTestCase
         self::assertSame(2, $this->compilerFacade->eval('(fails-the-second-time 1)', $inlining));
     }
 
+    /**
+     * The body of the new definition calls itself, and not the one it replaces.
+     */
+    public function test_a_recursive_redefinition_calls_itself(): void
+    {
+        $inlining = new CompileOptions()->setOptimizationLevel(2);
+
+        Phel::addDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::INTERACTIVE_MODE, true);
+        try {
+            $this->compilerFacade->eval('(defn grows [x] (+ x 1))', $inlining);
+            $this->compilerFacade->eval('(defn grows [x] (if (> x 10) x (grows (* x 2))))', $inlining);
+        } finally {
+            Phel::addDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::INTERACTIVE_MODE, false);
+        }
+
+        self::assertSame(16, $this->compilerFacade->eval('(grows 1)', $inlining));
+    }
+
+    public function test_a_defonce_that_takes_effect_replaces_the_kept_function(): void
+    {
+        $this->compilerFacade->compile(
+            '(ns removedonce) (defn f [x] (+ x 1)) (remove-ns "removedonce") (defonce f (fn [x] (+ x 100))) (def result (f 1))',
+            new CompileOptions()->setOptimizationLevel(2),
+        );
+
+        self::assertSame(101, Phel::getDefinition('removedonce', 'result'));
+    }
+
     public function test_a_compile_that_runs_nothing_keeps_the_functions_of_its_forms(): void
     {
         $source = '(do (defn only-emitted [x] (+ x 1)) (def calls-only-emitted (fn [y] (only-emitted y))))';

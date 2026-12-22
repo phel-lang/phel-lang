@@ -88,6 +88,9 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
         ClassShadowWarner::getInstance()->maybeWarn($namespace, $nameSymbol);
 
         $this->analyzer->addDefinition($namespace, $nameSymbol, $this->defonce);
+        // No later call may get the body this definition replaces, nor may one
+        // in its own body. `InlinableFunctions` keeps the new one once it ran.
+        $this->analyzer->setDefFnNode($namespace, $nameSymbol, null);
 
         [$metaMap, $init] = $this->createMetaMapAndInit($list);
         // Stored as the rooted class so a caller in another namespace reads
@@ -123,12 +126,6 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
             $maxArity = $initNode->getMaxArity();
             $metaMap = $metaMap->put('max-arity', $maxArity === null ? null : max(0, $maxArity - $skip));
             $metaMap = $this->withArglists($metaMap, new DefArglistBuilder()->buildMultiFnNodeArglists($initNode, $skip));
-        }
-
-        if (!$this->defonce) {
-            // A later call must not get the body this definition replaces. The
-            // new one is kept once it has run, see `InlinableFunctions`.
-            $this->analyzer->setDefFnNode($namespace, $nameSymbol, null);
         }
 
         $metaMap = $this->persistInferredReturnTag($metaMap, $this->inferredReturnTypeOf($initNode));

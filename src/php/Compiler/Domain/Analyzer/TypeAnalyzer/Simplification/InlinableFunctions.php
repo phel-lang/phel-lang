@@ -27,7 +27,7 @@ final readonly class InlinableFunctions
     /**
      * Takes a top-level form once it has run. A definition inside another form
      * may never run, and a `defonce` leaves an earlier value alone, so a call
-     * to either looks the function up instead of getting its body.
+     * to either looks the function up instead of getting a body.
      */
     public function keep(AnalyzerInterface $analyzer, AbstractNode $topLevelForm, int $optimizationLevel): void
     {
