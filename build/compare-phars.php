@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 /**
  * Tells whether two archives hold the same: files, content, permissions,
- * timestamps, metadata and stub. Their bytes can differ all the same, since how
- * well a file is compressed depends on the zlib of the machine.
+ * timestamps, metadata and stub. Their bytes can differ all the same: PHP with
+ * zlib-ng, as on Fedora, compresses the same file to something else.
  *
  * Usage: php build/compare-phars.php released/phel.phar rebuilt/phel.phar
  * Exit code: 0 same, 1 different, 2 not an archive.

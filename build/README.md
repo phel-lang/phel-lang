@@ -35,10 +35,11 @@ from a tag checkout, and with or without the vendor cache: it pins the Composer
 root version to `VersionFinder::LATEST_VERSION` instead of reading it from git.
 Other builds keep the git commit, which `--version` shows as `-beta#<hash>`.
 
-Another machine gives the same content, not the same bytes: how well a file is
-compressed depends on its zlib. The files in `vendor/composer/` depend on its
-Composer, which the archive names in its metadata. `attest-release.yml` rebuilds
-a release with that version and signs it when `compare-phars.php` finds the same.
+macOS, Debian and Ubuntu give the same bytes too. PHP with zlib-ng, as on Fedora,
+compresses the same files to other bytes. The files in `vendor/composer/` depend
+on the Composer, which the archive names in its metadata. `attest-release.yml`
+rebuilds a release with that version and signs it when `compare-phars.php` finds
+the same.
 
 CI runs the same command (see `.github/workflows/smoke.yml`) and smoke-tests the
 resulting PHAR with `PharExecutionTest`. Release flow is driven from

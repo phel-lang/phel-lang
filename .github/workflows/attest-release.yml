@@ -71,8 +71,8 @@ jobs:
           composer --version
           ./build/phar.sh
 
-      # The checksums can differ: how well a file is compressed depends on the
-      # zlib of the machine. What is in it must not.
+      # Not by checksum: a runner whose PHP uses zlib-ng would compress the same
+      # files to other bytes.
       - name: Compare both
         run: |
           sha256sum released/phel.phar source/build/out/phel.phar
