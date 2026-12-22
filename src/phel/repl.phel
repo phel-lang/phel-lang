@@ -115,7 +115,8 @@
           last       (php/array_pop parts)]
       (Symbol/create last))))
 
-(defn- set-ns [namespace]
+(defn- set-current-ns! [namespace]
+  (.setNs (get-global-env) namespace)
   (alter-var-root (var *ns*) (constantly namespace)))
 
 (defn- normalize-ns-str
@@ -146,8 +147,7 @@
     (foreach [r refers]
       (.addRefer env current-ns r namespace))
     (eval-namespace namespace)
-    (.setNs (get-global-env) current-ns)
-    (set-ns current-ns)
+    (set-current-ns! current-ns)
     namespace))
 
 (defmacro require
@@ -244,14 +244,10 @@ Compilation happens in expression context, so a bare top-level expression yields
     (.eval cf s opts)))
 
 (defn load-file
-  "Loads and evaluates a Phel source file in the current REPL session. Reads the file content and evaluates it using the compiler, preserving the current REPL namespace context. Returns the result of the last expression."
+  "Loads and evaluates a Phel source file in the current REPL session. Returns the result of the last expression. The rest of the same input runs in the namespace of the file; after it, the prompt is back in the namespace it was in. `(in-ns my-module)` goes to the one of the file."
   {:example "(load-file \"src/my-module.phel\")"}
   [path]
-  (let [content (php/file_get_contents path)]
-    (when content
-      (let [cf   (new CompilerFacade)
-            opts (.setSource (new CompileOptions) path)]
-        (.eval cf content opts)))))
+  (phel.core/load-file path))
 
 (defn- munge-ns
   "Encodes a namespace string for registry lookup."
@@ -635,12 +631,10 @@ Returns nil. Prints one name per line, sorted alphabetically."
              ;; load-file re-evaluates the file fresh, bypassing the build
              ;; cache, so edits always take effect.
              (load-file file)
+             (set-current-ns! current-ns)
              (swap! dirty assoc ns-name true)
              (swap! reloaded conj ns-name))
            (swap! reload-state assoc ns-name cur-hash)))))
-    ;; Re-evaluating files switches the current namespace; restore the caller's.
-    (.setNs (get-global-env) current-ns)
-    (set-ns current-ns)
     (deref reloaded)))
 
 (defn reload!
@@ -677,8 +671,7 @@ Returns nil. Prints one name per line, sorted alphabetically."
   (when-not (find-ns ns-str)
     (let [current *ns*]
       (eval-namespace ns-str)
-      (.setNs (get-global-env) current)
-      (set-ns current))))
+      (set-current-ns! current))))
 
 (defn- run-tests-collecting
   "Runs `t/run-tests` with the given options and namespace symbols, preserving

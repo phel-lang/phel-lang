@@ -17,6 +17,7 @@ All notable changes to this project are documented in this file. Releases before
 ### Changed
 
 - Outside a project, `phel eval`, `phel doc` and a script leave no `.phel/` behind. Their state is in `~/.cache/phel`, or `~/Library/Caches/phel` on macOS. `phel --version`, `--help`, `list`, `config` and `init` never create a `.phel/`. (#4224)
+- `load-file` at a prompt no longer leaves you in the namespace of the file. `(in-ns other.file)` goes there. The rest of the same input still knows the names of the file, and a program runs as before. (#4297)
 - Without a `phel-config.php`, a file in `src/` or `tests/` replaces a namespace of the library only at its path, such as `src/phel/walk.phel` for `phel.walk`. (#4269)
 
 ### Added

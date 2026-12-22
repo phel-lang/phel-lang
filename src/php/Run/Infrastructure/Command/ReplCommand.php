@@ -16,6 +16,7 @@ use Phel\Run\Domain\Repl\ReplPrompt;
 use Phel\Run\RunConfig;
 use Phel\Run\RunFacade;
 use Phel\Run\RunFactory;
+use Phel\Run\Runtime\PromptNamespace;
 use Phel\Shared\ColorStyleInterface;
 use Phel\Shared\CompileOptions;
 use Phel\Shared\CompilerConstants;
@@ -249,10 +250,10 @@ HELP);
 
         $fullInput = $this->previousResult->readBuffer($this->inputBuffer);
 
-        try {
-            $options = new CompileOptions()
-                ->setStartingLine($this->lineNumber - count($this->inputBuffer));
+        $options = new CompileOptions()
+            ->setStartingLine($this->lineNumber - count($this->inputBuffer));
 
+        try {
             $result = $this->getFacade()->eval($fullInput, $options);
             $this->previousResult = InputResult::fromAny($result);
             $this->history?->recordResult($result);
@@ -289,6 +290,8 @@ HELP);
             $this->io->writeReplError($e, $this->showInternalFrames);
             $this->addHistory($fullInput);
             $this->inputBuffer = [];
+        } finally {
+            PromptNamespace::goBack($options->getSource());
         }
     }
 
