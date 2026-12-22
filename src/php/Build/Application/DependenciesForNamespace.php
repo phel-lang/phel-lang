@@ -14,10 +14,7 @@ use Phel\Shared\FrameworkNamespaces;
 use Phel\Shared\Munge;
 use Phel\Shared\NamespaceInformation;
 
-use SplQueue;
-
 use function array_filter;
-use function array_intersect_key;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
@@ -172,45 +169,43 @@ final readonly class DependenciesForNamespace
     private function find(array $namespaceInformation, array $directories, array $ns): array
     {
         $index = $this->indexPrimaries($namespaceInformation);
-        /** @var SplQueue<string> $queue */
-        $queue = new SplQueue();
-        foreach (array_keys($index) as $namespace) {
-            if (in_array($namespace, $ns, true)) {
-                $queue->enqueue($namespace);
-            }
-        }
-
-        // A `clojure.*` seed stands for its `phel.*` target, as a declared
-        // dependency does; the emitted `ns` form hands one over as is.
+        $found = [];
         foreach ($ns as $seed) {
-            $target = FrameworkNamespaces::clojureTarget($seed);
-            if ($target !== null && !isset($index[$seed]) && isset($index[$target])) {
-                $queue->enqueue($target);
-            }
+            // A `clojure.*` seed stands for its `phel.*` target, as a declared
+            // dependency does; the emitted `ns` form hands one over as is.
+            $namespace = isset($index[$seed]) ? $seed : FrameworkNamespaces::clojureTarget($seed) ?? $seed;
+            $this->collect($namespace, $index, $directories, $found);
         }
 
-        $requiredNamespaces = [];
-        while (!$queue->isEmpty()) {
-            $currentNs = $queue->dequeue();
-            if (!array_key_exists($currentNs, $requiredNamespaces)
-                && array_key_exists($currentNs, $index)
-            ) {
-                foreach ($index[$currentNs]->getDependencies() as $depNs) {
-                    $queue->enqueue($this->resolveDependency($depNs, $currentNs, $index, $directories));
-                }
-            }
+        return array_values(array_filter($found));
+    }
 
-            $requiredNamespaces[$currentNs] = true;
+    /**
+     * Appends the namespace after all that it requires, in the listed order.
+     *
+     * @param array<string, NamespaceInformation>      $index
+     * @param list<string>                             $directories
+     * @param array<string, NamespaceInformation|null> $found       null while the walk is in it
+     */
+    private function collect(string $namespace, array $index, array $directories, array &$found): void
+    {
+        if (!isset($index[$namespace]) || array_key_exists($namespace, $found)) {
+            return;
         }
 
-        return array_values(array_intersect_key($index, $requiredNamespaces));
+        $found[$namespace] = null;
+        foreach ($index[$namespace]->getDependencies() as $required) {
+            $this->collect($this->resolveDependency($required, $namespace, $index, $directories), $index, $directories, $found);
+        }
+
+        unset($found[$namespace]);
+        $found[$namespace] = $index[$namespace];
     }
 
     /**
      * Resolves a declared dependency of `$requiringNs` to the namespace the walk
-     * should enqueue, throwing when it points at nothing loadable. Such a
-     * dependency was previously enqueued and then silently dropped, so a
-     * typo'd or absent `(:require ...)` exited 0 with no feedback.
+     * goes on with, throwing when it points at nothing loadable. A typo'd or
+     * absent `(:require ...)` would exit 0 with no feedback otherwise.
      *
      * @param array<string, NamespaceInformation> $index
      * @param list<string>                        $directories
