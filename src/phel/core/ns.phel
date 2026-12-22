@@ -222,12 +222,16 @@
     (persistent result)))
 
 (defn load-file
-  "Loads and evaluates a Phel source file. Reads the file content and evaluates it using the compiler. Returns the result of the last expression, or nil if the file cannot be read."
+  "Loads and evaluates a Phel source file. Reads the file content and evaluates it using the compiler. Returns the result of the last expression, or nil if the file cannot be read. The code after it runs in the namespace of the file; a prompt is back in its own once the input is done."
   {:example "(load-file \"src/my-module.phel\")"
    :see-also ["loaded-namespaces"]}
   [path]
   (let [content (php/file_get_contents path)]
     (when content
-      (let [cf   (new CompilerFacade)
-            opts (.setSource (new CompileOptions) path)]
-        (.eval cf content opts)))))
+      (let [cf          (new CompilerFacade)
+            opts        (.setSource (new CompileOptions) path)
+            ns-before   *ns*
+            file-before *file*]
+        (try
+          (.eval cf content opts)
+          (finally (Phel.Run.Runtime.PromptNamespace/movedByLoadFile ns-before file-before)))))))

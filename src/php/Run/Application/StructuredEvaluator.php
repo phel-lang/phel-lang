@@ -7,6 +7,7 @@ namespace Phel\Run\Application;
 use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentInterface;
 use Phel\Compiler\Domain\Evaluator\Exceptions\EvaluatedCodeException;
 use Phel\Compiler\Domain\Parser\Exceptions\UnfinishedParserException;
+use Phel\Run\Runtime\PromptNamespace;
 use Phel\Shared\CompileOptions;
 use Phel\Shared\Eval\EvalError;
 use Phel\Shared\Eval\EvalResult;
@@ -87,6 +88,8 @@ final readonly class StructuredEvaluator
             $this->restoreIfNeeded($env, $snapshot);
 
             return EvalResult::failure($this->errorFromThrowable($e, 'runtime'), $output);
+        } finally {
+            PromptNamespace::goBack($compileOptions->getSource());
         }
     }
 
