@@ -395,9 +395,8 @@ final class DefinitionRegistry
 
     private function shouldThrowOnDuplicateDefinition(string $namespace, Symbol $name, bool $isAnalysisMode): bool
     {
-        // The gate used to be `*repl-mode*`, which only `phel repl` sets, so
-        // `phel eval` and the nREPL server raised on a re-definition the same
-        // prompt accepts (#2896). `*interactive-mode*` is what all three set.
+        // The prompts and `phel eval` set `*interactive-mode*`: to define a name
+        // again is normal there (#2896).
         if ($isAnalysisMode
             || Phel::getDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::INTERACTIVE_MODE)
             || $namespace === CompilerConstants::PHEL_CORE_NAMESPACE

@@ -63,6 +63,7 @@ Tooling:
 - When the file of a required namespace cannot be read, for example because a parenthesis is missing in its `ns` form, the error names that file and the place. (#4295)
 - Editor (`phel lsp`): definition, hover, references and rename find the function that the compiler means, also behind an alias and in a file that `load` pulls in. The functions of Phel have hover and a definition. (#4240)
 - `phel test`: a failed `is` shows the values of a comparison in the order they were written, `(< 7 3) (which is not truthy)`, and the TAP reporter prints values. With `--parallel`, `--slowest=N` prints its list, and a test namespace can exclude or redefine core names such as `get`. (#4225 #4273)
+- After an error at the terminal prompt you are still in your namespace, also when a required file stopped. `require` then loads the fixed file, not the half of it that ran before. (#4313)
 - `phel watch` loads every change of a file, says why a file fails, and finds new files, as does the REPL. A required file that did not change keeps its state. (#4243 #4266)
 - `phel lint` looks into sets, so a local that is used only in `#{lock}` counts as used. (#4274)
 - Editors over nREPL: a form runs in the namespace of its buffer. "Go to definition", documentation and completion work for code that the editor sent and for a name behind an alias, such as `str/join`, and an error names the line in the file. Two sessions no longer move each other with `reload` or `run-tests`. (#4308 #4309)

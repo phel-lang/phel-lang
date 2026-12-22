@@ -254,7 +254,7 @@ HELP);
             ->setStartingLine($this->lineNumber - count($this->inputBuffer));
 
         try {
-            $result = $this->getFacade()->eval($fullInput, $options);
+            $result = $this->evaluate($fullInput, $options);
             $this->previousResult = InputResult::fromAny($result);
             $this->history?->recordResult($result);
 
@@ -290,9 +290,24 @@ HELP);
             $this->io->writeReplError($e, $this->showInternalFrames);
             $this->addHistory($fullInput);
             $this->inputBuffer = [];
-        } finally {
-            PromptNamespace::goBack($options->getSource());
         }
+    }
+
+    private function evaluate(string $input, CompileOptions $options): mixed
+    {
+        $environment = $this->compilerFacade->getGlobalEnvironment();
+        $here = PromptNamespace::here($environment);
+        try {
+            $result = $this->getFacade()->eval($input, $options);
+        } catch (Throwable $throwable) {
+            PromptNamespace::backTo($here, $environment);
+
+            throw $throwable;
+        }
+
+        PromptNamespace::goBack($options->getSource());
+
+        return $result;
     }
 
     private function addHistory(string $input): void
