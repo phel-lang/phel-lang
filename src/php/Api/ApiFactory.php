@@ -197,6 +197,7 @@ final class ApiFactory extends AbstractFactory
         return new SymbolMetadataFinder(
             new Munge(),
             $this->createPhelFnNormalizer(),
+            $this->getCompilerFacade()->getGlobalEnvironment(),
         );
     }
 

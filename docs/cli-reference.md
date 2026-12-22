@@ -441,6 +441,10 @@ namespace that is not loaded gives the status `namespace-not-found`: evaluate it
 `ns` form or load its file first. `completions` and `lookup` take `ns`, too.
 Without it, the namespace of the session counts.
 
+`eval` takes the `file` and `line` where the form starts, and `load-file` takes
+`file-path`. Definitions keep that place, so `lookup` and `info` answer it, and an
+error names it.
+
 #### Incremental value inspection
 
 `describe` advertises `phel-inspect-start`, `phel-inspect-page` and `phel-inspect-release`. These operations require a live session created by `clone`. Standard `eval` replies are unchanged.

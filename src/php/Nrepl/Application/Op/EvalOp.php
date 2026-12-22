@@ -12,6 +12,7 @@ use Phel\Nrepl\Domain\Op\OpStatus;
 use Phel\Shared\CompileOptions;
 use Phel\Shared\Facade\RunFacadeInterface;
 
+use function is_int;
 use function sprintf;
 use function trim;
 
@@ -66,10 +67,28 @@ final readonly class EvalOp implements OpHandlerInterface
             return $this->responder->respondEmptyCode($request);
         }
 
-        // CompileOptions is left empty: there is currently no nREPL-specific
-        // tuning (no optimization flags) to pass through.
-        $result = $this->runFacade->structuredEval($code, new CompileOptions());
+        $result = $this->runFacade->structuredEval($code, $this->compileOptions($request));
 
         return $this->responder->respond($request, $result, 'Evaluation failed.');
+    }
+
+    /**
+     * An editor says at which line of a file the form starts. Definitions and
+     * errors keep that place.
+     */
+    private function compileOptions(OpRequest $request): CompileOptions
+    {
+        $options = new CompileOptions();
+        $file = $request->stringParam('file');
+        if ($file === '') {
+            return $options;
+        }
+
+        $line = $request->raw['line'] ?? null;
+        if (is_int($line) && $line > 0) {
+            $options->setStartingLine($line);
+        }
+
+        return $options->setSource($file);
     }
 }

@@ -41,11 +41,17 @@ final readonly class LoadFileOp implements OpHandlerInterface
             )];
         }
 
+        $options = new CompileOptions();
+        $path = $request->stringParam('file-path');
+        if ($path !== '') {
+            $options->setSource($path);
+        }
+
         // A file without its own `(ns ...)` header loads into the ambient
         // namespace, so it has to be this session's, not another's.
         return $this->namespaceBinder->within($request, fn(): array => $this->responder->respond(
             $request,
-            $this->runFacade->structuredEval($fileContent, new CompileOptions()),
+            $this->runFacade->structuredEval($fileContent, $options),
             'load-file failed.',
             $fileName,
         ));

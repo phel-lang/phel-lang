@@ -7,8 +7,10 @@ namespace Phel\Api\Application;
 use Phel;
 use Phel\Api\Domain\PhelFnNormalizerInterface;
 use Phel\Api\Domain\SymbolMetadataFinderInterface;
+use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Keyword;
+use Phel\Lang\Symbol;
 use Phel\Shared\Api\PhelFunction;
 use Phel\Shared\CompilerConstants;
 use Phel\Shared\MungeInterface;
@@ -35,6 +37,7 @@ final class SymbolMetadataFinder implements SymbolMetadataFinderInterface
     public function __construct(
         private readonly MungeInterface $munge,
         private readonly PhelFnNormalizerInterface $catalog,
+        private readonly ?GlobalEnvironmentInterface $globalEnvironment = null,
     ) {}
 
     public function find(string $symbol, string $currentNs = 'user'): ?PhelFunction
@@ -50,12 +53,15 @@ final class SymbolMetadataFinder implements SymbolMetadataFinderInterface
     private function lookupInRegistry(string $symbol, string $currentNs): ?PhelFunction
     {
         [$ns, $name] = $this->splitSymbol($symbol);
+        $currentNs = $this->canonicalNs($currentNs);
 
         if ($ns !== null) {
-            return $this->lookupQualified($ns, $name);
+            $aliased = $this->globalEnvironment?->getRequireAliases($currentNs)[$ns] ?? null;
+
+            return $this->lookupQualified($aliased instanceof Symbol ? $aliased->getName() : $ns, $name);
         }
 
-        foreach ($this->candidateNamespacesFor($currentNs) as $candidate) {
+        foreach ($this->candidateNamespacesFor($currentNs, $name) as $candidate) {
             $found = $this->lookupQualified($candidate, $name);
             if ($found instanceof PhelFunction) {
                 return $found;
@@ -109,14 +115,15 @@ final class SymbolMetadataFinder implements SymbolMetadataFinderInterface
     /**
      * @return list<string>
      */
-    private function candidateNamespacesFor(string $currentNs): array
+    private function candidateNamespacesFor(string $currentNs, string $name): array
     {
-        $canonical = $this->canonicalNs($currentNs);
-        if ($canonical === CompilerConstants::PHEL_CORE_NAMESPACE) {
-            return [CompilerConstants::PHEL_CORE_NAMESPACE];
-        }
+        $imported = $this->globalEnvironment?->getRefers($currentNs)[$name] ?? null;
 
-        return [$canonical, CompilerConstants::PHEL_CORE_NAMESPACE];
+        return [
+            $currentNs,
+            ...($imported instanceof Symbol ? [$imported->getName()] : []),
+            CompilerConstants::PHEL_CORE_NAMESPACE,
+        ];
     }
 
     private function lookupQualified(string $ns, string $name): ?PhelFunction
@@ -165,6 +172,11 @@ final class SymbolMetadataFinder implements SymbolMetadataFinderInterface
         if ($location instanceof PersistentMapInterface) {
             $file = ScalarCoercion::toString($location[Keyword::create('file')] ?? null);
             $line = ScalarCoercion::toInt($location[Keyword::create('line')] ?? null);
+        }
+
+        if ($file === CompilerConstants::DEFAULT_SOURCE) {
+            // Typed at a prompt.
+            [$file, $line] = ['', 0];
         }
 
         return new PhelFunction(
