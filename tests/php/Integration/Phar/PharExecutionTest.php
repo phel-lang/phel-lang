@@ -203,7 +203,8 @@ final class PharExecutionTest extends TestCase
             sprintf("phel test from PHAR must pass on scaffolded project.\nstdout:\n%s\nstderr:\n%s", $test->stdout, $test->stderr),
         );
 
-        $compiled = array_map(basename(...), glob($projectDir . '/.phel/cache/compiled/*.php') ?: []);
+        // `phel init` writes optimization level 2.
+        $compiled = array_map(basename(...), glob($projectDir . '/.phel/cache/O2/compiled/*.php') ?: []);
         self::assertNotSame([], $compiled, 'the files of the project are compiled');
         self::assertSame([], preg_grep('/^phel\./', $compiled), 'a new project must not compile any of the bundled library');
 

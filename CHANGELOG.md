@@ -8,7 +8,7 @@ All notable changes to this project are documented in this file. Releases before
 
 - `phel.phar self-update` installs a newer release over the old file, and `phel.phar agent-install` installs the agent skills. When PHP lacks something it needs, one line says what.
 - The REPL of `phel.phar` has all its helpers, such as `doc`, `require` and `pprint`, and completes names.
-- A Phel file runs like a script: `phel tool.phel`, or an executable file that starts with `#!/usr/bin/env phel`.
+- A Phel file runs like a script: `phel tool.phel`, or an executable file that starts with `#!/usr/bin/env phel`. `phel eval` is fast in any directory, also in one that holds other projects.
 - A built app converts PHP types as `phel run` does, and has every part of a namespace that is split with `load`.
 - Compiling a large project without a cache takes about half the time and half the memory, and `phel watch` next to `phel run` no longer compiles the project again.
 - The first `phel test` of a project compiles only the library modules it uses, and `--parallel` starts the longest namespace first.
@@ -45,6 +45,7 @@ Compiler:
 Tooling:
 
 - The REPL and `phel eval` of `phel.phar` have `doc`, `require`, `pprint` and the other helpers, and completion works there and in an editor over nREPL. In every install, a REPL that starts right after a file was saved has them, too. (#4255)
+- `phel eval`, the REPL and a script read the working directory only for a namespace that is nowhere else. In a folder with many projects `phel eval '(+ 1 2)'` takes 0.2 s instead of 9 s, and no longer runs with the library of one of them. A REPL finds a file that was written after it started. (#4266 #4268)
 - `phel run <file>` runs the named file when another one in the source directories has its namespace, and finds a helper beside a script on every run. A required file that defines nothing runs once. (#4250 #4251 #4254)
 - `phel.phar`: one line says what the platform lacks (the PHP version, an extension or a temporary directory with free space), with exit code 2. `phel agent-install` works, and `phel init --template` prints commands that run with the PHAR. (#4224)
 - Windows: `phel test --parallel` and `phel mutate --parallel` work, and an app built with `phel.phar` starts. `ignore-when-building`, `no-cache-when-building` and the `:exclude` globs of `phel lint` find their files. (#4224 #4235)

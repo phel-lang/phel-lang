@@ -8,6 +8,7 @@ use Phel\Run\Domain\Bench\AbBenchOptions;
 use Phel\Run\Domain\Bench\AbComparison;
 use Phel\Run\Domain\Bench\AbReport;
 use Phel\Shared\Performance\OpcacheReexec;
+use Phel\Shared\PhelProjectDirectory;
 use Symfony\Component\Console\Output\OutputInterface;
 
 use function file_get_contents;
@@ -185,7 +186,7 @@ final class AbBenchRunner
         $results = $worktree->scratchPath(sprintf('runs/%s-%d.json', $side, $pair));
         $log = $worktree->scratchPath(sprintf('runs/%s-%d.log', $side, $pair));
 
-        $exitCode = $this->process->runLogged([...$command, '--store=' . $results], $cwd, $this->childEnvironment(), $log);
+        $exitCode = $this->process->runLogged([...$command, '--store=' . $results], $cwd, $this->childEnvironment($side, $worktree), $log);
         if ($exitCode !== 0) {
             throw new AbBenchException(sprintf(
                 "Side %s failed in pair %d with exit code %d:\n%s",
@@ -225,14 +226,20 @@ final class AbBenchRunner
     /**
      * This process's environment without the OPcache re-exec breadcrumb, so
      * each side re-execs with the OPcache file cache of its own tree, as a
-     * standalone `phel bench` would.
+     * standalone `phel bench` would. The state of side A goes away with its
+     * worktree: its paths are new each time, and would stay in a shared cache.
      *
      * @return array<string, string>
      */
-    private function childEnvironment(): array
+    private function childEnvironment(string $side, TemporaryWorktree $worktree): array
     {
         $env = getenv();
         unset($env[OpcacheReexec::REEXEC_DONE_ENV]);
+
+        if ($side === 'A') {
+            $env[PhelProjectDirectory::DIR_ENV] = $worktree->scratchPath('state');
+            $env[PhelProjectDirectory::CACHE_DIR_ENV] = $worktree->scratchPath('state/cache');
+        }
 
         return $env;
     }
