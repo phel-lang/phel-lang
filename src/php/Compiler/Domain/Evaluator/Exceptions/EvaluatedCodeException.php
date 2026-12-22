@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Domain\Evaluator\Exceptions;
 
+use Gacela\Framework\Attribute\PublicApi;
 use Phel\Shared\SourceMap\InlineSourceMapComments;
 use Phel\Shared\SourceMap\SourceMapConsumer;
 use RuntimeException;
@@ -22,6 +23,7 @@ use function trim;
  *
  * @internal
  */
+#[PublicApi]
 final class EvaluatedCodeException extends RuntimeException
 {
     private function __construct(

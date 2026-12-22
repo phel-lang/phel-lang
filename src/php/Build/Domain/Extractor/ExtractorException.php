@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Build\Domain\Extractor;
 
+use Gacela\Framework\Attribute\PublicApi;
 use RuntimeException;
 use Throwable;
 
@@ -14,6 +15,7 @@ use function sprintf;
 /**
  * @internal
  */
+#[PublicApi]
 final class ExtractorException extends RuntimeException
 {
     /**

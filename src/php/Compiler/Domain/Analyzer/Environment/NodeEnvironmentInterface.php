@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Domain\Analyzer\Environment;
 
+use Gacela\Framework\Attribute\PublicApi;
 use Phel\Compiler\Domain\Analyzer\Ast\RecurFrame;
 use Phel\Lang\Symbol;
 
 /**
  * @internal
  */
+#[PublicApi]
 interface NodeEnvironmentInterface extends ContextualEnvironmentInterface
 {
     /**

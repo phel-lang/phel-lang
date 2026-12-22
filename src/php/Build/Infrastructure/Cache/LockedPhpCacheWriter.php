@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Phel\Build\Infrastructure\Cache;
 
-use Gacela\Framework\Cache\FileCache;
-
 use function dirname;
 
 /**
@@ -53,7 +51,7 @@ final class LockedPhpCacheWriter
         }
 
         try {
-            return FileCache::writeContentsAtomically(
+            return AtomicFileWriter::writeQuietly(
                 $cacheFile,
                 '<?php return ' . var_export($buildPayloadWhileLocked(), true) . ';',
             );

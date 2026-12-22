@@ -42,16 +42,10 @@ class Phel
     /**
      * Project-relative cache dir for Gacela's config/class caches.
      *
-     * Gacela resolves a relative dir against the app root, so each project gets
-     * its own cache. This matters since Gacela >= 1.15 persists the merged app
-     * config (`gacela-merged-config.php`): an empty dir would resolve to the
-     * shared `sys_get_temp_dir()`, leaking one project's `srcDirs`/config into
-     * another (e.g. the PHAR running against a user project). Reuses Phel's
-     * existing `.phel/cache` convention.
+     * Gacela resolves it against the app root. Its own default there would be
+     * `.gacela/cache`, a second state directory beside `.phel/`.
      *
      * Can be overridden with the env variable: GACELA_CACHE_DIR=/tmp...
-     *
-     * @see https://github.com/gacela-project/gacela/pull/322
      */
     private const string FILE_CACHE_DIR = '.phel/cache';
 
@@ -111,11 +105,17 @@ class Phel
 
         try {
             $configure = self::configFn(self::readAppModulePaths($configPath));
-            Gacela::bootstrap($projectRootDir, static function (GacelaConfig $config) use ($configure, $projectRootDir): void {
+            $isCacheInProject = (getenv('GACELA_CACHE_DIR') ?: '') === '';
+            // Gacela caches below the project root only, and its files alone
+            // are no reason for a `.phel/` there.
+            $isWithoutCache = $isCacheInProject && PhelProjectDirectory::staysClean($projectRootDir);
+            if ($isCacheInProject && !$isWithoutCache) {
+                self::createCacheDirectory($projectRootDir . '/' . self::FILE_CACHE_DIR);
+            }
+
+            Gacela::bootstrap($projectRootDir, static function (GacelaConfig $config) use ($configure, $isWithoutCache): void {
                 $configure($config);
-                // Gacela caches below the project root only, and its files
-                // alone are no reason for a `.phel/` there.
-                if (PhelProjectDirectory::staysClean($projectRootDir) && (getenv('GACELA_CACHE_DIR') ?: '') === '') {
+                if ($isWithoutCache) {
                     $config->setFileCache(false);
                 }
             });
@@ -295,6 +295,18 @@ class Phel
     public static function resetAutoDetectedConfig(): void
     {
         self::$autoDetectedConfig = null;
+    }
+
+    /**
+     * Gacela would make it private to its owner, and the compiled code of Phel
+     * is in it, too. Before the bootstrap, because a new directory changes the
+     * time of the project root, and Gacela drops its config cache then.
+     */
+    private static function createCacheDirectory(string $directory): void
+    {
+        if (!is_dir($directory)) {
+            @mkdir($directory, 0o755, true);
+        }
     }
 
     private static function loadProjectAutoloader(string $projectRoot): void
