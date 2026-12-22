@@ -7,6 +7,7 @@ namespace Phel\Compiler\Application;
 use Phel\Compiler\Domain\Analyzer\AnalyzerInterface;
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
+use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\InlinableFunctions;
 use Phel\Compiler\Domain\Compiler\EvalCompilerInterface;
 use Phel\Compiler\Domain\Deprecation\SupersededFormRejector;
 use Phel\Compiler\Domain\Emitter\StatementEmitterInterface;
@@ -42,6 +43,7 @@ final readonly class EvalCompiler implements EvalCompilerInterface
         private StatementEmitterInterface $emitter,
         private EvaluatorInterface $evaluator,
         private SupersededFormRejector $supersededFormRejector = new SupersededFormRejector(),
+        private InlinableFunctions $inlinableFunctions = new InlinableFunctions(),
     ) {}
 
     /**
@@ -143,7 +145,9 @@ final readonly class EvalCompiler implements EvalCompilerInterface
     private function evalNode(AbstractNode $node, CompileOptions $compileOptions): mixed
     {
         $code = $this->emitter->emitNode($node, $compileOptions->isSourceMapsEnabled())->getCodeWithSourceMap();
+        $result = $this->evaluator->eval($code);
+        $this->inlinableFunctions->keep($this->analyzer, $node, $compileOptions->getOptimizationLevel());
 
-        return $this->evaluator->eval($code);
+        return $result;
     }
 }

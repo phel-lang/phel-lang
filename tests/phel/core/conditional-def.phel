@@ -1,0 +1,50 @@
+(ns phel-test.core.conditional-def
+  (:require phel.test :refer [deftest is]))
+
+;; The compiler reads every branch and one runs. At optimization level 2 a call
+;; must not get the body of a branch that did not run (#4239).
+
+(if true
+  (defn- in-if [x] (+ x 1))
+  (defn- in-if [x] (+ x 100)))
+
+(if (php/function_exists "strlen")
+  (defn- in-if-at-runtime [x] (+ x 1))
+  (defn- in-if-at-runtime [x] (+ x 100)))
+
+(if true
+  (defn- with-arities ([x] (+ x 1)) ([x y] (+ x y)))
+  (defn- with-arities ([x] (+ x 100)) ([x y] (* x y))))
+
+(let [version 2]
+  (if (= version 2)
+    (defn- in-let [x] (+ x 1))
+    (defn- in-let [x] (+ x 100))))
+
+(case 1
+  1 (defn- in-case [x] (+ x 1))
+  2 (defn- in-case [x] (+ x 100)))
+
+(when true
+  (defn- in-when [x] (+ x 1)))
+
+(defonce once (fn [x] (+ x 1)))
+(defonce once (fn [x] (+ x 100)))
+
+(do
+  (defn- in-do [x] (+ x 1))
+  (defn- after-in-do [x] (in-do (in-do x))))
+
+(deftest test-a-call-runs-the-branch-that-defined-the-function
+  (is (= 2 (in-if 1)))
+  (is (= 2 (in-if-at-runtime 1)))
+  (is (= [2 7] [(with-arities 1) (with-arities 3 4)]))
+  (is (= 2 (in-let 1)))
+  (is (= 2 (in-case 1)))
+  (is (= 2 (in-when 1))))
+
+(deftest test-a-second-defonce-changes-no-call
+  (is (= 2 (once 1))))
+
+(deftest test-a-definition-in-a-top-level-do-serves-the-next-one
+  (is (= 3 (after-in-do 1))))

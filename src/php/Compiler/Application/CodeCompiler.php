@@ -8,6 +8,7 @@ use Closure;
 use Phel\Compiler\Domain\Analyzer\AnalyzerInterface;
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
+use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\InlinableFunctions;
 use Phel\Compiler\Domain\Cache\CachedReaderResult;
 use Phel\Compiler\Domain\Cache\ReaderResultCacheInterface;
 use Phel\Compiler\Domain\Compiler\CodeCompilerInterface;
@@ -54,6 +55,7 @@ final readonly class CodeCompiler implements CodeCompilerInterface
         private EvaluatorInterface $evaluator,
         private ReaderResultCacheInterface $readerResultCache,
         private SupersededFormRejector $supersededFormRejector = new SupersededFormRejector(),
+        private InlinableFunctions $inlinableFunctions = new InlinableFunctions(),
     ) {}
 
     /**
@@ -86,6 +88,7 @@ final readonly class CodeCompiler implements CodeCompilerInterface
         $this->fileEmitter->startFile($compileOptions->getSource());
         $node = $this->analyzer->analyze($form, NodeEnvironment::empty());
         $this->emitNode($node, $compileOptions);
+        $this->inlinableFunctions->keep($this->analyzer, $node, $compileOptions->getOptimizationLevel());
         return $this->fileEmitter->endFile($compileOptions->isSourceMapsEnabled());
     }
 
@@ -211,6 +214,7 @@ final readonly class CodeCompiler implements CodeCompilerInterface
         $node = $this->timed($hook, 'analyze', $source, fn(): AbstractNode => $this->analyze($form, $readerResult, $compileOptions, $compileForm));
         // We need to evaluate every statement because we may need it for macros.
         $this->timed($hook, 'emit', $source, fn() => $this->analyzer->outsideMacroExpansion(fn() => $this->emitNode($node, $compileOptions)));
+        $this->inlinableFunctions->keep($this->analyzer, $node, $compileOptions->getOptimizationLevel());
     }
 
     /**
