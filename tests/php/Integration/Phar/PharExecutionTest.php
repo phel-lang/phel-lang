@@ -7,6 +7,7 @@ namespace PhelTest\Integration\Phar;
 use FilesystemIterator;
 use Phar;
 use PharFileInfo;
+use Phel\Shared\CurrentUser;
 use PhelTest\Support\RemoveDirTrait;
 use PhelTest\Support\Subprocess;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -118,6 +119,23 @@ final class PharExecutionTest extends TestCase
         self::assertStringNotContainsString('phel-lang/phel-lang', $result['stderr']);
     }
 
+    public function test_phar_runs_scripts_and_one_liners_without_leaving_state_behind(): void
+    {
+        $anywhere = $this->tempProjectDir . '/anywhere';
+        mkdir($anywhere);
+        file_put_contents($anywhere . '/tool.phel', "(ns tool)\n(println (apply str *argv*))\n");
+        // Without what `tests/bootstrap.php` sets: it moves the caches this looks for.
+        $environment = ['XDG_CACHE_HOME' => $this->tempProjectDir . '/cache']
+            + array_diff_key(getenv(), ['GACELA_CACHE_DIR' => '', 'PHEL_CACHE_DIR' => '']);
+
+        foreach ([['eval', '(+ 1 2)', "3\n"], ['./tool.phel', 'a', "a\n"]] as [$command, $argument, $output]) {
+            $result = Subprocess::run([PHP_BINARY, $this->pharPath, $command, $argument], $anywhere, env: $environment);
+
+            self::assertSame($output, $result->stdout, $command . ': ' . $result->stderr);
+            self::assertSame(['.', '..', 'tool.phel'], scandir($anywhere), $command);
+        }
+    }
+
     public function test_phar_runs_from_external_directory_without_warnings(): void
     {
         $result = $this->runPhar(['run', 'main.phel']);
@@ -165,20 +183,25 @@ final class PharExecutionTest extends TestCase
         self::assertMatchesRegularExpression('/php .*phel\\.phar\\S* test/', $init['stdout']);
         self::assertStringNotContainsString('vendor/bin/phel', $init['stdout']);
 
-        $test = $this->runPharInDir($projectDir, ['test']);
+        // `tests/bootstrap.php` can move the compiled files this looks at.
+        $test = Subprocess::run(
+            [PHP_BINARY, $this->pharPath, 'test'],
+            $projectDir,
+            env: array_diff_key(getenv(), ['PHEL_CACHE_DIR' => '']),
+        );
         self::assertSame(
             0,
-            $test['exit'],
-            sprintf(
-                "phel test from PHAR must pass on scaffolded project.\nstdout:\n%s\nstderr:\n%s",
-                $test['stdout'],
-                $test['stderr'],
-            ),
+            $test->exitCode,
+            sprintf("phel test from PHAR must pass on scaffolded project.\nstdout:\n%s\nstderr:\n%s", $test->stdout, $test->stderr),
         );
+
+        $compiled = array_map(basename(...), glob($projectDir . '/.phel/cache/compiled/*.php') ?: []);
+        self::assertNotSame([], $compiled, 'the files of the project are compiled');
+        self::assertSame([], preg_grep('/^phel\./', $compiled), 'a new project must not compile any of the bundled library');
 
         self::assertStringNotContainsString(
             'TestCommandOptions',
-            $test['stderr'],
+            $test->stderr,
             'PHAR must bundle src/php/Run/Domain/Test/ classes (classmap regression guard)',
         );
     }
@@ -214,7 +237,7 @@ PHP, $this->pharPath], $this->tempProjectDir);
         $build = $this->runPharInDir($app, ['build']);
         self::assertSame(0, $build['exit'], $build['stderr']);
 
-        foreach (['string.php', 'test/selector.php', 'test.php'] as $file) {
+        foreach (['json.php', 'string.php', 'test/selector.php', 'test.php'] as $file) {
             self::assertFileExists($app . '/out/phel/' . $file);
         }
 
@@ -640,6 +663,77 @@ PHP);
         // No raw PHP fatal / stack-trace noise.
         self::assertStringNotContainsString('Uncaught', $combined);
         self::assertStringNotContainsString('Stack trace', $combined);
+    }
+
+    /**
+     * PHP reads a class of a running PHAR from its path. Once the file there is
+     * another one, loading a class fails, so nothing may load after the swap.
+     */
+    public function test_replacing_the_running_archive_ends_cleanly(): void
+    {
+        $phar = $this->tempProjectDir . '/phel.phar';
+        $earlier = '<?php echo "Phel v0.0.1\n";';
+        copy($this->pharPath, $phar);
+        file_put_contents($phar . '.old', $earlier);
+
+        $result = Subprocess::run([PHP_BINARY, $phar, 'self-update', '--rollback'], $this->tempProjectDir);
+
+        self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
+        self::assertStringEndsWith(" to v0.0.1.\n", $result->stdout);
+        self::assertSame('', $result->stderr);
+        self::assertSame($earlier, file_get_contents($phar));
+    }
+
+    /**
+     * The archive reads the version of the other one from its output, and what
+     * the environment says about output reaches both.
+     *
+     * @param list<string>          $options
+     * @param array<string, string> $env
+     */
+    #[DataProvider('provideOutputSettings')]
+    public function test_replacing_the_running_archive_works_with_any_output_setting(array $options, array $env, string $printed): void
+    {
+        $phar = $this->tempProjectDir . '/phel.phar';
+        copy($this->pharPath, $phar);
+        copy($this->pharPath, $phar . '.old');
+
+        $result = Subprocess::run(
+            [PHP_BINARY, $phar, 'self-update', '--rollback', ...$options],
+            $this->tempProjectDir,
+            env: $env + getenv(),
+        );
+
+        self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
+        self::assertMatchesRegularExpression($printed, $result->stdout);
+        self::assertFileDoesNotExist($phar . '.old');
+    }
+
+    public static function provideOutputSettings(): iterable
+    {
+        yield 'colours forced' => [[], ['FORCE_COLOR' => '1'], '/^Went back from Phel v/'];
+        yield 'quiet' => [['-q'], [], '/^$/'];
+    }
+
+    public function test_an_archive_that_cannot_be_replaced_stays_and_says_so(): void
+    {
+        if (CurrentUser::id() === 0) {
+            self::markTestSkipped('The permission does not bind root.');
+        }
+
+        $dir = $this->tempProjectDir . '/bin';
+        mkdir($dir);
+        copy($this->pharPath, $dir . '/phel.phar');
+        file_put_contents($dir . '/phel.phar.old', '<?php echo "Phel v0.0.1\n";');
+        chmod($dir, 0o555);
+
+        $result = Subprocess::run([PHP_BINARY, $dir . '/phel.phar', 'self-update', '--rollback'], $this->tempProjectDir);
+        chmod($dir, 0o755);
+
+        self::assertSame(1, $result->exitCode, $result->stdout . $result->stderr);
+        self::assertSame('', $result->stdout);
+        self::assertStringEndsWith("phel.phar.old: move it there yourself.\n", $result->stderr);
+        self::assertFileEquals($this->pharPath, $dir . '/phel.phar');
     }
 
     /**

@@ -176,6 +176,11 @@ final readonly class TestCommandOptions
         return $this->failFast;
     }
 
+    public function slowestLimit(): int
+    {
+        return $this->slowest;
+    }
+
     public function repeatsTests(): bool
     {
         return $this->repeat > 1;

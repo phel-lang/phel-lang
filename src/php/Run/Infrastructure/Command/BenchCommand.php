@@ -20,6 +20,7 @@ use Phel\Shared\ExistingPaths;
 use Phel\Shared\InvocationError;
 use Phel\Shared\NamespaceInformation;
 use Phel\Shared\NumericOption;
+use Phel\Shared\PathContainment;
 use Phel\Shared\Process\PhelBinaryLocator;
 use Phel\Shared\ScalarCoercion;
 use Symfony\Component\Console\Command\Command;
@@ -39,7 +40,6 @@ use function json_encode;
 use function ob_end_clean;
 use function ob_start;
 use function sprintf;
-use function str_contains;
 
 /**
  * Runs the `defbench` benchmarks of the given paths.
@@ -187,7 +187,7 @@ final class BenchCommand extends Command
         try {
             /** @var list<string> $paths */
             $paths = (array) $input->getArgument(self::ARG_PATHS);
-            $namespaces = $this->loadNamespaces($this->getFacade()->getDependenciesFromPaths($paths));
+            $namespaces = $this->loadNamespaces($this->getFacade()->getDependenciesFromPaths($paths, ['phel.bench']));
 
             if ($namespaces === []) {
                 $output->writeln('<error>No benchmarks found in the given paths.</error>');
@@ -279,7 +279,7 @@ final class BenchCommand extends Command
         foreach ($namespacesInformation as $info) {
             // PHPUnit-only fixtures, exactly as the test command skips them:
             // evaluating them as Phel namespaces is wrong.
-            if (str_contains($info->getFile(), 'tests/php/')) {
+            if (new PathContainment()->contains($info->getFile(), 'tests/php/')) {
                 continue;
             }
 

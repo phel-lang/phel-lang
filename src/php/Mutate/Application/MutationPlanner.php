@@ -27,7 +27,6 @@ use function is_dir;
 use function is_file;
 use function realpath;
 use function sort;
-use function str_contains;
 
 /**
  * Turns the options into what the run needs: which `.phel` files to
@@ -192,7 +191,7 @@ final readonly class MutationPlanner
      */
     private function isPhpUnitFixture(NamespaceInformation $info): bool
     {
-        return str_contains($info->getFile(), 'tests/php/Integration/')
-            || str_contains($info->getFile(), 'tests/php/Benchmark/');
+        return $this->paths->contains($info->getFile(), 'tests/php/Integration/')
+            || $this->paths->contains($info->getFile(), 'tests/php/Benchmark/');
     }
 }

@@ -6,6 +6,9 @@ namespace PhelTest\Unit\Shared;
 
 use Phel\Shared\PhelProjectDirectory;
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
+
+use function dirname;
 
 use const DIRECTORY_SEPARATOR;
 
@@ -21,6 +24,9 @@ final class PhelProjectDirectoryTest extends TestCase
     protected function tearDown(): void
     {
         putenv(PhelProjectDirectory::DIR_ENV);
+        foreach (['elsewhere', 'clean'] as $property) {
+            new ReflectionProperty(PhelProjectDirectory::class, $property)->setValue(null, []);
+        }
     }
 
     public function test_path_without_subpath_defaults_to_dot_phel(): void
@@ -53,6 +59,29 @@ final class PhelProjectDirectoryTest extends TestCase
             '/project' . self::SEP . 'custom-dir',
             PhelProjectDirectory::path('/project', '', 'custom-dir'),
         );
+    }
+
+    public function test_state_kept_elsewhere_gives_way_to_the_config_and_the_env_var(): void
+    {
+        PhelProjectDirectory::keepElsewhere(__DIR__, '/cache/one');
+
+        self::assertSame('/cache/one', PhelProjectDirectory::path(__DIR__));
+        self::assertSame('/cache/one', PhelProjectDirectory::path(__DIR__ . '/.'));
+        self::assertTrue(PhelProjectDirectory::staysClean(__DIR__ . '/'));
+        self::assertSame(__DIR__ . self::SEP . 'custom-dir', PhelProjectDirectory::path(__DIR__, '', 'custom-dir'));
+        self::assertSame(dirname(__DIR__) . self::SEP . '.phel', PhelProjectDirectory::path(dirname(__DIR__)));
+
+        putenv(PhelProjectDirectory::DIR_ENV . '=/env');
+        self::assertSame('/env', PhelProjectDirectory::path(__DIR__));
+    }
+
+    public function test_a_root_left_clean_keeps_its_own_state_directory(): void
+    {
+        PhelProjectDirectory::leaveClean(dirname(__DIR__));
+
+        self::assertTrue(PhelProjectDirectory::staysClean(dirname(__DIR__)));
+        self::assertFalse(PhelProjectDirectory::staysClean('/project'));
+        self::assertSame(dirname(__DIR__) . self::SEP . '.phel', PhelProjectDirectory::path(dirname(__DIR__)));
     }
 
     public function test_env_var_overrides_configured_dir(): void

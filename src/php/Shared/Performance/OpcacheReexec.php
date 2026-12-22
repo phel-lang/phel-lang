@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Shared\Performance;
 
 use function array_intersect;
+use function array_search;
 use function array_slice;
 use function in_array;
 use function str_starts_with;
@@ -43,6 +44,7 @@ final class OpcacheReexec
     private const array COMMANDS_WITHOUT_COMPILATION = [
         'list', 'help', 'completion', '_complete', 'config', 'init',
         'agent-install', 'cache:clear', 'explain', 'validate:config',
+        'self-update',
     ];
 
     /**
@@ -66,7 +68,7 @@ final class OpcacheReexec
 
     /**
      * Whether the invocation `$argv` (script path first) compiles nothing:
-     * `--version`, a bare `--help`, or a command from the list above. No
+     * `--version`, the help of a command, or a command from the list above. No
      * command at all starts the REPL, which compiles.
      *
      * @param list<string> $argv
@@ -74,11 +76,12 @@ final class OpcacheReexec
     public static function compilesNothing(array $argv): bool
     {
         $command = self::commandOf($argv);
-        if ($command !== null) {
-            return in_array($command, self::COMMANDS_WITHOUT_COMPILATION, true);
+        if ($command === null) {
+            return array_intersect($argv, ['--version', '-V', '--help', '-h']) !== [];
         }
 
-        return array_intersect($argv, ['--version', '-V', '--help', '-h']) !== [];
+        return in_array($command, self::COMMANDS_WITHOUT_COMPILATION, true)
+            || self::asksForHelp($command, $argv);
     }
 
     public static function decide(
@@ -126,6 +129,19 @@ final class OpcacheReexec
         $flags[] = 'opcache.file_cache_only=1';
 
         return new OpcacheReexecDecision(true, $flags, $fileCacheDir);
+    }
+
+    /**
+     * Only right after the command: `--help` behind a file name belongs to
+     * the script, as in `phel run a.phel --help` and `phel ./a.phel --help`.
+     *
+     * @param list<string> $argv
+     */
+    private static function asksForHelp(string $command, array $argv): bool
+    {
+        $next = $argv[(int) array_search($command, $argv, true) + 1] ?? '';
+
+        return in_array($next, ['--help', '-h'], true) && !ScriptPath::matches($command);
     }
 
     /**

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Infrastructure\Service;
 
+use Phel\Shared\PathContainment;
+
 use function count;
 use function in_array;
 use function sprintf;
@@ -88,7 +90,7 @@ final class DebugLineTap
         $file = $trace[0]['file'] ?? null;
         $line = $trace[0]['line'] ?? null;
 
-        if ($file === null || $line === null || str_contains($file, '/vendor/')) {
+        if ($file === null || $line === null || new PathContainment()->contains($file, '/vendor/')) {
             return;
         }
 

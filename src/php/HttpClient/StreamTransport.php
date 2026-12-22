@@ -59,6 +59,7 @@ final class StreamTransport
      * @param array<string, mixed>  $options Transport options (timeout, follow_redirects, verify_ssl, max_body_bytes)
      *
      * @throws InvalidArgumentException when headers are invalid, or a URL is not http or https
+     * @throws RuntimeException         when the transfer fails, the body is over the limit, or there are too many redirects
      *
      * @return array{status: int, headers: array<string, string>, body: string, version: string, reason: string}
      */

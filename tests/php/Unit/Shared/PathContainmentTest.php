@@ -88,6 +88,15 @@ final class PathContainmentTest extends TestCase
         }
     }
 
+    public function test_a_part_written_with_slashes_occurs_in_a_scanned_path_of_either_system(): void
+    {
+        self::assertTrue(new PathContainment(windows: false)->contains('/app/src/scratch.phel', 'src/scratch.phel'));
+        self::assertTrue(new PathContainment(windows: true)->contains('C:\\app\\src\\scratch.phel', 'src/scratch.phel'));
+        self::assertTrue(new PathContainment(windows: true)->contains('C:\\app\\Src\\scratch.phel', 'src\\scratch.phel'));
+        self::assertFalse(new PathContainment(windows: true)->contains('C:\\app\\src\\main.phel', 'src/scratch.phel'));
+        self::assertFalse(new PathContainment(windows: false)->contains('/app/src\\scratch.phel', 'src/scratch.phel'));
+    }
+
     public function test_windows_gives_one_comparable_spelling_to_a_path_however_it_is_written(): void
     {
         $paths = new PathContainment(windows: true);

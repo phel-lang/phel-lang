@@ -189,7 +189,7 @@ class RunFactory extends AbstractFactory
     {
         if (extension_loaded('readline')) {
             return new ReplCommandSystemIo(
-                $this->createReplHistoryPathResolver()->resolve(),
+                $this->createReplHistoryPathResolver()->resolve(...),
                 $this->getCommandFacade(),
                 $this->getApiFacade(),
             );

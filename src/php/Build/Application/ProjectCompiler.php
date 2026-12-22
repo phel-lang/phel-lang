@@ -22,6 +22,7 @@ use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\Munge;
 use Phel\Shared\NamespaceInformation;
 use Phel\Shared\OptimizationLevel;
+use Phel\Shared\PathContainment;
 use Phel\Shared\SourceMap\SourceMapSiblings;
 use RuntimeException;
 
@@ -79,8 +80,9 @@ final readonly class ProjectCompiler
         private SecondaryFileHarvester $secondaryFileHarvester,
         private FileContentsIoInterface $fileIo,
         private string $cacheEnvFingerprint = '',
+        private PathContainment $paths = new PathContainment(),
     ) {
-        $this->targetPathResolver = new CompiledTargetPathResolver($compilerFacade);
+        $this->targetPathResolver = new CompiledTargetPathResolver($compilerFacade, $paths);
     }
 
     /**
@@ -358,7 +360,7 @@ final readonly class ProjectCompiler
 
     private function shouldIgnoreNs(NamespaceInformation $info): bool
     {
-        return array_any($this->config->getPathsToIgnore(), static fn(string $path): bool => str_contains($info->getFile(), $path));
+        return array_any($this->config->getPathsToIgnore(), fn(string $path): bool => $this->paths->contains($info->getFile(), $path));
     }
 
     /**
@@ -394,7 +396,7 @@ final readonly class ProjectCompiler
             return false;
         }
 
-        return array_all($this->config->getPathsToAvoidCache(), static fn(string $path): bool => !str_contains($targetFile, $path));
+        return array_all($this->config->getPathsToAvoidCache(), fn(string $path): bool => !$this->paths->contains($targetFile, $path));
     }
 
     // A source not older than its compile's second may have changed after the read, so its target never matches.

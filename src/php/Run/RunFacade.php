@@ -14,6 +14,7 @@ use Phel\Run\Application\Test\Coverage\CoverageReport;
 use Phel\Run\Application\Test\Coverage\PerTestCoverageReport;
 use Phel\Run\Application\Test\ParallelTestOrchestrator;
 use Phel\Run\Domain\Config\EffectiveConfigResult;
+use Phel\Run\Domain\Runner\NamespaceCollector;
 use Phel\Run\Domain\Test\ChangeSelection;
 use Phel\Shared\CompileOptions;
 use Phel\Shared\Eval\EvalResult;
@@ -59,11 +60,17 @@ final class RunFacade extends AbstractFacade implements RunFacadeInterface
             ->getNamespaceFromFile($fileOrPath);
     }
 
-    public function getDependenciesFromPaths(array $paths): array
+    /**
+     * @param list<string> $paths
+     * @param list<string> $runnerModules `phel.*` modules the caller runs the files with
+     *
+     * @return list<NamespaceInformation>
+     */
+    public function getDependenciesFromPaths(array $paths, array $runnerModules = NamespaceCollector::TEST_RUNNER_MODULES): array
     {
         return $this->getFactory()
             ->createNamespaceCollector()
-            ->getDependenciesFromPaths($paths);
+            ->getDependenciesFromPaths($paths, $runnerModules);
     }
 
     public function getDependenciesForNamespace(array $directories, array $ns): array

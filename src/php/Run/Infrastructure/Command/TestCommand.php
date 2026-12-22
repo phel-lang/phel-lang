@@ -24,6 +24,7 @@ use Phel\Shared\Exceptions\CompilerException;
 use Phel\Shared\ExistingPaths;
 use Phel\Shared\InvocationError;
 use Phel\Shared\NamespaceInformation;
+use Phel\Shared\PathContainment;
 use Phel\Shared\Process\GitUnavailableException;
 use Phel\Shared\ResourceUsageFormatter;
 use Phel\Shared\ScalarCoercion;
@@ -461,8 +462,10 @@ HELP);
      */
     private static function isPhpUnitFixture(NamespaceInformation $info): bool
     {
-        return str_contains($info->getFile(), 'tests/php/Integration/')
-            || str_contains($info->getFile(), 'tests/php/Benchmark/');
+        $paths = new PathContainment();
+
+        return $paths->contains($info->getFile(), 'tests/php/Integration/')
+            || $paths->contains($info->getFile(), 'tests/php/Benchmark/');
     }
 
     /**
@@ -498,9 +501,11 @@ HELP);
         $testOptions = TestCommandOptions::fromArray($options);
         $phelOptions = $testOptions->asPhelHashMap();
 
+        // Runs in the namespace loaded last, which can have excluded or
+        // redefined any core name, so every one is qualified.
         return sprintf(
-            '(do (phel.test/run-tests %s %s) [(phel.test/successful?) (get (get (phel.test/get-stats) :counts) :total) (phel.test/focused-run?)])',
-            $testOptions->ownsStdout() ? sprintf('(assoc %s :output-to-stderr true)', $phelOptions) : $phelOptions,
+            '(do (phel.test/run-tests %s %s) [(phel.test/successful?) (:total (:counts (phel.test/get-stats))) (phel.test/focused-run?)])',
+            $testOptions->ownsStdout() ? sprintf('(phel.core/assoc %s :output-to-stderr true)', $phelOptions) : $phelOptions,
             QuotedNamespaceList::of($namespacesInformation),
         );
     }

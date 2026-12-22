@@ -288,7 +288,7 @@ the `phel watch` backends, which fall back to polling.
 
 The `.phel/` layout ([project-layout.md](project-layout.md)) is likewise frozen: a
 tool may rely on `.phel/cache/` and `.phel/repl-history` being where they are.
-`PHEL_DIR` relocates the tree.
+`PHEL_DIR` relocates the tree. Where it goes outside a project is not frozen.
 
 ## Command-line interface
 

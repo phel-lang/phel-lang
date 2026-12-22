@@ -34,6 +34,21 @@ final class ArgvInputSanitizerTest extends TestCase
         yield 'script delimiters' => [['phel', 'run', '--', 'main.phel', '--', '-x', '--']];
     }
 
+    public function test_a_path_to_a_file_runs_it(): void
+    {
+        self::assertSame(
+            ['phel', '-v', 'run', __FILE__, '--', 'a', '--flag'],
+            $this->sanitizer()->sanitize(['phel', '-v', __FILE__, 'a', '--flag']),
+        );
+    }
+
+    public function test_a_path_to_nothing_is_left_for_the_console_to_report(): void
+    {
+        $argv = ['phel', './nope.phel', 'a'];
+
+        self::assertSame($argv, $this->sanitizer()->sanitize($argv));
+    }
+
     public function test_returns_argv_unchanged_when_not_a_run_invocation(): void
     {
         $argv = ['phel', 'test', '--filter=foo'];

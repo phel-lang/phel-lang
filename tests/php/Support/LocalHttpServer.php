@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace PhelTest\Integration\HttpClient;
+namespace PhelTest\Support;
 
 use RuntimeException;
 
@@ -16,7 +16,7 @@ use function stream_socket_server;
 use function usleep;
 
 /**
- * A `php -S` process serving router.php on a free loopback port. Two instances
+ * A `php -S` process serving local-http-router.php on a free loopback port. Two instances
  * are two origins.
  */
 final class LocalHttpServer
@@ -27,7 +27,7 @@ final class LocalHttpServer
     private function __construct(public readonly int $port)
     {
         $process = proc_open(
-            [PHP_BINARY, '-S', '127.0.0.1:' . $port, __DIR__ . '/router.php'],
+            [PHP_BINARY, '-S', '127.0.0.1:' . $port, __DIR__ . '/local-http-router.php'],
             [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
             $pipes,
         );

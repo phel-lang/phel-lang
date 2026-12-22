@@ -37,8 +37,20 @@ enables tab-completion (setup in the [README](../README.md)).
 | `profile` | Profile a script: per-fn call counts/timings + compile-phase costs |
 | `repl` | Start an interactive REPL |
 | `run` `r` | Run a Phel file or namespace (auto-detects the entry point) |
+| `self-update` | Replace `phel.phar` with its newest release ([below](#phel-self-update)) |
 | `test` `t` | Run the test suite (all tests, or the files/namespaces you pass) |
 | `watch` | Watch Phel files and reload changed namespaces on change |
+
+`phel <file> [args]` runs a file like `phel run <file> [args]`. The path needs a
+dot or a slash, so a command always wins over a file of the same name. An
+executable file that starts with this line runs by itself, with its arguments in
+`*argv*`:
+
+```phel
+#!/usr/bin/env phel
+(ns greet)
+(println "Hello," (first *argv*))
+```
 
 Symfony adds `help`, `list` and `completion`. Gacela registers a few more
 through `Console/Infrastructure/Command/FrameworkCommands`: `cache:warm`,
@@ -142,6 +154,7 @@ Phel reads these from the environment of every command:
 | `PHEL_TEST_WORKERS` | number, 1 or more | Worker count for `test --parallel` and `mutate --parallel`, over the CPU count and its cap of 8. |
 | `PHEL_DIR` | path | Where Phel keeps its state, instead of `<project>/.phel` ([project layout](project-layout.md)). |
 | `PHEL_CACHE_DIR` | path | Where the compiled-code cache goes, over `PHEL_DIR`. |
+| `XDG_CACHE_HOME`, `HOME`, `LOCALAPPDATA` | path | Where `phel eval`, `phel doc` and scripts keep their state [outside a project](project-layout.md#outside-a-project). |
 | `PHEL_OPCACHE_REEXEC` | switch | Restart with the OPcache file cache for every command ([runtime](internals/runtime.md)). |
 | `PHEL_NO_OPCACHE_REEXEC` | switch | Never restart with the OPcache file cache. |
 | `CI` | switch, lenient | A `^:focus` left in fails `phel test`. |
@@ -191,6 +204,7 @@ problem on stderr and leaves stdout empty. The rule and what it covers:
 | `compile`, `eval`, `export` | the code does not compile or throws | |
 | `doctor` | a check failed | |
 | `init` | a file could not be written | an unknown `--template` |
+| `self-update` | `--check` found a newer release; the download does not match its digest; the new release does not start here; a file could not be written; no earlier file for `--rollback`, or it does not start; another update is running | not run from a released `phel.phar`; GitHub could not be reached or lists no usable release; `--rollback` with another option |
 | `watch` | the watcher stopped on an error | a path is missing, an unknown `--backend`, a bad `--poll` or `--debounce` value |
 | `agent-install` | `--check` found no installed docs, a version other than the bundled one, or a missing or outdated `--mcp` entry | an unknown platform; `--mcp` met a tool config it cannot edit safely |
 | `api-daemon`, `lsp`, `mcp`, `nrepl` | the server could not start or stopped on an error | `nrepl`: a bad `--port` value |
@@ -279,6 +293,29 @@ from either type. The existing `detail` text includes the receiver type and
 alternative signatures. Scalar and null alternatives stay in that type text,
 so `A|false` and `A|null` do not appear as unconditional `A` values. Signature
 help uses its existing `signatures` list for differing alternatives.
+
+### phel self-update
+
+`php phel.phar self-update` replaces the running `phel.phar` with the newest
+release of the same major version. It downloads the file next to the old one,
+compares it with the sha256 GitHub publishes for it, starts it once with
+`--version`, and only then renames it over the old one. When any step fails, the
+old file stays as it was. A release that needs a newer PHP than yours fails the
+start, and the message says which PHP it needs.
+
+- `--check` changes nothing. It exits `1` when an update would install something
+  and `0` when it would not, so a script can ask.
+- `--major` also accepts a new major version. Without it, the command names one
+  when it exists and stays on yours, and `--check` exits `0`.
+- `--rollback` goes back to the file the last update replaced, which stays next to
+  the PHAR with `.old` after its name. It starts that file once first, too.
+
+Only releases that have a `phel.phar` with a sha256 count. A second run at the
+same time stops with exit `1`.
+
+The digest finds a broken or changed download. It does not protect against a
+release changed on GitHub itself. With Composer, run
+`composer update phel-lang/phel-lang` instead.
 
 ### `phel mcp`
 
