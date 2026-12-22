@@ -6,70 +6,64 @@ All notable changes to this project are documented in this file. Releases before
 
 ### Highlights
 
-- `phel.phar self-update` installs a newer release over the old file, and `phel.phar agent-install` installs the agent skills. When PHP lacks something it needs, one line says what.
-- The REPL of `phel.phar` has all its helpers, such as `doc`, `require` and `pprint`, and completes names.
-- A Phel file runs like a script: `phel tool.phel`, or an executable file that starts with `#!/usr/bin/env phel`. `phel eval` no longer reads every file below the directory it runs in.
-- A built app converts PHP types as `phel run` does, and has every part of a namespace that is split with `load`.
-- Compiling a large project without a cache takes about half the time and half the memory, and `phel watch` next to `phel run` no longer compiles the project again.
-- The first `phel test` of a project compiles only the library modules it uses, and `--parallel` starts the longest namespace first.
+- `phel.phar` is complete: `self-update` installs a newer release, `agent-install` works, the REPL has all its helpers and completion, and one line says what PHP lacks.
+- A Phel file runs like a script: `phel tool.phel`, or an executable file that starts with `#!/usr/bin/env phel`.
+- A built app does what `phel run` does, and the cache no longer hands out code of an older version of a file.
+- A protocol can be implemented in any namespace, so a library can offer one.
+- Compiling a large project from scratch takes half the time and half the memory.
+- The first `phel test` of a project loads only the library modules it uses, and `--parallel` starts the longest namespace first.
 - On Windows, `phel test --parallel` works and an app built with `phel.phar` starts.
 
 ### Changed
 
-- Outside a project, `phel eval`, `phel doc` and a file run by its path leave no `.phel/` behind. Their state goes to the user's cache directory: `~/.cache/phel`, or `~/Library/Caches/phel` on macOS. `phel --version`, `--help`, `list`, `config` and `init` create no `.phel/` at all. (#4224)
-- `phel profile:report` is gone. It came from the framework and could only answer that its profiler is off.
+- Outside a project, `phel eval`, `phel doc` and a script leave no `.phel/` behind. Their state is in `~/.cache/phel`, or `~/Library/Caches/phel` on macOS. `phel --version`, `--help`, `list`, `config` and `init` never create a `.phel/`. (#4224)
+- Without a `phel-config.php`, a file in `src/` or `tests/` replaces a namespace of the library only at its path, such as `src/phel/walk.phel` for `phel.walk`. (#4269)
 
 ### Added
 
-- `phel.phar self-update` installs the newest release of the same major version. It checks the sha256 and starts the new file once before it replaces the old one. `--check` only reports, `--major` accepts a new major version and `--rollback` goes back. (#4224)
-- `phel src/main.phel a b` runs a file without the `run` command, so an executable file that starts with `#!/usr/bin/env phel` runs by itself. A command of the same name wins; `phel ./doc` runs the file. (#4224)
+- `phel.phar self-update` installs the newest release of the same major version, after it has checked the sha256 and started the new file once. `--check` only reports, `--major` accepts a new major version, and `--rollback` goes back. (#4224)
+- `phel src/main.phel a b` runs a file without the `run` command, so `#!/usr/bin/env phel` works. A command of the same name wins; `phel ./doc` runs the file. (#4224)
 - `phel.test/get-slowest-tests` returns the slowest tests of a run as data, for a custom reporter. (#4225)
+
+### Removed
+
+- `phel profile:report`, a command of the framework that could only answer that its profiler is off. (#4301)
 
 ### Performance
 
-- Compiling a large project without a cache takes about half the time and memory: `phel build` of 120 namespaces takes 11 s instead of 21 s, and 220 MB instead of 490 MB. (#4236)
-- Commands that run in turn no longer compile each other's files again: those at different optimization levels, such as `phel watch` and `phel run`, and two programs of a project with more than 500 files. The next run takes 0.2 s instead of 1 to 2 s. `phel cache:clear` removes what an older version left. (#4265)
-- `phel test`, `phel bench` and `phel mutate` load only the `phel.*` modules a run names, with or without a `(:require ...)`. The first `phel test` of a new project takes 0.6 s instead of 2.4 s with `phel.phar`. A project file that compiles code at run time, for example with `eval` or `load-file`, still gets all of them. (#4225)
-- `phel test --parallel` starts the longest namespace first, by the times of the last parallel run in `.phel/test-timings.json`. One 3 s namespace among sixteen short ones takes 3.4 s instead of 5.3 s on 4 workers. The progress line names the last namespace that failed, and `--timeout` no longer counts the start of a worker. (#4225)
+- A compile from scratch takes half the time and memory: `phel build` of 120 namespaces takes 11 s instead of 21 s, and 220 MB instead of 490 MB. (#4236)
+- Commands no longer compile each other's files again, such as `phel watch` and `phel run` at different optimization levels. The next run takes 0.2 s instead of 1 to 2 s. (#4265)
+- `phel test`, `phel bench` and `phel mutate` load only the `phel.*` modules that a run names. The first `phel test` of a project takes 0.6 s instead of 2.4 s with `phel.phar`. A project that uses `eval` or `load-file` still gets all of them. (#4225)
+- `phel test --parallel` starts the longest namespace first, by the times of the last run. One of 3 s among sixteen short ones takes 3.4 s instead of 5.3 s on 4 workers. `--timeout` no longer counts the start of a worker. (#4225)
 
 ### Fixed
 
 Compiler:
 
-- A function defined inside an `if` or a `case` gives the same result at optimization level 2 as at level 0, and so does a second `defonce`. (#4239)
-- `def` and `defonce` work inside any other form, such as `[(def x 1)]` or `(foo (def x 1))`, and give their var. That was a PHP syntax error, and a file with a `def` in a `let` was compiled on every run. `defonce` works at the REPL and in `phel eval`, too. (#4242 #4247)
-- Writes to a `^:by-ref` parameter reach the caller from a function with several arities, and under `phel profile`, too. When another arity takes the argument at that place by value, the compiler warns that the writes are lost. (#4271 #4272)
-- In a syntax quote, a list that starts with the string `"unquote"` or `"unquote-splicing"` is data. It was read as `~` and `~@`.
-- After an edit, a file still finds the interfaces and enums of other namespaces. (#4275)
-- A call is checked against the parameter types of a function (`PHEL003`) on every run, also when only the caller is compiled again, and never against a branch of a condition that did not run. A function of the library converts a literal as PHP does. (#4262 #4244)
-- `phel build -O2` compiles a file that `load` pulls in at that level, too, as `withOptimizationLevel(2)` does. (#4236)
-- `phel build` ships what the sources say: every file that `load` pulls in, the new version of a macro that only such a file uses, and nothing of a deleted file. A new output directory is filled from the cache. (#4252 #4258)
-- `(load ...)` takes the same file on every run, in every command and in a built app: first the one beside its namespace, then the source directories in their order. So a script takes its own files, `phel test` finds a path that starts with `/`, and a file that is loaded can load others in a built app. `phel build` fails when a loaded file stops with an error, instead of leaving it out. (#4259 #4261)
-- `str` and `format` of a var give `#'my-app.core/f`, and `pr-str` shows the namespace as it is written, with its dashes. (#4296)
-- `with-redefs` reaches the calls in a file that `load` pulls in, also after a `phel build`. (#4279)
-- `binding` and `eval` work in an app that is built with `withStripSymbolMeta()`. (#4288)
-- PHP calls convert types in a built app as in `phel run`: `(php/str_repeat 5 3)` is `"555"`. The library in `phel.phar` does the same. The first build after an upgrade writes every file again. (#4260)
-- What comes from the compile cache is what the sources say, always: after a change in a file that `load` pulls in, a namespace that moved to another file, a macro typed at the REPL, a stopped program, a file that threw, and with a CI cache that was put back in part. A server that a signal stops starts from the cache the next time, in 0.3 s instead of 2 s. (#4248 #4263)
+- Cache: compiled code is always what the sources say, also after a change in a file that `load` pulls in, after a macro typed at the REPL, and with a CI cache that was put back in part. A server that a signal stops starts in 0.3 s the next time, instead of 2 s. (#4248 #4263)
+- `phel build` ships every file that `load` pulls in, at the optimization level of the build, and nothing of a deleted file. It fails when the app needs a namespace that is not there, or when a loaded file stops with an error. `binding` and `eval` work in an app built with `withStripSymbolMeta()`. (#4236 #4252 #4258 #4259 #4288 #4299)
+- Loading: `(load ...)` takes the same file on every run and in a built app, the one beside its namespace first. Required namespaces load in the order they are listed, on every file system. (#4259 #4261 #4283)
+- PHP types: a built app and the library in `phel.phar` convert them as `phel run` does, so `(php/str_repeat 5 3)` is `"555"`. The compiler knows the interfaces, enums and parameter types of other namespaces on every run, and reports a literal of the wrong type (`PHEL003`) each time. (#4244 #4260 #4262 #4275)
+- `def` and `defonce` work inside any other form, such as `[(def x 1)]`, and give their var. `defonce` works at the REPL and in `phel eval`. Optimization level 2 gives the same result as level 0 for a definition inside an `if` or a `case`. (#4239 #4242 #4247)
+- A function with several arities keeps the writes to its `^:by-ref` parameters, and `phel profile` keeps them for every function. The compiler warns when another arity takes the argument at that place by value. (#4271 #4272)
+- In a syntax quote, a list that starts with the string `"unquote"` or `"unquote-splicing"` is data. (#4301)
 
 Runtime:
 
-- A protocol can be implemented in any namespace, by alias, by referred name or by full name: `(extend-type :string shapes/Shape ...)`. The same goes for `extend-protocol`, `defrecord`, `deftype` and `reify`. (#4276)
-- `extend-protocol` accepts `nil` as a type, at any place. (#4277)
-- The namespaces that a file requires are loaded in the order they are listed. It was the order of the files in the directory, which depends on the file system. (#4283)
+- Protocols: `(extend-type :string shapes/Shape ...)` works in any namespace, as do `extend-protocol`, `defrecord`, `deftype` and `reify`. `extend-protocol` accepts `nil` as a type. (#4276 #4277)
+- `with-redefs` reaches the calls in a file that `load` pulls in. (#4279)
+- `str` and `format` of a var give `#'my-app.core/f`, and `pr-str` shows the namespace as it is written, with its dashes. (#4296)
 
 Tooling:
 
-- The REPL and `phel eval` of `phel.phar` have `doc`, `require`, `pprint` and the other helpers, and completion works there and in an editor over nREPL. In every install, a REPL that starts right after a file was saved has them, too. (#4255)
-- When the file of a required namespace cannot be read, for example because a parenthesis is missing in its `ns` form, every command names the file and the place. It said that the namespace does not exist. `phel build` stops when the app requires a namespace that is not there, as `phel run` does. (#4295 #4299)
-- `phel lint` looks into sets: a local that is used only in `#{lock}` is no longer reported as unused, and `#{(do x)}` is reported as `[(do x)]` was. (#4274)
-- Editor (`phel lsp`): definition, hover, references and rename read a name as the compiler does. They took the first function of that name in the project, so renaming `u/helper` could rename another one. The functions of Phel have a definition and hover, also behind an alias, and a file that `load` pulls in belongs to its namespace. (#4240)
-- `phel eval`, the REPL and a script look for a loose file by the name of its namespace, and read the whole working directory only when there is none. In a folder with many projects `phel eval '(+ 1 2)'` takes 0.2 s instead of 9 s, and no longer runs with the library of one of them, also when they are below `src/`. A REPL finds a file that was written after it started. (#4266 #4268 #4269 #4270)
-- `phel run <file>` runs the named file when another one in the source directories has its namespace, and finds a helper beside a script on every run. A required file that defines nothing runs once. (#4250 #4251 #4254)
-- `phel.phar`: one line says what the platform lacks (the PHP version, an extension or a temporary directory with free space), with exit code 2. `phel agent-install` works, and `phel init --template` prints commands that run with the PHAR. (#4224)
+- `phel.phar`: the REPL and `phel eval` have `doc`, `require`, `pprint` and the other helpers, and completion works, also in an editor over nREPL. `phel agent-install` works. One line says what the platform lacks, with exit code 2: the PHP version, an extension, or a temporary directory with free space. (#4224 #4255)
+- `phel eval`, the REPL and a script always use their own library, whatever else the folder holds. `phel run <file>` runs the named file when another one has the same namespace, and a script finds a helper beside it on every run. In a folder with many projects, `phel eval '(+ 1 2)'` takes 0.2 s instead of 9 s. (#4250 #4251 #4254 #4268 #4269 #4270)
+- When the file of a required namespace cannot be read, for example because a parenthesis is missing in its `ns` form, the error names that file and the place. (#4295)
+- Editor (`phel lsp`): definition, hover, references and rename find the function that the compiler means, also behind an alias and in a file that `load` pulls in. The functions of Phel have hover and a definition. (#4240)
+- `phel test`: a failed `is` shows the values of a comparison in the order they were written, `(< 7 3) (which is not truthy)`, and the TAP reporter prints values. With `--parallel`, `--slowest=N` prints its list, and a test namespace can exclude or redefine core names such as `get`. (#4225 #4273)
+- `phel watch` loads every change of a file, says why a file fails, and finds new files, as does the REPL. A required file that did not change keeps its state. (#4243 #4266)
+- `phel lint` looks into sets, so a local that is used only in `#{lock}` counts as used. (#4274)
 - Windows: `phel test --parallel` and `phel mutate --parallel` work, and an app built with `phel.phar` starts. `ignore-when-building`, `no-cache-when-building` and the `:exclude` globs of `phel lint` find their files. (#4224 #4235)
-- `phel watch` loads every change of a file, not only the first, and prints why a file fails. A fix also loads the files that failed because of it. It finds new files, and a required file that did not change keeps its state. (#4243)
-- A failed `is` shows the values of a comparison in the order they were written: `(< 7 3) (which is not truthy)`, not `3` and `but is not: < to 7`. The TAP reporter prints the value of the second operand of `=`, not its source, and strings with their quotes. (#4273)
-- `phel test --parallel`: `--slowest=N` prints its list, and a test namespace can exclude or redefine core names such as `get`. (#4225)
 
 ## [1.0.0](https://github.com/phel-lang/phel-lang/compare/v0.54.0...v1.0.0) - 2026-12-19
 
