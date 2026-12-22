@@ -62,6 +62,8 @@ See [`tasks/common-gotchas.md`](tasks/common-gotchas.md) for details. Quick summ
 
 ## Check loop
 
+Without `vendor/bin/phel`, run `php phel.phar` where the project has that file, else the `phel` on your PATH, here and in the other docs. The library source under `vendor/phel-lang/` is missing then too: use `phel doc <fn>` instead.
+
 After every edit to a `.phel` file, before running it:
 
 1. `./vendor/bin/phel lint <file> --format=json`. Fix every `error`; read every `warning`.

@@ -56,6 +56,14 @@ final readonly class PhelLauncher
         return $this->pharPath !== '';
     }
 
+    /**
+     * The completion scripts complete a binary named `phel` on PATH only.
+     */
+    public function hasShellCompletion(string $cwd): bool
+    {
+        return !$this->isPhar() || $this->command($cwd) === self::PATH_COMMAND;
+    }
+
     public function command(string $cwd): string
     {
         if (!$this->isPhar()) {

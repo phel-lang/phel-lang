@@ -14,6 +14,8 @@
 ./vendor/bin/phel agent-install --uninstall --all    # full removal (skills + .agents/ docs)
 ```
 
+With `phel.phar`, run `php phel.phar agent-install` and the same options.
+
 An existing **skill file** backs up to `<path>.pre-phel.bak`; `--force` skips that backup.
 
 The `.agents/` docs tree is copied by default; pass `--no-docs` for skill files only. Example apps are excluded by default; add `--with-examples` to include `.agents/examples/`.
@@ -51,8 +53,6 @@ and `doc` run project code, and a tool such as `claude -p` starts a project serv
 
 - The entry runs `php` with the script, so it needs `php` on the `PATH` the tool sees. That form works on every OS:
   Composer's `vendor/bin/phel` is a PHP proxy Windows cannot start by itself (Windows support is best effort).
-- `php phel.phar agent-install <platform> --mcp` works too, but writes only the entries: the skills and the `.agents/`
-  docs ship with the Composer package, not the PHAR.
 - With a `phel.phar` in the project root and no `vendor/bin/phel`, the script is `phel.phar`. With neither, it is the
   `phel` you started, relative to the project when it lives inside it; an absolute path gets a warning, since it works
   on your machine only.
@@ -74,7 +74,7 @@ and `doc` run project code, and a tool such as `claude -p` starts a project serv
   that the whitespace inside an emptied `"mcpServers": {}` and a missing final newline in TOML are not restored. A
   `phel` entry you had before the install stays (with the command `--mcp` wrote into it) unless you also pass `--mcp`.
   `--check` reports a missing or outdated entry that `--mcp` installed, and names a file that no longer parses so you
-  can fix it by hand. From `phel.phar`, `--check` reports only the entries.
+  can fix it by hand.
   `.agents/.phel-agent-manifest.json` records each entry, so it is written under `--no-docs` too.
 - Claude Code asks once, in an interactive `claude` session, before it starts a server from `.mcp.json`; `claude mcp
   list` shows it as `Pending approval` until then. Codex reads `.codex/config.toml` only in a trusted project.
