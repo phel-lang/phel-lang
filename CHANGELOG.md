@@ -42,6 +42,11 @@ Compiler:
 - PHP calls convert types in a built app as in `phel run`: `(php/str_repeat 5 3)` is `"555"`. The library in `phel.phar` does the same. The first build after an upgrade writes every file again. (#4260)
 - After a program was stopped with Ctrl+C or a signal, and after a file threw while it was loaded, the next run uses what the source says. A server that is always stopped by a signal starts from the cache: in 0.3 s instead of 2 s with a Composer install. (#4248)
 
+Runtime:
+
+- A protocol can be implemented in any namespace, by alias, by referred name or by full name: `(extend-type :string shapes/Shape ...)`. The same goes for `extend-protocol`, `defrecord`, `deftype` and `reify`. (#4276)
+- `extend-protocol` accepts `nil` as a type, at any place. (#4277)
+
 Tooling:
 
 - The REPL and `phel eval` of `phel.phar` have `doc`, `require`, `pprint` and the other helpers, and completion works there and in an editor over nREPL. In every install, a REPL that starts right after a file was saved has them, too. (#4255)
