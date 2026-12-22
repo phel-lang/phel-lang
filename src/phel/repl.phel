@@ -119,6 +119,14 @@
   (.setNs (get-global-env) namespace)
   (alter-var-root (var *ns*) (constantly namespace)))
 
+(defn- staying-here
+  "Runs `f`, which evaluates files, and goes back to the current namespace, also after an error."
+  [f]
+  (let [here *ns*]
+    (try
+      (f)
+      (finally (set-current-ns! here)))))
+
 (defn- normalize-ns-str
   "Converts backslashes to dots and remaps clojure.* to phel.* when the target exists."
   [raw-ns]
@@ -146,8 +154,7 @@
     (.addRequireAlias env current-ns alias namespace)
     (foreach [r refers]
       (.addRefer env current-ns r namespace))
-    (eval-namespace namespace)
-    (set-current-ns! current-ns)
+    (staying-here #(eval-namespace namespace))
     namespace))
 
 (defmacro require
@@ -614,9 +621,8 @@ Returns nil. Prints one name per line, sorted alphabetically."
   every namespace is reloaded regardless of mtime. Returns a vector of the
   reloaded namespace names in load order."
   [infos force?]
-  (let [dirty      (atom {})
-        reloaded   (atom [])
-        current-ns *ns*]
+  (let [dirty    (atom {})
+        reloaded (atom [])]
     (with-interactive-mode
      (fn []
        (foreach [info infos]
@@ -630,8 +636,7 @@ Returns nil. Prints one name per line, sorted alphabetically."
            (when (or self? dep?)
              ;; load-file re-evaluates the file fresh, bypassing the build
              ;; cache, so edits always take effect.
-             (load-file file)
-             (set-current-ns! current-ns)
+             (staying-here #(load-file file))
              (swap! dirty assoc ns-name true)
              (swap! reloaded conj ns-name))
            (swap! reload-state assoc ns-name cur-hash)))))
@@ -668,10 +673,8 @@ Returns nil. Prints one name per line, sorted alphabetically."
   defined directly in the session (no source file) are already loaded and left
   untouched."
   [ns-str]
-  (when-not (find-ns ns-str)
-    (let [current *ns*]
-      (eval-namespace ns-str)
-      (set-current-ns! current))))
+  (when-not (Phel/isNamespaceLoaded ns-str)
+    (staying-here #(eval-namespace ns-str))))
 
 (defn- run-tests-collecting
   "Runs `t/run-tests` with the given options and namespace symbols, preserving

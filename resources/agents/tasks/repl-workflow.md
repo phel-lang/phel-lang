@@ -57,6 +57,7 @@ Errors print trace and keep REPL alive. `(try expr (catch Foo e (.getMessage e))
 ## Gotchas
 
 - No `:reload`. Use `(repl/reload!)`, or `(repl/reload-all!)` for every project namespace.
+- After a `require` that failed, fix the file and `require` it again.
 - `in-ns` on missing ns creates empty one. `require` first.
 - `(def map ...)` shadows core until restart.
 

@@ -75,11 +75,8 @@ final class NsEmitter implements NodeEmitterInterface
             // Dependencies are loaded in order by the test framework.
         } else {
             // Resolve the project's source directories whenever this is *not* a
-            // build. The gate used to be `*repl-mode*`, which only `phel repl`
-            // sets, so `phel eval` and the nREPL server searched an empty path
-            // and every `(:require my.ns)` of a project namespace silently
-            // loaded nothing (#2886). Build mode is the right discriminator:
-            // Build resolves dependencies itself before evaluating each file, and
+            // build: `phel eval` needs them as much as a prompt (#2886). Build
+            // resolves dependencies itself before evaluating each file, and
             // scanning again there picks the same namespace up twice.
             $this->outputEmitter->emitLine('$__phelBuildFacade = new \\Phel\\Build\\BuildFacade();');
             $this->outputEmitter->emitLine('$__phelSrcDirs = [];');

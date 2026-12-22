@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Run\Application;
 
-use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentInterface;
+use Closure;
 use Phel\Compiler\Domain\Evaluator\Exceptions\EvaluatedCodeException;
 use Phel\Compiler\Domain\Parser\Exceptions\UnfinishedParserException;
 use Phel\Run\Runtime\PromptNamespace;
@@ -25,8 +25,6 @@ use function ob_get_clean;
 use function ob_start;
 
 /**
- * @phpstan-import-type EnvironmentSnapshot from GlobalEnvironmentInterface
- *
  * @internal
  */
 final readonly class StructuredEvaluator
@@ -38,8 +36,7 @@ final readonly class StructuredEvaluator
 
     public function eval(string $phelCode, CompileOptions $compileOptions): EvalResult
     {
-        $env = $this->captureEnvironment();
-        $snapshot = $env?->snapshot();
+        $restore = $this->environmentToRestore();
 
         ob_start();
 
@@ -50,12 +47,12 @@ final readonly class StructuredEvaluator
             return EvalResult::success($result, $output);
         } catch (UnfinishedParserException) {
             $output = (string) ob_get_clean();
-            $this->restoreIfNeeded($env, $snapshot);
+            $restore();
 
             return EvalResult::incomplete($output);
         } catch (CompilerException $e) {
             $output = (string) ob_get_clean();
-            $this->restoreIfNeeded($env, $snapshot);
+            $restore();
 
             $nested = $e->getNestedException();
             $snippet = $e->getCodeSnippet();
@@ -78,14 +75,14 @@ final readonly class StructuredEvaluator
             ), $output);
         } catch (CompiledCodeIsMalformedException $e) {
             $output = (string) ob_get_clean();
-            $this->restoreIfNeeded($env, $snapshot);
+            $restore();
 
             $prev = $e->getPrevious() instanceof Throwable ? $e->getPrevious() : $e;
 
             return EvalResult::failure($this->errorFromThrowable($prev, 'eval'), $output);
         } catch (Throwable $e) {
             $output = (string) ob_get_clean();
-            $this->restoreIfNeeded($env, $snapshot);
+            $restore();
 
             return EvalResult::failure($this->errorFromThrowable($e, 'runtime'), $output);
         } finally {
@@ -176,20 +173,22 @@ final readonly class StructuredEvaluator
         return $frames;
     }
 
-    private function captureEnvironment(): ?GlobalEnvironmentInterface
-    {
-        return $this->compilerFacade->isGlobalEnvironmentInitialized()
-            ? $this->compilerFacade->getGlobalEnvironment()
-            : null;
-    }
-
     /**
-     * @param EnvironmentSnapshot|null $snapshot
+     * @return Closure(): void what puts a prompt back after an error
      */
-    private function restoreIfNeeded(?GlobalEnvironmentInterface $env, ?array $snapshot): void
+    private function environmentToRestore(): Closure
     {
-        if ($env instanceof GlobalEnvironmentInterface && $snapshot !== null) {
-            $env->restore($snapshot);
+        if (!$this->compilerFacade->isGlobalEnvironmentInitialized()) {
+            return static function (): void {};
         }
+
+        $environment = $this->compilerFacade->getGlobalEnvironment();
+        $snapshot = $environment->snapshot();
+        $here = PromptNamespace::here($environment);
+
+        return static function () use ($environment, $snapshot, $here): void {
+            $environment->restore($snapshot);
+            PromptNamespace::backTo($here, $environment);
+        };
     }
 }

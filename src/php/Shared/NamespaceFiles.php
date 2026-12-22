@@ -27,6 +27,9 @@ final class NamespaceFiles
     /** @var array<string, array<string, string>> by namespace and path */
     private static array $loads = [];
 
+    /** @var array<string, true> by namespace */
+    private static array $incomplete = [];
+
     /**
      * Call it when the file with the `ns` form starts to run.
      *
@@ -37,6 +40,21 @@ final class NamespaceFiles
         $namespace = Munge::canonicalNs($namespace);
         self::$directories[$namespace] = $directory;
         self::$built[$namespace] = $isBuilt;
+        unset(self::$incomplete[$namespace]);
+    }
+
+    /**
+     * Call it when the first load of a namespace stops with an error and the
+     * process goes on, as at a prompt. The next `require` tries again then.
+     */
+    public static function noteIncomplete(string $namespace): void
+    {
+        self::$incomplete[Munge::canonicalNs($namespace)] = true;
+    }
+
+    public static function isIncomplete(string $namespace): bool
+    {
+        return isset(self::$incomplete[Munge::canonicalNs($namespace)]);
     }
 
     public static function isBuilt(string $namespace): bool

@@ -57,6 +57,9 @@ final class LoadedSources
     /** @var array<string, true> namespaces that hold definitions of more than one version */
     private array $mixed = [];
 
+    /** @var array<string, true> namespaces whose file has run to its end */
+    private array $complete = [];
+
     /**
      * @param string $compiler    the version of the compiler and of the format of its code
      * @param string $environment what else goes into the code, such as a declared environment variable
@@ -172,17 +175,9 @@ final class LoadedSources
 
     public function finish(LoadingFile $file): void
     {
-        $this->primaryKey($file->namespace);
-        $this->loading = array_values(array_filter($this->loading, static fn(LoadingFile $other): bool => $other !== $file));
-
-        $namespace = $this->namespaces[$file->namespace];
+        $this->close($file);
         if ($file->isPrimary) {
-            $namespace->isLoading = false;
-        }
-
-        $this->readerTags->attribute($file->namespace, fn(): ?string => $this->contentKey($file->namespace));
-        if ($this->isAtPrompt()) {
-            $namespace->definitions = $this->definitions($file->namespace);
+            $this->complete[$file->namespace] = true;
         }
     }
 
@@ -201,7 +196,11 @@ final class LoadedSources
             $this->setKey($this->namespaces[$file->namespace], $key === null ? null : $failed);
         }
 
-        $this->finish($file);
+        $this->close($file);
+        // A reload that failed leaves the definitions of the version before.
+        if ($file->isPrimary && $this->isAtPrompt() && !isset($this->complete[$file->namespace])) {
+            NamespaceFiles::noteIncomplete($file->namespace);
+        }
     }
 
     /**
@@ -218,6 +217,22 @@ final class LoadedSources
         $this->distrust($file);
 
         return false;
+    }
+
+    private function close(LoadingFile $file): void
+    {
+        $this->primaryKey($file->namespace);
+        $this->loading = array_values(array_filter($this->loading, static fn(LoadingFile $other): bool => $other !== $file));
+
+        $namespace = $this->namespaces[$file->namespace];
+        if ($file->isPrimary) {
+            $namespace->isLoading = false;
+        }
+
+        $this->readerTags->attribute($file->namespace, fn(): ?string => $this->contentKey($file->namespace));
+        if ($this->isAtPrompt()) {
+            $namespace->definitions = $this->definitions($file->namespace);
+        }
     }
 
     private function distrust(LoadingFile $file): void

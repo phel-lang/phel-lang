@@ -19,6 +19,7 @@ use Phel\Lang\TypeFactory;
 use Phel\Phel as InternalPhel;
 use Phel\Run\RunFacade;
 use Phel\Shared\Munge;
+use Phel\Shared\NamespaceFiles;
 
 /**
  * Public API for Phel.
@@ -111,7 +112,8 @@ final class Phel extends InternalPhel
     }
 
     /**
-     * Whether `$namespace` has already been evaluated into the registry.
+     * Whether `$namespace` has already been evaluated into the registry. One
+     * whose file stopped with an error at a prompt has not.
      *
      * `$namespace` is the canonical Phel form (`my-app.lib`, or the legacy
      * `my-app\lib`); registry keys are the munged form (`my_app.lib`), so
@@ -123,9 +125,8 @@ final class Phel extends InternalPhel
      */
     public static function isNamespaceLoaded(string $namespace): bool
     {
-        return Registry::getInstance()->hasNamespace(
-            new Munge()->encodeRegistryKey($namespace),
-        );
+        return Registry::getInstance()->hasNamespace(new Munge()->encodeRegistryKey($namespace))
+            && !NamespaceFiles::isIncomplete($namespace);
     }
 
     /**
