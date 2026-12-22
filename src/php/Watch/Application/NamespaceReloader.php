@@ -97,11 +97,14 @@ final class NamespaceReloader
         $this->pending += $changed;
 
         $reloaded = [];
+        // Both look through the files that are up to date, at any depth.
         $isComplete = [];
+        $isNew = [];
         foreach ($files as $namespace => $file) {
             $requires = array_map(Munge::canonicalNs(...), $file->getDependencies());
             $source = $this->sourceHash($file->getFile());
             $hasAllItRequires = array_all($requires, static fn(string $required): bool => $isComplete[$required] ?? true);
+            $requiresNew = array_any($requires, static fn(string $required): bool => $isNew[$required] ?? false);
 
             // Loaded again without need, a namespace would lose its state. One
             // that failed runs again when there is a reason to expect more.
@@ -109,7 +112,7 @@ final class NamespaceReloader
                 ($this->loaded[$namespace] ?? null) !== $source && (
                     isset($needed[$namespace])
                     || ($this->failed[$namespace] ?? null) !== $source
-                    || array_any($requires, static fn(string $required): bool => isset($reloaded[$required]))
+                    || $requiresNew
                 )
             );
 
@@ -118,6 +121,7 @@ final class NamespaceReloader
             }
 
             $isComplete[$namespace] = $hasAllItRequires && isset($this->loaded[$namespace]);
+            $isNew[$namespace] = $requiresNew || isset($reloaded[$namespace]);
         }
 
         return array_values($reloaded);

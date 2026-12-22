@@ -243,6 +243,16 @@ final class WatchRepeatEvaluationTest extends TestCase implements ReloadEventPub
         self::assertSame('2', $this->read('result'));
     }
 
+    public function test_a_file_that_failed_runs_again_when_one_behind_what_it_requires_was_fixed(): void
+    {
+        $this->save('dep', '(ns dep) (def value (fn [] (php/intdiv 1 0)))');
+        $this->save('mid', '(ns mid (:require dep)) (def value (fn [] (dep/value)))');
+        self::assertSame([], $this->save('watched', "(ns watched (:require mid)) {$this->write('result', '(mid/value)')}"));
+
+        self::assertSame(['dep', 'watched'], $this->save('dep', '(ns dep) (def value (fn [] 4))'));
+        self::assertSame('4', $this->read('result'));
+    }
+
     public function test_a_file_loads_with_the_last_good_version_of_what_it_requires(): void
     {
         $this->save('dep', '(ns dep) (def value 1)');

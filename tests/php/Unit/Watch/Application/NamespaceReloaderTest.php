@@ -18,7 +18,6 @@ use RuntimeException;
 use Throwable;
 
 use function array_all;
-use function array_any;
 use function array_diff;
 use function array_filter;
 use function array_intersect;
@@ -42,9 +41,9 @@ use function sys_get_temp_dir;
 
 /**
  * Random saves in a project of a few namespaces, compared after each one to
- * what the files on disk ask for. For a while some of them are broken, use a
- * name that only a later version of another one has, require each other in a
- * circle or require what does not exist.
+ * the rules, written in the plainest way in `expectedRuns()`. For a while some
+ * namespaces are broken, need a later version of another one, require each
+ * other in a circle or require what does not exist.
  *
  * @phpstan-type SourceFile array{version: int, broken: bool, uses: array<string, int>, requires: list<string>}
  */
@@ -65,6 +64,12 @@ final class NamespaceReloaderTest extends TestCase
 
     /** @var array<string, int> the version of each namespace in memory */
     private array $memory = [];
+
+    /** @var array<string, int> what should be in memory */
+    private array $expected = [];
+
+    /** @var array<string, int> the version of each namespace that should have run last */
+    private array $lastRun = [];
 
     /** @var list<string> */
     private array $ran = [];
@@ -97,7 +102,6 @@ final class NamespaceReloaderTest extends TestCase
         }
 
         $saved = [];
-        $lastRun = [];
         $story = sprintf("seed %d\n%s", $seed, json_encode($this->disk));
         foreach (range(1, self::SAVES) as $_) {
             $changed = $this->pick($random, $names, 3) ?: ['n0'];
@@ -107,34 +111,20 @@ final class NamespaceReloaderTest extends TestCase
             }
 
             $saved = [...$saved, ...$changed];
-            $before = $this->memory;
-            $expected = $this->expectedMemory($saved);
+            $expectedRuns = $this->expectedRuns($saved, $changed);
             $this->ran = [];
             $this->failures = [];
 
             $reloaded = $reloader->reload($changed, ['/src']);
 
             $story .= sprintf("\nsave %s: ran %s, loaded %s", implode(' ', $changed), implode(' ', $this->ran), implode(' ', $reloaded));
-            ksort($this->memory);
-            self::assertSame($expected, $this->memory, 'In memory, ' . $story);
             self::assertSame([], $this->ranTooEarly, 'Ran before something it requires, ' . $story);
-            self::assertSame(array_unique($this->ran), $this->ran, 'Ran twice, ' . $story);
             self::assertSame(array_values(array_filter($this->ran, $this->isLoaded(...))), $reloaded, 'The result, ' . $story);
-            self::assertSame($this->expectedFailures($changed), $this->failures, 'Reported, ' . $story);
-            foreach ($this->ran as $name) {
-                $version = $this->disk[$name]['version'];
-                self::assertTrue(
-                    in_array($name, $changed, true) || (
-                        ($before[$name] ?? null) !== $version && (
-                            in_array($name, $this->closureOf($changed), true)
-                            || ($lastRun[$name] ?? null) !== $version
-                            || array_intersect($this->disk[$name]['requires'], $reloaded) !== []
-                        )
-                    ),
-                    $name . ' had no reason to run, ' . $story,
-                );
-                $lastRun[$name] = $version;
-            }
+            self::assertSame($this->expectedFailures($changed), $this->sorted($this->failures), 'Reported, ' . $story);
+            self::assertSame($expectedRuns, $this->sorted($this->ran), 'Ran, ' . $story);
+            ksort($this->memory);
+            ksort($this->expected);
+            self::assertSame($this->expected, $this->memory, 'In memory, ' . $story);
         }
     }
 
@@ -146,25 +136,45 @@ final class NamespaceReloaderTest extends TestCase
     }
 
     /**
-     * Everything that was saved and all it requires, as far as it can load.
+     * Of everything that was saved, and all it requires:
+     *
+     * - A namespace runs only when all it requires, at any depth, is in memory.
+     * - It runs when it changed. When its version is not in memory, it also runs
+     *   when a changed one requires it, when that version never ran, and when
+     *   one it requires, at any depth, was just loaded.
      *
      * @param list<string> $saved
+     * @param list<string> $changed
      *
-     * @return array<string, int>
+     * @return list<string>
      */
-    private function expectedMemory(array $saved): array
+    private function expectedRuns(array $saved, array $changed): array
     {
-        $expected = $this->memory;
-        foreach ($this->closureOf($saved) as $name) {
+        $runs = [];
+        $loaded = [];
+        foreach ($this->closureOf([...$changed, ...$saved]) as $name) {
+            $version = $this->disk[$name]['version'];
             $requires = array_diff($this->closure($name), [$name]);
-            if (array_all($requires, static fn(string $required): bool => isset($expected[$required])) && $this->loads($name, $expected)) {
-                $expected[$name] = $this->disk[$name]['version'];
+            $hasReason = in_array($name, $changed, true) || (
+                ($this->expected[$name] ?? null) !== $version && (
+                    in_array($name, $this->closureOf($changed), true)
+                    || ($this->lastRun[$name] ?? null) !== $version
+                    || array_intersect($requires, $loaded) !== []
+                )
+            );
+            if (!$hasReason || array_diff($requires, array_keys($this->expected)) !== []) {
+                continue;
+            }
+
+            $runs[] = $name;
+            $this->lastRun[$name] = $version;
+            if ($this->loads($name, $this->expected)) {
+                $this->expected[$name] = $version;
+                $loaded[] = $name;
             }
         }
 
-        ksort($expected);
-
-        return $expected;
+        return $this->sorted($runs);
     }
 
     /**
@@ -186,11 +196,19 @@ final class NamespaceReloaderTest extends TestCase
             }
         }
 
-        $failures = array_values(array_unique($failures));
-        sort($failures);
-        sort($this->failures);
+        return $this->sorted(array_values(array_unique($failures)));
+    }
 
-        return $failures;
+    /**
+     * @param list<string> $list
+     *
+     * @return list<string>
+     */
+    private function sorted(array $list): array
+    {
+        sort($list);
+
+        return $list;
     }
 
     private function isLoaded(string $name): bool
@@ -203,8 +221,12 @@ final class NamespaceReloaderTest extends TestCase
      */
     private function loads(string $name, array $memory): bool
     {
-        return !$this->disk[$name]['broken']
-            && !array_any($this->disk[$name]['uses'], static fn(int $version, string $used): bool => $memory[$used] < $version);
+        $requires = $this->closure($name);
+
+        return !$this->disk[$name]['broken'] && array_all(
+            $this->disk[$name]['uses'],
+            static fn(int $version, string $used): bool => in_array($used, $requires, true) && $memory[$used] >= $version,
+        );
     }
 
     /**
@@ -226,8 +248,10 @@ final class NamespaceReloaderTest extends TestCase
         $earlier = array_values(array_filter($names, static fn(string $other): bool => $other < $name));
         $requires = $this->pick($random, $earlier, 2);
         $uses = [];
-        foreach ($this->pick($random, $requires, 5) as $used) {
-            $uses[$used] = $this->disk[$used]['version'] + 1;
+        if (isset($this->disk[$name])) {
+            foreach ($this->pick($random, array_values(array_diff($this->closureOf($requires), [$name])), 5) as $used) {
+                $uses[$used] = $this->disk[$used]['version'] + 1;
+            }
         }
 
         $this->disk[$name] = [
@@ -300,7 +324,7 @@ final class NamespaceReloaderTest extends TestCase
                 $this->ranTooEarly[] = $name;
             }
 
-            if (!$this->loads($name, $this->memory + [$name => 0])) {
+            if (!$this->loads($name, $this->memory)) {
                 throw new RuntimeException($name . ' is broken');
             }
 
