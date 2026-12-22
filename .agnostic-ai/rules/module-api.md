@@ -28,6 +28,8 @@ Every method except `createApiDaemon()` is on `Phel\Shared\Facade\ApiFacadeInter
 - `Shared\Api\Diagnostic::fromLocatedException()` builds every analyzer diagnostic (`errorCode`, `suggestions`, catalog `fix`), so `phel analyze` and `phel lint` agree. Columns are 1-based. `phel analyze` reports absolute paths and exits 1 on an error diagnostic, 2 on a missing or unreadable path.
 - Literal `load` paths resolve through `Shared\LoadedSourceLocator`, also used by the lint cache.
 - `ProjectIndexer` re-reads every file, but `SymbolExtractionCache` keeps each file's extraction by path and content hash for the process, and `retain()` forgets files an index pass no longer saw, so a long-lived caller (MCP, api-daemon, LSP) re-extracts only changed files.
+- `SymbolAtPoint` reads a word in a source as the compiler does: a local, a `:refer`red name, an alias, its own namespace, then `phel.core`. A `phel.*` function comes from `LibraryFunctionFinder` and is not in the project index, which rename and workspace symbols read.
+- A file that starts with `in-ns` belongs to that namespace in the index, and its names go through the requires of the file with the `ns` form.
 - `ProjectIndex::$namespaceRequires` (each namespace's `:as` aliases and `:refer` names) lets `SymbolResolver` resolve `repo/find-user`; it stays out of `toArray()`, so the api-daemon wire shape is unchanged.
 
 ## Docs and signatures

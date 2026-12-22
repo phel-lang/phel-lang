@@ -9,7 +9,6 @@ use Phel\Lsp\Application\Rpc\ParamsExtractor;
 use Phel\Lsp\Application\Session\Session;
 use Phel\Shared\Api\Definition;
 use Phel\Shared\Api\PhelFunction;
-use Phel\Shared\Api\ProjectIndex;
 use Phel\Shared\Facade\ApiFacadeInterface;
 
 use function implode;
@@ -55,7 +54,7 @@ final readonly class HoverHandler implements HandlerInterface
         // classes) resolve via reflection before the Phel symbol lookup.
         [$line, $col] = $context->document->oneBasedLineCol($context->position);
         $markdown = $this->apiFacade->phpInteropHoverAt($context->document->text, $line, $col)
-            ?? $this->markdownFor($context->word, $session->projectIndex());
+            ?? $this->markdownFor($context);
         if ($markdown === null) {
             return null;
         }
@@ -68,22 +67,20 @@ final readonly class HoverHandler implements HandlerInterface
         ];
     }
 
-    private function markdownFor(string $word, ?ProjectIndex $index): ?string
+    private function markdownFor(CursorContext $context): ?string
     {
-        if ($index instanceof ProjectIndex) {
-            $projectDefinition = $this->symbols->find($word, $index);
-            if ($projectDefinition instanceof Definition) {
-                return $this->renderDefinition($projectDefinition);
-            }
+        $symbol = $this->symbols->resolve($context);
+        if ($symbol['isLocal']) {
+            return null;
         }
 
-        foreach ($this->apiFacade->getPhelFunctions(['phel.core']) as $fn) {
-            if ($fn->name === $word || $fn->nameWithNamespace() === $word) {
-                return $this->renderPhelFunction($fn);
-            }
+        if ($symbol['function'] instanceof PhelFunction) {
+            return $this->renderPhelFunction($symbol['function']);
         }
 
-        return null;
+        $definition = $symbol['definition'] ?? $this->symbols->guess($context->word, $context->index);
+
+        return $definition instanceof Definition ? $this->renderDefinition($definition) : null;
     }
 
     private function renderDefinition(Definition $def): string

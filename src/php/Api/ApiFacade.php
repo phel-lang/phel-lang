@@ -165,6 +165,20 @@ final class ApiFacade extends AbstractFacade implements ApiFacadeInterface
             ->resolve($source, $uri, $line, $col, $word);
     }
 
+    public function symbolAt(string $source, string $uri, int $line, int $col, string $word, ProjectIndex $index): array
+    {
+        return $this->getFactory()
+            ->createSymbolAtPoint()
+            ->find($source, $uri, $line, $col, $word, $index);
+    }
+
+    public function libraryLocation(PhelFunction $function): ?Location
+    {
+        return $this->getFactory()
+            ->createLibraryFunctionFinder()
+            ->locationOf($function);
+    }
+
     public function createApiDaemon(): ApiDaemon
     {
         return $this->getFactory()->createApiDaemon($this);

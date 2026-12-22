@@ -44,8 +44,13 @@ final readonly class ReferencesHandler implements HandlerInterface
             return [];
         }
 
-        [$namespace, $name] = $this->symbols->split($context->word, $context->index);
-        $references = $this->apiFacade->findReferences($context->index, $namespace, $name);
+        $symbol = $this->symbols->resolve($context);
+        if ($symbol['isLocal']) {
+            // The index does not tell which binding a name belongs to.
+            return [];
+        }
+
+        $references = $this->apiFacade->findReferences($context->index, $symbol['namespace'], $symbol['name']);
 
         $result = [];
         foreach ($references as $location) {

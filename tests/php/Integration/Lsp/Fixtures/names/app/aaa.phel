@@ -1,0 +1,5 @@
+(ns app.aaa)
+
+;; It comes first in the index and must never be taken for another one.
+(defn helper "The wrong one" [z] z)
+(defn count "The wrong one" [z] z)

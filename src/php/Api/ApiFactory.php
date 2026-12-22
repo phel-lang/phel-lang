@@ -14,6 +14,7 @@ use Phel\Api\Application\CompletionDocResolver;
 use Phel\Api\Application\DaemonSourceAnalyzer;
 use Phel\Api\Application\DocViewFormatter;
 use Phel\Api\Application\FunctionDocSearch;
+use Phel\Api\Application\LibraryFunctionFinder;
 use Phel\Api\Application\LocalBindingResolver;
 use Phel\Api\Application\PhelFnGroupKeyGenerator;
 use Phel\Api\Application\PhelFnNormalizer;
@@ -25,6 +26,7 @@ use Phel\Api\Application\ProjectIndexer;
 use Phel\Api\Application\ReferenceFinder;
 use Phel\Api\Application\ReplCompleter;
 use Phel\Api\Application\SourceAnalyzer;
+use Phel\Api\Application\SymbolAtPoint;
 use Phel\Api\Application\SymbolExtractor;
 use Phel\Api\Application\SymbolMetadataFinder;
 use Phel\Api\Application\SymbolResolver;
@@ -45,6 +47,8 @@ use Phel\Api\Infrastructure\PhelFunctionRuntimeLoader;
 use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\Facade\RunFacadeInterface;
 use Phel\Shared\Munge;
+
+use function dirname;
 
 /**
  * @extends AbstractFactory<ApiConfig>
@@ -142,6 +146,27 @@ final class ApiFactory extends AbstractFactory
     {
         return new LocalBindingResolver(
             $this->getCompilerFacade(),
+        );
+    }
+
+    public function createSymbolAtPoint(): SymbolAtPoint
+    {
+        return new SymbolAtPoint(
+            $this->createSymbolExtractor(),
+            $this->createLocalBindingResolver(),
+            $this->createLibraryFunctionFinder(),
+        );
+    }
+
+    public function createLibraryFunctionFinder(): LibraryFunctionFinder
+    {
+        return $this->singleton(
+            LibraryFunctionFinder::class,
+            fn(): LibraryFunctionFinder => new LibraryFunctionFinder(
+                $this->createPhelFnNormalizer(),
+                $this->getConfig()->allNamespaces(),
+                dirname(__DIR__, 3),
+            ),
         );
     }
 

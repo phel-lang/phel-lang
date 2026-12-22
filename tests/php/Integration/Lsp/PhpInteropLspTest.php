@@ -454,7 +454,7 @@ final class PhpInteropLspTest extends TestCase
 
     private function hover(): HoverHandler
     {
-        return new HoverHandler($this->apiFacade(), new ParamsExtractor(), new SymbolResolver());
+        return new HoverHandler($this->apiFacade(), new ParamsExtractor(), new SymbolResolver($this->apiFacade()));
     }
 
     private function signatureHelp(): SignatureHelpHandler

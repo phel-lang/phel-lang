@@ -89,11 +89,12 @@ final class LocalDefinitionLspTest extends TestCase
         });
         $session->documents()->open(self::URI, 'phel', 1, $source);
 
+        $facade = new ApiFacade();
         $handler = new DefinitionHandler(
-            new ApiFacade(),
+            $facade,
             new LocationConverter(new PositionConverter(), new UriConverter()),
             new ParamsExtractor(),
-            new SymbolResolver(),
+            new SymbolResolver($facade),
         );
 
         return $handler->handle([

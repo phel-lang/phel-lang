@@ -5,62 +5,47 @@ declare(strict_types=1);
 namespace Phel\Lsp\Application\Handler;
 
 use Phel\Shared\Api\Definition;
+use Phel\Shared\Api\PhelFunction;
 use Phel\Shared\Api\ProjectIndex;
+use Phel\Shared\Facade\ApiFacadeInterface;
 
-use function explode;
-use function str_contains;
+use function array_find;
 
 /**
- * Shared lookup logic for resolving a word under the cursor against the
- * project index. A word can be either `ns/name` (fully qualified) or a bare
- * `name` — the resolver normalises both shapes.
- *
- * Extracted from the four language-feature handlers (`Definition`,
- * `References`, `Rename`, `Hover`) that used to re-implement this by hand.
+ * What the word under the cursor stands for. `Definition`, `Hover`, `References`
+ * and `Rename` ask here, so all of them mean the same thing.
  *
  * @internal
  */
-final class SymbolResolver
+final readonly class SymbolResolver
 {
+    public function __construct(
+        private ApiFacadeInterface $apiFacade,
+    ) {}
+
     /**
-     * Split a cursor word into `[namespace, name]`. For bare names we fall
-     * back to scanning the index so the caller can still issue a reference
-     * query against the right namespace.
-     *
-     * @return array{0: string, 1: string}
+     * @return array{namespace: string, name: string, isLocal: bool, definition: ?Definition, function: ?PhelFunction}
      */
-    public function split(string $word, ProjectIndex $index): array
+    public function resolve(CursorContext $context): array
     {
-        if (str_contains($word, '/')) {
-            $parts = array_pad(explode('/', $word, 2), 2, '');
-            return [$parts[0], $parts[1]];
-        }
+        [$line, $col] = $context->document->oneBasedLineCol($context->position);
 
-        foreach ($index->definitions as $def) {
-            if ($def->name === $word) {
-                return [$def->namespace, $def->name];
-            }
-        }
-
-        return ['', $word];
+        return $this->apiFacade->symbolAt(
+            $context->document->text,
+            $context->document->uri,
+            $line,
+            $col,
+            $context->word,
+            $context->index,
+        );
     }
 
     /**
-     * Resolve a word to a definition, preferring fully qualified
-     * `ns/name` lookup but falling through to bare-name scans.
+     * Any definition with that name, for one that the file cannot use yet: its
+     * namespace is not required. Only to look at, since it can be the wrong one.
      */
-    public function find(string $word, ProjectIndex $index): ?Definition
+    public function guess(string $name, ProjectIndex $index): ?Definition
     {
-        if (str_contains($word, '/')) {
-            return $index->definitions[$word] ?? null;
-        }
-
-        foreach ($index->definitions as $def) {
-            if ($def->name === $word) {
-                return $def;
-            }
-        }
-
-        return null;
+        return array_find($index->definitions, static fn(Definition $definition): bool => $definition->name === $name);
     }
 }
