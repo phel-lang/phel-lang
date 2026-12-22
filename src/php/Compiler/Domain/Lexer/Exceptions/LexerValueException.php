@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Domain\Lexer\Exceptions;
 
+use Gacela\Framework\Attribute\PublicApi;
 use Phel\Lang\SourceLocation;
 use Phel\Shared\Exceptions\AbstractLocatedException;
 use Phel\Shared\Exceptions\ErrorCode;
@@ -21,6 +22,7 @@ use function sprintf;
  *
  * @internal
  */
+#[PublicApi]
 final class LexerValueException extends AbstractLocatedException
 {
     private function __construct(

@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Domain\Analyzer\Ast;
 
+use Gacela\Framework\Attribute\PublicApi;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Lang\SourceLocation;
 
 /**
  * @internal
  */
+#[PublicApi]
 abstract class AbstractNode
 {
     public function __construct(

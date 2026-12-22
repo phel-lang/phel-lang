@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Domain\Analyzer\Exceptions;
 
+use Gacela\Framework\Attribute\PublicApi;
 use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
@@ -34,6 +35,7 @@ use function sprintf;
  *
  * @internal
  */
+#[PublicApi]
 final class AnalyzerException extends AbstractLocatedException
 {
     private bool $unresolvedSymbol = false;

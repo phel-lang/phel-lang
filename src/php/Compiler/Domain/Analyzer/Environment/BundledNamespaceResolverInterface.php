@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Domain\Analyzer\Environment;
 
+use Gacela\Framework\Attribute\PublicApi;
+
 /**
  * On-demand loader for bundled `phel.*` namespaces that the REPL does not seed
  * eagerly. When the analyzer meets a fully qualified reference to a bundled
@@ -13,6 +15,7 @@ namespace Phel\Compiler\Domain\Analyzer\Environment;
  *
  * @internal
  */
+#[PublicApi]
 interface BundledNamespaceResolverInterface
 {
     /**

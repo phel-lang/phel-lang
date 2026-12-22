@@ -61,14 +61,11 @@ services:
         class: Gacela\PHPStan\Rules\ServiceMapMissingRule
         tags: [phpstan.rules.rule]
 
-    # The other half of the check above (gacela 2.4): a boundary crossed
-    # through a *typed receiver* rather than a name written at the call site,
-    # which is how it happens once dependencies arrive through Providers. The
-    # five receivers below are what `CompilerFacadeInterface` itself hands
-    # back (`getGlobalEnvironment()`, `emptyNodeEnvironment()`, `read()`,
-    # `compile*()`, `analyze()`), so calling a method on them is using the
-    # facade's answer, not reaching past the facade. Anything else from another
-    # module's `Domain`/`Application` is reported.
+    # The other half of the check above: a boundary crossed through a *typed
+    # receiver* rather than a name written at the call site, which is how it
+    # happens once dependencies arrive through Providers. What a module hands out
+    # beside its facade, such as the exceptions it throws, has `#[PublicApi]`.
+    # Anything else from another module's `Domain`/`Application` is reported.
     -
         class: Gacela\PHPStan\Rules\CrossModuleMethodCallRule
         tags: [phpstan.rules.rule]
@@ -79,10 +76,6 @@ services:
                 - Phel\Shared
                 - Phel\Lang
                 - Phel\Config
-            ignoreReceivers:
-                - Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentInterface
-                - Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface
-                - Phel\Compiler\Domain\Analyzer\Ast\AbstractNode
 
 parameters:
     level: 9

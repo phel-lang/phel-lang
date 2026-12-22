@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Domain\Parser\Exceptions;
 
+use Gacela\Framework\Attribute\PublicApi;
 use Phel\Lang\SourceLocation;
 use Phel\Shared\Exceptions\AbstractLocatedException;
 use Phel\Shared\Exceptions\ErrorCode;
@@ -16,6 +17,7 @@ use Throwable;
  *
  * @internal
  */
+#[PublicApi]
 abstract class AbstractParserException extends AbstractLocatedException
 {
     public function __construct(

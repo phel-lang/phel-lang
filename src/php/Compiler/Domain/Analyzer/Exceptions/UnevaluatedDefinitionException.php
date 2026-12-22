@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Domain\Analyzer\Exceptions;
 
+use Gacela\Framework\Attribute\PublicApi;
 use RuntimeException;
 use Throwable;
 
@@ -17,6 +18,7 @@ use function sprintf;
  *
  * @internal
  */
+#[PublicApi]
 final class UnevaluatedDefinitionException extends RuntimeException
 {
     public static function macroNotCallable(string $namespace, string $name): self

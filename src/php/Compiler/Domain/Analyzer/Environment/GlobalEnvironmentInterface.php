@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Domain\Analyzer\Environment;
 
+use Gacela\Framework\Attribute\PublicApi;
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\FnNodeInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
@@ -23,6 +24,7 @@ use Phel\Lang\Symbol;
  *
  * @internal
  */
+#[PublicApi]
 interface GlobalEnvironmentInterface
 {
     public function forgetNamespace(string $namespace): void;

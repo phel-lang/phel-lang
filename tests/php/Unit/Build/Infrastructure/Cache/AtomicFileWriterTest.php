@@ -10,11 +10,15 @@ use PHPUnit\Framework\TestCase;
 use function bin2hex;
 use function chmod;
 use function file_get_contents;
+use function fileperms;
 use function mkdir;
 use function random_bytes;
 use function rmdir;
 use function sys_get_temp_dir;
+use function umask;
 use function unlink;
+
+use const DIRECTORY_SEPARATOR;
 
 final class AtomicFileWriterTest extends TestCase
 {
@@ -41,6 +45,25 @@ final class AtomicFileWriterTest extends TestCase
 
         self::assertTrue(new AtomicFileWriter()->write($path, '<?php return 1;'));
         self::assertSame('<?php return 1;', file_get_contents($path));
+    }
+
+    /**
+     * An image fills the cache as root, and the program runs as another user.
+     */
+    public function test_the_file_has_the_permissions_of_any_new_file(): void
+    {
+        if (DIRECTORY_SEPARATOR !== '/') {
+            self::markTestSkipped('Windows has no such permissions.');
+        }
+
+        $previous = umask(0o022);
+        try {
+            new AtomicFileWriter()->write($this->baseDir . '/out.php', '<?php return 1;');
+        } finally {
+            umask($previous);
+        }
+
+        self::assertSame(0o644, (int) fileperms($this->baseDir . '/out.php') & 0o777);
     }
 
     public function test_returns_false_without_warning_when_dir_is_read_only(): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Domain\Reader\Exceptions;
 
+use Gacela\Framework\Attribute\PublicApi;
 use Phel\Lang\SourceLocation;
 use Phel\Shared\Exceptions\AbstractLocatedException;
 use Phel\Shared\Exceptions\ErrorCode;
@@ -17,6 +18,7 @@ use Throwable;
  *
  * @internal
  */
+#[PublicApi]
 final class ReaderException extends AbstractLocatedException
 {
     private function __construct(

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Domain\Analyzer\Ast;
 
+use Gacela\Framework\Attribute\PublicApi;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Lang\SourceLocation;
 use Phel\Lang\Symbol;
@@ -12,6 +13,7 @@ use Phel\Shared\CompilerConstants;
 /**
  * @internal
  */
+#[PublicApi]
 final class NsNode extends AbstractNode
 {
     /**
