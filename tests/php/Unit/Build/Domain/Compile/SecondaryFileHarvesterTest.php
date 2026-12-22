@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Build\Domain\Compile;
 
+use Phel\Build\Domain\Compile\ArtifactWriter;
 use Phel\Build\Domain\Compile\CompiledSecondaryStore;
 use Phel\Build\Domain\Compile\CompiledTargetPathResolver;
 use Phel\Build\Domain\Compile\SecondaryFileHarvester;
@@ -73,6 +74,7 @@ final class SecondaryFileHarvesterTest extends TestCase
             new CompiledTargetPathResolver($this->createStub(CompilerFacadeInterface::class)),
             new SystemFileIo(),
             $store,
+            new ArtifactWriter(new SystemFileIo()),
         );
         $harvester->harvest(
             new NamespaceInformation($this->sourceFile, 'phel\\core\\meta', [], isPrimaryDefinition: false),

@@ -107,7 +107,9 @@ final class LoadedSources
 
     /**
      * The key for the code of the file, or null when it must not be cached: it
-     * uses something that has no source, such as a macro typed at the prompt.
+     * uses something that has no source, such as a macro typed at the prompt, or
+     * a namespace that it requires is not loaded. Code from the cache does not
+     * load that, but the `ns` form of a fresh compile does, or reports it.
      */
     public function key(LoadingFile $file): ?string
     {
@@ -192,17 +194,30 @@ final class LoadedSources
         if (!$file->isPrimary) {
             $this->namespaces[$file->namespace]->parts[$file->path] = $failed;
             $this->noteLoad($file->namespace, $file->path, $failed);
-        } elseif ($key !== null) {
-            $this->namespaces[$file->namespace]->key = $failed;
+        } else {
+            $this->setKey($this->namespaces[$file->namespace], $key === null ? null : $failed);
         }
 
         $this->finish($file);
     }
 
     /**
-     * The code that runs is not what the sources compile to.
+     * Call it when code from the cache has run. It is false when a `load` that
+     * depends on the moment took another file than when the code was compiled,
+     * so that the code does not go with it.
      */
-    public function distrust(LoadingFile $file): void
+    public function confirm(LoadingFile $file, CompiledEntry $entry): bool
+    {
+        if ($file->loads === $entry->loads) {
+            return true;
+        }
+
+        $this->distrust($file);
+
+        return false;
+    }
+
+    private function distrust(LoadingFile $file): void
     {
         $this->setKey($this->namespaces[$file->namespace], null);
     }
@@ -243,6 +258,10 @@ final class LoadedSources
 
         $namespace = $this->namespaces[$name];
         if (!$namespace->hasKey) {
+            if (!array_all($namespace->requires, $this->isLoaded(...))) {
+                return null;
+            }
+
             $keys = [];
             foreach ($namespace->requires as $required) {
                 $keys[$required] = $this->namespaceKey($required);
@@ -255,11 +274,31 @@ final class LoadedSources
         return $namespace->key;
     }
 
+    private function isLoaded(string $name): bool
+    {
+        return isset($this->namespaces[$name])
+            // It is there before any other file runs.
+            || $name === CompilerConstants::PHEL_CORE_NAMESPACE
+            || Phel::isNamespaceLoaded($name)
+            || $this->isLoadedAsPhel($name);
+    }
+
+    private function isLoadedAsPhel(string $name): bool
+    {
+        $target = FrameworkNamespaces::clojureTarget($name);
+
+        return $target !== null && (isset($this->namespaces[$target]) || Phel::isNamespaceLoaded($target));
+    }
+
     /**
      * Stands for all that a file can take from a namespace that is loaded.
      */
     private function namespaceKey(string $name): ?string
     {
+        if (!$this->isLoaded($name)) {
+            return null;
+        }
+
         $name = isset($this->namespaces[$name]) ? $name : (FrameworkNamespaces::clojureTarget($name) ?? $name);
         $namespace = $this->namespaces[$name] ??= $this->withoutSource($name);
         $this->distrustWhatWasTyped($name, $namespace);

@@ -30,8 +30,8 @@ use function trim;
 /**
  * End-to-end guarantees for the `strip-symbol-meta` build option: compiled
  * output (primary AND `(in-ns ...)` secondary) carries no `locationMeta`,
- * the stripped artifact still runs standalone, and flipping the flag
- * invalidates the mtime-based incremental cache via the on-disk marker.
+ * the stripped artifact still runs standalone, and flipping the flag counts
+ * for code that comes from the cache.
  */
 final class BuildCommandStripSymbolMetaTest extends TestCase
 {
@@ -73,8 +73,6 @@ final class BuildCommandStripSymbolMetaTest extends TestCase
                 sprintf('Compiled artifact %s still carries symbol meta.', $file),
             );
         }
-
-        self::assertFileExists($this->destDir() . '/.phel-strip-symbol-meta');
     }
 
     #[PreserveGlobalState(false)]
@@ -90,7 +88,7 @@ final class BuildCommandStripSymbolMetaTest extends TestCase
 
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
-    public function test_flag_flip_invalidates_incremental_cache(): void
+    public function test_flag_flip_counts_for_code_from_the_cache(): void
     {
         // Subprocess builds: the flag comes from phel-config.php, and Gacela
         // config does not reliably re-bootstrap inside one process. Each
@@ -101,16 +99,12 @@ final class BuildCommandStripSymbolMetaTest extends TestCase
         $this->shellBuild('phel-config-strip-off.php');
         self::assertStringContainsString('locationMeta', (string) file_get_contents($primary));
 
-        // Same sources, cache still enabled: only the flag changed. The
-        // mtime-based cache alone would reuse the meta-carrying output; the
-        // marker must force a recompile.
+        // Same sources, cache still enabled: only the flag changed.
         $this->shellBuild('phel-config-strip.php');
         self::assertStringNotContainsString('locationMeta', (string) file_get_contents($primary));
 
-        // And back: a non-strip build must not reuse stripped files as cache.
         $this->shellBuild('phel-config-strip-off.php');
         self::assertStringContainsString('locationMeta', (string) file_get_contents($primary));
-        self::assertFileDoesNotExist($this->destDir() . '/.phel-strip-symbol-meta');
     }
 
     #[PreserveGlobalState(false)]
@@ -118,7 +112,6 @@ final class BuildCommandStripSymbolMetaTest extends TestCase
     public function test_incremental_build_honors_source_map_changes(): void
     {
         $map = $this->destDir() . '/stripns/core.php.map';
-        touch($this->workspace->path('src-strip/stripns/core.phel'), time() - 10);
         $config = 'phel-config-strip-off.php';
 
         $this->shellBuild($config);

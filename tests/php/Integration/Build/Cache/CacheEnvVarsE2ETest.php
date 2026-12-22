@@ -92,8 +92,6 @@ final class CacheEnvVarsE2ETest extends TestCase
         self::assertSame(0, $exitCode, $first);
         self::assertStringContainsString('mode=alpha', $this->builtOutput());
 
-        // `phel build` reuses an output file by mtime alone, so the flip has to
-        // be recorded next to the artifact or the build ships the old expansion.
         [$exitCode, $second] = $this->runBuild('MY_MODE=beta');
         self::assertSame(0, $exitCode, $second);
         self::assertStringContainsString('mode=beta', $this->builtOutput());

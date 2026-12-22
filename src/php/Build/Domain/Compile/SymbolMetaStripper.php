@@ -24,9 +24,8 @@ use function is_array;
  *
  * Trade-offs of a stripped artifact (opt-in, see `strip-symbol-meta`):
  * runtime doc/meta introspection (`phel doc`, `(meta ...)`) over its defs
- * returns nil, and it must not be reused as a compile cache — the build
- * pipeline forces a full recompile when the flag flips (see
- * `ProjectCompiler`).
+ * returns nil, and it does not tell what is a macro, so a build runs the whole
+ * code (see {@see ArtifactWriter::writeAndLoad()}).
  *
  * @internal
  */

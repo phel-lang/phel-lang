@@ -22,6 +22,7 @@ use Phel\Build\Application\ProjectCompiler;
 use Phel\Build\Application\UnresolvedRequireError;
 use Phel\Build\Domain\Cache\NamespaceCacheInterface;
 use Phel\Build\Domain\Cache\ScanIndexCacheInterface;
+use Phel\Build\Domain\Compile\ArtifactWriter;
 use Phel\Build\Domain\Compile\CompiledSecondaryStore;
 use Phel\Build\Domain\Compile\CompiledTargetPathResolver;
 use Phel\Build\Domain\Compile\FileCompilerInterface;
@@ -64,9 +65,7 @@ final class BuildFactory extends AbstractFactory
             $this->createMainPhpEntryPointFile(),
             $this->getConfig(),
             $this->createSecondaryFileHarvester(),
-            $this->createFileIo(),
-            $this->createLoadedSources(),
-            $this->cacheEnvFingerprint(),
+            $this->createArtifactWriter(),
         );
     }
 
@@ -109,8 +108,9 @@ final class BuildFactory extends AbstractFactory
             $this->createNamespaceExtractor(),
             $this->createFileIo(),
             $this->createLoadedSources(),
+            $this->createArtifactWriter(),
+            $this->createCompiledCodeCache(...),
             $this->getConfig()->getOptimizationLevel(),
-            $this->getConfig()->shouldStripSymbolMeta(),
         );
     }
 
@@ -203,7 +203,18 @@ final class BuildFactory extends AbstractFactory
             new CompiledTargetPathResolver($this->getCompilerFacade()),
             $this->createFileIo(),
             $this->createCompiledSecondaryStore(),
-            $this->getConfig()->shouldStripSymbolMeta(),
+            $this->createArtifactWriter(),
+        );
+    }
+
+    /**
+     * Shared: it knows all files that a build has written.
+     */
+    private function createArtifactWriter(): ArtifactWriter
+    {
+        return $this->singleton(
+            ArtifactWriter::class,
+            fn(): ArtifactWriter => new ArtifactWriter($this->createFileIo(), $this->getConfig()->shouldStripSymbolMeta()),
         );
     }
 

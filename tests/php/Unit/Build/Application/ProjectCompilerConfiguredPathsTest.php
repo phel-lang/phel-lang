@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Build\Application;
 
 use Override;
-use Phel\Build\Application\LoadedSources;
 use Phel\Build\Application\ProjectCompiler;
 use Phel\Build\BuildConfigInterface;
+use Phel\Build\Domain\Compile\ArtifactWriter;
 use Phel\Build\Domain\Compile\CompiledSecondaryStore;
 use Phel\Build\Domain\Compile\CompiledTargetPathResolver;
 use Phel\Build\Domain\Compile\FileCompilerInterface;
@@ -21,7 +21,6 @@ use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\NamespaceInformation;
 use Phel\Shared\PathContainment;
-use Phel\Shared\SourceMap\BuiltFilePreamble;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -31,8 +30,6 @@ use function basename;
 use function file_put_contents;
 use function mkdir;
 use function sys_get_temp_dir;
-use function time;
-use function touch;
 use function uniqid;
 
 /**
@@ -53,10 +50,7 @@ final class ProjectCompilerConfiguredPathsTest extends TestCase
         $this->dir = sys_get_temp_dir() . '/phel-configured-' . uniqid();
         mkdir($this->dir . '/src', 0o755, true);
         foreach (['main', 'scratch'] as $name) {
-            $file = $this->dir . '/src/' . $name . '.phel';
-            file_put_contents($file, '(ns ' . $name . ')');
-            // A source as young as its compile is never taken from the cache.
-            touch($file, time() - 60);
+            file_put_contents($this->dir . '/src/' . $name . '.phel', '(ns ' . $name . ')');
         }
     }
 
@@ -82,13 +76,12 @@ final class ProjectCompilerConfiguredPathsTest extends TestCase
     }
 
     #[DataProvider('uncachedPaths')]
-    public function test_a_file_without_cache_is_built_again(bool $windows, string $entry, bool $isCached): void
+    public function test_a_file_without_cache_is_compiled_each_time(bool $windows, string $entry, bool $isFromCache): void
     {
         $compiler = $this->compiler($windows, ignore: ['src/scratch.phel'], uncached: [$entry]);
         $options = new BuildOptions(enableCache: true, enableSourceMap: false);
-        $compiler->compileProject($options);
 
-        self::assertSame($isCached, $compiler->compileProject($options)[0]->isCached());
+        self::assertSame($isFromCache, $compiler->compileProject($options)[0]->isCached());
     }
 
     public static function uncachedPaths(): iterable
@@ -124,13 +117,12 @@ final class ProjectCompilerConfiguredPathsTest extends TestCase
         $config->method('getPathsToAvoidCache')->willReturn($uncached);
 
         $fileCompiler = $this->createStub(FileCompilerInterface::class);
-        $fileCompiler->method('compileFile')->willReturnCallback(static function (string $source, string $target): CompiledFile {
-            file_put_contents($target, BuiltFilePreamble::prepend(''));
-
-            return new CompiledFile($source, $target, 'main');
-        });
+        $fileCompiler->method('compileFile')->willReturnCallback(
+            static fn(string $source, string $target, bool $maps, ?int $level, bool $enableCache): CompiledFile => new CompiledFile($source, $target, 'main', $enableCache),
+        );
 
         $fileIo = new SystemFileIo();
+        $writer = new ArtifactWriter($fileIo);
 
         return new ProjectCompiler(
             $namespaceExtractor,
@@ -139,10 +131,9 @@ final class ProjectCompilerConfiguredPathsTest extends TestCase
             $commandFacade,
             $this->createStub(EntryPointPhpFileInterface::class),
             $config,
-            new SecondaryFileHarvester(new CompiledTargetPathResolver($compilerFacade), $fileIo, new CompiledSecondaryStore()),
-            $fileIo,
-            new LoadedSources('test'),
-            paths: new PathContainment($windows),
+            new SecondaryFileHarvester(new CompiledTargetPathResolver($compilerFacade), $fileIo, new CompiledSecondaryStore(), $writer),
+            $writer,
+            new PathContainment($windows),
         );
     }
 }

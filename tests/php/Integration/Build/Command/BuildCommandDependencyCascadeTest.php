@@ -42,9 +42,8 @@ final class BuildCommandDependencyCascadeTest extends TestCase
 
     /**
      * A dependent namespace whose own source is unchanged must still be
-     * recompiled when a namespace it requires changed — otherwise it keeps a
-     * stale macro expansion baked in by the previous build. The incremental
-     * cache is mtime-only, so the dependency cascade is what forces this.
+     * recompiled when a namespace it requires changed. Otherwise it keeps a
+     * stale macro expansion baked in by the previous build.
      */
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
@@ -63,9 +62,7 @@ final class BuildCommandDependencyCascadeTest extends TestCase
 
         $dependentMtime = filemtime($dependentSource);
 
-        // Change ONLY the base macro and bump its mtime so its own cache entry
-        // invalidates. The dependent source stays byte-identical and we restore
-        // its mtime, so a mtime-only cache would wrongly reuse the stale output.
+        // Change ONLY the base macro. The dependent keeps its source and time.
         file_put_contents(
             $baseSource,
             "(ns cascade.base)\n\n(defmacro greeting [] \"VERSION_TWO\")\n",
@@ -127,7 +124,7 @@ final class BuildCommandDependencyCascadeTest extends TestCase
 
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
-    public function test_source_older_than_its_build_is_reused_without_recompiling(): void
+    public function test_a_changed_source_counts_whatever_its_time_says(): void
     {
         $baseSource = $this->workspace->path('src-cascade/cascade/base.phel');
         $dependentSource = $this->workspace->path('src-cascade/cascade/dependent.phel');
@@ -143,7 +140,7 @@ final class BuildCommandDependencyCascadeTest extends TestCase
 
         $this->runBuild(['--no-source-map' => true]);
 
-        self::assertStringContainsString('VERSION_ONE', $this->dependentOutput());
+        self::assertStringContainsString('VERSION_TWO', $this->dependentOutput());
     }
 
     /**

@@ -4,51 +4,77 @@ declare(strict_types=1);
 
 namespace Phel\Build\Application;
 
+use Closure;
+use ParseError;
 use Phel\Build\BuildFacade;
+use Phel\Build\Domain\Cache\CompiledCodeCacheInterface;
+use Phel\Build\Domain\Cache\CompiledEntry;
 use Phel\Build\Domain\Cache\SourceFilePath;
+use Phel\Build\Domain\Compile\Artifact;
+use Phel\Build\Domain\Compile\ArtifactWriter;
+use Phel\Build\Domain\Compile\CompiledCode;
 use Phel\Build\Domain\Compile\FileCompilerInterface;
-use Phel\Build\Domain\Compile\SymbolMetaStripper;
 use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
 use Phel\Build\Domain\IO\FileContentsIoInterface;
 use Phel\Shared\CompiledFile;
 use Phel\Shared\CompileOptions;
 use Phel\Shared\Facade\CompilerFacadeInterface;
-use Phel\Shared\SourceMap\BuiltFilePreamble;
-use Phel\Shared\SourceMap\SourceMapSiblings;
 use Throwable;
 
-use function function_exists;
+use function array_keys;
+use function realpath;
 
 /**
+ * Compiles the primary file of a namespace for an artifact, and runs it, since
+ * the files after it need its definitions.
+ *
  * @internal
  */
 final readonly class FileCompiler implements FileCompilerInterface
 {
+    /**
+     * The compile cache has code of another kind for the same file, which a
+     * program runs.
+     */
+    private const string KIND = 'artifact-';
+
+    /**
+     * @param Closure(): ?CompiledCodeCacheInterface $cache asked for while a file is compiled: a build has its own, and one for each level
+     */
     public function __construct(
         private CompilerFacadeInterface $compilerFacade,
         private NamespaceExtractorInterface $namespaceExtractor,
         private FileContentsIoInterface $fileIo,
         private LoadedSources $loadedSources,
+        private ArtifactWriter $artifactWriter,
+        private Closure $cache,
         private int $defaultOptimizationLevel = CompileOptions::DEFAULT_OPTIMIZATION_LEVEL,
-        private bool $stripSymbolMeta = false,
     ) {}
 
-    public function compileFile(string $src, string $dest, bool $enableSourceMaps, ?int $optimizationLevel = null): CompiledFile
-    {
-        $phelCode = $this->fileIo->getContents($src);
-        $optimizationLevel ??= $this->defaultOptimizationLevel;
+    public function compileFile(
+        string $src,
+        string $dest,
+        bool $enableSourceMaps,
+        ?int $optimizationLevel = null,
+        bool $enableCache = false,
+    ): CompiledFile {
+        $artifact = new Artifact($dest, $this->fileIo->getContents($src), $enableSourceMaps);
         $namespaceInfo = $this->namespaceExtractor->getNamespaceFromFile($src);
+        $namespace = $namespaceInfo->getNamespace();
+        $file = $this->loadedSources->start(
+            $namespaceInfo,
+            SourceFilePath::normalize($src),
+            $artifact->phelCode,
+            $optimizationLevel ?? $this->defaultOptimizationLevel,
+        );
 
-        $options = new CompileOptions()
-            ->setSource($src)
-            ->setIsEnabledSourceMaps($enableSourceMaps)
-            ->setOptimizationLevel($optimizationLevel);
-
-        $file = $this->loadedSources->start($namespaceInfo, SourceFilePath::normalize($src), $phelCode, $optimizationLevel);
         BuildFacade::enableBuildMode();
         ob_start();
         try {
-            $result = $this->compilerFacade->compile($phelCode, $options);
+            $isCached = $enableCache && $this->loadFromCache($src, $namespace, $file, $artifact);
+            if (!$isCached) {
+                $this->compile($src, $namespace, $file, $artifact);
+            }
         } catch (Throwable $throwable) {
             $this->loadedSources->fail($file);
 
@@ -58,54 +84,69 @@ final readonly class FileCompiler implements FileCompilerInterface
             BuildFacade::disableBuildMode();
         }
 
-        $this->loadedSources->noteUses($file, $result->getUsedNamespaces());
         $this->loadedSources->finish($file);
 
-        $phpCode = $result->getPhpCode();
-        if ($this->stripSymbolMeta) {
-            // Strip only what gets written: the definitions were already
-            // evaluated (with full meta) into the registry during compile,
-            // so downstream namespaces in this build still see the meta.
-            $phpCode = SymbolMetaStripper::strip($phpCode);
-        }
-
-        $phpCode = BuiltFilePreamble::prepend($phpCode);
-
-        $this->fileIo->putContents($dest, $phpCode);
-        $this->writeSourceReference($dest, $phelCode);
-        // Stripping shifts line numbers, so a source map computed from the
-        // unstripped emission would mislead; drop it alongside the meta.
-        $this->writeSourceMap($dest, $result->getSourceMap(), $enableSourceMaps && !$this->stripSymbolMeta);
-        $this->compileWithOpcache($dest);
-
-        return new CompiledFile(
-            $src,
-            $dest,
-            $namespaceInfo->getNamespace(),
-        );
+        return new CompiledFile($src, $dest, $namespace, $isCached);
     }
 
-    private function writeSourceReference(string $dest, string $phelCode): void
+    private function loadFromCache(string $src, string $namespace, LoadingFile $file, Artifact $artifact): bool
     {
-        $sourceFile = SourceMapSiblings::sourceFile($dest);
-        $this->fileIo->putContents($sourceFile, $phelCode);
+        $cache = ($this->cache)();
+        $key = $this->loadedSources->key($file);
+        if (!$cache instanceof CompiledCodeCacheInterface || $key === null) {
+            return false;
+        }
+
+        $entry = $cache->find($src, $namespace, self::KIND . $key);
+        if (!$entry instanceof CompiledEntry || !$this->loadedSources->isCurrent($file, $entry)) {
+            return false;
+        }
+
+        $this->loadedSources->noteUses($file, array_keys($entry->uses));
+        $this->compilerFacade->restoreNamespaceEnvironmentData($namespace, $entry->environment);
+        $code = CompiledCode::fromCacheFile($this->fileIo->getContents($cache->getCompiledPath($src, $namespace)));
+        try {
+            $this->artifactWriter->writeAndLoad($artifact, $code, isLoaded: false);
+        } catch (ParseError $parseError) {
+            // A damaged file did not start to run.
+            if (realpath($parseError->getFile()) === realpath($artifact->target)) {
+                return false;
+            }
+
+            throw $parseError;
+        }
+
+        if (!$this->loadedSources->confirm($file, $entry)) {
+            $cache->remove($src, $namespace);
+
+            return false;
+        }
+
+        $this->compilerFacade->replayDeprecations($entry->deprecations);
+
+        return true;
     }
 
-    private function writeSourceMap(string $dest, string $sourceMap, bool $enableSourceMaps): void
+    private function compile(string $src, string $namespace, LoadingFile $file, Artifact $artifact): void
     {
-        $mapFile = SourceMapSiblings::mapFile($dest);
+        $result = $this->compilerFacade->compile($artifact->phelCode, new CompileOptions()
+            ->setSource($src)
+            ->setIsEnabledSourceMaps(true)
+            ->setOptimizationLevel($file->optimizationLevel));
 
-        if ($enableSourceMaps) {
-            $this->fileIo->putContents($mapFile, $sourceMap);
-        } else {
-            $this->fileIo->removeFile($mapFile);
+        $uses = $this->loadedSources->noteUses($file, $result->getUsedNamespaces());
+        $key = $this->loadedSources->key($file);
+        if ($key !== null) {
+            ($this->cache)()?->put($src, $namespace, new CompiledEntry(
+                self::KIND . $key,
+                $file->loadedBefore,
+                $file->loads,
+                $uses,
+                $this->compilerFacade->getNamespaceEnvironmentData($namespace),
+                $result->getDeprecations(),
+            ), $result->getCodeWithSourceMap());
         }
-    }
 
-    private function compileWithOpcache(string $filename): void
-    {
-        if (function_exists('opcache_compile_file')) {
-            @opcache_compile_file($filename);
-        }
+        $this->artifactWriter->writeAndLoad($artifact, new CompiledCode($result->getPhpCode(), $result->getSourceMap()), isLoaded: true);
     }
 }
