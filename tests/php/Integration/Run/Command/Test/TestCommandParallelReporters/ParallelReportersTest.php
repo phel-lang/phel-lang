@@ -124,6 +124,17 @@ final class ParallelReportersTest extends TestCase
         self::assertSame($expected, $this->slowestList($parallel->stdout), $parallel->stderr);
     }
 
+    /**
+     * A run keeps 1000 test times unless told otherwise, and a worker gets
+     * its limit apart from the option that prints the list.
+     */
+    public function test_a_worker_keeps_as_many_tests_as_slowest_asks_for(): void
+    {
+        $parallel = $this->phel(['test', '--slowest=1200', '--repeat=2500', '--filter=a-passes', '--parallel=2', ...self::TEST_FILES]);
+
+        self::assertStringContainsString("Slowest 1200 test(s):\n", $parallel->stdout, $parallel->stderr);
+    }
+
     public function test_slowest_stays_out_of_machine_output(): void
     {
         $parallel = $this->phel(['test', '--slowest=1', '--parallel=2', '--reporter=junit-xml', ...self::TEST_FILES]);

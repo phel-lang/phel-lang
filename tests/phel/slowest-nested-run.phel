@@ -45,18 +45,17 @@
 ;; `:repeat` runs any number of tests. Keeping every time took 320 MB for
 ;; 400,000 of them.
 (deftest test-a-long-run-keeps-the-slowest-tests-only
-  (let [durations (atom [])
-        seen      (atom nil)
-        reporter  (fn [event]
-                    (case (:type event)
-                      :end-test (swap! durations conj (:duration-ms event))
-                      :summary  (reset! seen (t/get-slowest-tests 5000))
-                      nil))]
-    (t/with-isolated-reporters []
-      (t/with-isolated-stats
-        (t/run-tests {:reporters [reporter] :repeat 700} 'phel-test.fixtures.tagged-tests)))
-    (let [kept (map :duration-ms (deref seen))]
-      (is (= 2100 (count (deref durations))))
-      (is (<= 1000 (count kept) 1100) "2000 times are cut to 1000, and up to 100 follow")
-      (is (= (take 1000 (reverse (sort (deref durations)))) (take 1000 kept))
-          "none of the 1000 slowest is lost"))))
+  (dofor [[limit options] :in [[1000 {}] [1000 {:keep-slowest 5}] [1050 {:keep-slowest 1050}]]]
+    (let [durations (atom [])
+          seen      (atom nil)
+          reporter  (fn [event]
+                      (case (:type event)
+                        :end-test (swap! durations conj (:duration-ms event))
+                        :summary  (reset! seen (t/get-slowest-tests 5000))
+                        nil))]
+      (t/with-isolated-reporters []
+        (t/with-isolated-stats
+          (t/run-tests (merge {:reporters [reporter] :repeat 710} options) 'phel-test.fixtures.tagged-tests)))
+      (is (= 2130 (count (deref durations))))
+      (is (= (take limit (reverse (sort (deref durations)))) (map :duration-ms (deref seen)))
+          (str "exactly the " limit " slowest, longest first")))))

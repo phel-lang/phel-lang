@@ -259,7 +259,10 @@ final class TestWorkerCommand extends Command
      */
     private function runTestsForm(WorkRequest $request): string
     {
-        $runTests = sprintf("(phel.test/run-tests (phel.core/dissoc options :slowest) '%s)", $request->ns);
+        $runTests = sprintf(
+            "(phel.test/run-tests (phel.core/assoc (phel.core/dissoc options :slowest) :keep-slowest (:slowest options)) '%s)",
+            $request->ns,
+        );
         if ($request->progressFile === '') {
             return $runTests;
         }
