@@ -118,12 +118,12 @@ final class BuildFactory extends AbstractFactory
         $optimizationLevel = $this->getConfig()->getOptimizationLevel();
 
         // `singleton()` so repeated `(load ...)` calls reuse one
-        // evaluator — otherwise each fresh `new BuildFacade()` would
+        // evaluator, otherwise each fresh `new BuildFacade()` would
         // rebuild its dependency tree and the on-disk compiled-code
-        // index would be re-included per load. One for each level, since
-        // a build can pin another one.
+        // index would be re-included per load. One for each directory of
+        // compiled code: the level and a build can change within a process.
         return $this->singleton(
-            FileEvaluator::class . '@' . $optimizationLevel,
+            FileEvaluator::class . '@' . $this->compiledCodeDirectory(),
             fn(): FileEvaluator => new FileEvaluator(
                 $this->getCompilerFacade(),
                 $this->createNamespaceExtractor(),
@@ -257,12 +257,16 @@ final class BuildFactory extends AbstractFactory
      * code at each. With one for all, `phel watch` and `phel mutate`, which run
      * at level 0, and `phel run` at level 2 would overwrite each other's files
      * and compile the whole project again at every switch.
+     *
+     * And one for builds. In a file that goes into an artifact a call keeps the
+     * function it found first, so in a program it would miss a redefinition.
      */
     private function compiledCodeDirectory(): string
     {
+        $isForArtifact = BuildFacade::isBuildMode() && !BuildFacade::isLoadingDependencies();
         $level = $this->getConfig()->getOptimizationLevel();
 
-        return $this->getConfig()->getCacheDir() . ($level > 0 ? '/O' . $level : '');
+        return $this->getConfig()->getCacheDir() . ($isForArtifact ? '/build' : '') . ($level > 0 ? '/O' . $level : '');
     }
 
     private function buildCompiledCodeCache(string $directory): ?CompiledCodeCache

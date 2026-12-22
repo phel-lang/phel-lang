@@ -39,6 +39,7 @@ Compiler:
 - `defonce` works at the REPL, in `phel eval` and as the last form of a function. (#4242)
 - `phel build -O2` compiles a file that `load` pulls in at that level, too, as `withOptimizationLevel(2)` does. (#4236)
 - `phel build` ships every part of a namespace that is split with `load`, also when only one of them changed. (#4252)
+- `with-redefs` reaches the calls in a file that `load` pulls in, also after a `phel build`. (#4279)
 - PHP calls convert types in a built app as in `phel run`: `(php/str_repeat 5 3)` is `"555"`. The library in `phel.phar` does the same. The first build after an upgrade writes every file again. (#4260)
 - After a program was stopped with Ctrl+C or a signal, and after a file threw while it was loaded, the next run uses what the source says. A server that is always stopped by a signal starts from the cache: in 0.3 s instead of 2 s with a Composer install. (#4248)
 
