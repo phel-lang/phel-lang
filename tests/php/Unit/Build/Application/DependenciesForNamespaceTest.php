@@ -84,6 +84,55 @@ final class DependenciesForNamespaceTest extends TestCase
         self::assertSame('app\\main', $result[1]->getNamespace());
     }
 
+    /**
+     * Not in the order of the scan, which is up to the file system.
+     */
+    public function test_siblings_come_in_the_order_in_which_they_are_required(): void
+    {
+        $extractor = $this->createStub(NamespaceExtractorInterface::class);
+        $extractor->method('getNamespacesFromDirectories')->willReturn([
+            new NamespaceInformation('/core.phel', 'phel.core', []),
+            new NamespaceInformation('/c.phel', 'app.c', ['phel.core']),
+            new NamespaceInformation('/b.phel', 'app.b', ['app.c', 'phel.core']),
+            new NamespaceInformation('/a.phel', 'app.a', ['phel.core']),
+            new NamespaceInformation('/main.phel', 'app.main', ['app.a', 'app.b', 'app.c', 'phel.core']),
+        ]);
+
+        self::assertSame(
+            ['phel.core', 'app.a', 'app.c', 'app.b', 'app.main'],
+            $this->namesOf($this->deps($extractor)->getDependenciesForNamespace(['/'], ['app.main', 'phel.core'])),
+        );
+    }
+
+    /**
+     * `phel test` asks for the modules that a file names without a require.
+     */
+    public function test_wanted_modules_of_the_library_come_before_the_project(): void
+    {
+        $extractor = $this->createStub(NamespaceExtractorInterface::class);
+        $extractor->method('getNamespacesFromDirectories')->willReturn([
+            new NamespaceInformation('/core.phel', 'phel.core', []),
+            new NamespaceInformation('/main.phel', 'app.main', ['phel.core']),
+            new NamespaceInformation('/async.phel', 'phel.async', ['phel.core']),
+        ]);
+
+        self::assertSame(
+            ['phel.core', 'phel.async', 'app.main'],
+            $this->namesOf($this->deps($extractor)->getDependenciesForNamespace(['/'], ['app.main', 'phel.async'])),
+        );
+    }
+
+    public function test_a_cycle_that_the_scan_let_through_ends(): void
+    {
+        $extractor = $this->createStub(NamespaceExtractorInterface::class);
+        $extractor->method('getNamespacesFromDirectories')->willReturn([
+            new NamespaceInformation('/a.phel', 'app.a', ['app.b']),
+            new NamespaceInformation('/b.phel', 'app.b', ['app.a']),
+        ]);
+
+        self::assertSame(['app.b', 'app.a'], $this->namesOf($this->deps($extractor)->getDependenciesForNamespace(['/'], ['app.a'])));
+    }
+
     public function test_throws_when_resolved_namespace_requires_a_missing_namespace(): void
     {
         $extractor = $this->createStub(NamespaceExtractorInterface::class);

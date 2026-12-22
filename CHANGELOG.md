@@ -49,6 +49,7 @@ Runtime:
 
 - A protocol can be implemented in any namespace, by alias, by referred name or by full name: `(extend-type :string shapes/Shape ...)`. The same goes for `extend-protocol`, `defrecord`, `deftype` and `reify`. (#4276)
 - `extend-protocol` accepts `nil` as a type, at any place. (#4277)
+- The namespaces that a file requires are loaded in the order they are listed. It was the order of the files in the directory, which depends on the file system. (#4283)
 
 Tooling:
 
