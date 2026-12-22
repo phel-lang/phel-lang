@@ -55,13 +55,15 @@ final class ModuleReferences
     /**
      * Whether the source compiles code that nobody can read before the run, so
      * the modules it names stay unknown: a string, a form or a file that only
-     * exists at run time, through Phel or through a method such as `.eval` of
-     * the PHP API. Outside the scanned directories that includes the parts a
-     * file pulls in with `load`.
+     * exists at run time, through Phel or through a facade of the PHP API.
+     * Outside the scanned directories that includes the parts a file pulls in
+     * with `load`.
      */
     public static function loadsUnseenCode(string $source, bool $isScanned): bool
     {
-        $names = 'eval(?:-[\w-]+|File)?|compile|load-file|load-string|Phel(?:/|::)run' . ($isScanned ? '' : '|load');
+        $names = 'eval(?:-[\w-]+|File)?|compile|load-file|load-string|Phel(?:/|::)run'
+            . '|(?:Compiler|Build|Run)Facade(?:Interface)?'
+            . ($isScanned ? '' : '|load');
 
         return preg_match('#(?<!' . self::SYMBOL_CHARACTER . ')(?:' . $names . ')(?!' . self::SYMBOL_CHARACTER . ')#', $source) === 1;
     }

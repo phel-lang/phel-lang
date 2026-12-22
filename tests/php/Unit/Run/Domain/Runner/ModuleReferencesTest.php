@@ -50,11 +50,13 @@ final class ModuleReferencesTest extends TestCase
         yield 'compile' => ['(compile form)', true, true];
         yield 'a method of the PHP API' => ['(.eval facade code)', true, true];
         yield 'a file through the PHP API' => ['(.evalFile facade file)', true, true];
+        yield 'a facade of the PHP API' => ['(.compileForm (new Phel.Compiler.CompilerFacade) form)', true, true];
+        yield 'an import of one' => ['(:use Phel\Shared\Facade\RunFacadeInterface)', true, true];
         yield 'a program' => ['(Phel/run dir "app.main")', true, true];
         yield 'a file' => ['(load-file "fixtures/a.phel")', true, true];
         yield 'a string' => ['(load-string source)', true, true];
         yield 'a part of the namespace' => ['(load "core/numbers")', false, true];
-        yield 'longer names' => ['(evaluate x) (my-eval x) (eval? x) (load-files x) (reload x) (load-config x) (compile-time x) (.evaluate x)', false, false];
+        yield 'longer names' => ['(evaluate x) (my-eval x) (eval? x) (load-files x) (reload x) (load-config x) (compile-time x) (.evaluate x) (new App.MyRunFacade)', false, false];
     }
 
     #[DataProvider('loaders')]
