@@ -133,6 +133,7 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
             try {
                 $node = $this->compilerFacade->analyze($ast, $this->compilerFacade->emptyNodeEnvironment());
             } catch (AnalyzerException $analyzerException) {
+                $globalEnvironment->restore($snapshot);
                 if (!$this->isNsForm($ast)) {
                     if ($analyzerException->isUnresolvedSymbol()) {
                         throw MissingNsFormException::inFile($path, $analyzerException);
@@ -144,11 +145,13 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
                 // With its snippet, so it prints with the file and line of the
                 // `ns` form wherever it surfaces, and a scan can tell it apart.
                 throw new CompilerException($analyzerException, $readerResult->getCodeSnippet());
-            } finally {
-                // Reading which namespace a file has does not enter it. A REPL
-                // started in the last file that changed, without its helpers.
-                $globalEnvironment->restore($snapshot);
             }
+
+            // Reading which namespace a file has does not enter it. A REPL
+            // started in the last file that changed, without its helpers. The
+            // aliases stay: when a build keeps the compiled file of a namespace,
+            // it compiles a changed part of it with them.
+            $globalEnvironment->setNs($snapshot['ns']);
 
             if ($node instanceof NsNode) {
                 $realFile = realpath($path);

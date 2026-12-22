@@ -1,0 +1,13 @@
+(ns phel-test.watch
+  (:require phel.test :refer [deftest is])
+  (:require phel.watch :as w))
+
+(deftest test-a-reload-hook-that-fails-is-named-and-the-others-run
+  (w/register-on-reload "phel-test.hooks" :first (fn [] (throw (new \Exception "it broke"))))
+  (w/register-on-reload "phel-test.hooks" :second (fn [] (println "second ran")))
+  (let [fired  (atom nil)
+        output (with-out-str (reset! fired (w/run-on-reload-hooks "phel-test.hooks")))]
+    (is (= 2 @fired))
+    (is (= "The reload hook :first of phel-test.hooks failed: it broke\nsecond ran\n" output)))
+  (w/clear-on-reload "phel-test.hooks")
+  (is (= 0 (w/run-on-reload-hooks "phel-test.hooks"))))
