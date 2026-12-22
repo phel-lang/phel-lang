@@ -1,0 +1,13 @@
+--PHEL--
+(fn [] (defonce counter 0))
+--PHP--
+(function() {
+  static $__phel_const_0;
+  return \Phel::isDefined("user", "counter") ? null : \Phel::addDefinition(
+    "user",
+    "counter",
+    0,
+    static fn() => ($__phel_const_0 ??= \Phel::locationMeta(\Phel::location("Def/defonce-in-fn.test", 1, 7), \Phel::location("Def/defonce-in-fn.test", 1, 26)))
+  );
+
+});

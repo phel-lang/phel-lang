@@ -40,15 +40,10 @@ final class DefEmitter implements NodeEmitterInterface
         $name = PhpStringEscape::doubleQuoted($node->getName()->getName());
 
         if ($node->isDefonce()) {
-            // `defonce` keeps the existing binding intact across re-eval
-            // — useful for REPL workflows where re-loading a file would
-            // otherwise reset stateful atoms / connections / caches.
-            // `isDefined` (not `hasDefinition`) is the correct guard: it
-            // routes to `Registry::isDefined`, which uses `array_key_exists`
-            // and so distinguishes a stored `null` from a missing entry.
-            // `hasDefinition` would overwrite `(defonce x nil)` on reload.
-            $this->outputEmitter->emitLine('if (!\\Phel::isDefined("' . $ns . '", "' . $name . '")) {');
-            $this->outputEmitter->increaseIndentLevel();
+            // One expression, because at a prompt it stands after `return`.
+            // `isDefined`, unlike `hasDefinition`, tells a stored `null` from
+            // a missing entry, so `(defonce x nil)` keeps its value, too.
+            $this->outputEmitter->emitStr('\\Phel::isDefined("' . $ns . '", "' . $name . '") ? null : ');
         }
 
         $this->outputEmitter->emitLine('\\Phel::addDefinition(');
@@ -75,11 +70,6 @@ final class DefEmitter implements NodeEmitterInterface
         $this->outputEmitter->emitLine();
         $this->outputEmitter->decreaseIndentLevel();
         $this->outputEmitter->emitLine(');');
-
-        if ($node->isDefonce()) {
-            $this->outputEmitter->decreaseIndentLevel();
-            $this->outputEmitter->emitLine('}');
-        }
     }
 
     private function emitInlineRegistration(DefNode $node, string $registryKey): void
