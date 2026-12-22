@@ -262,9 +262,19 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
         $this->definitionRegistry->enterCompileUnit();
     }
 
-    public function leaveCompileUnit(): void
+    public function leaveCompileUnit(): array
     {
-        $this->definitionRegistry->leaveCompileUnit();
+        return $this->definitionRegistry->leaveCompileUnit();
+    }
+
+    /**
+     * For a definition or interface that the source names. It can be one of a
+     * namespace that the source does not require: a loaded one is found by its
+     * full name, too.
+     */
+    public function noteUse(string $namespace): void
+    {
+        $this->definitionRegistry->noteUse($namespace);
     }
 
     public function enterAnalysisMode(): void

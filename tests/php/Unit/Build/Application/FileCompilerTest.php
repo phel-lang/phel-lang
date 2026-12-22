@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Build\Application;
 
 use Phel\Build\Application\FileCompiler;
+use Phel\Build\Application\LoadedSources;
 use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
 use Phel\Build\Domain\IO\FileContentsIoInterface;
 use Phel\Shared\CompileOptions;
@@ -23,6 +24,7 @@ final class FileCompilerTest extends TestCase
             $this->createCapturingCompilerFacade(),
             $this->createNamespaceExtractor(),
             $this->createStub(FileContentsIoInterface::class),
+            new LoadedSources('test'),
         );
 
         $compiler->compileFile('/src/test.phel', '/out/test.php', false);
@@ -37,6 +39,7 @@ final class FileCompilerTest extends TestCase
             $this->createCapturingCompilerFacade(),
             $this->createNamespaceExtractor(),
             $this->createStub(FileContentsIoInterface::class),
+            new LoadedSources('test'),
             defaultOptimizationLevel: 2,
         );
 
@@ -52,6 +55,7 @@ final class FileCompilerTest extends TestCase
             $this->createCapturingCompilerFacade(),
             $this->createNamespaceExtractor(),
             $this->createStub(FileContentsIoInterface::class),
+            new LoadedSources('test'),
             defaultOptimizationLevel: 2,
         );
 

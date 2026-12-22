@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Build\Application;
 
 use Phel\Build\BuildFacade;
+use Phel\Build\Domain\Cache\SourceFilePath;
 use Phel\Build\Domain\Compile\FileCompilerInterface;
 use Phel\Build\Domain\Compile\SymbolMetaStripper;
 use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
@@ -14,6 +15,7 @@ use Phel\Shared\CompileOptions;
 use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\SourceMap\BuiltFilePreamble;
 use Phel\Shared\SourceMap\SourceMapSiblings;
+use Throwable;
 
 use function function_exists;
 
@@ -26,6 +28,7 @@ final readonly class FileCompiler implements FileCompilerInterface
         private CompilerFacadeInterface $compilerFacade,
         private NamespaceExtractorInterface $namespaceExtractor,
         private FileContentsIoInterface $fileIo,
+        private LoadedSources $loadedSources,
         private int $defaultOptimizationLevel = CompileOptions::DEFAULT_OPTIMIZATION_LEVEL,
         private bool $stripSymbolMeta = false,
     ) {}
@@ -33,20 +36,30 @@ final readonly class FileCompiler implements FileCompilerInterface
     public function compileFile(string $src, string $dest, bool $enableSourceMaps, ?int $optimizationLevel = null): CompiledFile
     {
         $phelCode = $this->fileIo->getContents($src);
+        $optimizationLevel ??= $this->defaultOptimizationLevel;
+        $namespaceInfo = $this->namespaceExtractor->getNamespaceFromFile($src);
 
         $options = new CompileOptions()
             ->setSource($src)
             ->setIsEnabledSourceMaps($enableSourceMaps)
-            ->setOptimizationLevel($optimizationLevel ?? $this->defaultOptimizationLevel);
+            ->setOptimizationLevel($optimizationLevel);
 
+        $file = $this->loadedSources->start($namespaceInfo, SourceFilePath::normalize($src), $phelCode, $optimizationLevel);
         BuildFacade::enableBuildMode();
         ob_start();
         try {
             $result = $this->compilerFacade->compile($phelCode, $options);
+        } catch (Throwable $throwable) {
+            $this->loadedSources->fail($file);
+
+            throw $throwable;
         } finally {
             ob_end_clean();
             BuildFacade::disableBuildMode();
         }
+
+        $this->loadedSources->noteUses($file, $result->getUsedNamespaces());
+        $this->loadedSources->finish($file);
 
         $phpCode = $result->getPhpCode();
         if ($this->stripSymbolMeta) {
@@ -64,8 +77,6 @@ final readonly class FileCompiler implements FileCompilerInterface
         // unstripped emission would mislead; drop it alongside the meta.
         $this->writeSourceMap($dest, $result->getSourceMap(), $enableSourceMaps && !$this->stripSymbolMeta);
         $this->compileWithOpcache($dest);
-
-        $namespaceInfo = $this->namespaceExtractor->getNamespaceFromFile($src);
 
         return new CompiledFile(
             $src,

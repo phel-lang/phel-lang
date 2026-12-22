@@ -46,6 +46,8 @@ final readonly class NamespaceRunner implements NamespaceRunnerInterface
             [$namespace, 'phel.core'],
         );
 
-        new ProgramEvaluator($this->buildFacade)->evaluate($namespaceInformation, $namespace);
+        foreach ($namespaceInformation as $info) {
+            $this->buildFacade->evalFile($info->getFile());
+        }
     }
 }

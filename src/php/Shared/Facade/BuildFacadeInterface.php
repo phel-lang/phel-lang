@@ -61,9 +61,8 @@ interface BuildFacadeInterface
     public function evalFile(string $src): CompiledFile;
 
     /**
-     * Writes the compiled-code cache index to disk now instead of at process
-     * shutdown, so a subprocess spawned afterwards finds what this process
-     * has compiled so far. No-op when nothing is pending or the cache is off.
+     * Does nothing. A subprocess finds what this process has compiled without
+     * it, since each compiled file is on disk at once.
      */
     public function flushCompiledCodeCache(): void;
 

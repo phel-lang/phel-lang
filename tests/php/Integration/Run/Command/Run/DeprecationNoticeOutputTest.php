@@ -9,17 +9,22 @@ use PhelTest\Support\RemoveDirTrait;
 use PhelTest\Support\Subprocess;
 use PHPUnit\Framework\TestCase;
 
+use function basename;
 use function bin2hex;
 use function dirname;
 use function escapeshellarg;
 use function explode;
+use function file;
 use function file_put_contents;
+use function glob;
+use function json_decode;
 use function mkdir;
 use function random_bytes;
-use function realpath;
 use function sprintf;
 use function sys_get_temp_dir;
 use function trim;
+
+use const JSON_THROW_ON_ERROR;
 
 /**
  * Drives the real `bin/phel` as a subprocess and pins what a user sees on
@@ -171,13 +176,11 @@ final class DeprecationNoticeOutputTest extends TestCase
      */
     private function cachedDeprecationsOf(string $name): array
     {
-        /** @var array{entries: array<string, array{deprecations?: list<array{message: string, announced: bool}>}>} $index */
-        $index = require $this->projectDir . '/.phel/cache/compiled-index.php';
-        $source = (string) realpath($this->projectDir . '/src/' . $name);
+        $files = (array) glob($this->projectDir . '/.phel/cache/compiled/dep.' . basename($name, '.phel') . '__*.php');
+        self::assertCount(1, $files);
+        [, , , $entry] = explode(' ', (string) file((string) $files[0])[0], 4);
 
-        self::assertArrayHasKey($source, $index['entries']);
-
-        return $index['entries'][$source]['deprecations'] ?? [];
+        return json_decode($entry, true, flags: JSON_THROW_ON_ERROR)['deprecations'];
     }
 
     /**

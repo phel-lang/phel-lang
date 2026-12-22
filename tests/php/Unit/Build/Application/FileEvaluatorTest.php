@@ -7,9 +7,9 @@ namespace PhelTest\Unit\Build\Application;
 use Iterator;
 use Phel;
 use Phel\Build\Application\FileEvaluator;
+use Phel\Build\Application\LoadedSources;
 use Phel\Build\BuildFacade;
-use Phel\Build\Domain\Cache\DependencyTrackerInterface;
-use Phel\Build\Domain\Extractor\FirstFormExtractor;
+use Phel\Build\Domain\Cache\CompiledEntry;
 use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
 use Phel\Build\Infrastructure\Cache\CompiledCodeCache;
 use Phel\Lang\Registry;
@@ -23,8 +23,12 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
+use function file_get_contents;
+use function file_put_contents;
 use function sprintf;
 use function strlen;
+
+use const FILE_APPEND;
 
 final class FileEvaluatorTest extends TestCase
 {
@@ -32,17 +36,23 @@ final class FileEvaluatorTest extends TestCase
 
     private string $tempDir;
 
+    /** @var array<string, mixed> */
+    private array $definitionsOfOtherTests = [];
+
     protected function setUp(): void
     {
         $this->tempDir = sys_get_temp_dir() . '/phel-test-' . uniqid();
         mkdir($this->tempDir, 0755, true);
         FileEvaluator::resetState();
+        $this->definitionsOfOtherTests = Registry::getInstance()->snapshot();
+        Phel::clear();
     }
 
     protected function tearDown(): void
     {
         $this->removeDirNowAndAtShutdown($this->tempDir);
         FileEvaluator::resetState();
+        Registry::getInstance()->restore($this->definitionsOfOtherTests);
     }
 
     public function test_eval_file_uses_cache_on_hit(): void
@@ -51,10 +61,9 @@ final class FileEvaluatorTest extends TestCase
         file_put_contents($sourceFile, '(ns test\\namespace)');
         $cacheDir = $this->tempDir . '/cache';
         $namespace = 'test\\namespace';
-        $sourceHash = hash('xxh128', '(ns test\\namespace)');
 
         $cache = new CompiledCodeCache($cacheDir);
-        $cache->put($sourceFile, $namespace, $sourceHash, '$result = 42;');
+        $this->storeCompiled($cache, $sourceFile, $namespace, '$result = 42;');
 
         // Compiler should NOT be called when cache hits
         $compilerFacade = $this->createMock(CompilerFacadeInterface::class);
@@ -66,7 +75,7 @@ final class FileEvaluatorTest extends TestCase
             new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
         );
 
-        $evaluator = new FileEvaluator($compilerFacade, $namespaceExtractor, $cache);
+        $evaluator = $this->evaluator($compilerFacade, $namespaceExtractor, $cache);
         $result = $evaluator->evalFile($sourceFile);
 
         self::assertSame($sourceFile, $result->getSourceFile());
@@ -99,7 +108,7 @@ final class FileEvaluatorTest extends TestCase
             new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
         );
 
-        $evaluator = new FileEvaluator($compilerFacade, $namespaceExtractor);
+        $evaluator = $this->evaluator($compilerFacade, $namespaceExtractor);
         $result = $evaluator->evalFile($sourceFile);
 
         self::assertSame($sourceFile, $result->getSourceFile());
@@ -145,7 +154,7 @@ final class FileEvaluatorTest extends TestCase
             new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
         );
 
-        $evaluator = new FileEvaluator($compilerFacade, $namespaceExtractor);
+        $evaluator = $this->evaluator($compilerFacade, $namespaceExtractor);
         $evaluator->evalFile($sourceFile);
         $evaluator->evalFile($sourceFile);
 
@@ -181,7 +190,7 @@ final class FileEvaluatorTest extends TestCase
         );
 
         $cache = new CompiledCodeCache($this->tempDir . '/cache');
-        $evaluator = new FileEvaluator($compilerFacade, $namespaceExtractor, $cache);
+        $evaluator = $this->evaluator($compilerFacade, $namespaceExtractor, $cache);
 
         BuildFacade::enableBuildMode();
         try {
@@ -212,7 +221,7 @@ final class FileEvaluatorTest extends TestCase
             new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
         );
 
-        $evaluator = new FileEvaluator($compilerFacade, $namespaceExtractor);
+        $evaluator = $this->evaluator($compilerFacade, $namespaceExtractor);
         $result = $evaluator->evalFile($sourceFile);
 
         self::assertSame($namespace, $result->getNamespace());
@@ -235,7 +244,7 @@ final class FileEvaluatorTest extends TestCase
             new NamespaceInformation($sourceFile, 'test\\namespace', ['phel.core']),
         );
 
-        $evaluator = new FileEvaluator($compilerFacade, $namespaceExtractor, new CompiledCodeCache($this->tempDir . '/cache'));
+        $evaluator = $this->evaluator($compilerFacade, $namespaceExtractor, new CompiledCodeCache($this->tempDir . '/cache'));
         $result = $evaluator->evalFile($sourceFile);
 
         self::assertNotSame($this->tempDir . '/test.php', $result->getTargetFile());
@@ -268,7 +277,7 @@ final class FileEvaluatorTest extends TestCase
             new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
         );
 
-        $evaluator = new FileEvaluator($compilerFacade, $namespaceExtractor, $cache);
+        $evaluator = $this->evaluator($compilerFacade, $namespaceExtractor, $cache);
         $result = $evaluator->evalFile($sourceFile);
 
         self::assertSame($sourceFile, $result->getSourceFile());
@@ -282,7 +291,6 @@ final class FileEvaluatorTest extends TestCase
         file_put_contents($sourceFile, $sourceCode);
         $cacheDir = $this->tempDir . '/cache';
         $namespace = 'test\\namespace';
-        $sourceHash = hash('xxh128', $sourceCode);
         $compiledCode = '$result = 123;';
 
         $cache = new CompiledCodeCache($cacheDir);
@@ -296,11 +304,10 @@ final class FileEvaluatorTest extends TestCase
             new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
         );
 
-        $evaluator = new FileEvaluator($compilerFacade, $namespaceExtractor, $cache);
+        $evaluator = $this->evaluator($compilerFacade, $namespaceExtractor, $cache);
         $evaluator->evalFile($sourceFile);
 
-        $cachedPath = $cache->get($sourceFile, $sourceHash);
-        self::assertNotNull($cachedPath);
+        $cachedPath = $cache->getCompiledPath($sourceFile, $namespace);
         self::assertFileExists($cachedPath);
         self::assertStringContainsString($compiledCode, (string) file_get_contents($cachedPath));
     }
@@ -329,9 +336,9 @@ final class FileEvaluatorTest extends TestCase
             new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
         );
 
-        new FileEvaluator($compilerFacade, $namespaceExtractor, $cache)->evalFile($sourceFile);
+        $this->evaluator($compilerFacade, $namespaceExtractor, $cache)->evalFile($sourceFile);
 
-        self::assertSame($records, $cache->getDeprecations($sourceFile));
+        self::assertSame($records, $this->storedEntry($cache, $sourceFile, $namespace)?->deprecations);
     }
 
     public function test_eval_file_replays_the_deprecations_stored_with_a_cache_hit(): void
@@ -343,7 +350,7 @@ final class FileEvaluatorTest extends TestCase
         $records = [['message' => 'php/new is deprecated', 'announced' => false]];
 
         $cache = new CompiledCodeCache($this->tempDir . '/cache');
-        $cache->put($sourceFile, $namespace, hash('xxh128', $sourceCode), '$result = 42;', $records);
+        $this->storeCompiled($cache, $sourceFile, $namespace, '$result = 42;', deprecations: $records);
 
         $compilerFacade = $this->createMock(CompilerFacadeInterface::class);
         $compilerFacade->expects($this->never())->method('compileForCache');
@@ -354,7 +361,7 @@ final class FileEvaluatorTest extends TestCase
             new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
         );
 
-        new FileEvaluator($compilerFacade, $namespaceExtractor, $cache)->evalFile($sourceFile);
+        $this->evaluator($compilerFacade, $namespaceExtractor, $cache)->evalFile($sourceFile);
     }
 
     public function test_eval_file_caches_code_with_inline_source_map(): void
@@ -380,11 +387,10 @@ final class FileEvaluatorTest extends TestCase
             new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
         );
 
-        $evaluator = new FileEvaluator($compilerFacade, $namespaceExtractor, $cache);
+        $evaluator = $this->evaluator($compilerFacade, $namespaceExtractor, $cache);
         $evaluator->evalFile($sourceFile);
 
-        $cachedPath = $cache->get($sourceFile, hash('xxh128', $sourceCode));
-        self::assertNotNull($cachedPath);
+        $cachedPath = $cache->getCompiledPath($sourceFile, $namespace);
         $cachedCode = (string) file_get_contents($cachedPath);
         self::assertStringContainsString('// ' . $sourceFile, $cachedCode);
         self::assertStringContainsString('// ;;AAAA', $cachedCode);
@@ -406,7 +412,7 @@ final class FileEvaluatorTest extends TestCase
             new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
         );
 
-        $evaluator = new FileEvaluator($compilerFacade, $namespaceExtractor);
+        $evaluator = $this->evaluator($compilerFacade, $namespaceExtractor);
         $result = $evaluator->evalFile($sourceFile);
 
         self::assertSame($sourceFile, $result->getSourceFile());
@@ -421,11 +427,10 @@ final class FileEvaluatorTest extends TestCase
         $namespace = 'test\\namespace';
         $oldCode = '(ns test\\namespace)';
         $newCode = '(ns test\\namespace) (def x 1)';
-        $oldHash = hash('xxh128', $oldCode);
 
         file_put_contents($sourceFile, $oldCode);
         $cache = new CompiledCodeCache($cacheDir);
-        $cache->put($sourceFile, $namespace, $oldHash, '$old = true;');
+        $this->storeCompiled($cache, $sourceFile, $namespace, '$old = true;');
 
         file_put_contents($sourceFile, $newCode);
 
@@ -440,7 +445,7 @@ final class FileEvaluatorTest extends TestCase
             new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
         );
 
-        $evaluator = new FileEvaluator($compilerFacade, $namespaceExtractor, $cache);
+        $evaluator = $this->evaluator($compilerFacade, $namespaceExtractor, $cache);
         $result = $evaluator->evalFile($sourceFile);
 
         self::assertSame($sourceFile, $result->getSourceFile());
@@ -456,7 +461,7 @@ final class FileEvaluatorTest extends TestCase
         file_put_contents($sourceFile, $oldCode);
         touch($sourceFile, $mtime);
         $cache = new CompiledCodeCache($this->tempDir . '/cache');
-        $cache->put($sourceFile, $namespace, hash('xxh128', $oldCode), '$old = true;');
+        $this->storeCompiled($cache, $sourceFile, $namespace, '$old = true;');
 
         file_put_contents($sourceFile, $newCode);
         touch($sourceFile, $mtime);
@@ -470,7 +475,7 @@ final class FileEvaluatorTest extends TestCase
         $namespaceExtractor = $this->createStub(NamespaceExtractorInterface::class);
         $namespaceExtractor->method('getNamespaceFromFile')->willReturn(new NamespaceInformation($sourceFile, $namespace, []));
 
-        new FileEvaluator($compilerFacade, $namespaceExtractor, $cache)->evalFile($sourceFile);
+        $this->evaluator($compilerFacade, $namespaceExtractor, $cache)->evalFile($sourceFile);
     }
 
     public function test_eval_file_recovers_from_corrupt_cache(): void
@@ -481,12 +486,14 @@ final class FileEvaluatorTest extends TestCase
         $cacheDir = $this->tempDir . '/cache';
         $namespace = 'test\\namespace';
 
-        // Put corrupt PHP (syntax error) in cache
+        // The first line is right and the rest is damaged.
         $cache = new CompiledCodeCache($cacheDir);
-        $cache->put($sourceFile, $namespace, hash('xxh128', $sourceCode), 'this is not valid php syntax {{{');
+        $this->storeCompiled($cache, $sourceFile, $namespace, '$result = 1;');
+        file_put_contents($cache->getCompiledPath($sourceFile, $namespace), ' {{{', FILE_APPEND);
 
-        $compilerFacade = $this->createStub(CompilerFacadeInterface::class);
-        $compilerFacade->method('compileForCache')
+        $compilerFacade = $this->createMock(CompilerFacadeInterface::class);
+        $compilerFacade->expects($this->once())
+            ->method('compileForCache')
             ->willReturn(new EmitterResult(false, '$result = 42;', '', ''));
 
         $namespaceExtractor = $this->createStub(NamespaceExtractorInterface::class);
@@ -494,7 +501,7 @@ final class FileEvaluatorTest extends TestCase
             new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
         );
 
-        $evaluator = new FileEvaluator($compilerFacade, $namespaceExtractor, $cache);
+        $evaluator = $this->evaluator($compilerFacade, $namespaceExtractor, $cache);
         $result = $evaluator->evalFile($sourceFile);
 
         self::assertSame($namespace, $result->getNamespace());
@@ -510,7 +517,7 @@ final class FileEvaluatorTest extends TestCase
 
         // Put code that throws a user exception in cache
         $cache = new CompiledCodeCache($cacheDir);
-        $cache->put($sourceFile, $namespace, hash('xxh128', $sourceCode), 'throw new \\RuntimeException("User code error");');
+        $this->storeCompiled($cache, $sourceFile, $namespace, 'throw new \\RuntimeException("User code error");');
 
         $compilerFacade = $this->createStub(CompilerFacadeInterface::class);
         $namespaceExtractor = $this->createStub(NamespaceExtractorInterface::class);
@@ -518,7 +525,7 @@ final class FileEvaluatorTest extends TestCase
             new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
         );
 
-        $evaluator = new FileEvaluator($compilerFacade, $namespaceExtractor, $cache);
+        $evaluator = $this->evaluator($compilerFacade, $namespaceExtractor, $cache);
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('User code error');
@@ -534,63 +541,26 @@ final class FileEvaluatorTest extends TestCase
         $cacheDir = $this->tempDir . '/cache';
         $namespace = 'test\\namespace';
 
-        $cache = new CompiledCodeCache($cacheDir);
-        $cache->put($sourceFile, $namespace, hash('xxh128', $sourceCode), '$result = 1;');
-
         $envData = [
             'refers' => ['map' => ['ns' => null, 'name' => 'phel.core']],
             'require_aliases' => [],
             'use_aliases' => [],
         ];
-        $cache->putEnvironment($namespace, $envData);
+        $cache = new CompiledCodeCache($cacheDir);
+        $this->storeCompiled($cache, $sourceFile, $namespace, '$result = 1;', $envData);
 
         $compilerFacade = $this->createMock(CompilerFacadeInterface::class);
         $compilerFacade->expects($this->once())->method('initializeGlobalEnvironment');
         $compilerFacade->expects($this->once())
             ->method('restoreNamespaceEnvironmentData')
             ->with($namespace, $envData);
-        // analyzeNsForm path should NOT be used when env data is present
-        $compilerFacade->expects($this->never())->method('lexString');
 
         $namespaceExtractor = $this->createStub(NamespaceExtractorInterface::class);
         $namespaceExtractor->method('getNamespaceFromFile')->willReturn(
             new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
         );
 
-        $evaluator = new FileEvaluator($compilerFacade, $namespaceExtractor, $cache);
-        $result = $evaluator->evalFile($sourceFile);
-
-        self::assertSame($namespace, $result->getNamespace());
-    }
-
-    public function test_cache_hit_without_env_data_falls_back_to_analyze_ns_form(): void
-    {
-        $sourceFile = $this->tempDir . '/test.phel';
-        $sourceCode = '(ns test\\namespace)';
-        file_put_contents($sourceFile, $sourceCode);
-        $cacheDir = $this->tempDir . '/cache';
-        $namespace = 'test\\namespace';
-
-        $cache = new CompiledCodeCache($cacheDir);
-        $cache->put($sourceFile, $namespace, hash('xxh128', $sourceCode), '$result = 1;');
-        // No putEnvironment call - simulating old cache without env data
-
-        $compilerFacade = $this->createMock(CompilerFacadeInterface::class);
-        $compilerFacade->expects($this->once())->method('initializeGlobalEnvironment');
-        // restoreNamespaceEnvironmentData should NOT be called without env data
-        $compilerFacade->expects($this->never())->method('restoreNamespaceEnvironmentData');
-        // lexString should be called as fallback (analyzeNsForm path)
-        $compilerFacade->expects($this->once())->method('lexString');
-        $compilerFacade->expects($this->once())
-            ->method('withoutDeprecations')
-            ->willReturnCallback(static fn(callable $work): mixed => $work());
-
-        $namespaceExtractor = $this->createStub(NamespaceExtractorInterface::class);
-        $namespaceExtractor->method('getNamespaceFromFile')->willReturn(
-            new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
-        );
-
-        $evaluator = new FileEvaluator($compilerFacade, $namespaceExtractor, $cache);
+        $evaluator = $this->evaluator($compilerFacade, $namespaceExtractor, $cache);
         $result = $evaluator->evalFile($sourceFile);
 
         self::assertSame($namespace, $result->getNamespace());
@@ -625,103 +595,10 @@ final class FileEvaluatorTest extends TestCase
             new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
         );
 
-        $evaluator = new FileEvaluator($compilerFacade, $namespaceExtractor, $cache);
+        $evaluator = $this->evaluator($compilerFacade, $namespaceExtractor, $cache);
         $evaluator->evalFile($sourceFile);
 
-        // Verify env data was stored in cache
-        $storedEnvData = $cache->getEnvironment($namespace);
-        self::assertSame($envData, $storedEnvData);
-    }
-
-    public function test_cache_hit_calls_initialize_global_environment_and_lex_string(): void
-    {
-        $sourceFile = $this->tempDir . '/test.phel';
-        $sourceCode = '(ns test\\namespace)';
-        file_put_contents($sourceFile, $sourceCode);
-        $cacheDir = $this->tempDir . '/cache';
-        $namespace = 'test\\namespace';
-
-        $cache = new CompiledCodeCache($cacheDir);
-        $cache->put($sourceFile, $namespace, hash('xxh128', $sourceCode), '$result = 1;');
-
-        $compilerFacade = $this->createMock(CompilerFacadeInterface::class);
-        $compilerFacade->expects($this->once())->method('initializeGlobalEnvironment');
-        $compilerFacade->expects($this->once())
-            ->method('lexString')
-            ->with($sourceCode, $sourceFile)
-            ->willThrowException(new RuntimeException('lex failure'));
-        $compilerFacade->method('withoutDeprecations')
-            ->willReturnCallback(static fn(callable $work): mixed => $work());
-
-        $namespaceExtractor = $this->createStub(NamespaceExtractorInterface::class);
-        $namespaceExtractor->method('getNamespaceFromFile')->willReturn(
-            new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
-        );
-
-        $evaluator = new FileEvaluator($compilerFacade, $namespaceExtractor, $cache);
-        $result = $evaluator->evalFile($sourceFile);
-
-        self::assertSame($namespace, $result->getNamespace());
-    }
-
-    public function test_cache_hit_survives_analysis_failure(): void
-    {
-        $sourceFile = $this->tempDir . '/test.phel';
-        $sourceCode = '(ns test\\namespace)';
-        file_put_contents($sourceFile, $sourceCode);
-        $cacheDir = $this->tempDir . '/cache';
-        $namespace = 'test\\namespace';
-
-        $cache = new CompiledCodeCache($cacheDir);
-        $cache->put($sourceFile, $namespace, hash('xxh128', $sourceCode), '$result = 1;');
-
-        $compilerFacade = $this->createStub(CompilerFacadeInterface::class);
-        $compilerFacade->method('lexString')
-            ->willThrowException(new RuntimeException('analysis failure'));
-
-        $namespaceExtractor = $this->createStub(NamespaceExtractorInterface::class);
-        $namespaceExtractor->method('getNamespaceFromFile')->willReturn(
-            new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
-        );
-
-        $evaluator = new FileEvaluator($compilerFacade, $namespaceExtractor, $cache);
-        $result = $evaluator->evalFile($sourceFile);
-
-        // evalFile succeeds despite analysis failure
-        self::assertSame($sourceFile, $result->getSourceFile());
-        self::assertSame($namespace, $result->getNamespace());
-    }
-
-    public function test_register_dependencies_skipped_on_cache_hit(): void
-    {
-        $sourceFile = $this->tempDir . '/test.phel';
-        $sourceCode = '(ns test\\namespace)';
-        file_put_contents($sourceFile, $sourceCode);
-        $cacheDir = $this->tempDir . '/cache';
-        $namespace = 'test\\namespace';
-
-        $cache = new CompiledCodeCache($cacheDir);
-        $cache->put($sourceFile, $namespace, hash('xxh128', $sourceCode), '$result = 1;');
-
-        $tracker = $this->createMock(DependencyTrackerInterface::class);
-        $tracker->expects($this->never())->method('registerDependencies');
-        $tracker->expects($this->never())->method('invalidateDependentsOf');
-
-        $compilerFacade = $this->createStub(CompilerFacadeInterface::class);
-        $namespaceExtractor = $this->createStub(NamespaceExtractorInterface::class);
-        $namespaceExtractor->method('getNamespaceFromFile')->willReturn(
-            new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
-        );
-
-        $evaluator = new FileEvaluator(
-            $compilerFacade,
-            $namespaceExtractor,
-            $cache,
-            new FirstFormExtractor(),
-            $tracker,
-        );
-
-        $evaluator->evalFile($sourceFile);
+        self::assertSame($envData, $this->storedEntry($cache, $sourceFile, $namespace)?->environment);
     }
 
     public function test_restore_environment_skipped_on_second_call_for_same_namespace(): void
@@ -733,8 +610,7 @@ final class FileEvaluatorTest extends TestCase
         $namespace = 'test\\namespace';
 
         $cache = new CompiledCodeCache($cacheDir);
-        $cache->put($sourceFile, $namespace, hash('xxh128', $sourceCode), '$result = 1;');
-        $cache->putEnvironment($namespace, [
+        $this->storeCompiled($cache, $sourceFile, $namespace, '$result = 1;', [
             'refers' => ['map' => ['ns' => null, 'name' => 'phel.core']],
             'require_aliases' => [],
             'use_aliases' => [],
@@ -749,44 +625,8 @@ final class FileEvaluatorTest extends TestCase
             new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
         );
 
-        $evaluator = new FileEvaluator($compilerFacade, $namespaceExtractor, $cache);
+        $evaluator = $this->evaluator($compilerFacade, $namespaceExtractor, $cache);
         $evaluator->evalFile($sourceFile);
-        $evaluator->evalFile($sourceFile);
-    }
-
-    public function test_register_dependencies_called_on_cache_miss(): void
-    {
-        $sourceFile = $this->tempDir . '/test.phel';
-        $sourceCode = '(ns test\\namespace)';
-        file_put_contents($sourceFile, $sourceCode);
-        $cacheDir = $this->tempDir . '/cache';
-        $namespace = 'test\\namespace';
-
-        $cache = new CompiledCodeCache($cacheDir);
-
-        $tracker = $this->createMock(DependencyTrackerInterface::class);
-        $tracker->expects($this->never())->method('invalidateDependentsOf');
-        $tracker->expects($this->once())
-            ->method('registerDependencies')
-            ->with($sourceFile, $namespace, ['phel.core']);
-
-        $compilerFacade = $this->createStub(CompilerFacadeInterface::class);
-        $compilerFacade->method('compileForCache')
-            ->willReturn(new EmitterResult(false, '$compiled = true;', '', ''));
-
-        $namespaceExtractor = $this->createStub(NamespaceExtractorInterface::class);
-        $namespaceExtractor->method('getNamespaceFromFile')->willReturn(
-            new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
-        );
-
-        $evaluator = new FileEvaluator(
-            $compilerFacade,
-            $namespaceExtractor,
-            $cache,
-            new FirstFormExtractor(),
-            $tracker,
-        );
-
         $evaluator->evalFile($sourceFile);
     }
 
@@ -810,11 +650,7 @@ final class FileEvaluatorTest extends TestCase
             new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
         );
 
-        $evaluator = new FileEvaluator(
-            $compilerFacade,
-            $namespaceExtractor,
-            optimizationLevel: 2,
-        );
+        $evaluator = $this->evaluator($compilerFacade, $namespaceExtractor, level: 2);
         $evaluator->evalFile($sourceFile);
 
         self::assertInstanceOf(CompileOptions::class, $capturedOptions);
@@ -831,7 +667,7 @@ final class FileEvaluatorTest extends TestCase
 
         // Entry stored under the plain level-0 hash must not satisfy a level-2 run.
         $cache = new CompiledCodeCache($cacheDir);
-        $cache->put($sourceFile, $namespace, hash('xxh128', $sourceCode), '$level0 = true;');
+        $this->storeCompiled($cache, $sourceFile, $namespace, '$level0 = true;');
 
         $capturedOptions = null;
         $compilerFacade = $this->createMock(CompilerFacadeInterface::class);
@@ -848,12 +684,7 @@ final class FileEvaluatorTest extends TestCase
             new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
         );
 
-        $evaluator = new FileEvaluator(
-            $compilerFacade,
-            $namespaceExtractor,
-            $cache,
-            optimizationLevel: 2,
-        );
+        $evaluator = $this->evaluator($compilerFacade, $namespaceExtractor, $cache, level: 2);
         $evaluator->evalFile($sourceFile);
 
         self::assertInstanceOf(CompileOptions::class, $capturedOptions);
@@ -865,45 +696,10 @@ final class FileEvaluatorTest extends TestCase
         $secondFacade->expects($this->never())->method('compileForCache');
         $secondFacade->expects($this->never())->method('eval');
 
-        $secondEvaluator = new FileEvaluator(
-            $secondFacade,
-            $namespaceExtractor,
-            $cache,
-            optimizationLevel: 2,
-        );
+        $secondEvaluator = $this->evaluator($secondFacade, $namespaceExtractor, $cache, level: 2);
         $result = $secondEvaluator->evalFile($sourceFile);
 
         self::assertSame($namespace, $result->getNamespace());
-    }
-
-    public function test_level_zero_keeps_plain_source_hash(): void
-    {
-        $sourceFile = $this->tempDir . '/test.phel';
-        $sourceCode = '(ns test\\namespace)';
-        file_put_contents($sourceFile, $sourceCode);
-        $cacheDir = $this->tempDir . '/cache';
-        $namespace = 'test\\namespace';
-
-        // Pre-existing level-0 entry stays valid for a level-0 evaluator.
-        $cache = new CompiledCodeCache($cacheDir);
-        $cache->put($sourceFile, $namespace, hash('xxh128', $sourceCode), '$level0 = true;');
-
-        $compilerFacade = $this->createMock(CompilerFacadeInterface::class);
-        $compilerFacade->expects($this->never())->method('compileForCache');
-        $compilerFacade->expects($this->never())->method('eval');
-
-        $namespaceExtractor = $this->createStub(NamespaceExtractorInterface::class);
-        $namespaceExtractor->method('getNamespaceFromFile')->willReturn(
-            new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
-        );
-
-        $evaluator = new FileEvaluator(
-            $compilerFacade,
-            $namespaceExtractor,
-            $cache,
-            optimizationLevel: 0,
-        );
-        $evaluator->evalFile($sourceFile);
     }
 
     public function test_changing_the_declared_env_fingerprint_invalidates_cached_code(): void
@@ -926,12 +722,7 @@ final class FileEvaluatorTest extends TestCase
             ->method('compileForCache')
             ->willReturn(new EmitterResult(false, '$modeA = true;', '', ''));
 
-        new FileEvaluator(
-            $firstFacade,
-            $namespaceExtractor,
-            $cache,
-            cacheEnvFingerprint: 'fingerprint-a',
-        )->evalFile($sourceFile);
+        $this->evaluator($firstFacade, $namespaceExtractor, $cache, environment: 'fingerprint-a')->evalFile($sourceFile);
 
         // Same source, another value behind the same macros: the entry the
         // first run wrote must not satisfy this one (#3236).
@@ -941,12 +732,7 @@ final class FileEvaluatorTest extends TestCase
             ->method('compileForCache')
             ->willReturn(new EmitterResult(false, '$modeB = true;', '', ''));
 
-        new FileEvaluator(
-            $secondFacade,
-            $namespaceExtractor,
-            $cache,
-            cacheEnvFingerprint: 'fingerprint-b',
-        )->evalFile($sourceFile);
+        $this->evaluator($secondFacade, $namespaceExtractor, $cache, environment: 'fingerprint-b')->evalFile($sourceFile);
 
         // A repeat under the same value is served from the cache again.
         FileEvaluator::resetState();
@@ -954,43 +740,50 @@ final class FileEvaluatorTest extends TestCase
         $thirdFacade->expects($this->never())->method('compileForCache');
         $thirdFacade->expects($this->never())->method('eval');
 
-        $result = new FileEvaluator(
-            $thirdFacade,
-            $namespaceExtractor,
-            $cache,
-            cacheEnvFingerprint: 'fingerprint-b',
-        )->evalFile($sourceFile);
+        $result = $this->evaluator($thirdFacade, $namespaceExtractor, $cache, environment: 'fingerprint-b')->evalFile($sourceFile);
 
         self::assertSame($namespace, $result->getNamespace());
     }
 
-    public function test_no_declared_env_vars_keeps_plain_source_hash(): void
+    private function evaluator(
+        CompilerFacadeInterface $compilerFacade,
+        NamespaceExtractorInterface $namespaceExtractor,
+        ?CompiledCodeCache $cache = null,
+        int $level = 0,
+        string $environment = '',
+    ): FileEvaluator {
+        return new FileEvaluator($compilerFacade, $namespaceExtractor, new LoadedSources('test', $environment), $cache, $level);
+    }
+
+    /**
+     * As an earlier run left it.
+     *
+     * @param array<string, mixed>                          $environment
+     * @param list<array{message: string, announced: bool}> $deprecations
+     */
+    private function storeCompiled(
+        CompiledCodeCache $cache,
+        string $sourceFile,
+        string $namespace,
+        string $phpCode,
+        array $environment = ['refers' => [], 'require_aliases' => [], 'use_aliases' => []],
+        array $deprecations = [],
+    ): void {
+        $entry = new CompiledEntry($this->keyOf($sourceFile, $namespace), [], [], [], $environment, $deprecations);
+        $cache->put($sourceFile, $namespace, $entry, $phpCode);
+    }
+
+    private function storedEntry(CompiledCodeCache $cache, string $sourceFile, string $namespace): ?CompiledEntry
     {
-        $sourceFile = $this->tempDir . '/test.phel';
-        $sourceCode = '(ns test\\namespace)';
-        file_put_contents($sourceFile, $sourceCode);
-        $cacheDir = $this->tempDir . '/cache';
-        $namespace = 'test\\namespace';
+        return $cache->find($sourceFile, $namespace, $this->keyOf($sourceFile, $namespace));
+    }
 
-        $cache = new CompiledCodeCache($cacheDir);
-        $cache->put($sourceFile, $namespace, hash('xxh128', $sourceCode), '$plain = true;');
+    private function keyOf(string $sourceFile, string $namespace): string
+    {
+        $sources = new LoadedSources('test');
+        $info = new NamespaceInformation($sourceFile, $namespace, ['phel.core']);
 
-        $compilerFacade = $this->createMock(CompilerFacadeInterface::class);
-        $compilerFacade->expects($this->never())->method('compileForCache');
-        $compilerFacade->expects($this->never())->method('eval');
-
-        $namespaceExtractor = $this->createStub(NamespaceExtractorInterface::class);
-        $namespaceExtractor->method('getNamespaceFromFile')->willReturn(
-            new NamespaceInformation($sourceFile, $namespace, ['phel.core']),
-        );
-
-        $evaluator = new FileEvaluator(
-            $compilerFacade,
-            $namespaceExtractor,
-            $cache,
-            cacheEnvFingerprint: '',
-        );
-        $evaluator->evalFile($sourceFile);
+        return (string) $sources->key($sources->start($info, $sourceFile, (string) file_get_contents($sourceFile), 0));
     }
 
     /**

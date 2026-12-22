@@ -73,11 +73,11 @@ final readonly class CodeCompiler implements CodeCompilerInterface
         try {
             $result = $this->doCompileString($phelCode, $compileOptions);
         } finally {
-            $this->analyzer->leaveCompileUnit();
+            $usedNamespaces = $this->analyzer->leaveCompileUnit();
             $deprecations = DeprecationWarnings::stopRecording();
         }
 
-        return $result->withDeprecations($deprecations);
+        return $result->withDeprecations($deprecations)->withUsedNamespaces($usedNamespaces);
     }
 
     public function compileForm(

@@ -19,6 +19,7 @@ use Phel\Shared\ReplConstants;
 use function array_all;
 use function array_key_exists;
 use function array_key_last;
+use function array_keys;
 use function array_pop;
 
 /**
@@ -80,6 +81,9 @@ final class DefinitionRegistry
     private array $compileUnits = [];
 
     private int $compileUnitCount = 0;
+
+    /** @var list<array<string, true>> the namespaces each open compile has used a definition of, innermost last */
+    private array $uses = [];
 
     /**
      * Names an analysis pass defined that had no definition before it, with
@@ -221,11 +225,25 @@ final class DefinitionRegistry
     public function enterCompileUnit(): void
     {
         $this->compileUnits[++$this->compileUnitCount] = [];
+        $this->uses[] = [];
     }
 
-    public function leaveCompileUnit(): void
+    /**
+     * @return list<string> the namespaces whose definitions the unit has used
+     */
+    public function leaveCompileUnit(): array
     {
         array_pop($this->compileUnits);
+
+        return array_keys(array_pop($this->uses) ?? []);
+    }
+
+    public function noteUse(string $namespace): void
+    {
+        $unit = array_key_last($this->uses);
+        if ($unit !== null) {
+            $this->uses[$unit][$namespace] = true;
+        }
     }
 
     /**
