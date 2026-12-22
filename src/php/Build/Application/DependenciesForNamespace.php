@@ -169,8 +169,11 @@ final readonly class DependenciesForNamespace
     private function find(array $namespaceInformation, array $directories, array $ns): array
     {
         $index = $this->indexPrimaries($namespaceInformation);
+        // The library first: a project file can name a loaded module in full,
+        // without requiring it, and `phel test` asks for those.
+        $library = array_filter($ns, FrameworkNamespaces::isPhel(...));
         $found = [];
-        foreach ($ns as $seed) {
+        foreach ([...$library, ...$ns] as $seed) {
             // A `clojure.*` seed stands for its `phel.*` target, as a declared
             // dependency does; the emitted `ns` form hands one over as is.
             $namespace = isset($index[$seed]) ? $seed : FrameworkNamespaces::clojureTarget($seed) ?? $seed;

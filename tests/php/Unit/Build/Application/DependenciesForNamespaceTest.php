@@ -104,6 +104,24 @@ final class DependenciesForNamespaceTest extends TestCase
         );
     }
 
+    /**
+     * `phel test` asks for the modules that a file names without a require.
+     */
+    public function test_wanted_modules_of_the_library_come_before_the_project(): void
+    {
+        $extractor = $this->createStub(NamespaceExtractorInterface::class);
+        $extractor->method('getNamespacesFromDirectories')->willReturn([
+            new NamespaceInformation('/core.phel', 'phel.core', []),
+            new NamespaceInformation('/main.phel', 'app.main', ['phel.core']),
+            new NamespaceInformation('/async.phel', 'phel.async', ['phel.core']),
+        ]);
+
+        self::assertSame(
+            ['phel.core', 'phel.async', 'app.main'],
+            $this->namesOf($this->deps($extractor)->getDependenciesForNamespace(['/'], ['app.main', 'phel.async'])),
+        );
+    }
+
     public function test_a_cycle_that_the_scan_let_through_ends(): void
     {
         $extractor = $this->createStub(NamespaceExtractorInterface::class);
