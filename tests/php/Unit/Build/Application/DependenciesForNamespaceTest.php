@@ -6,10 +6,13 @@ namespace PhelTest\Unit\Build\Application;
 
 use Phel;
 use Phel\Build\Application\BundledNamespaceIndex;
+use Phel\Build\Application\CachedNamespaceExtractor;
 use Phel\Build\Application\DependenciesForNamespace;
 use Phel\Build\Application\MissingRequireReporter;
 use Phel\Build\Domain\Extractor\ExtractorException;
 use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
+use Phel\Build\Domain\Extractor\TopologicalNamespaceSorter;
+use Phel\Build\Infrastructure\Cache\NullNamespaceCache;
 use Phel\Compiler\CompilerFacade;
 use Phel\Lang\Registry;
 use Phel\Shared\Exceptions\CompilerException;
@@ -19,6 +22,19 @@ use Phel\Shared\NamespaceInformation;
 use PHPUnit\Framework\TestCase;
 
 use function array_map;
+use function basename;
+use function bin2hex;
+use function chdir;
+use function getcwd;
+use function glob;
+use function in_array;
+use function mkdir;
+use function random_bytes;
+use function realpath;
+use function rmdir;
+use function sys_get_temp_dir;
+use function touch;
+use function unlink;
 
 final class DependenciesForNamespaceTest extends TestCase
 {
@@ -66,32 +82,6 @@ final class DependenciesForNamespaceTest extends TestCase
         self::assertCount(2, $result);
         self::assertSame('phel.core', $result[0]->getNamespace());
         self::assertSame('app\\main', $result[1]->getNamespace());
-    }
-
-    public function test_memoizes_per_dirs_and_seeds_within_process(): void
-    {
-        $extractor = $this->createMock(NamespaceExtractorInterface::class);
-        // Two distinct (dirs, seeds) combinations -> exactly two extractions;
-        // repeats of either combination must be served from the memo.
-        $extractor->expects(self::exactly(2))
-            ->method('getNamespacesFromDirectories')
-            ->willReturn([
-                new NamespaceInformation('core.phel', 'phel.core', []),
-                new NamespaceInformation('app.phel', 'app\\main', ['phel.core']),
-            ]);
-
-        $deps = $this->deps($extractor);
-
-        $first = $deps->getDependenciesForNamespace(['/src'], ['app\\main']);
-        $repeat = $deps->getDependenciesForNamespace(['/src'], ['app\\main']);
-        $other = $deps->getDependenciesForNamespace(['/other'], ['app\\main']);
-
-        self::assertSame(
-            array_map(static fn(NamespaceInformation $i): string => $i->getNamespace(), $first),
-            array_map(static fn(NamespaceInformation $i): string => $i->getNamespace(), $repeat),
-            'Repeated (dirs, seeds) must return the memoized result.',
-        );
-        self::assertCount(2, $other);
     }
 
     public function test_throws_when_resolved_namespace_requires_a_missing_namespace(): void
@@ -363,9 +353,152 @@ final class DependenciesForNamespaceTest extends TestCase
     }
 
     /**
-     * @param list<string> $bundled namespaces shipped on the configured source and vendor dirs
+     * It can be a home directory, or hold other projects with their library.
      */
-    private function deps(NamespaceExtractorInterface $extractor, array $bundled = ['phel.core', 'phel.json']): DependenciesForNamespace
+    public function test_the_working_directory_is_read_only_for_what_is_nowhere_else(): void
+    {
+        $scanned = [];
+        $deps = $this->deps($this->extractorWithLooseHelper($scanned));
+        $directories = ['/library', (string) getcwd()];
+
+        self::assertSame(['phel.core', 'phel.string'], $this->namesOf($deps->getDependenciesForNamespace($directories, ['clojure.string'])));
+        self::assertSame([['/library']], $scanned);
+
+        self::assertSame(['phel.core', 'phel.string', 'helper'], $this->namesOf($deps->getDependenciesForNamespace($directories, ['phel.core', 'helper'])));
+        self::assertContains($directories, $scanned);
+    }
+
+    public function test_a_configured_file_finds_what_it_requires_in_the_working_directory(): void
+    {
+        $file = (string) tempnam(sys_get_temp_dir(), 'phel-app');
+        // With a source, the error of the first look names a place in it.
+        file_put_contents($file, '(ns app (:require helper))');
+
+        foreach (['/src/app.phel', $file] as $app) {
+            $scanned = [];
+            $deps = $this->deps($this->extractorWithLooseHelper($scanned, new NamespaceInformation($app, 'app', ['helper'])));
+
+            $found = $deps->getDependenciesForNamespace(['/library', (string) getcwd()], ['app']);
+
+            self::assertSame(['phel.core', 'phel.string', 'helper', 'app'], $this->namesOf($found));
+        }
+
+        unlink($file);
+    }
+
+    /**
+     * The loose one of the two requires nothing, so its place in the order is
+     * not the one of the configured file.
+     */
+    public function test_a_loose_file_does_not_replace_a_configured_one(): void
+    {
+        $extractor = $this->createStub(NamespaceExtractorInterface::class);
+        $extractor->method('getNamespacesFromDirectories')->willReturnCallback(
+            static fn(array $directories): array => in_array(getcwd(), $directories, true)
+                ? [
+                    new NamespaceInformation('app.phel', 'app', []),
+                    new NamespaceInformation('helper.phel', 'helper', ['app']),
+                    new NamespaceInformation('/src/zeta.phel', 'zeta', []),
+                ]
+                : [
+                    new NamespaceInformation('/src/zeta.phel', 'zeta', []),
+                    new NamespaceInformation('/src/app.phel', 'app', ['zeta']),
+                ],
+        );
+
+        $found = $this->deps($extractor)->getDependenciesForNamespace(['/src', (string) getcwd()], ['helper']);
+
+        self::assertSame(
+            ['/src/zeta.phel', '/src/app.phel', 'helper.phel'],
+            array_map(static fn(NamespaceInformation $info): string => $info->getFile(), $found),
+        );
+    }
+
+    public function test_a_root_layout_reads_the_working_directory_as_a_source_directory(): void
+    {
+        $scanned = [];
+        $cwd = (string) getcwd();
+        $deps = $this->deps($this->extractorWithLooseHelper($scanned), phelDirectories: ['/library', $cwd]);
+
+        $deps->getDependenciesForNamespace(['/library', $cwd], ['phel.core']);
+
+        self::assertSame([['/library', $cwd]], $scanned);
+    }
+
+    /**
+     * Each `ns` form looks up what it requires, so a folder of loose files
+     * would be read once for each of them.
+     */
+    public function test_the_directories_are_read_anew_only_for_a_missing_namespace(): void
+    {
+        $directory = realpath(sys_get_temp_dir()) . '/phel-loose-' . bin2hex(random_bytes(6));
+        mkdir($directory);
+        touch($directory . '/helper.phel');
+
+        $read = [];
+        $inner = $this->createStub(NamespaceExtractorInterface::class);
+        $inner->method('getNamespaceFromFile')->willReturnCallback(static function (string $path) use (&$read): NamespaceInformation {
+            $read[] = basename($path, '.phel');
+
+            return new NamespaceInformation($path, basename($path, '.phel'), []);
+        });
+        $deps = $this->deps(new CachedNamespaceExtractor($inner, new NullNamespaceCache(), new TopologicalNamespaceSorter()));
+        $before = (string) getcwd();
+        chdir($directory);
+
+        try {
+            self::assertSame(['helper'], $this->namesOf($deps->getDependenciesForNamespace([$directory], ['helper'])));
+            touch($directory . '/late.phel');
+            $deps->getDependenciesForNamespace([$directory], ['helper']);
+            self::assertSame(['helper'], $read);
+
+            self::assertSame(['late'], $this->namesOf($deps->getDependenciesForNamespace([$directory], ['late'])));
+        } finally {
+            chdir($before);
+            array_map(unlink(...), (array) glob($directory . '/*'));
+            rmdir($directory);
+        }
+    }
+
+    /**
+     * @param list<list<string>> $scanned the directories of each scan
+     */
+    private function extractorWithLooseHelper(array &$scanned, NamespaceInformation ...$configured): NamespaceExtractorInterface
+    {
+        $extractor = $this->createStub(NamespaceExtractorInterface::class);
+        $extractor->method('getNamespacesFromDirectories')->willReturnCallback(
+            static function (array $directories) use (&$scanned, $configured): array {
+                $scanned[] = $directories;
+
+                return [
+                    new NamespaceInformation('/library/core.phel', 'phel.core', []),
+                    new NamespaceInformation('/library/string.phel', 'phel.string', ['phel.core']),
+                    ...in_array(getcwd(), $directories, true)
+                        ? [new NamespaceInformation('helper.phel', 'helper', ['phel.string'])]
+                        : [],
+                    ...$configured,
+                ];
+            },
+        );
+
+        return $extractor;
+    }
+
+    /**
+     * @param list<NamespaceInformation> $infos
+     *
+     * @return list<string>
+     */
+    private function namesOf(array $infos): array
+    {
+        return array_map(static fn(NamespaceInformation $info): string => $info->getNamespace(), $infos);
+    }
+
+    /**
+     * @param list<string> $bundled         namespaces shipped on the configured source and vendor dirs
+     * @param list<string> $phelDirectories
+     */
+    private function deps(NamespaceExtractorInterface $extractor, array $bundled = ['phel.core', 'phel.json'], array $phelDirectories = []): DependenciesForNamespace
     {
         $bundledExtractor = $this->createStub(NamespaceExtractorInterface::class);
         $bundledExtractor->method('getNamespacesFromDirectories')->willReturn(array_map(
@@ -375,11 +508,13 @@ final class DependenciesForNamespaceTest extends TestCase
         $commandFacade = $this->createStub(CommandFacadeInterface::class);
         $commandFacade->method('getSourceDirectories')->willReturn(['/phel/src']);
         $commandFacade->method('getVendorSourceDirectories')->willReturn([]);
+        $commandFacade->method('getAllPhelDirectories')->willReturn($phelDirectories);
 
         return new DependenciesForNamespace(
             $extractor,
             new BundledNamespaceIndex($bundledExtractor, $commandFacade, new CompilerFacade()),
             new MissingRequireReporter(new CompilerFacade()),
+            $commandFacade,
         );
     }
 }

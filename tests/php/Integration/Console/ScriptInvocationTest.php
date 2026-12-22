@@ -12,6 +12,7 @@ use function array_diff;
 use function array_diff_key;
 use function array_flip;
 use function array_values;
+use function basename;
 use function bin2hex;
 use function chmod;
 use function dirname;
@@ -157,11 +158,74 @@ final class ScriptInvocationTest extends TestCase
         self::assertSame(['tool.phel'], $this->filesInWork());
     }
 
+    /**
+     * `phel build` copies the library, of its own version, into a project.
+     */
+    public function test_another_project_in_the_directory_is_left_alone(): void
+    {
+        mkdir($this->work . '/other/out/phel', 0755, true);
+        foreach (['core', 'html', 'repl', 'string'] as $name) {
+            file_put_contents($this->work . '/other/out/phel/' . $name . '.phel', '(ns phel.' . $name . ') (throw (new \\Exception "of another project"))');
+        }
+
+        foreach ([
+            '"A"' => $this->phel('eval', '(phel.string/upper-case "a")'),
+            'a' => $this->phel('./tool.phel', 'a'),
+            'core/inc' => $this->phel('doc', 'inc', '--ns=phel.core'),
+            "\n3\n" => $this->phelWithInput("(+ 1 2)\n", 'repl'),
+        ] as $expected => $result) {
+            self::assertSame(0, $result->exitCode, $expected . ': ' . $result->stderr . $result->stdout);
+            self::assertStringContainsString($expected, $result->stdout);
+            self::assertStringNotContainsString('WARNING', $result->stderr . $result->stdout, $expected);
+        }
+
+        file_put_contents($this->work . '/page.phel', '(ns page (:require phel.html :as h)) (defn text [] (h/html [:b "x"]))');
+        $result = $this->phel('eval', "(require 'page) (page/text)");
+        self::assertStringContainsString('"<b>x</b>"', $result->stdout, $result->stderr);
+    }
+
+    public function test_a_project_with_its_sources_in_the_directory_can_replace_a_library_namespace(): void
+    {
+        file_put_contents($this->work . '/phel-config.php', "<?php\nreturn (new \\Phel\\Config\\PhelConfig())->withSrcDirs(['.'])->withTestDirs([]);\n");
+        file_put_contents($this->work . '/edn.phel', '(ns phel.edn) (defn owner [] "this project")');
+        file_put_contents($this->work . '/app.phel', '(ns app (:require phel.edn :as e)) (println (e/owner))');
+
+        self::assertStringEndsWith("this project\n", $this->phel('run', 'app.phel')->stdout);
+        self::assertStringEndsWith("\"this project\"\n", $this->phel('eval', '(phel.edn/owner)')->stdout);
+    }
+
+    /**
+     * The second file is written after the first one was looked for.
+     */
+    public function test_a_prompt_finds_a_file_in_the_directory_and_one_that_is_new(): void
+    {
+        file_put_contents($this->work . '/helper.phel', '(ns helper) (defn text [] "helped")');
+        mkdir($this->work . '/src');
+
+        foreach (['new-one.phel', 'src/new-two.phel'] as $file) {
+            $name = basename($file, '.phel');
+            $result = $this->phel('eval', <<<PHEL
+                (require 'helper)
+                (php/file_put_contents "{$file}" "(ns {$name}) (defn text [] (helper/text))")
+                (require '{$name})
+                ({$name}/text)
+                PHEL);
+
+            self::assertStringEndsWith("\"helped\"\n", $result->stdout, $result->stderr);
+        }
+    }
+
     private function phel(string ...$arguments): Subprocess
+    {
+        return $this->phelWithInput(null, ...$arguments);
+    }
+
+    private function phelWithInput(?string $input, string ...$arguments): Subprocess
     {
         return Subprocess::run(
             [PHP_BINARY, dirname(__DIR__, 4) . '/bin/phel', ...$arguments],
             $this->work,
+            stdin: $input,
             env: $this->environment(),
         );
     }
