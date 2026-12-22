@@ -1,0 +1,9 @@
+--PHEL--
+[(defonce x 1)]
+--PHP--
+\Phel::vector([(\Phel::isDefined("user", "x") ? null : \Phel::addDefinition(
+  "user",
+  "x",
+  1,
+  static fn() => \Phel::locationMeta(\Phel::location("Def/defonce-as-value.test", 1, 1), \Phel::location("Def/defonce-as-value.test", 1, 14))
+))]);

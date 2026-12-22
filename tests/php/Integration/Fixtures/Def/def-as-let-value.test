@@ -1,0 +1,10 @@
+--PHEL--
+(let [v (def x 1)] v)
+--PHP--
+$__phel_local_1 = \Phel::addDefinition(
+  "user",
+  "x",
+  1,
+  static fn() => \Phel::locationMeta(\Phel::location("Def/def-as-let-value.test", 1, 8), \Phel::location("Def/def-as-let-value.test", 1, 17))
+);
+$__phel_local_1;

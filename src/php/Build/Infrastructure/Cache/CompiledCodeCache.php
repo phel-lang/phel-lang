@@ -49,7 +49,7 @@ final readonly class CompiledCodeCache implements CompiledCodeCacheInterface
      * Change it when the compiler writes other PHP for the same source, or when
      * the first line changes. It is part of every key.
      */
-    public const string FORMAT_VERSION = '2.0';
+    public const string FORMAT_VERSION = '2.1';
 
     private const string OPENING = '<?php // ';
 

@@ -1,0 +1,13 @@
+--PHEL--
+(if (def x 1) 2 3)
+--PHP--
+if (($__truthy = \Phel::addDefinition(
+  "user",
+  "x",
+  1,
+  static fn() => \Phel::locationMeta(\Phel::location("Def/def-as-if-test.test", 1, 4), \Phel::location("Def/def-as-if-test.test", 1, 13))
+)) !== null && $__truthy !== false) {
+
+} else {
+
+}

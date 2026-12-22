@@ -46,6 +46,20 @@ final class GlobalEnvironmentSingleton
     }
 
     /**
+     * Code from the compile cache calls it for a definition inside another form.
+     *
+     * @param string $namespace the registry key, already munged
+     *
+     * @return string the namespace, so that the call can be an argument
+     */
+    public static function declare(string $namespace, string $name): string
+    {
+        self::getInstance()->addCompiledDefinitions([$namespace => [$name]]);
+
+        return $namespace;
+    }
+
+    /**
      * @throws GlobalEnvironmentAlreadyInitializedException
      */
     public static function initialize(): GlobalEnvironmentInterface
