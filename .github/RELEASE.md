@@ -129,7 +129,8 @@ release once it is tagged. Background: [#3535](https://github.com/phel-lang/phel
 | Library | How to tag |
 |---|---|
 | phel-log, phel-sql, phel-pdo | `./release.sh --dry-run <version>`, then without `--dry-run`. Pass the version: phel-sql bumps the minor by default, phel-pdo the patch. |
-| cli-skeleton, web-skeleton | No script. Tag `v1.0.0` and publish a GitHub release by hand, so `composer create-project` works without a stability flag. |
+| cli-skeleton, web-skeleton | No script. Tag `v1.0.0` and publish a GitHub release by hand, so `composer create-project` works without a stability flag. web-skeleton has a lock file: run `composer update phel-lang/phel-lang -W` first, or new projects start on the version before. |
+| setup-phel-action | Only when the PHP minimum rose: change the default, tag it, and move `v1` to that tag. |
 
 - [ ] For every library, `composer require phel-lang/phel-lang:^1.0 phel-lang/<lib>` resolves the new tag in an empty project.
 - [ ] `composer create-project phel-lang/<skeleton> x` exits 0 and installs 1.0.0, for cli-skeleton and web-skeleton.

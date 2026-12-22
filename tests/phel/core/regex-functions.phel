@@ -145,6 +145,13 @@
   (is (= "/\\d+/u" (re-pattern "\\d+")) "re-pattern wraps in delimiters")
   (is (= "/\\d+/" (re-pattern "/\\d+/")) "re-pattern passes through delimited"))
 
+;; It gets a type of its own in 2.0: docs/adr/0025-a-regex-is-a-string-until-2.0.md
+(deftest test-a-regex-is-a-pattern-string
+  (is (true? (string? #"a")))
+  (is (= #"a" #"a"))
+  (is (= :found (get {#"a" :found} (re-pattern "a"))))
+  (is (= 1 (php/preg_match #"a" "bab")) "PHP takes it as it is"))
+
 (deftest test-re-pattern-with-re-find
   (is (= "42" (re-find (re-pattern "\\d+") "abc42def")) "re-pattern result works with re-find"))
 

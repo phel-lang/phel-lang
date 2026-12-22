@@ -63,6 +63,37 @@ Full detail, including what is and is not detected today, is in
 [backslash-to-dot.md](backslash-to-dot.md). Tracked in
 [#2827](https://github.com/phel-lang/phel-lang/issues/2827).
 
+## A regex that is a string
+
+A regex literal is a PHP pattern string. In 2.0 it gets a type of its own, and a
+string given to `replace`, `replace-first` or `split` is text. The right column
+works in both:
+
+```phel
+(s/replace path "/a+/" "b")           (s/replace path #"a+" "b")
+(s/split line "/,/")                  (s/split line #",")
+(json/encode {:match #"a+"})          (json/encode {:match (str #"a+")})
+```
+
+`#"a+"` matches characters and `"/a+/"` matches bytes. For bytes, write
+`(re-pattern "/a+/")`. In 2.0 `string?` is false for a regex.
+
+Nothing announces this yet. What else changes, and why, is in
+[ADR 0025](../adr/0025-a-regex-is-a-string-until-2.0.md).
+
+## A name that is also a PHP class
+
+A `def` named like a PHP class hides that class in its namespace. PHP ignores case
+in class names, so `error` hides `Error`. The compiler warns today and refuses it
+in 2.0 ([ADR 0015](../adr/0015-a-php-class-is-named-with-dots.md)).
+
+```phel
+(defn error [text] ...)               (defn print-error [text] ...)
+```
+
+`phel.cli/error` is such a name. It works in every `1.x`, and its new name is
+decided together with the refusal.
+
 ## `phel mutate --reporter`
 
 `--format` is the flag that picks an output format on every other command, so
