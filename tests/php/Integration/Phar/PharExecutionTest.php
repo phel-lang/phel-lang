@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace PhelTest\Integration\Phar;
 
+use FilesystemIterator;
 use Phar;
 use PharFileInfo;
 use PhelTest\Support\RemoveDirTrait;
 use PhelTest\Support\Subprocess;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 
 use function dirname;
@@ -20,6 +22,10 @@ use function sprintf;
 use function str_contains;
 use function str_ends_with;
 use function str_starts_with;
+use function strlen;
+use function substr;
+
+use const ARRAY_FILTER_USE_KEY;
 
 /**
  * End-to-end test that runs the built `phel.phar` against a minimal user
@@ -156,7 +162,7 @@ final class PharExecutionTest extends TestCase
         self::assertDirectoryExists($projectDir . '/src');
         self::assertDirectoryExists($projectDir . '/tests');
         self::assertFileDoesNotExist($projectDir . '/composer.json', 'a PHAR project must not require a second Phel');
-        self::assertMatchesRegularExpression('/php \\S*phel\\.phar\\S* test/', $init['stdout']);
+        self::assertMatchesRegularExpression('/php .*phel\\.phar\\S* test/', $init['stdout']);
         self::assertStringNotContainsString('vendor/bin/phel', $init['stdout']);
 
         $test = $this->runPharInDir($projectDir, ['test']);
@@ -392,6 +398,41 @@ PHEL);
         self::assertStringContainsString('#compdef', $zsh['stdout']);
     }
 
+    public function test_agent_install_writes_what_a_composer_install_writes(): void
+    {
+        $fromPhar = $this->tempProjectDir . '/from-phar';
+        $fromSource = $this->tempProjectDir . '/from-source';
+        mkdir($fromPhar);
+        mkdir($fromSource);
+        $arguments = ['agent-install', '--all', '--with-examples'];
+
+        $install = $this->runPharInDir($fromPhar, $arguments);
+        self::assertSame(0, $install['exit'], $install['stdout'] . $install['stderr']);
+        $source = Subprocess::run([PHP_BINARY, dirname(__DIR__, 4) . '/bin/phel', ...$arguments], $fromSource);
+        self::assertSame(0, $source->exitCode, $source->stdout . $source->stderr);
+
+        $files = $this->filesIn($fromPhar);
+        self::assertArrayHasKey('/.claude/skills/phel-lang/SKILL.md', $files);
+        self::assertArrayHasKey('/.agents/examples/http-json-api/src/entry.phel', $files);
+        self::assertSame($this->trackedFilesOnly($this->filesIn($fromSource)), $files);
+        self::assertSame(0, $this->runPharInDir($fromPhar, ['agent-install', '--check'])['exit']);
+        self::assertStringNotContainsString('phel completion', $install['stdout'], 'it completes a `phel` on PATH only');
+    }
+
+    public function test_a_template_project_works_with_the_commands_init_prints(): void
+    {
+        $dir = $this->tempProjectDir . '/demo';
+        mkdir($dir);
+
+        $init = $this->runPharInDir($dir, ['init', 'demo', '--template', 'http-json-api']);
+        self::assertSame(0, $init['exit'], $init['stdout'] . $init['stderr']);
+        self::assertMatchesRegularExpression('/php .*phel\.phar\S* test/', $init['stdout']);
+        self::assertStringNotContainsString('vendor/bin/phel', $init['stdout']);
+
+        $test = $this->runPharInDir($dir, ['test']);
+        self::assertSame(0, $test['exit'], $test['stdout'] . $test['stderr']);
+    }
+
     public function test_phar_eval_stdin(): void
     {
         $result = $this->runPharWithStdin(['eval', '-'], "(println (+ 1 2 3))\n");
@@ -599,6 +640,44 @@ PHP);
         // No raw PHP fatal / stack-trace noise.
         self::assertStringNotContainsString('Uncaught', $combined);
         self::assertStringNotContainsString('Stack trace', $combined);
+    }
+
+    /**
+     * Without what working in an example leaves in a checkout.
+     *
+     * @param array<string, string> $files what a source install wrote, by path
+     *
+     * @return array<string, string>
+     */
+    private function trackedFilesOnly(array $files): array
+    {
+        $listing = Subprocess::run(['git', 'ls-files', '--', 'resources/agents'], dirname(__DIR__, 4));
+        self::assertSame(0, $listing->exitCode, $listing->stderr);
+        $tracked = array_flip(explode("\n", str_replace('resources/agents/', '/.agents/', $listing->stdout)));
+
+        return array_filter(
+            $files,
+            static fn(string $path): bool => !str_starts_with($path, '/.agents/') || isset($tracked[$path]),
+            ARRAY_FILTER_USE_KEY,
+        );
+    }
+
+    /**
+     * @return array<string, string> hash by path, without the state Phel keeps in `.phel/`
+     */
+    private function filesIn(string $dir): array
+    {
+        $files = [];
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS)) as $file) {
+            $relative = substr((string) $file, strlen($dir));
+            if (!str_contains($relative, '/.phel/') && !str_ends_with($relative, '/.phel-agent-manifest.json')) {
+                $files[$relative] = (string) md5_file((string) $file);
+            }
+        }
+
+        ksort($files);
+
+        return $files;
     }
 
     /**

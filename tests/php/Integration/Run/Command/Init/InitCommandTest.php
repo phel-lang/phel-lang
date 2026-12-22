@@ -17,6 +17,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 
 use function json_decode;
 use function ltrim;
+use function strstr;
 
 use const JSON_THROW_ON_ERROR;
 
@@ -567,6 +568,20 @@ final class InitCommandTest extends TestCase
 
         $index = (string) file_get_contents($this->testDir . '/public/index.php');
         self::assertStringContainsString("'my-api.entry'", $index);
+    }
+
+    public function test_a_template_from_the_phar_prints_commands_that_run_with_it(): void
+    {
+        $output = new BufferedOutput();
+
+        chdir($this->testDir);
+        $this->pharInitCommand()->run(new ArrayInput(['project-name' => 'my-api', '--template' => 'http-json-api']), $output);
+
+        $text = (string) strstr($output->fetch(), 'Next steps:');
+        self::assertStringContainsString('php phel.phar test', $text);
+        self::assertStringContainsString('php phel.phar build', $text);
+        self::assertStringContainsString('composer install', $text);
+        self::assertStringNotContainsString('vendor/bin/phel', $text);
     }
 
     /**
