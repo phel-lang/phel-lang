@@ -4,12 +4,22 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Build\Infrastructure\Cache;
 
+use Phel\Build\Domain\Cache\CompiledEntry;
 use Phel\Build\Infrastructure\Cache\CompiledCodeCache;
 use Phel\Shared\SourceMap\SupersededSourceMaps;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
 
-use function sprintf;
+use function file;
+use function file_get_contents;
+use function file_put_contents;
+use function glob;
+use function mkdir;
+use function realpath;
+use function symlink;
+use function sys_get_temp_dir;
+use function uniqid;
+use function unlink;
 
 final class CompiledCodeCacheTest extends TestCase
 {
@@ -31,51 +41,103 @@ final class CompiledCodeCacheTest extends TestCase
         $this->removeDirNowAndAtShutdown($this->cacheDir);
     }
 
-    public function test_get_returns_null_for_unknown_source(): void
+    public function test_an_entry_is_found_for_its_key_only(): void
+    {
+        $cache = new CompiledCodeCache($this->cacheDir);
+        self::assertNull($cache->find($this->sourceFile, 'test\\namespace', 'key'));
+
+        $cache->put($this->sourceFile, 'test\\namespace', $this->entry('key'), '$x = 1;');
+
+        self::assertNotNull($cache->find($this->sourceFile, 'test\\namespace', 'key'));
+        self::assertNull($cache->find($this->sourceFile, 'test\\namespace', 'ke'));
+        self::assertNull($cache->find($this->sourceFile, 'test\\namespace', 'other'));
+        self::assertNull($cache->find($this->cacheDir . '/other.phel', 'test\\namespace', 'key'));
+    }
+
+    public function test_another_process_finds_all_that_goes_with_the_code(): void
+    {
+        $entry = new CompiledEntry(
+            'key',
+            ['/src/app/first.phel' => 'hash-1'],
+            ['/src/app/"second" ?>.phel' => 'hash-2'],
+            ['app.other' => 'key-of-other'],
+            [
+                'refers' => ['ñandú' => ['ns' => null, 'name' => 'app.lib']],
+                'require_aliases' => [],
+                'use_aliases' => ['Name' => ['ns' => null, 'name' => '\\App\\Name', 'default_alias' => true]],
+            ],
+            [['message' => "a form\nis deprecated", 'announced' => true]],
+        );
+
+        new CompiledCodeCache($this->cacheDir)->put($this->sourceFile, 'test\\namespace', $entry, '$x = 1;');
+
+        self::assertEquals($entry, new CompiledCodeCache($this->cacheDir)->find($this->sourceFile, 'test\\namespace', 'key'));
+    }
+
+    /**
+     * The source map of the code starts on the second line.
+     */
+    public function test_the_entry_takes_one_line_of_the_file_with_the_code(): void
+    {
+        $cache = new CompiledCodeCache($this->cacheDir);
+        $entry = new CompiledEntry('key', ["/a\nb ?><b>.phel" => 'hash'], [], [], ['refers' => [], 'require_aliases' => [], 'use_aliases' => []], []);
+
+        $cache->put($this->sourceFile, 'test\\namespace', $entry, "// /src/test.phel\n// ;;AACA\nreturn 42;");
+
+        $path = $cache->getCompiledPath($this->sourceFile, 'test\\namespace');
+        self::assertSame("// /src/test.phel\n", file($path)[1] ?? null);
+        self::assertSame(42, require $path);
+    }
+
+    public function test_a_file_that_another_version_wrote_is_no_entry(): void
+    {
+        $cache = new CompiledCodeCache($this->cacheDir);
+        $cache->put($this->sourceFile, 'test\\namespace', $this->entry('key'), '$x = 1;');
+
+        $path = $cache->getCompiledPath($this->sourceFile, 'test\\namespace');
+
+        foreach (['', "<?php\n\$x = 1;", '<?php // key', "<?php // key {\"before\":[]\n\$x = 1;"] as $content) {
+            file_put_contents($path, $content);
+            self::assertNull($cache->find($this->sourceFile, 'test\\namespace', 'key'), $content);
+        }
+    }
+
+    public function test_code_that_is_not_valid_php_is_not_stored(): void
     {
         $cache = new CompiledCodeCache($this->cacheDir);
 
-        self::assertNull($cache->get('/unknown/file.phel', 'abc123'));
+        $cache->put($this->sourceFile, 'test\\namespace', $this->entry('key'), 'not php {{{');
+
+        self::assertFileDoesNotExist($cache->getCompiledPath($this->sourceFile, 'test\\namespace'));
     }
 
-    public function test_source_path_spellings_share_one_persisted_entry(): void
+    public function test_source_path_spellings_share_one_entry(): void
     {
         mkdir($this->cacheDir . '/nested', 0o700, true);
         file_put_contents($this->sourceFile, '(ns test)');
         $alias = $this->cacheDir . '/nested/../test.phel';
         $cache = new CompiledCodeCache($this->cacheDir);
 
-        $cache->put($this->sourceFile, 'test', 'hash', '$x = 1;');
+        $cache->put($this->sourceFile, 'test', $this->entry('key'), '$x = 1;');
+        $cache->put($alias, 'test', $this->entry('key'), '$x = 1;');
 
-        $compiledPath = $cache->getCompiledPath($this->sourceFile, 'test');
-        self::assertSame($compiledPath, $cache->getCompiledPath($alias, 'test'));
-        self::assertTrue($cache->has($alias));
-        self::assertSame($compiledPath, $cache->get($alias, 'hash'));
-
-        $cache->put($alias, 'test', 'hash', '$x = 1;');
-        $cache->save();
-        self::assertCount(1, glob($this->cacheDir . '/compiled/*.php'));
-
-        $fresh = new CompiledCodeCache($this->cacheDir);
-        self::assertSame($compiledPath, $fresh->get($alias, 'hash'));
-        $fresh->invalidate($alias);
-        self::assertFalse($fresh->has($this->sourceFile));
+        self::assertSame($cache->getCompiledPath($this->sourceFile, 'test'), $cache->getCompiledPath($alias, 'test'));
+        self::assertNotNull($cache->find($alias, 'test', 'key'));
+        self::assertCount(1, (array) glob($this->cacheDir . '/compiled/*.php'));
     }
 
-    public function test_source_alias_can_be_invalidated_after_the_file_is_deleted(): void
+    public function test_an_entry_can_be_removed_after_its_source_is_deleted(): void
     {
         mkdir($this->cacheDir . '/nested', 0o700, true);
         file_put_contents($this->sourceFile, '(ns test)');
         $cache = new CompiledCodeCache($this->cacheDir);
-        $cache->put($this->sourceFile, 'test', 'hash', '$x = 1;');
-
-        $compiledPath = $cache->getCompiledPath($this->sourceFile, 'test');
+        $cache->put($this->sourceFile, 'test', $this->entry('key'), '$x = 1;');
 
         unlink($this->sourceFile);
-        $cache->invalidate($this->cacheDir . '/nested/../test.phel');
+        $cache->remove($this->cacheDir . '/nested/../test.phel', 'test');
 
-        self::assertFalse($cache->has($this->sourceFile));
-        self::assertFileDoesNotExist($compiledPath);
+        self::assertNull($cache->find($this->sourceFile, 'test', 'key'));
+        self::assertSame([], glob($this->cacheDir . '/compiled/*.php'));
     }
 
     public function test_file_symlinks_keep_their_caller_directory_identity(): void
@@ -88,170 +150,32 @@ final class CompiledCodeCacheTest extends TestCase
         }
 
         $cache = new CompiledCodeCache($this->cacheDir);
-        $cache->put($this->sourceFile, 'test', 'hash', '$caller = "original";');
-        $cache->put($alias, 'test', 'hash', '$caller = "alias";');
+        $cache->put($this->sourceFile, 'test', $this->entry('key'), '$caller = "original";');
+        $cache->put($alias, 'test', $this->entry('key'), '$caller = "alias";');
 
-        $original = $cache->get($this->sourceFile, 'hash');
-        $linked = $cache->get($alias, 'hash');
-        self::assertIsString($original);
-        self::assertIsString($linked);
-        self::assertNotSame($original, $linked);
-        self::assertStringContainsString('"original"', (string) file_get_contents($original));
-        self::assertStringContainsString('"alias"', (string) file_get_contents($linked));
+        self::assertStringContainsString('"original"', (string) file_get_contents($cache->getCompiledPath($this->sourceFile, 'test')));
+        self::assertStringContainsString('"alias"', (string) file_get_contents($cache->getCompiledPath($alias, 'test')));
     }
 
-    public function test_get_returns_null_for_wrong_hash(): void
+    public function test_the_files_of_a_split_namespace_have_an_entry_each(): void
     {
         $cache = new CompiledCodeCache($this->cacheDir);
-        $cache->put($this->sourceFile, 'test\\namespace', 'original_hash', '// compiled code');
+        $first = $this->cacheDir . '/first.phel';
+        $second = $this->cacheDir . '/second.phel';
+        $cache->put($first, 'shared\\ns', $this->entry('key-1'), '$a = 1;');
+        $cache->put($second, 'shared\\ns', $this->entry('key-2'), '$b = 2;');
 
-        self::assertNull($cache->get($this->sourceFile, 'different_hash'));
+        $cache->remove($first, 'shared\\ns');
+
+        self::assertNull($cache->find($first, 'shared\\ns', 'key-1'));
+        self::assertNotNull($cache->find($second, 'shared\\ns', 'key-2'));
     }
 
-    public function test_get_returns_path_for_valid_entry(): void
+    public function test_the_compiled_path_shows_the_namespace(): void
     {
-        $cache = new CompiledCodeCache($this->cacheDir);
-        $cache->put($this->sourceFile, 'test\\namespace', 'source_hash', '// compiled code');
+        $path = new CompiledCodeCache($this->cacheDir)->getCompiledPath($this->sourceFile, 'my\\test\\namespace');
 
-        $result = $cache->get($this->sourceFile, 'source_hash');
-
-        self::assertNotNull($result);
-        self::assertFileExists($result);
-    }
-
-    public function test_put_stores_compiled_code(): void
-    {
-        $cache = new CompiledCodeCache($this->cacheDir);
-        $phpCode = '$x = 1 + 2;';
-
-        $cache->put($this->sourceFile, 'test\\namespace', 'hash', $phpCode);
-
-        $compiledPath = $cache->getCompiledPath($this->sourceFile, 'test\\namespace');
-        self::assertFileExists($compiledPath);
-        self::assertStringContainsString($phpCode, (string) file_get_contents($compiledPath));
-    }
-
-    public function test_put_adds_php_header(): void
-    {
-        $cache = new CompiledCodeCache($this->cacheDir);
-
-        $cache->put($this->sourceFile, 'test\\namespace', 'hash', '$x = 1;');
-
-        $compiledPath = $cache->getCompiledPath($this->sourceFile, 'test\\namespace');
-        // The source map starts on the second line, so the hash goes on the first.
-        self::assertSame("<?php // hash\n\$x = 1;", file_get_contents($compiledPath));
-    }
-
-    /**
-     * A process writes the file at once and the index when it ends.
-     */
-    public function test_get_returns_null_for_the_code_a_stopped_process_left(): void
-    {
-        $cache = new CompiledCodeCache($this->cacheDir);
-        $cache->put($this->sourceFile, 'test', 'old', '$x = 1;');
-        $cache->save();
-        new CompiledCodeCache($this->cacheDir)->put($this->sourceFile, 'test', 'new', '$x = 2;');
-
-        $next = new CompiledCodeCache($this->cacheDir);
-
-        self::assertNull($next->get($this->sourceFile, 'old'));
-        self::assertTrue($next->has($this->sourceFile), 'known, so the files that depend on it are compiled again, too');
-        $next->put($this->sourceFile, 'test', 'old', '$x = 1;');
-        self::assertNotNull($next->get($this->sourceFile, 'old'));
-    }
-
-    public function test_invalidate_removes_entry(): void
-    {
-        $cache = new CompiledCodeCache($this->cacheDir);
-        $cache->put($this->sourceFile, 'test\\namespace', 'hash', '// code');
-
-        $cache->invalidate($this->sourceFile);
-
-        self::assertNull($cache->get($this->sourceFile, 'hash'));
-    }
-
-    public function test_invalidate_deletes_file(): void
-    {
-        $cache = new CompiledCodeCache($this->cacheDir);
-        $cache->put($this->sourceFile, 'test\\namespace', 'hash', '// code');
-
-        $compiledPath = $cache->getCompiledPath($this->sourceFile, 'test\\namespace');
-        self::assertFileExists($compiledPath);
-
-        $cache->invalidate($this->sourceFile);
-
-        self::assertFileDoesNotExist($compiledPath);
-    }
-
-    public function test_a_failed_source_keeps_an_entry_that_is_not_served(): void
-    {
-        $writer = new CompiledCodeCache($this->cacheDir);
-        $writer->put($this->sourceFile, 'test\\namespace', 'hash', '// code');
-        $writer->save();
-
-        $cache = new CompiledCodeCache($this->cacheDir);
-        self::assertFalse($cache->hasFailed($this->sourceFile, 'hash'));
-        $cache->markFailed($this->sourceFile, 'test\\namespace', 'hash');
-        $cache->save();
-
-        $next = new CompiledCodeCache($this->cacheDir);
-        self::assertTrue($next->has($this->sourceFile));
-        self::assertTrue($next->hasFailed($this->sourceFile, 'hash'));
-        self::assertFalse($next->hasFailed($this->sourceFile, 'other hash'));
-        self::assertNull($next->get($this->sourceFile, 'hash'));
-    }
-
-    public function test_a_source_can_fail_before_it_was_ever_compiled(): void
-    {
-        $cache = new CompiledCodeCache($this->cacheDir);
-        $cache->markFailed($this->sourceFile, 'test\\namespace', 'hash');
-        $cache->save();
-
-        self::assertTrue(new CompiledCodeCache($this->cacheDir)->has($this->sourceFile));
-    }
-
-    public function test_clear_keeps_a_file_this_process_was_served(): void
-    {
-        $cache = new CompiledCodeCache($this->cacheDir);
-        $cache->put($this->sourceFile, 'test\\namespace', 'hash', '// code');
-
-        $servedPath = $cache->get($this->sourceFile, 'hash');
-
-        $cache->clear();
-
-        self::assertIsString($servedPath);
-        self::assertFileExists($servedPath);
-        self::assertNull($cache->get($this->sourceFile, 'hash'));
-    }
-
-    public function test_clear_after_invalidate_keeps_a_file_this_process_was_served(): void
-    {
-        $cache = new CompiledCodeCache($this->cacheDir);
-        $cache->put($this->sourceFile, 'test\\namespace', 'hash', '// code');
-
-        $servedPath = $cache->get($this->sourceFile, 'hash');
-
-        $cache->invalidate($this->sourceFile);
-        $cache->clear();
-
-        self::assertIsString($servedPath);
-        self::assertFileExists($servedPath);
-    }
-
-    public function test_invalidate_keeps_a_file_this_process_was_served(): void
-    {
-        $cache = new CompiledCodeCache($this->cacheDir);
-        $cache->put($this->sourceFile, 'test\\namespace', 'hash', '// code');
-
-        $servedPath = $cache->get($this->sourceFile, 'hash');
-
-        $cache->invalidate($this->sourceFile);
-        $cache->save();
-
-        self::assertNotNull($servedPath);
-        self::assertFileExists($servedPath);
-        self::assertNull($cache->get($this->sourceFile, 'hash'));
-        self::assertNull(new CompiledCodeCache($this->cacheDir)->get($this->sourceFile, 'hash'));
+        self::assertMatchesRegularExpression('#/compiled/my_test_namespace__[0-9a-f]{8}\.php$#', $path);
     }
 
     public function test_put_over_a_required_file_keeps_the_source_map_of_the_loaded_code(): void
@@ -259,361 +183,52 @@ final class CompiledCodeCacheTest extends TestCase
         $servedPath = $this->requireServedFile();
 
         $cache = new CompiledCodeCache($this->cacheDir);
-        $cache->put($this->sourceFile, 'test\\namespace', 'hash2', "// /src/test.phel\n// ;;AAGA\n\$x = 2;");
+        $cache->put($this->sourceFile, 'test\\namespace', $this->entry('key-2'), "// /src/test.phel\n// ;;AAGA\n\$x = 2;");
 
         self::assertSame("// ;;AACA\n", SupersededSourceMaps::headerOf($servedPath)[2] ?? null);
     }
 
-    public function test_get_does_not_serve_a_path_whose_loaded_code_was_overwritten(): void
+    public function test_remove_keeps_the_source_map_of_the_loaded_code(): void
+    {
+        $servedPath = (string) realpath($this->requireServedFile());
+
+        new CompiledCodeCache($this->cacheDir)->remove($this->sourceFile, 'test\\namespace');
+
+        self::assertFileDoesNotExist($servedPath);
+        self::assertSame("// ;;AACA\n", SupersededSourceMaps::headerOf($servedPath)[2] ?? null);
+    }
+
+    public function test_a_path_whose_loaded_code_was_overwritten_is_not_served_again(): void
     {
         $this->requireServedFile();
 
         $cache = new CompiledCodeCache($this->cacheDir);
-        $cache->put($this->sourceFile, 'test\\namespace', 'hash2', "// /src/test.phel\n// ;;AAGA\n\$x = 2;");
+        $cache->put($this->sourceFile, 'test\\namespace', $this->entry('key-2'), "// /src/test.phel\n// ;;AAGA\n\$x = 2;");
 
-        self::assertNull($cache->get($this->sourceFile, 'hash2'));
+        self::assertNull($cache->find($this->sourceFile, 'test\\namespace', 'key-2'));
     }
 
     public function test_put_over_a_file_never_required_keeps_no_source_map(): void
     {
         $cache = new CompiledCodeCache($this->cacheDir);
-        $cache->put($this->sourceFile, 'test\\namespace', 'hash1', '$x = 1;');
-        $cache->put($this->sourceFile, 'test\\namespace', 'hash2', '$x = 2;');
+        $cache->put($this->sourceFile, 'test\\namespace', $this->entry('key-1'), '$x = 1;');
+        $cache->put($this->sourceFile, 'test\\namespace', $this->entry('key-2'), '$x = 2;');
 
         self::assertFalse(SupersededSourceMaps::has($cache->getCompiledPath($this->sourceFile, 'test\\namespace')));
-        self::assertNotNull($cache->get($this->sourceFile, 'hash2'));
+        self::assertNotNull($cache->find($this->sourceFile, 'test\\namespace', 'key-2'));
     }
 
-    public function test_invalidate_only_removes_targeted_file(): void
+    private function entry(string $key): CompiledEntry
     {
-        $cache = new CompiledCodeCache($this->cacheDir);
-        $fileA = $this->cacheDir . '/a.phel';
-        $fileB = $this->cacheDir . '/b.phel';
-        $cache->put($fileA, 'shared\\ns', 'hashA', '// A');
-        $cache->put($fileB, 'shared\\ns', 'hashB', '// B');
-
-        $cache->invalidate($fileA);
-
-        self::assertNull($cache->get($fileA, 'hashA'));
-        self::assertNotNull($cache->get($fileB, 'hashB'));
-    }
-
-    public function test_invalidate_then_put_other_file_does_not_resurrect_invalidated_entry(): void
-    {
-        $cache = new CompiledCodeCache($this->cacheDir);
-        $fileA = $this->cacheDir . '/a.phel';
-        $fileB = $this->cacheDir . '/b.phel';
-        $cache->put($fileA, 'shared\\ns', 'hashA', '// A');
-        $cache->put($fileB, 'shared\\ns', 'hashB', '// B');
-
-        $cache->invalidate($fileA);
-        $cache->put($fileB, 'shared\\ns', 'hashB2', '// B2');
-
-        // After invalidating A and putting B again, A must stay invalidated;
-        // earlier the disk merge in saveEntries() would resurrect A's entry.
-        self::assertFalse($cache->has($fileA));
-        self::assertNull($cache->get($fileA, 'hashA'));
-    }
-
-    public function test_invalidated_entry_does_not_resurrect_across_new_instance_after_put(): void
-    {
-        $cache1 = new CompiledCodeCache($this->cacheDir);
-        $fileA = $this->cacheDir . '/a.phel';
-        $fileB = $this->cacheDir . '/b.phel';
-        $cache1->put($fileA, 'shared\\ns', 'hashA', '// A');
-        $cache1->put($fileB, 'shared\\ns', 'hashB', '// B');
-        $cache1->invalidate($fileA);
-        $cache1->put($fileB, 'shared\\ns', 'hashB2', '// B2');
-        $cache1->save();
-
-        $cache2 = new CompiledCodeCache($this->cacheDir);
-
-        self::assertFalse($cache2->has($fileA));
-        self::assertNotNull($cache2->get($fileB, 'hashB2'));
-    }
-
-    public function test_clear_removes_all_entries(): void
-    {
-        $cache = new CompiledCodeCache($this->cacheDir);
-        $fileA = $this->cacheDir . '/a.phel';
-        $fileB = $this->cacheDir . '/b.phel';
-        $cache->put($fileA, 'namespace\\one', 'hash1', '// code 1');
-        $cache->put($fileB, 'namespace\\two', 'hash2', '// code 2');
-
-        $cache->clear();
-
-        self::assertNull($cache->get($fileA, 'hash1'));
-        self::assertNull($cache->get($fileB, 'hash2'));
-    }
-
-    public function test_clear_deletes_all_files(): void
-    {
-        $cache = new CompiledCodeCache($this->cacheDir);
-        $fileA = $this->cacheDir . '/a.phel';
-        $fileB = $this->cacheDir . '/b.phel';
-        $cache->put($fileA, 'namespace\\one', 'hash1', '// code 1');
-        $cache->put($fileB, 'namespace\\two', 'hash2', '// code 2');
-
-        $path1 = $cache->getCompiledPath($fileA, 'namespace\\one');
-        $path2 = $cache->getCompiledPath($fileB, 'namespace\\two');
-
-        $cache->clear();
-
-        self::assertFileDoesNotExist($path1);
-        self::assertFileDoesNotExist($path2);
-    }
-
-    public function test_get_compiled_path_munges_namespace_and_includes_source_fingerprint(): void
-    {
-        $cache = new CompiledCodeCache($this->cacheDir);
-
-        $path = $cache->getCompiledPath($this->sourceFile, 'my\\test\\namespace');
-
-        self::assertStringContainsString('my_test_namespace__', $path);
-        self::assertStringEndsWith('.php', $path);
-    }
-
-    public function test_two_files_sharing_a_namespace_get_distinct_cache_files(): void
-    {
-        $cache = new CompiledCodeCache($this->cacheDir);
-        $fileA = $this->cacheDir . '/a.phel';
-        $fileB = $this->cacheDir . '/b.phel';
-
-        $pathA = $cache->getCompiledPath($fileA, 'shared\\ns');
-        $pathB = $cache->getCompiledPath($fileB, 'shared\\ns');
-
-        self::assertNotSame($pathA, $pathB);
-    }
-
-    public function test_two_files_sharing_a_namespace_do_not_clobber_each_other(): void
-    {
-        $cache = new CompiledCodeCache($this->cacheDir);
-        $fileA = $this->cacheDir . '/a.phel';
-        $fileB = $this->cacheDir . '/b.phel';
-        $cache->put($fileA, 'shared\\ns', 'hashA', '$a = 1;');
-        $cache->put($fileB, 'shared\\ns', 'hashB', '$b = 2;');
-
-        $pathA = $cache->get($fileA, 'hashA');
-        $pathB = $cache->get($fileB, 'hashB');
-
-        self::assertNotNull($pathA);
-        self::assertNotNull($pathB);
-        self::assertStringContainsString('$a = 1;', (string) file_get_contents($pathA));
-        self::assertStringContainsString('$b = 2;', (string) file_get_contents($pathB));
-    }
-
-    public function test_get_returns_null_when_file_deleted_externally(): void
-    {
-        $cache = new CompiledCodeCache($this->cacheDir);
-        $cache->put($this->sourceFile, 'test\\namespace', 'hash', '// code');
-
-        $compiledPath = $cache->getCompiledPath($this->sourceFile, 'test\\namespace');
-        unlink($compiledPath);
-
-        self::assertNull($cache->get($this->sourceFile, 'hash'));
-    }
-
-    public function test_cache_persists_across_instances(): void
-    {
-        $cache1 = new CompiledCodeCache($this->cacheDir);
-        $cache1->put($this->sourceFile, 'test\\namespace', 'hash', '// code');
-        $cache1->save();
-
-        $cache2 = new CompiledCodeCache($this->cacheDir);
-
-        self::assertNotNull($cache2->get($this->sourceFile, 'hash'));
-    }
-
-    public function test_cache_persists_across_instances_with_same_version(): void
-    {
-        $cache1 = new CompiledCodeCache($this->cacheDir, 'v1.0.0');
-        $cache1->put($this->sourceFile, 'test\\namespace', 'hash', '// code');
-        $cache1->save();
-
-        $cache2 = new CompiledCodeCache($this->cacheDir, 'v1.0.0');
-
-        self::assertNotNull($cache2->get($this->sourceFile, 'hash'));
-    }
-
-    public function test_cache_invalidates_when_phel_version_changes(): void
-    {
-        $cache1 = new CompiledCodeCache($this->cacheDir, 'v1.0.0');
-        $cache1->put($this->sourceFile, 'test\\namespace', 'hash', '// code');
-        $cache1->save();
-
-        $cache2 = new CompiledCodeCache($this->cacheDir, 'v2.0.0');
-
-        self::assertNull($cache2->get($this->sourceFile, 'hash'));
-    }
-
-    /**
-     * Two programs of one large project, run in turn.
-     */
-    public function test_a_large_program_leaves_the_files_of_another_one(): void
-    {
-        foreach (['a', 'b', 'a', 'b'] as $run => $program) {
-            $cache = new CompiledCodeCache($this->cacheDir);
-            for ($i = 1; $i <= 300; ++$i) {
-                $source = $this->cacheDir . sprintf('/%s%d.phel', $program, $i);
-                if ($run < 2) {
-                    $cache->put($source, $program . $i, 'hash', '// code');
-                }
-
-                self::assertNotNull($cache->get($source, 'hash'), sprintf('%s%d in run %d', $program, $i, $run));
-            }
-
-            $cache->save();
-        }
-    }
-
-    public function test_puts_do_not_write_index_until_flush(): void
-    {
-        // Deferred-flush guarantee: a cold build of N namespaces writes the
-        // index exactly once at shutdown, not once per put. Until save() the
-        // on-disk index file must not exist, yet in-memory reads still hit.
-        $cache = new CompiledCodeCache($this->cacheDir);
-        $indexFile = $this->cacheDir . '/compiled-index.php';
-
-        for ($i = 1; $i <= 5; ++$i) {
-            $cache->put($this->cacheDir . sprintf('/ns%d.phel', $i), 'ns' . $i, 'hash' . $i, '// code ' . $i);
-            self::assertFileDoesNotExist($indexFile, sprintf('index must not be written on put #%d', $i));
-            self::assertNotNull(
-                $cache->get($this->cacheDir . sprintf('/ns%d.phel', $i), 'hash' . $i),
-                'in-memory entry must be readable before flush',
-            );
-        }
-
-        $cache->save();
-
-        self::assertFileExists($indexFile, 'index is written once at flush');
-    }
-
-    public function test_single_flush_persists_all_put_entries(): void
-    {
-        $cache1 = new CompiledCodeCache($this->cacheDir);
-        for ($i = 1; $i <= 5; ++$i) {
-            $cache1->put($this->cacheDir . sprintf('/ns%d.phel', $i), 'ns' . $i, 'hash' . $i, '// code ' . $i);
-        }
-
-        $cache1->save();
-
-        // A fresh instance reads only what the single flush wrote; all five
-        // entries must be present.
-        $cache2 = new CompiledCodeCache($this->cacheDir);
-        for ($i = 1; $i <= 5; ++$i) {
-            self::assertNotNull(
-                $cache2->get($this->cacheDir . sprintf('/ns%d.phel', $i), 'hash' . $i),
-                sprintf('entry ns%d must survive the single flush', $i),
-            );
-        }
-    }
-
-    public function test_invalidate_is_reflected_after_flush(): void
-    {
-        $cache1 = new CompiledCodeCache($this->cacheDir);
-        $fileA = $this->cacheDir . '/a.phel';
-        $fileB = $this->cacheDir . '/b.phel';
-        $cache1->put($fileA, 'shared\\ns', 'hashA', '// A');
-        $cache1->put($fileB, 'shared\\ns', 'hashB', '// B');
-        $cache1->invalidate($fileA);
-        $cache1->save();
-
-        $cache2 = new CompiledCodeCache($this->cacheDir);
-
-        self::assertFalse($cache2->has($fileA), 'invalidated entry must not be flushed to disk');
-        self::assertNotNull($cache2->get($fileB, 'hashB'), 'untouched entry must survive the flush');
-    }
-
-    public function test_flush_preserves_entries_written_by_another_instance(): void
-    {
-        // Concurrent-merge guarantee: two instances each put a distinct entry
-        // and flush. The second flush read-merges the first instance's on-disk
-        // entry, so the final index is the union (no lost entries) — the same
-        // path two parallel `phel test` workers exercise across processes.
-        $fileA = $this->cacheDir . '/a.phel';
-        $fileB = $this->cacheDir . '/b.phel';
-
-        $cacheA = new CompiledCodeCache($this->cacheDir);
-        $cacheB = new CompiledCodeCache($this->cacheDir);
-
-        $cacheA->put($fileA, 'ns\\a', 'hashA', '// A');
-        $cacheB->put($fileB, 'ns\\b', 'hashB', '// B');
-
-        $cacheA->save();
-        $cacheB->save();
-
-        $fresh = new CompiledCodeCache($this->cacheDir);
-        self::assertNotNull($fresh->get($fileA, 'hashA'), 'first instance entry must survive the second flush');
-        self::assertNotNull($fresh->get($fileB, 'hashB'), 'second instance entry must be present');
-    }
-
-    public function test_put_environment_and_get_environment_round_trip(): void
-    {
-        $cache = new CompiledCodeCache($this->cacheDir);
-        $envData = [
-            'refers' => ['map' => ['ns' => null, 'name' => 'phel.core']],
-            'require_aliases' => ['str' => ['ns' => null, 'name' => 'phel\\string']],
-            'use_aliases' => ['Exception' => ['ns' => null, 'name' => 'Exception']],
-        ];
-
-        $cache->putEnvironment('test\\namespace', $envData);
-
-        self::assertSame($envData, $cache->getEnvironment('test\\namespace'));
-    }
-
-    public function test_get_environment_returns_null_when_no_env_file(): void
-    {
-        $cache = new CompiledCodeCache($this->cacheDir);
-
-        self::assertNull($cache->getEnvironment('nonexistent\\namespace'));
-    }
-
-    public function test_get_environment_path_munges_namespace(): void
-    {
-        $cache = new CompiledCodeCache($this->cacheDir);
-
-        $path = $cache->getEnvironmentPath('my\\test\\namespace');
-
-        self::assertStringContainsString('my_test_namespace.env.php', $path);
-    }
-
-    public function test_put_environment_persists_across_instances(): void
-    {
-        $envData = [
-            'refers' => ['x' => ['ns' => null, 'name' => 'foo']],
-            'require_aliases' => [],
-            'use_aliases' => [],
-        ];
-
-        $cache1 = new CompiledCodeCache($this->cacheDir);
-        $cache1->putEnvironment('test\\namespace', $envData);
-
-        $cache2 = new CompiledCodeCache($this->cacheDir);
-
-        self::assertSame($envData, $cache2->getEnvironment('test\\namespace'));
-    }
-
-    public function test_put_environment_with_empty_data(): void
-    {
-        $cache = new CompiledCodeCache($this->cacheDir);
-        $envData = [
-            'refers' => [],
-            'require_aliases' => [],
-            'use_aliases' => [],
-        ];
-
-        $cache->putEnvironment('test\\namespace', $envData);
-
-        self::assertSame($envData, $cache->getEnvironment('test\\namespace'));
+        return new CompiledEntry($key, [], [], [], ['refers' => [], 'require_aliases' => [], 'use_aliases' => []], []);
     }
 
     private function requireServedFile(): string
     {
         $cache = new CompiledCodeCache($this->cacheDir);
-        $cache->put($this->sourceFile, 'test\\namespace', 'hash1', "// /src/test.phel\n// ;;AACA\n\$x = 1;");
+        $cache->put($this->sourceFile, 'test\\namespace', $this->entry('key-1'), "// /src/test.phel\n// ;;AACA\n\$x = 1;");
 
-        $servedPath = $cache->get($this->sourceFile, 'hash1');
-        self::assertNotNull($servedPath);
+        $servedPath = $cache->getCompiledPath($this->sourceFile, 'test\\namespace');
         require $servedPath;
 
         return $servedPath;

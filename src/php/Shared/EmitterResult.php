@@ -13,7 +13,8 @@ use Phel\Shared\SourceMap\InlineSourceMapComments;
 final readonly class EmitterResult
 {
     /**
-     * @param list<DeprecationRecord> $deprecations the notices this compile found, raised or not (#3222)
+     * @param list<DeprecationRecord> $deprecations   the notices this compile found, raised or not (#3222)
+     * @param list<string>            $usedNamespaces the namespaces whose definitions the source uses
      */
     public function __construct(
         private bool $enableSourceMaps,
@@ -21,6 +22,7 @@ final readonly class EmitterResult
         private string $sourceMap,
         private string $source,
         private array $deprecations = [],
+        private array $usedNamespaces = [],
     ) {}
 
     /**
@@ -28,7 +30,26 @@ final readonly class EmitterResult
      */
     public function withDeprecations(array $deprecations): self
     {
-        return new self($this->enableSourceMaps, $this->phpCode, $this->sourceMap, $this->source, $deprecations);
+        return new self($this->enableSourceMaps, $this->phpCode, $this->sourceMap, $this->source, $deprecations, $this->usedNamespaces);
+    }
+
+    /**
+     * @param list<string> $usedNamespaces
+     */
+    public function withUsedNamespaces(array $usedNamespaces): self
+    {
+        return new self($this->enableSourceMaps, $this->phpCode, $this->sourceMap, $this->source, $this->deprecations, $usedNamespaces);
+    }
+
+    /**
+     * Whose macros, types and inlined functions the code can hold. Also a
+     * namespace that the source does not require, but names in full.
+     *
+     * @return list<string>
+     */
+    public function getUsedNamespaces(): array
+    {
+        return $this->usedNamespaces;
     }
 
     /**

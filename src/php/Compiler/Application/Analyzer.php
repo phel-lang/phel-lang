@@ -153,9 +153,9 @@ final class Analyzer implements AnalyzerInterface
         $this->globalEnvironment->enterCompileUnit();
     }
 
-    public function leaveCompileUnit(): void
+    public function leaveCompileUnit(): array
     {
-        $this->globalEnvironment->leaveCompileUnit();
+        return $this->globalEnvironment->leaveCompileUnit();
     }
 
     /**

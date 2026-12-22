@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Build\Application;
 
 use Override;
+use Phel\Build\Application\LoadedSources;
 use Phel\Build\Application\ProjectCompiler;
 use Phel\Build\BuildConfigInterface;
 use Phel\Build\Domain\Compile\CompiledSecondaryStore;
@@ -140,6 +141,7 @@ final class ProjectCompilerConfiguredPathsTest extends TestCase
             $config,
             new SecondaryFileHarvester(new CompiledTargetPathResolver($compilerFacade), $fileIo, new CompiledSecondaryStore()),
             $fileIo,
+            new LoadedSources('test'),
             paths: new PathContainment($windows),
         );
     }

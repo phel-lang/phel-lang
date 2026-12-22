@@ -12,7 +12,7 @@ Runtime execution, REPL, eval, test runner, bench, coverage and most CLI command
 ## Facade notes
 
 - `structuredEval()` never throws; `StructuredEvaluator` builds `Shared\Eval\EvalResult` (`success`/`incomplete`/`failure`) and owns snapshot/restore. The VOs are logic-free.
-- `loadPhelNamespaces(?string)` loads core plus the startup file. `flushCompiledCodeCache()` runs before spawning workers.
+- `loadPhelNamespaces(?string)` loads core plus the startup file.
 - `getAllNamespaces()` goes through `ProjectNamespaceLister` and feeds `run`/`test` completion. `autoDetectEntryPoint()` prefers `main.phel`, else `core.phel`.
 - `breakpoint()` blocks in a `(break)` sub-REPL.
 - `selectChangedTests()` throws `GitUnavailableException` outside a repository.
@@ -56,7 +56,6 @@ Non-facade edges:
 
 - `NamespaceLoader` (REPL, eval, lint, lsp, nrepl, watch) eagerly seeds only the startup ns and `phel.core`. It registers `LazyBundledNamespaceResolver` on the global env; `SymbolResolver` calls it when a qualified `phel.*` ref hits an unloaded bundle, then retries.
 - `NamespaceFileTracker` (process-wide static) dedupes evaluated files across eager and lazy loads; `NamespaceLoader::reset()` clears it.
-- `ProgramEvaluator` saves the cache index before it evaluates the namespace a program starts with: a server runs in there until a signal stops it. `loadPhelNamespaces()` saves it for the REPL, the nREPL server and `phel watch`.
 - `FileRunner` runs the file it was given, also when another file in the source directories has its namespace.
 - `FileRunner`'s `BundledNamespaceDetector` seeds only bundles referenced qualified or via Clojure-compatible requires (`clojure.test` -> `phel.test`).
 - Completion uses `ApiConfig::allNamespaces()`, not what the REPL loaded, so lazy loading does not affect it.

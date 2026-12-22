@@ -41,8 +41,9 @@ Compiler:
 - A call is checked against the parameter types of a function (`PHEL003`) on every run, also when only the caller is compiled again, and never against a branch of a condition that did not run. A function of the library converts a literal as PHP does. (#4262 #4244)
 - `phel build -O2` compiles a file that `load` pulls in at that level, too, as `withOptimizationLevel(2)` does. (#4236)
 - `phel build` ships every part of a namespace that is split with `load`, also when only one of them changed. (#4252)
+- `with-redefs` reaches the calls in a file that `load` pulls in, also after a `phel build`. (#4279)
 - PHP calls convert types in a built app as in `phel run`: `(php/str_repeat 5 3)` is `"555"`. The library in `phel.phar` does the same. The first build after an upgrade writes every file again. (#4260)
-- After a program was stopped with Ctrl+C or a signal, and after a file threw while it was loaded, the next run uses what the source says. A server that is always stopped by a signal starts from the cache: in 0.3 s instead of 2 s with a Composer install. (#4248)
+- What comes from the compile cache is what the sources say, always: after a change in a file that `load` pulls in, a namespace that moved to another file, a macro typed at the REPL, a stopped program, a file that threw, and with a CI cache that was put back in part. A server that a signal stops starts from the cache the next time, in 0.3 s instead of 2 s. (#4248 #4263)
 
 Runtime:
 

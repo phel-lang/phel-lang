@@ -67,12 +67,6 @@ interface RunFacadeInterface
     public function evalFile(NamespaceInformation $info): void;
 
     /**
-     * Writes the compiled-code cache index to disk now, so a subprocess
-     * spawned afterwards finds what this process has evaluated so far.
-     */
-    public function flushCompiledCodeCache(): void;
-
-    /**
      * Starts attributing coverage to each test of the `phel.test` runs that
      * follow (through the `phel.test/*event-hook*`), when a coverage driver
      * (pcov, or xdebug in coverage mode) is available. Returns the driver

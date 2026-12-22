@@ -7,12 +7,11 @@ namespace Phel\Shared;
 use function hash;
 
 /**
- * Cache key for a compiled Phel source file. The optimization level and the
- * declared environment fingerprint are mixed in so entries compiled under
- * different inputs never collide. `xxh128` because a warm process hashes
- * every source it loads: on `phel.core` it was about 0.45 ms faster than
- * `md5`. Changing the algorithm changes every key, which is why the cache
- * index format moved with it.
+ * What a compiled Phel file is made of, as far as the file itself tells. The
+ * optimization level and the declared environment fingerprint are mixed in so
+ * code compiled under different inputs never collides. `xxh128` because a warm
+ * process hashes every source it loads: on `phel.core` it was about 0.45 ms
+ * faster than `md5`.
  */
 final class CompiledSourceHash
 {

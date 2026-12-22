@@ -23,9 +23,8 @@ use const PHP_BINARY;
 /**
  * Runs the source `bin/phel` from a read-only working directory with no HOME,
  * the shape of the NixOS build sandbox where the resolved project root is not
- * writable. Before this guard existed Gacela's file cache (and the build
- * dependency-graph cache) fataled on `mkdir`, which broke the nixpkgs
- * `versionCheckHook` (`phel --help`).
+ * writable. Before this guard existed Gacela's file cache fataled on `mkdir`,
+ * which broke the nixpkgs `versionCheckHook` (`phel --help`).
  */
 final class ReadOnlyProjectRootTest extends TestCase
 {

@@ -60,16 +60,14 @@ final readonly class FileRunner
 
         $primaryInfos = $this->buildFacade->getDependenciesForNamespace($primaryDirs, $seeds);
 
-        $evaluator = new ProgramEvaluator($this->buildFacade);
         $resolved = $this->indexByNamespace($primaryInfos);
+        $files = !$hasNamesake && isset($resolved[$namespace])
+            ? $primaryInfos
+            : [...$primaryInfos, ...$this->resolveAdHocFallback($scriptInfo, $scriptDir, $resolved), $scriptInfo];
 
-        if (!$hasNamesake && isset($resolved[$namespace])) {
-            $evaluator->evaluate($primaryInfos, $namespace);
-            return;
+        foreach ($files as $file) {
+            $this->buildFacade->evalFile($file->getFile());
         }
-
-        $fallbackInfos = $this->resolveAdHocFallback($scriptInfo, $scriptDir, $resolved);
-        $evaluator->evaluate([...$primaryInfos, ...$fallbackInfos, $scriptInfo], $namespace);
     }
 
     /**

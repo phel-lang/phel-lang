@@ -26,8 +26,8 @@ final class WorkerTempCleanupTest extends TestCase
                 <<<'PHP'
                 require $argv[1] . '/tests/bootstrap.php';
                 $root = getenv('TMPDIR');
-                $cache = new \Phel\Build\Infrastructure\Cache\CompiledCodeCache($root . '/cache');
-                $cache->put($root . '/source.phel', 'example', 'hash', '$value = 1;');
+                $cache = new \Phel\Build\Infrastructure\Cache\PhpNamespaceCache($root . '/cache/namespace-cache.php');
+                $cache->put(__FILE__, new \Phel\Build\Domain\Cache\NamespaceCacheEntry(__FILE__, 1, 'example', []));
                 echo $root;
                 PHP,
                 dirname(__DIR__, 4),
@@ -55,7 +55,8 @@ final class WorkerTempCleanupTest extends TestCase
                 require $argv[1] . '/tests/bootstrap.php';
                 $cacheDir = getenv('PHEL_CACHE_DIR');
                 $cache = new \Phel\Build\Infrastructure\Cache\CompiledCodeCache($cacheDir);
-                $cache->put($cacheDir . '/source.phel', 'example', 'hash', '$value = 1;');
+                $environment = ['refers' => [], 'require_aliases' => [], 'use_aliases' => []];
+                $cache->put($cacheDir . '/source.phel', 'example', new \Phel\Build\Domain\Cache\CompiledEntry('key', [], [], [], $environment, []), '$value = 1;');
                 echo json_encode([$cacheDir, getenv('GACELA_CACHE_DIR'), getenv('TMPDIR')]);
                 PHP,
                 dirname(__DIR__, 4),
@@ -65,7 +66,6 @@ final class WorkerTempCleanupTest extends TestCase
             [$actualCache, $configCache, $childTemp] = json_decode($result->stdout, true, flags: JSON_THROW_ON_ERROR);
             self::assertSame($cacheDir, $actualCache);
             self::assertSame($childTemp . DIRECTORY_SEPARATOR . 'phel-phpunit-gacela-cache', $configCache);
-            self::assertFileExists($cacheDir . '/compiled-index.php');
             self::assertCount(1, glob($cacheDir . '/compiled/*.php'));
         } finally {
             $this->removeDir($root);
