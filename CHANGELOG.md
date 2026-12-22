@@ -64,7 +64,8 @@ Tooling:
 - `phel test`: a failed `is` shows the values of a comparison in the order they were written, `(< 7 3) (which is not truthy)`, and the TAP reporter prints values. With `--parallel`, `--slowest=N` prints its list, and a test namespace can exclude or redefine core names such as `get`. (#4225 #4273)
 - `phel watch` loads every change of a file, says why a file fails, and finds new files, as does the REPL. A required file that did not change keeps its state. (#4243 #4266)
 - `phel lint` looks into sets, so a local that is used only in `#{lock}` counts as used. (#4274)
-- Editors over nREPL: a form runs in the namespace of its buffer, and completion knows the aliases there. Two sessions no longer move each other with `reload` or `run-tests`. Completion at any prompt offers the names that the current namespace defines. (#4308)
+- Editors over nREPL: a form runs in the namespace of its buffer. "Go to definition", documentation and completion work for code that the editor sent and for a name behind an alias, such as `str/join`, and an error names the line in the file. Two sessions no longer move each other with `reload` or `run-tests`. (#4308 #4309)
+- Completion at any prompt offers the names that the current namespace defines, and the documentation on Tab knows its aliases. (#4308 #4309)
 - Windows: `phel test --parallel` and `phel mutate --parallel` work, and an app built with `phel.phar` starts. `ignore-when-building`, `no-cache-when-building` and the `:exclude` globs of `phel lint` find their files. (#4224 #4235)
 
 ## [1.0.0](https://github.com/phel-lang/phel-lang/compare/v0.54.0...v1.0.0) - 2026-12-19

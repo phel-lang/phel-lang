@@ -9,11 +9,13 @@ use Phel\Nrepl\Domain\Op\OpRequest;
 use Phel\Nrepl\Domain\Op\OpResponse;
 use Phel\Nrepl\Domain\Op\OpStatus;
 use Phel\Nrepl\Domain\Session\Session;
+use Phel\Shared\CompileOptions;
 use Phel\Shared\Eval\EvalError;
 use Phel\Shared\Eval\EvalResult;
 use Phel\Shared\Printer\PrinterInterface;
 
 use function sprintf;
+use function str_ends_with;
 
 /**
  * Translates an `EvalResult` into a list of nREPL response frames.
@@ -128,6 +130,7 @@ final readonly class EvalResultResponder
     ): OpResponse {
         $message = $error instanceof EvalError ? $error->message : $fallbackMessage;
         $exClass = $error instanceof EvalError ? $error->exceptionClass : 'Error';
+        $place = $this->placeOf($error, $fileName);
 
         $body = [
             // Clients track the namespace from every eval response frame;
@@ -135,9 +138,9 @@ final readonly class EvalResultResponder
             // would leave the client's prompt namespace unset.
             'ns' => $ns,
             'ex' => $exClass,
-            'err' => $fileName === null
+            'err' => $place === null
                 ? sprintf('%s: %s', $exClass, $message)
-                : sprintf('%s (%s): %s', $exClass, $fileName, $message),
+                : sprintf('%s (%s): %s', $exClass, $place, $message),
         ];
 
         if ($fileName === null) {
@@ -146,5 +149,21 @@ final readonly class EvalResultResponder
         }
 
         return OpResponse::forRequest($request, $body, [OpStatus::EVAL_ERROR]);
+    }
+
+    /**
+     * The Phel source and line, when the error has one. What was typed at a
+     * prompt has no file, and a PHP file is one of the compiler.
+     */
+    private function placeOf(?EvalError $error, ?string $fileName): ?string
+    {
+        $file = $error?->file;
+        if ($file === null || $file === CompileOptions::DEFAULT_SOURCE) {
+            $file = $fileName;
+        } elseif (str_ends_with($file, '.php')) {
+            return $fileName;
+        }
+
+        return $file === null || $error?->line === null ? $file : $file . ':' . $error->line;
     }
 }

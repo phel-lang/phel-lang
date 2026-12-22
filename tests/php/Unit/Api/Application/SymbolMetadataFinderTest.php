@@ -7,6 +7,7 @@ namespace PhelTest\Unit\Api\Application;
 use Phel;
 use Phel\Api\Application\SymbolMetadataFinder;
 use Phel\Api\Domain\PhelFnNormalizerInterface;
+use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironment;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 use Phel\Lang\Keyword;
@@ -142,6 +143,35 @@ final class SymbolMetadataFinderTest extends TestCase
 
         self::assertNotNull($fn);
         self::assertSame('totally.elsewhere', $fn->namespace);
+    }
+
+    public function test_it_reads_names_through_the_imports_of_the_namespace(): void
+    {
+        foreach (['aaa.first', 'phel.string', 'shop.cart'] as $namespace) {
+            $this->register($namespace, 'join', ['doc' => $namespace]);
+        }
+
+        $this->register('aaa.first', 'render', ['doc' => 'the first namespace that has one']);
+        $this->register('shop.view', 'render', ['doc' => 'the imported one']);
+
+        $environment = new GlobalEnvironment();
+        $environment->addRequireAlias('shop.cart', Symbol::create('str'), Symbol::create('phel.string'));
+        $environment->addRefer('shop.cart', Symbol::create('render'), Symbol::create('shop.view'));
+        $finder = new SymbolMetadataFinder(new Munge(), $this->createStub(PhelFnNormalizerInterface::class), $environment);
+
+        self::assertSame('phel.string', $finder->find('str/join', 'shop.cart')?->namespace);
+        self::assertSame('shop.cart', $finder->find('join', 'shop.cart')?->namespace);
+        self::assertSame('shop.view', $finder->find('render', 'shop.cart')?->namespace);
+        self::assertNull($finder->find('str/join', 'elsewhere'), 'an alias of another namespace');
+    }
+
+    public function test_what_was_typed_at_a_prompt_has_no_file(): void
+    {
+        $this->register('user', 'typed', ['doc' => ''], file: 'string', line: 3);
+
+        $fn = $this->finder->find('typed', 'user');
+
+        self::assertSame(['', 0], [$fn?->file, $fn?->line]);
     }
 
     public function test_it_ignores_the_old_string_arglists_key(): void
