@@ -1,0 +1,6 @@
+(in-ns fixture.used-modules-test)
+
+(defn part-decodes
+  "In a file of its own, and names its module without requiring it."
+  [s]
+  (phel.base64/decode s))
