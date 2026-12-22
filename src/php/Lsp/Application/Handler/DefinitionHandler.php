@@ -10,10 +10,8 @@ use Phel\Lsp\Application\Rpc\ParamsExtractor;
 use Phel\Lsp\Application\Session\Session;
 use Phel\Shared\Api\Definition;
 use Phel\Shared\Api\Location;
-use Phel\Shared\Api\ProjectIndex;
+use Phel\Shared\Api\PhelFunction;
 use Phel\Shared\Facade\ApiFacadeInterface;
-
-use function str_contains;
 
 /**
  * @internal
@@ -54,7 +52,14 @@ final readonly class DefinitionHandler implements HandlerInterface
             return $this->locations->fromLocation($local);
         }
 
-        $definition = $this->lookup($context->index, $context->word);
+        $symbol = $this->symbols->resolve($context);
+        if ($symbol['function'] instanceof PhelFunction) {
+            $library = $this->apiFacade->libraryLocation($symbol['function']);
+
+            return $library instanceof Location ? $this->locations->fromLocation($library) : null;
+        }
+
+        $definition = $symbol['definition'] ?? $this->symbols->guess($context->word, $context->index);
         if ($definition instanceof Definition) {
             return $this->locations->fromDefinition($definition);
         }
@@ -78,18 +83,5 @@ final readonly class DefinitionHandler implements HandlerInterface
             $col,
             $context->word,
         );
-    }
-
-    private function lookup(ProjectIndex $index, string $word): ?Definition
-    {
-        if (str_contains($word, '/')) {
-            [$namespace, $name] = $this->symbols->split($word, $index);
-            $direct = $this->apiFacade->resolveSymbol($index, $namespace, $name);
-            if ($direct instanceof Definition) {
-                return $direct;
-            }
-        }
-
-        return $this->symbols->find($word, $index);
     }
 }

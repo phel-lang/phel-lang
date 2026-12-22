@@ -73,7 +73,7 @@ final class RenameLspTest extends TestCase
             new PositionConverter(),
             new UriConverter(),
             new ParamsExtractor(),
-            new SymbolResolver(),
+            new SymbolResolver($facade),
         );
 
         $edit = $handler->handle([

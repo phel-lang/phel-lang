@@ -1,0 +1,4 @@
+(in-ns app.main)
+
+(defn in-part "In a part" [x]
+  (u/helper (helper x)))

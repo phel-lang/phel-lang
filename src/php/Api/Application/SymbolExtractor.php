@@ -18,7 +18,6 @@ use Phel\Shared\Facade\CompilerFacadeInterface;
 
 use Throwable;
 
-use function array_values;
 use function count;
 use function in_array;
 use function is_string;
@@ -65,6 +64,7 @@ final readonly class SymbolExtractor
 
     public function __construct(
         private CompilerFacadeInterface $compilerFacade,
+        private NamespaceFormReader $namespaceForm = new NamespaceFormReader(),
     ) {}
 
     /**
@@ -87,7 +87,7 @@ final readonly class SymbolExtractor
      *     definitions: list<Definition>,
      *     references: array<string, list<Location>>,
      *     requires: array{aliases: array<string, string>, refers: array<string, string>},
-     * } possibly incomplete; see the class docblock
+     * } possibly incomplete; see the class docblock. A file that starts with `in-ns` has no namespace location
      */
     public function extract(string $source, string $uri): array
     {
@@ -101,9 +101,13 @@ final readonly class SymbolExtractor
         try {
             foreach ($this->compilerFacade->readFormsBestEffort($source, $uri) as $form) {
                 if ($namespace === '') {
-                    $namespaceSymbol = $this->tryExtractNamespace($form);
+                    $namespaceSymbol = $this->namespaceForm->namespaceIn($form);
                     if ($namespaceSymbol instanceof Symbol) {
                         $namespace = $namespaceSymbol->getFullName();
+                        if ($this->namespaceForm->isPart($form)) {
+                            continue;
+                        }
+
                         $start = $namespaceSymbol->getStartLocation();
                         $end = $namespaceSymbol->getEndLocation();
                         $namespaceLocation = new Location(
@@ -113,7 +117,7 @@ final readonly class SymbolExtractor
                             $end?->getLine() ?? 0,
                             $this->oneBasedColumn($end),
                         );
-                        $requires = $this->requires($form);
+                        $requires = $this->namespaceForm->requires($form);
                         $this->collectReferReferences($form, $uri, $namespace, $requires, $references);
                         continue;
                     }
@@ -150,29 +154,6 @@ final readonly class SymbolExtractor
         string $uri,
     ): ?Definition {
         return $this->tryExtractDefinition($form, $namespace, $uri);
-    }
-
-    private function tryExtractNamespace(mixed $form): ?Symbol
-    {
-        if (!$form instanceof PersistentListInterface || count($form) === 0) {
-            return null;
-        }
-
-        $first = $form->get(0);
-        if (!$first instanceof Symbol || $first->getName() !== Symbol::NAME_NS) {
-            return null;
-        }
-
-        if (count($form) < 2) {
-            return null;
-        }
-
-        $name = $form->get(1);
-        if (!$name instanceof Symbol) {
-            return null;
-        }
-
-        return $name;
     }
 
     private function tryExtractDefinition(mixed $form, string $namespace, string $uri): ?Definition
@@ -360,92 +341,6 @@ final readonly class SymbolExtractor
         }
 
         return false;
-    }
-
-    /**
-     * The `:as` aliases and `:refer`red names of an `ns` form's `:require`
-     * clauses, in both the `(:require a.b :as b :refer [f])` and the
-     * `(:require [a.b :as b :refer [f]])` spellings.
-     *
-     * @return array{aliases: array<string, string>, refers: array<string, string>}
-     */
-    private function requires(mixed $nsForm): array
-    {
-        $requires = ['aliases' => [], 'refers' => []];
-        if (!$nsForm instanceof PersistentListInterface) {
-            return $requires;
-        }
-
-        foreach ($nsForm as $clause) {
-            if (!$clause instanceof PersistentListInterface || count($clause) === 0) {
-                continue;
-            }
-
-            $head = $clause->get(0);
-            if (!$head instanceof Keyword || $head->getName() !== 'require') {
-                continue;
-            }
-
-            // An option keyword, or the value after one, extends the current
-            // entry; any other item (a namespace symbol or a vector) starts one.
-            $entry = [];
-            $isHead = true;
-            foreach ($clause as $item) {
-                if ($isHead) {
-                    $isHead = false;
-                    continue;
-                }
-
-                if ($item instanceof Keyword || ($entry !== [] && $entry[count($entry) - 1] instanceof Keyword)) {
-                    $entry[] = $item;
-                    continue;
-                }
-
-                $requires = $this->addRequire($requires, $entry);
-                $entry = $item instanceof PersistentVectorInterface ? $item->toArray() : [$item];
-            }
-
-            $requires = $this->addRequire($requires, $entry);
-        }
-
-        return $requires;
-    }
-
-    /**
-     * @param array{aliases: array<string, string>, refers: array<string, string>} $requires
-     * @param array<mixed>                                                         $entry    a namespace symbol, then keyword options
-     *
-     * @return array{aliases: array<string, string>, refers: array<string, string>}
-     */
-    private function addRequire(array $requires, array $entry): array
-    {
-        $entry = array_values($entry);
-        $required = $entry[0] ?? null;
-        if (!$required instanceof Symbol) {
-            return $requires;
-        }
-
-        $namespace = $required->getFullName();
-        $count = count($entry);
-        for ($i = 1; $i + 1 < $count; $i += 2) {
-            $option = $entry[$i];
-            $value = $entry[$i + 1];
-            if (!$option instanceof Keyword) {
-                continue;
-            }
-
-            if ($option->getName() === 'as' && $value instanceof Symbol) {
-                $requires['aliases'][$value->getFullName()] = $namespace;
-            } elseif ($option->getName() === 'refer' && $value instanceof PersistentVectorInterface) {
-                foreach ($value as $referred) {
-                    if ($referred instanceof Symbol) {
-                        $requires['refers'][$referred->getName()] = $namespace;
-                    }
-                }
-            }
-        }
-
-        return $requires;
     }
 
     /**

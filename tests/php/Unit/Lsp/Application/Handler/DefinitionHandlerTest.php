@@ -88,9 +88,7 @@ final class DefinitionHandlerTest extends TestCase
             $index,
         );
 
-        $facade = $this->createStub(ApiFacadeInterface::class);
-        $facade->method('resolveLocalBinding')
-            ->willReturn(new Location('file:///project/demo.phel', 1, 7, 1, 12));
+        $facade = $this->facade(new Location('file:///project/demo.phel', 1, 7, 1, 12));
 
         $result = $this->handle($session, line: 1, character: 4, facade: $facade);
 
@@ -105,9 +103,7 @@ final class DefinitionHandlerTest extends TestCase
     {
         $session = $this->sessionWith("(let [mysym 123]\n    mysym)");
 
-        $facade = $this->createStub(ApiFacadeInterface::class);
-        $facade->method('resolveLocalBinding')
-            ->willReturn(new Location('file:///project/demo.phel', 1, 7, 1, 12));
+        $facade = $this->facade(new Location('file:///project/demo.phel', 1, 7, 1, 12));
 
         $result = $this->handle($session, line: 1, character: 4, facade: $facade);
 
@@ -130,12 +126,31 @@ final class DefinitionHandlerTest extends TestCase
             $index,
         );
 
-        $facade = $this->createStub(ApiFacadeInterface::class);
-        $facade->method('resolveLocalBinding')->willReturn(null);
+        $facade = $this->facade();
 
         $result = $this->handle($session, line: 1, character: 4, facade: $facade);
 
         self::assertSame('file:///project/global.phel', $result['uri'] ?? null);
+    }
+
+    /**
+     * It finds the definitions of the namespace `demo`.
+     */
+    private function facade(?Location $local = null): ApiFacadeInterface
+    {
+        $facade = $this->createStub(ApiFacadeInterface::class);
+        $facade->method('resolveLocalBinding')->willReturn($local);
+        $facade->method('symbolAt')->willReturnCallback(
+            static fn(string $source, string $uri, int $line, int $col, string $word, ProjectIndex $index): array => [
+                'namespace' => 'demo',
+                'name' => $word,
+                'isLocal' => $local instanceof Location,
+                'definition' => $index->definitions['demo/' . $word] ?? null,
+                'function' => null,
+            ],
+        );
+
+        return $facade;
     }
 
     private function sessionWith(string $source, ?ProjectIndex $index = null): Session
@@ -156,11 +171,12 @@ final class DefinitionHandlerTest extends TestCase
      */
     private function handle(Session $session, int $line, int $character, ?ApiFacadeInterface $facade = null): ?array
     {
+        $facade ??= $this->facade();
         $handler = new DefinitionHandler(
-            $facade ?? $this->createStub(ApiFacadeInterface::class),
+            $facade,
             new LocationConverter(new PositionConverter(), new UriConverter()),
             new ParamsExtractor(),
-            new SymbolResolver(),
+            new SymbolResolver($facade),
         );
 
         return $handler->handle([

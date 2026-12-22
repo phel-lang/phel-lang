@@ -62,11 +62,16 @@ final readonly class RenameHandler implements HandlerInterface
             return null;
         }
 
-        [$namespace, $name] = $this->symbols->split($context->word, $context->index);
-        $references = $this->apiFacade->findReferences($context->index, $namespace, $name);
-        $definition = $this->apiFacade->resolveSymbol($context->index, $namespace, $name);
+        $symbol = $this->symbols->resolve($context);
+        if (!$symbol['definition'] instanceof Definition) {
+            // A local, a function of the library or an unknown name: to change
+            // only the uses would break them.
+            return null;
+        }
 
-        return $this->buildWorkspaceEdit($references, $definition, $name, $newName);
+        $references = $this->apiFacade->findReferences($context->index, $symbol['namespace'], $symbol['name']);
+
+        return $this->buildWorkspaceEdit($references, $symbol['definition'], $symbol['name'], $newName);
     }
 
     /**
@@ -76,29 +81,24 @@ final readonly class RenameHandler implements HandlerInterface
      */
     private function buildWorkspaceEdit(
         array $references,
-        ?Definition $definition,
+        Definition $definition,
         string $oldName,
         string $newName,
     ): array {
         $nameLen = strlen($oldName);
+        $uri = $this->uris->toClientUri($definition->uri);
+        $range = $this->positions->toLspRange(
+            $definition->line,
+            $definition->col,
+            $definition->line,
+            $definition->col + $nameLen,
+        );
         /** @var array<string, list<TextEdit>> $changes */
-        $changes = [];
+        $changes = [$uri => [['range' => $range, 'newText' => $newName]]];
         // The definition site is also in its own reference list, and the LSP
         // spec leaves overlapping edits undefined, so the same span must be
         // emitted once.
-        $seen = [];
-
-        if ($definition instanceof Definition) {
-            $uri = $this->uris->toClientUri($definition->uri);
-            $range = $this->positions->toLspRange(
-                $definition->line,
-                $definition->col,
-                $definition->line,
-                $definition->col + $nameLen,
-            );
-            $seen[$this->editKey($uri, $range)] = true;
-            $changes[$uri][] = ['range' => $range, 'newText' => $newName];
-        }
+        $seen = [$this->editKey($uri, $range) => true];
 
         foreach ($references as $location) {
             $uri = $this->uris->toClientUri($location->uri);

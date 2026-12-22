@@ -129,6 +129,21 @@ interface ApiFacadeInterface
     public function resolveLocalBinding(string $source, string $uri, int $line, int $col, string $word): ?Location;
 
     /**
+     * What a word at the given 1-based {line, column} stands for: a local, a
+     * definition of the project or a function of the library. Read as the
+     * compiler does, through the `:refer`s and aliases of that source.
+     *
+     * @return array{namespace: string, name: string, isLocal: bool, definition: ?Definition, function: ?PhelFunction}
+     */
+    public function symbolAt(string $source, string $uri, int $line, int $col, string $word, ProjectIndex $index): array;
+
+    /**
+     * Where a function of the library is defined, or null when no editor can
+     * open that file, as in `phel.phar`.
+     */
+    public function libraryLocation(PhelFunction $function): ?Location;
+
+    /**
      * Markdown hover for the PHP-interop symbol under the cursor (method,
      * static member, global function, class), or null when not applicable.
      */

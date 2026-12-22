@@ -190,7 +190,7 @@ final class LspFactory extends AbstractFactory
 
     public function createSymbolResolver(): SymbolResolver
     {
-        return new SymbolResolver();
+        return new SymbolResolver($this->getApiFacade());
     }
 
     public function createDiagnosticPublisher(): DiagnosticPublisher
