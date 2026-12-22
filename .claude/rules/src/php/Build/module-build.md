@@ -55,7 +55,7 @@ Non-facade edge, **Config**: `BuildConfig` and `Domain/Compile/Output/EntryPoint
 - `ProjectCompiler` plans every primary and secondary source copy (`ArtifactSourcePaths`), then rewrites completed artifacts after harvesting. Match source-path slots, not arbitrary strings. Preserve target mtimes for incremental reuse and invalidate rewritten OPcache entries.
 - Outside a build, `ArtifactSourcePath::resolve()` names the shipped `.phel` copy beside the compiled PHP. While compiling, a scoped map restores original paths when a warm artifact supplies `*file*`, definition metadata or magic constants; restore the previous map in `finally`.
 - `SourcePathNode` keeps bare `__FILE__` / `__DIR__` out of literal folding. Compiler FILE/CACHE output carries `SourcePathMarker` comments for the artifact pass; statement evaluation still gets the original value.
-- Harvested secondaries (`SecondaryFileHarvester`) use `BuiltFilePreamble` and sibling `.php.map` / `.phel` files, like primaries. They come from the compiled-code cache, else `CompiledSecondaryStore`, so a cache-off build still emits them. `ArtifactSourceMap` rebases generated map columns after token replacements without changing source coordinates or line counts.
+- Harvested secondaries (`SecondaryFileHarvester`) use `BuiltFilePreamble` and sibling `.php.map` / `.phel` files, like primaries. They come from `CompiledSecondaryStore`, where `FileEvaluator` puts each one it runs in a build, never from the cache: a part that changed takes the others of its namespace out of it, also those this build has run. `ArtifactSourceMap` rebases generated map columns after token replacements without changing source coordinates or line counts.
 - Rationale: `docs/adr/0023-build-source-paths-follow-the-artifact.md`.
 
 ## Compiled-code cache
@@ -100,7 +100,7 @@ The incremental check is mtime-only, so `ProjectCompiler` writes a marker per se
 ## Settings
 
 - Optimization level (`BuildConfig::getOptimizationLevel()`): `FileCompiler` constructor default, a per-call override wins (`phel build -O`). `FileEvaluator` mixes it into the cache hash when > 0.
-- `cache-env-vars` (`PhelConfig::withCacheEnvVars`): env vars joining the compiled-code cache key, because a macro reading `getenv` bakes the value into PHP. `EnvCacheFingerprint::of()` hashes sorted, deduplicated name + `md5(value)` pairs (unset is `-`). `BuildFactory::cacheEnvFingerprint()` feeds `FileEvaluator` (writer) and `SecondaryFileHarvester` (reader). Values are never stored.
+- `cache-env-vars` (`PhelConfig::withCacheEnvVars`): env vars joining the compiled-code cache key, because a macro reading `getenv` bakes the value into PHP. `EnvCacheFingerprint::of()` hashes sorted, deduplicated name + `md5(value)` pairs (unset is `-`). `BuildFactory::cacheEnvFingerprint()` feeds `FileEvaluator`. Values are never stored.
   - Project-wide: flipping a value invalidates every entry, overwritten in place (`CachePathResolver::compiledPath()` keys on namespace + path). Alternating values want a `cache-dir` each.
   - Declaring nothing leaves the hash byte-identical.
   - Keep the marker: without it the reuse path `require_once`s the old primary, whose build-mode `(load ...)` misses its secondary and recompiles against a half-registered registry (`Cannot resolve symbol 'map'`).

@@ -212,15 +212,11 @@ final class BuildFactory extends AbstractFactory
 
     private function createSecondaryFileHarvester(): SecondaryFileHarvester
     {
-        // Always present: with the compiled-code cache off it falls back to the
-        // in-memory store the evaluator fills, so secondaries are still emitted.
         return new SecondaryFileHarvester(
             new CompiledTargetPathResolver($this->getCompilerFacade()),
             $this->createFileIo(),
             $this->createCompiledSecondaryStore(),
-            $this->createCompiledCodeCache(),
             $this->getConfig()->shouldStripSymbolMeta(),
-            $this->cacheEnvFingerprint(),
         );
     }
 

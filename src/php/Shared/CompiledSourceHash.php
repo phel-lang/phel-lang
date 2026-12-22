@@ -13,10 +13,6 @@ use function hash;
  * every source it loads: on `phel.core` it was about 0.45 ms faster than
  * `md5`. Changing the algorithm changes every key, which is why the cache
  * index format moved with it.
- *
- * Shared so the writer (build-time evaluator) and every reader (e.g. the
- * secondary-file harvester) key entries identically — a past drift between the
- * two silently dropped all `(load ...)` secondaries from `-O>0` builds.
  */
 final class CompiledSourceHash
 {

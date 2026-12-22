@@ -17,6 +17,7 @@ use Phel\Shared\CompiledFile;
 use Phel\Shared\CompiledSourceHash;
 use Phel\Shared\CompileOptions;
 use Phel\Shared\Facade\CompilerFacadeInterface;
+use Phel\Shared\NamespaceInformation;
 use Phel\Shared\Parser\Node\NodeInterface;
 use Phel\Shared\Parser\Node\TriviaNodeInterface;
 use Phel\Shared\SourceMap\BuiltFilePreamble;
@@ -122,6 +123,10 @@ final class FileEvaluator
                     // used to hide every one of them (#3222).
                     $this->compilerFacade->replayDeprecations($this->compiledCodeCache->getDeprecations($src));
 
+                    if ($this->isPartOfBuild($namespaceInfo)) {
+                        $this->compiledSecondaryStore?->put($src, (string) file_get_contents($cachedPath));
+                    }
+
                     return new CompiledFile($src, $cachedPath, $namespace);
                 } catch (ParseError) {
                     $this->compiledCodeCache->invalidate($src);
@@ -154,6 +159,10 @@ final class FileEvaluator
 
             $result = $this->compilerFacade->compileForCache($code, $options);
             $this->compiledCodeCache->put($src, $namespace, $sourceHash, $result->getCodeWithSourceMap(), $result->getDeprecations());
+
+            if ($this->isPartOfBuild($namespaceInfo)) {
+                $this->compiledSecondaryStore?->put($src, "<?php\n" . $result->getCodeWithSourceMap());
+            }
 
             $envData = $this->compilerFacade->getNamespaceEnvironmentData($namespace);
             $this->compiledCodeCache->putEnvironment($namespace, $envData);
@@ -189,6 +198,16 @@ final class FileEvaluator
         $this->compilerFacade->eval($code, $options);
 
         return new CompiledFile($src, '', $namespace);
+    }
+
+    /**
+     * A build writes the parts it ran next to their primary when all have run.
+     * The cache is no place to find them then: a part that changed takes the
+     * others of its namespace out of it.
+     */
+    private function isPartOfBuild(NamespaceInformation $namespaceInfo): bool
+    {
+        return BuildFacade::isBuildMode() && !$namespaceInfo->isPrimaryDefinition();
     }
 
     private function sourceHash(string $code): string
