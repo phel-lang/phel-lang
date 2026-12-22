@@ -66,7 +66,10 @@ interface GlobalEnvironmentInterface
      */
     public function setCompileTimeMeta(string $namespace, Symbol $name, PersistentMapInterface $meta): void;
 
-    public function setDefFnNode(string $namespace, Symbol $name, FnNodeInterface $node): void;
+    /**
+     * @param FnNodeInterface|null $node null when no call can inline the definition
+     */
+    public function setDefFnNode(string $namespace, Symbol $name, ?FnNodeInterface $node): void;
 
     public function getDefFnNode(string $namespace, Symbol $name): ?FnNodeInterface;
 

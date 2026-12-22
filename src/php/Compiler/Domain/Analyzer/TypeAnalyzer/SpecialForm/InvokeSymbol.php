@@ -10,7 +10,6 @@ use Phel;
 use Phel\Compiler\Domain\Analyzer\AnalyzerInterface;
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
-use Phel\Compiler\Domain\Analyzer\Ast\FnNodeInterface;
 use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpVarNode;
@@ -358,7 +357,8 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
         if (!is_callable($fn)) {
             // A macro whose fn was analysed but never evaluated, which only a
             // source analysis leaves behind, differs from one bound to a value.
-            $cause = $this->analyzer->getDefFnNode($macroNode->getNamespace(), $macroNode->getName()) instanceof FnNodeInterface
+            // `DefSymbol` records an arity for a function only.
+            $cause = $macroNode->getMeta()->find('min-arity') !== null
                 ? UnevaluatedDefinitionException::macroNotCallable($ns, $nodeName)
                 : new RuntimeException(sprintf('Macro "%s::%s" is not callable.', $ns, $nodeName));
 

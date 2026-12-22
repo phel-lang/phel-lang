@@ -21,6 +21,7 @@ use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\Munge;
 use Phel\Shared\NamespaceInformation;
+use Phel\Shared\OptimizationLevel;
 use Phel\Shared\PathContainment;
 use Phel\Shared\SourceMap\SourceMapSiblings;
 use RuntimeException;
@@ -28,6 +29,8 @@ use RuntimeException;
 use function dirname;
 use function filemtime;
 use function function_exists;
+use function getenv;
+use function putenv;
 use function sprintf;
 use function strtolower;
 use function time;
@@ -94,8 +97,20 @@ final readonly class ProjectCompiler
         ];
 
         $dest = $this->commandFacade->getOutputDirectory();
+        $level = $buildOptions->getOptimizationLevel();
+        if ($level === null) {
+            return $this->compileFromTo($srcDirectories, $dest, $buildOptions);
+        }
 
-        return $this->compileFromTo($srcDirectories, $dest, $buildOptions);
+        // The build runs what it compiles, and that compiles each file a
+        // `(load ...)` pulls in, which knows nothing of the build options.
+        $previous = getenv(OptimizationLevel::PIN_ENV);
+        OptimizationLevel::pin($level);
+        try {
+            return $this->compileFromTo($srcDirectories, $dest, $buildOptions);
+        } finally {
+            putenv(OptimizationLevel::PIN_ENV . ($previous === false ? '' : '=' . $previous));
+        }
     }
 
     /**
@@ -194,7 +209,7 @@ final readonly class ProjectCompiler
             $this->storeOptimizationLevel($dest, $optimizationLevel);
             $this->storeStripSymbolMeta($dest, $stripSymbolMeta);
             $this->storeCacheEnvFingerprint($dest);
-            $this->harvestSecondaries($namespaceInformation, $dest, $srcDirectories, $buildOptions->isSourceMapEnabled());
+            $this->harvestSecondaries($namespaceInformation, $dest, $srcDirectories, $buildOptions->isSourceMapEnabled(), $optimizationLevel);
             $this->rewriteArtifactSourcePaths($sourcePaths);
 
             if ($this->config->shouldCreateEntryPointPhpFile()) {
@@ -244,8 +259,13 @@ final readonly class ProjectCompiler
      * @param list<NamespaceInformation> $namespaceInformation
      * @param list<string>               $srcDirectories
      */
-    private function harvestSecondaries(array $namespaceInformation, string $dest, array $srcDirectories, bool $enableSourceMaps): void
-    {
+    private function harvestSecondaries(
+        array $namespaceInformation,
+        string $dest,
+        array $srcDirectories,
+        bool $enableSourceMaps,
+        int $optimizationLevel,
+    ): void {
         $primaryFiles = [];
         foreach ($namespaceInformation as $info) {
             if ($info->isPrimaryDefinition()) {
@@ -262,7 +282,14 @@ final readonly class ProjectCompiler
                 continue;
             }
 
-            $this->secondaryFileHarvester->harvest($info, $dest, $srcDirectories, $primaryFiles[$info->getNamespace()] ?? null, $enableSourceMaps);
+            $this->secondaryFileHarvester->harvest(
+                $info,
+                $dest,
+                $srcDirectories,
+                $primaryFiles[$info->getNamespace()] ?? null,
+                $enableSourceMaps,
+                $optimizationLevel,
+            );
         }
     }
 

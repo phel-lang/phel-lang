@@ -15,6 +15,7 @@ use Phel\Compiler\Domain\Analyzer\Environment\ClassShadowWarner;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Environment\ReferShadowWarner;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
+use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\InlinableFunctions;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
@@ -60,6 +61,7 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
     public function __construct(
         private AnalyzerInterface $analyzer,
         private bool $defonce = false,
+        private InlinableFunctions $inlinableFunctions = new InlinableFunctions(),
     ) {}
 
     /**
@@ -107,7 +109,6 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
 
         if ($initNode instanceof FnNode) {
             $initNode->markAsDefinition();
-            $this->analyzer->setDefFnNode($namespace, $nameSymbol, $initNode);
             // Macro args bind to raw Phel forms regardless of how the
             // body manipulates them, so a primitive-op observation in
             // the macro body must not type-narrow the runtime signature.
@@ -119,9 +120,6 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
             $metaMap = $metaMap->put('is-variadic', $initNode->isVariadic());
             $metaMap = $this->withArglists($metaMap, new DefArglistBuilder()->buildFnNodeArglists($initNode, $skip));
         } elseif ($initNode instanceof MultiFnNode) {
-            // Stash multi-arity defs too so the inliner can select the
-            // arity matching a call's argument count (#2218).
-            $this->analyzer->setDefFnNode($namespace, $nameSymbol, $initNode);
             $metaMap = $metaMap->put('min-arity', max(0, $initNode->getMinArity() - $skip));
             $metaMap = $metaMap->put('is-variadic', $initNode->isVariadic());
             $maxArity = $initNode->getMaxArity();
@@ -129,6 +127,7 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
             $metaMap = $this->withArglists($metaMap, new DefArglistBuilder()->buildMultiFnNodeArglists($initNode, $skip));
         }
 
+        $this->inlinableFunctions->keep($this->analyzer, $namespace, $nameSymbol, $initNode, $metaMap);
         $metaMap = $this->persistInferredReturnTag($metaMap, $this->inferredReturnTypeOf($initNode));
 
         // Stash a compile-time-only superset of the meta with `:param-tags`

@@ -85,12 +85,11 @@ final class SecondaryFileHarvesterTest extends TestCase
             new SystemFileIo(),
             new CompiledSecondaryStore(),
             $cache,
-            $optimizationLevel,
         );
 
         $destDir = $this->tempDir . '/out';
         $secondary = new NamespaceInformation($sourceFile, $namespace, [], isPrimaryDefinition: false);
-        $harvester->harvest($secondary, $destDir, [$sourceDir]);
+        $harvester->harvest($secondary, $destDir, [$sourceDir], optimizationLevel: $optimizationLevel);
 
         return $destDir . '/phel/core/meta.php';
     }

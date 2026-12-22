@@ -55,11 +55,11 @@ final class DefinitionRegistry
     private array $compileTimeMeta = [];
 
     /**
-     * Compile-time AST stash for `defn` bodies analyzed in the current
-     * session, keyed by `(namespace, name)`. Populated by `DefSymbol` for
-     * both single-arity (`FnNode`) and multi-arity (`MultiFnNode`) inits;
-     * the call inliner reads the analysed body from here (selecting the
-     * matching arity) without re-analysing the source form.
+     * The analysed functions a later call can inline, keyed by
+     * `(namespace, name)`: single-arity (`FnNode`) and multi-arity
+     * (`MultiFnNode`) alike. The call inliner reads the body from here
+     * without analysing the source form again. `InlinableFunctions` keeps
+     * nothing else: a tree is large, and this lives as long as the process.
      *
      * @var array<string, array<string, FnNodeInterface>>
      */
@@ -131,9 +131,15 @@ final class DefinitionRegistry
         $this->compileTimeMeta[$namespace][$name->getName()] = $meta;
     }
 
-    public function setDefFnNode(string $namespace, Symbol $name, FnNodeInterface $node): void
+    public function setDefFnNode(string $namespace, Symbol $name, ?FnNodeInterface $node): void
     {
-        $this->defFnNodes[$namespace][$name->getName()] = $node;
+        if ($node instanceof FnNodeInterface) {
+            $this->defFnNodes[$namespace][$name->getName()] = $node;
+
+            return;
+        }
+
+        unset($this->defFnNodes[$namespace][$name->getName()]);
     }
 
     public function getDefFnNode(string $namespace, Symbol $name): ?FnNodeInterface

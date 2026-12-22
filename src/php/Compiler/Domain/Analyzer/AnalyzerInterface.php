@@ -111,7 +111,10 @@ interface AnalyzerInterface
      */
     public function setCompileTimeMeta(string $ns, Symbol $symbol, PersistentMapInterface $meta): void;
 
-    public function setDefFnNode(string $ns, Symbol $symbol, FnNodeInterface $node): void;
+    /**
+     * @param FnNodeInterface|null $node null when no call can inline the definition
+     */
+    public function setDefFnNode(string $ns, Symbol $symbol, ?FnNodeInterface $node): void;
 
     public function getDefFnNode(string $ns, Symbol $symbol): ?FnNodeInterface;
 
