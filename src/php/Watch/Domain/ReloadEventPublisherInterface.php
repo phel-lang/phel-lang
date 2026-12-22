@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Watch\Domain;
 
 use Phel\Watch\Transfer\WatchEvent;
+use Throwable;
 
 /**
  * Fan-out hook for reload events. The default implementation is a no-op; a
@@ -25,4 +26,10 @@ interface ReloadEventPublisherInterface
      * @param list<string>     $reloadedNamespaces
      */
     public function publish(array $events, array $reloadedNamespaces): void;
+
+    /**
+     * Called for each file that fails to load, before `publish()`. The other
+     * files of the batch are loaded all the same.
+     */
+    public function publishFailure(Throwable $error): void;
 }

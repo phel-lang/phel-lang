@@ -11,9 +11,10 @@ use Phel\Shared\Facade\BuildFacadeInterface;
 use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\Facade\RunFacadeInterface;
 use Phel\Watch\Application\ApiProjectReindexer;
+use Phel\Watch\Application\ConsoleReloadEventPublisher;
 use Phel\Watch\Application\MtimeFileSystemScanner;
+use Phel\Watch\Application\NamespaceReloader;
 use Phel\Watch\Application\NamespaceResolver;
-use Phel\Watch\Application\NullReloadEventPublisher;
 use Phel\Watch\Application\ReloadOrchestrator;
 use Phel\Watch\Application\SystemClock;
 use Phel\Watch\Application\Watcher\FileWatcherBuilder;
@@ -25,6 +26,8 @@ use Phel\Watch\Domain\NamespaceResolverInterface;
 use Phel\Watch\Domain\ProjectReindexerInterface;
 use Phel\Watch\Domain\ReloadEventPublisherInterface;
 use Phel\Watch\Domain\ReloadOrchestratorInterface;
+use Symfony\Component\Console\Output\ConsoleOutput;
+use Symfony\Component\Console\Output\OutputInterface;
 
 /**
  * @extends AbstractFactory<WatchConfig>
@@ -60,12 +63,14 @@ final class WatchFactory extends AbstractFactory
 
     public function createReloadOrchestrator(?ReloadEventPublisherInterface $publisher = null): ReloadOrchestratorInterface
     {
+        $publisher ??= $this->createConsolePublisher();
+
         return new ReloadOrchestrator(
             $this->createNamespaceResolver(),
+            new NamespaceReloader($this->getRunFacade(), $this->getBuildFacade(), $publisher),
             $this->getRunFacade(),
-            $this->getBuildFacade(),
             $this->createProjectReindexer(),
-            $publisher ?? $this->createDefaultPublisher(),
+            $publisher,
         );
     }
 
@@ -90,12 +95,12 @@ final class WatchFactory extends AbstractFactory
     }
 
     /**
-     * The no-op publisher used in standalone watch mode. Override via the
-     * `$publisher` arguments above (or DI) to plug in an nREPL-aware publisher.
+     * The default, which prints failures. Override it with the `$publisher`
+     * arguments above to plug in an nREPL-aware publisher.
      */
-    public function createDefaultPublisher(): ReloadEventPublisherInterface
+    public function createConsolePublisher(OutputInterface $output = new ConsoleOutput()): ReloadEventPublisherInterface
     {
-        return new NullReloadEventPublisher();
+        return new ConsoleReloadEventPublisher($output, $this->getRunFacade());
     }
 
     public function getRunFacade(): RunFacadeInterface
