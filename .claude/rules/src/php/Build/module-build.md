@@ -42,7 +42,7 @@ Non-facade edge, **Config**: `BuildConfig` and `Domain/Compile/Output/EntryPoint
 - Throw `ExtractorException` when a `(:require ...)` names nothing loadable: no source file, no `clojure.*` remap target (`FrameworkNamespaces::clojureTarget`; `clojure.set` is `phel.core`) in the scan, not in the registry, and no `phel.*` namespace `BundledNamespaceIndex` finds on the source and vendor dirs (a vendored scan can lack the stdlib). The message suggests the closest namespace.
 - `MissingRequireReporter` rereads the requiring `ns` form and throws `CompilerException` wrapping `MissingNamespaceException` (`PHEL014`), caret on the required namespace, searched dirs as note. Without a readable requiring file (REPL, eval), throw a bare `ExtractorException`.
 - A `clojure.*` seed walks its `phel.*` target. Other unresolved seeds are tolerated (the REPL checks the empty result).
-- `DependenciesForNamespace` memoizes per `(dirs, seeds)` per process.
+- `DependenciesForNamespace` memoizes per `(dirs, seeds)` per process. A prompt adds the working directory as the last directory, for loose files in it. That one is read only for a namespace that is nowhere else: it can be a home directory, or hold built projects with a library of their own.
 
 ## Version stamping
 

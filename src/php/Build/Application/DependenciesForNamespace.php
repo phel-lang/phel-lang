@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Phel\Build\Application;
 
+use Phel\Build\Domain\Extractor\ExtractorException;
 use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
+use Phel\Shared\Exceptions\CompilerException;
 use Phel\Shared\FrameworkNamespaces;
 use Phel\Shared\Munge;
 use Phel\Shared\NamespaceInformation;
@@ -14,6 +16,8 @@ use SplQueue;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
+use function array_pop;
+use function getcwd;
 use function in_array;
 
 /**
@@ -64,10 +68,52 @@ final class DependenciesForNamespace
         $ns = array_map(Munge::canonicalNs(...), $ns);
 
         $memoKey = $this->memoKey($directories, $ns);
-        if (isset($this->memo[$memoKey])) {
-            return $this->memo[$memoKey];
+
+        return $this->memo[$memoKey] ??= $this->findWithoutWorkingDirectory($directories, $ns)
+            ?? $this->find($directories, $ns);
+    }
+
+    /**
+     * A prompt and a script add the working directory last, for loose files in
+     * it. It can be a home directory, or hold other projects with a library of
+     * their own, so it is searched only for what is nowhere else.
+     *
+     * @param list<string> $directories
+     * @param list<string> $ns
+     *
+     * @return list<NamespaceInformation>|null
+     */
+    private function findWithoutWorkingDirectory(array $directories, array $ns): ?array
+    {
+        if (array_pop($directories) !== getcwd()) {
+            return null;
         }
 
+        try {
+            $found = $this->find($directories, $ns);
+        } catch (CompilerException|ExtractorException) {
+            return null;
+        }
+
+        $names = array_map(
+            static fn(NamespaceInformation $info): string => Munge::canonicalNs($info->getNamespace()),
+            $found,
+        );
+
+        $isFound = static fn(string $seed): bool => in_array($seed, $names, true)
+            || in_array(FrameworkNamespaces::clojureTarget($seed), $names, true);
+
+        return array_all($ns, $isFound) ? $found : null;
+    }
+
+    /**
+     * @param list<string> $directories
+     * @param list<string> $ns
+     *
+     * @return list<NamespaceInformation>
+     */
+    private function find(array $directories, array $ns): array
+    {
         $namespaceInformation = $this->namespaceExtractor->getNamespacesFromDirectories($directories);
 
         $index = [];
@@ -132,7 +178,7 @@ final class DependenciesForNamespace
             }
         }
 
-        return $this->memo[$memoKey] = $result;
+        return $result;
     }
 
     /**

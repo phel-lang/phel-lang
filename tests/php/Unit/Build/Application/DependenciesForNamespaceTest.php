@@ -19,6 +19,8 @@ use Phel\Shared\NamespaceInformation;
 use PHPUnit\Framework\TestCase;
 
 use function array_map;
+use function getcwd;
+use function in_array;
 
 final class DependenciesForNamespaceTest extends TestCase
 {
@@ -360,6 +362,77 @@ final class DependenciesForNamespaceTest extends TestCase
             ['phel.core', 'app\\main'],
             array_map(static fn(NamespaceInformation $i): string => $i->getNamespace(), $result),
         );
+    }
+
+    /**
+     * It can be a home directory, or hold other projects with their library.
+     */
+    public function test_the_working_directory_is_read_only_for_what_is_nowhere_else(): void
+    {
+        $scanned = [];
+        $deps = $this->deps($this->extractorWithLooseHelper($scanned));
+        $directories = ['/library', (string) getcwd()];
+
+        self::assertSame(['phel.core', 'phel.string'], $this->namesOf($deps->getDependenciesForNamespace($directories, ['clojure.string'])));
+        self::assertSame([['/library']], $scanned);
+
+        self::assertSame(['phel.core', 'phel.string', 'helper'], $this->namesOf($deps->getDependenciesForNamespace($directories, ['phel.core', 'helper'])));
+        self::assertSame([['/library'], ['/library'], $directories], $scanned);
+    }
+
+    public function test_a_configured_file_finds_what_it_requires_in_the_working_directory(): void
+    {
+        $scanned = [];
+        $deps = $this->deps($this->extractorWithLooseHelper($scanned, new NamespaceInformation('/src/app.phel', 'app', ['helper'])));
+
+        $found = $deps->getDependenciesForNamespace(['/library', (string) getcwd()], ['app']);
+
+        self::assertSame(['phel.core', 'phel.string', 'helper', 'app'], $this->namesOf($found));
+    }
+
+    public function test_a_root_layout_reads_the_working_directory_as_a_source_directory(): void
+    {
+        $scanned = [];
+        $deps = $this->deps($this->extractorWithLooseHelper($scanned));
+        $cwd = (string) getcwd();
+
+        $deps->getDependenciesForNamespace(['/library', $cwd, $cwd], ['helper']);
+
+        self::assertSame([['/library', $cwd]], $scanned);
+    }
+
+    /**
+     * @param list<list<string>> $scanned the directories of each scan
+     */
+    private function extractorWithLooseHelper(array &$scanned, NamespaceInformation ...$configured): NamespaceExtractorInterface
+    {
+        $extractor = $this->createStub(NamespaceExtractorInterface::class);
+        $extractor->method('getNamespacesFromDirectories')->willReturnCallback(
+            static function (array $directories) use (&$scanned, $configured): array {
+                $scanned[] = $directories;
+
+                return [
+                    new NamespaceInformation('/library/core.phel', 'phel.core', []),
+                    new NamespaceInformation('/library/string.phel', 'phel.string', ['phel.core']),
+                    ...in_array(getcwd(), $directories, true)
+                        ? [new NamespaceInformation('helper.phel', 'helper', ['phel.string'])]
+                        : [],
+                    ...$configured,
+                ];
+            },
+        );
+
+        return $extractor;
+    }
+
+    /**
+     * @param list<NamespaceInformation> $infos
+     *
+     * @return list<string>
+     */
+    private function namesOf(array $infos): array
+    {
+        return array_map(static fn(NamespaceInformation $info): string => $info->getNamespace(), $infos);
     }
 
     /**

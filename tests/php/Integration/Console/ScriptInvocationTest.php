@@ -157,11 +157,46 @@ final class ScriptInvocationTest extends TestCase
         self::assertSame(['tool.phel'], $this->filesInWork());
     }
 
+    /**
+     * `phel build` copies the library, of its own version, into a project.
+     */
+    public function test_another_project_in_the_directory_is_left_alone(): void
+    {
+        mkdir($this->work . '/other/out/phel', 0755, true);
+        foreach (['core', 'repl', 'string'] as $name) {
+            file_put_contents($this->work . '/other/out/phel/' . $name . '.phel', '(ns phel.' . $name . ') (throw (new \\Exception "of another project"))');
+        }
+
+        foreach ([
+            '"A"' => $this->phel('eval', '(phel.string/upper-case "a")'),
+            'a' => $this->phel('./tool.phel', 'a'),
+            'core/inc' => $this->phel('doc', 'inc', '--ns=phel.core'),
+            "\n3\n" => $this->phelWithInput("(+ 1 2)\n", 'repl'),
+        ] as $expected => $result) {
+            self::assertSame(0, $result->exitCode, $expected . ': ' . $result->stderr . $result->stdout);
+            self::assertStringContainsString($expected, $result->stdout);
+            self::assertStringNotContainsString('WARNING', $result->stderr . $result->stdout, $expected);
+        }
+    }
+
+    public function test_a_prompt_finds_a_loose_file_in_the_directory(): void
+    {
+        file_put_contents($this->work . '/helper.phel', '(ns helper) (defn text [] "helped")');
+
+        self::assertSame("\"helped\"\n", $this->phel('eval', "(do (require 'helper) (helper/text))")->stdout);
+    }
+
     private function phel(string ...$arguments): Subprocess
+    {
+        return $this->phelWithInput(null, ...$arguments);
+    }
+
+    private function phelWithInput(?string $input, string ...$arguments): Subprocess
     {
         return Subprocess::run(
             [PHP_BINARY, dirname(__DIR__, 4) . '/bin/phel', ...$arguments],
             $this->work,
+            stdin: $input,
             env: $this->environment(),
         );
     }
