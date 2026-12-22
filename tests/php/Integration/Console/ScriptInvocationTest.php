@@ -12,6 +12,7 @@ use function array_diff;
 use function array_diff_key;
 use function array_flip;
 use function array_values;
+use function basename;
 use function bin2hex;
 use function chmod;
 use function dirname;
@@ -163,7 +164,7 @@ final class ScriptInvocationTest extends TestCase
     public function test_another_project_in_the_directory_is_left_alone(): void
     {
         mkdir($this->work . '/other/out/phel', 0755, true);
-        foreach (['core', 'repl', 'string'] as $name) {
+        foreach (['core', 'html', 'repl', 'string'] as $name) {
             file_put_contents($this->work . '/other/out/phel/' . $name . '.phel', '(ns phel.' . $name . ') (throw (new \\Exception "of another project"))');
         }
 
@@ -177,13 +178,31 @@ final class ScriptInvocationTest extends TestCase
             self::assertStringContainsString($expected, $result->stdout);
             self::assertStringNotContainsString('WARNING', $result->stderr . $result->stdout, $expected);
         }
+
+        file_put_contents($this->work . '/page.phel', '(ns page (:require phel.html :as h)) (defn text [] (h/html [:b "x"]))');
+        $result = $this->phel('eval', "(require 'page) (page/text)");
+        self::assertStringContainsString('"<b>x</b>"', $result->stdout, $result->stderr);
     }
 
-    public function test_a_prompt_finds_a_loose_file_in_the_directory(): void
+    /**
+     * The second file is written after the first one was looked for.
+     */
+    public function test_a_prompt_finds_a_file_in_the_directory_and_one_that_is_new(): void
     {
         file_put_contents($this->work . '/helper.phel', '(ns helper) (defn text [] "helped")');
+        mkdir($this->work . '/src');
 
-        self::assertSame("\"helped\"\n", $this->phel('eval', "(do (require 'helper) (helper/text))")->stdout);
+        foreach (['new-one.phel', 'src/new-two.phel'] as $file) {
+            $name = basename($file, '.phel');
+            $result = $this->phel('eval', <<<PHEL
+                (require 'helper)
+                (php/file_put_contents "{$file}" "(ns {$name}) (defn text [] (helper/text))")
+                (require '{$name})
+                ({$name}/text)
+                PHEL);
+
+            self::assertStringEndsWith("\"helped\"\n", $result->stdout, $result->stderr);
+        }
     }
 
     private function phel(string ...$arguments): Subprocess

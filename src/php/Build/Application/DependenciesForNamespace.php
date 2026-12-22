@@ -6,6 +6,8 @@ namespace Phel\Build\Application;
 
 use Phel\Build\Domain\Extractor\ExtractorException;
 use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
+use Phel\Build\Domain\Extractor\NamespaceSorterInterface;
+use Phel\Build\Domain\Extractor\TopologicalNamespaceSorter;
 use Phel\Shared\Exceptions\CompilerException;
 use Phel\Shared\FrameworkNamespaces;
 use Phel\Shared\Munge;
@@ -13,43 +15,27 @@ use Phel\Shared\NamespaceInformation;
 
 use SplQueue;
 
+use function array_filter;
+use function array_intersect_key;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
-use function array_pop;
+use function array_replace;
+use function array_slice;
+use function array_values;
 use function getcwd;
 use function in_array;
 
 /**
  * @internal
  */
-final class DependenciesForNamespace
+final readonly class DependenciesForNamespace
 {
-    /**
-     * Separates the individual items within one part of a memo key. A control
-     * byte no directory path or namespace can contain.
-     */
-    private const string MEMO_ITEM_SEPARATOR = "\0";
-
-    /**
-     * Separates the directories part of a memo key from the seed-namespaces
-     * part, so the two sets cannot collide across the boundary.
-     */
-    private const string MEMO_PART_SEPARATOR = "\x01";
-
-    /**
-     * Intra-process memo keyed by `(dirs, seeds)` so the three root callers
-     * (`FileRunner`, `DataReadersLoader`, `NamespaceLoader`) don't each re-derive
-     * the same transitive dependency closure within one process.
-     *
-     * @var array<string, list<NamespaceInformation>>
-     */
-    private array $memo = [];
-
     public function __construct(
-        private readonly NamespaceExtractorInterface $namespaceExtractor,
-        private readonly BundledNamespaceIndex $bundledNamespaces,
-        private readonly MissingRequireReporter $missingRequireReporter,
+        private NamespaceExtractorInterface $namespaceExtractor,
+        private BundledNamespaceIndex $bundledNamespaces,
+        private MissingRequireReporter $missingRequireReporter,
+        private NamespaceSorterInterface $sorter = new TopologicalNamespaceSorter(),
     ) {}
 
     /**
@@ -67,16 +53,18 @@ final class DependenciesForNamespace
         // no error; `Watch`'s file-change resolver produces exactly that form.
         $ns = array_map(Munge::canonicalNs(...), $ns);
 
-        $memoKey = $this->memoKey($directories, $ns);
+        if ($directories === [] || array_last($directories) !== getcwd()) {
+            return $this->find($this->namespaceExtractor->getNamespacesFromDirectories($directories), $directories, $ns);
+        }
 
-        return $this->memo[$memoKey] ??= $this->findWithoutWorkingDirectory($directories, $ns)
-            ?? $this->find($directories, $ns);
+        return $this->findWithoutWorkingDirectory(array_slice($directories, 0, -1), $ns)
+            ?? $this->find($this->scanWithWorkingDirectory($directories), $directories, $ns);
     }
 
     /**
-     * A prompt and a script add the working directory last, for loose files in
-     * it. It can be a home directory, or hold other projects with a library of
-     * their own, so it is searched only for what is nowhere else.
+     * A prompt adds the working directory last, for loose files in it. It can
+     * be a home directory, or hold other projects with a library of their own,
+     * so it is read only for what is nowhere else.
      *
      * @param list<string> $directories
      * @param list<string> $ns
@@ -85,21 +73,13 @@ final class DependenciesForNamespace
      */
     private function findWithoutWorkingDirectory(array $directories, array $ns): ?array
     {
-        if (array_pop($directories) !== getcwd()) {
-            return null;
-        }
-
         try {
-            $found = $this->find($directories, $ns);
+            $found = $this->find($this->namespaceExtractor->getNamespacesFromDirectories($directories), $directories, $ns);
         } catch (CompilerException|ExtractorException) {
             return null;
         }
 
-        $names = array_map(
-            static fn(NamespaceInformation $info): string => Munge::canonicalNs($info->getNamespace()),
-            $found,
-        );
-
+        $names = array_keys($this->indexPrimaries($found));
         $isFound = static fn(string $seed): bool => in_array($seed, $names, true)
             || in_array(FrameworkNamespaces::clojureTarget($seed), $names, true);
 
@@ -107,32 +87,70 @@ final class DependenciesForNamespace
     }
 
     /**
+     * Read anew, since a prompt also asks for a file that was just written. A
+     * loose file does not replace one of the configured directories.
+     *
      * @param list<string> $directories
-     * @param list<string> $ns
      *
      * @return list<NamespaceInformation>
      */
-    private function find(array $directories, array $ns): array
+    private function scanWithWorkingDirectory(array $directories): array
     {
-        $namespaceInformation = $this->namespaceExtractor->getNamespacesFromDirectories($directories);
+        if ($this->namespaceExtractor instanceof CachedNamespaceExtractor) {
+            $this->namespaceExtractor->resetDirectoryScans();
+        }
 
+        $index = array_replace(
+            $this->indexPrimaries($this->namespaceExtractor->getNamespacesFromDirectories($directories)),
+            $this->indexPrimaries($this->namespaceExtractor->getNamespacesFromDirectories(array_slice($directories, 0, -1))),
+        );
+        $dependencies = array_map(
+            static fn(NamespaceInformation $info): array => array_map(Munge::canonicalNs(...), $info->getDependencies()),
+            $index,
+        );
+
+        // The sorter also returns the names of dependencies without a file.
+        return array_values(array_filter(array_map(
+            static fn(string $namespace): ?NamespaceInformation => $index[$namespace] ?? null,
+            $this->sorter->sort(array_keys($index), $dependencies),
+        )));
+    }
+
+    /**
+     * Without the parts of a namespace, which start with `(in-ns ...)`: they
+     * declare no requires, and its primary file takes them in with `(load ...)`.
+     *
+     * @param list<NamespaceInformation> $namespaceInformation
+     *
+     * @return array<string, NamespaceInformation>
+     */
+    private function indexPrimaries(array $namespaceInformation): array
+    {
         $index = [];
+        foreach ($namespaceInformation as $info) {
+            if ($info->isPrimaryDefinition()) {
+                $index[Munge::canonicalNs($info->getNamespace())] = $info;
+            }
+        }
+
+        return $index;
+    }
+
+    /**
+     * @param list<NamespaceInformation> $namespaceInformation dependencies first
+     * @param list<string>               $directories          where they are from
+     * @param list<string>               $ns
+     *
+     * @return list<NamespaceInformation>
+     */
+    private function find(array $namespaceInformation, array $directories, array $ns): array
+    {
+        $index = $this->indexPrimaries($namespaceInformation);
         /** @var SplQueue<string> $queue */
         $queue = new SplQueue();
-        $seenInQueue = [];
-        foreach ($namespaceInformation as $info) {
-            // Dependencies are declared on primary `(ns ...)` definitions;
-            // secondaries only join an existing namespace via `(in-ns ...)`.
-            if (!$info->isPrimaryDefinition()) {
-                continue;
-            }
-
-            $canonical = Munge::canonicalNs($info->getNamespace());
-            $index[$canonical] = $info;
-
-            if (in_array($canonical, $ns, true) && !isset($seenInQueue[$canonical])) {
-                $queue->enqueue($canonical);
-                $seenInQueue[$canonical] = true;
+        foreach (array_keys($index) as $namespace) {
+            if (in_array($namespace, $ns, true)) {
+                $queue->enqueue($namespace);
             }
         }
 
@@ -140,13 +158,8 @@ final class DependenciesForNamespace
         // dependency does; the emitted `ns` form hands one over as is.
         foreach ($ns as $seed) {
             $target = FrameworkNamespaces::clojureTarget($seed);
-            if ($target !== null
-                && !isset($index[$seed])
-                && isset($index[$target])
-                && !isset($seenInQueue[$target])
-            ) {
+            if ($target !== null && !isset($index[$seed]) && isset($index[$target])) {
                 $queue->enqueue($target);
-                $seenInQueue[$target] = true;
             }
         }
 
@@ -164,21 +177,7 @@ final class DependenciesForNamespace
             $requiredNamespaces[$currentNs] = true;
         }
 
-        $result = [];
-        foreach ($namespaceInformation as $info) {
-            if (!$info->isPrimaryDefinition()) {
-                // Secondaries join an existing namespace via `(in-ns ...)`
-                // and are pulled in by the primary's `(load ...)` forms —
-                // runtime callers only need the one primary per namespace.
-                continue;
-            }
-
-            if (isset($requiredNamespaces[Munge::canonicalNs($info->getNamespace())])) {
-                $result[] = $info;
-            }
-        }
-
-        return $result;
+        return array_values(array_intersect_key($index, $requiredNamespaces));
     }
 
     /**
@@ -213,21 +212,5 @@ final class DependenciesForNamespace
             $index[$requiringNs]->getFile(),
             $directories,
         );
-    }
-
-    /**
-     * @param list<string> $directories
-     * @param list<string> $ns
-     */
-    private function memoKey(array $directories, array $ns): string
-    {
-        $dirs = $directories;
-        sort($dirs);
-        $seeds = $ns;
-        sort($seeds);
-
-        return implode(self::MEMO_ITEM_SEPARATOR, $dirs)
-            . self::MEMO_PART_SEPARATOR
-            . implode(self::MEMO_ITEM_SEPARATOR, $seeds);
     }
 }

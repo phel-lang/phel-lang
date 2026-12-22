@@ -70,32 +70,6 @@ final class DependenciesForNamespaceTest extends TestCase
         self::assertSame('app\\main', $result[1]->getNamespace());
     }
 
-    public function test_memoizes_per_dirs_and_seeds_within_process(): void
-    {
-        $extractor = $this->createMock(NamespaceExtractorInterface::class);
-        // Two distinct (dirs, seeds) combinations -> exactly two extractions;
-        // repeats of either combination must be served from the memo.
-        $extractor->expects(self::exactly(2))
-            ->method('getNamespacesFromDirectories')
-            ->willReturn([
-                new NamespaceInformation('core.phel', 'phel.core', []),
-                new NamespaceInformation('app.phel', 'app\\main', ['phel.core']),
-            ]);
-
-        $deps = $this->deps($extractor);
-
-        $first = $deps->getDependenciesForNamespace(['/src'], ['app\\main']);
-        $repeat = $deps->getDependenciesForNamespace(['/src'], ['app\\main']);
-        $other = $deps->getDependenciesForNamespace(['/other'], ['app\\main']);
-
-        self::assertSame(
-            array_map(static fn(NamespaceInformation $i): string => $i->getNamespace(), $first),
-            array_map(static fn(NamespaceInformation $i): string => $i->getNamespace(), $repeat),
-            'Repeated (dirs, seeds) must return the memoized result.',
-        );
-        self::assertCount(2, $other);
-    }
-
     public function test_throws_when_resolved_namespace_requires_a_missing_namespace(): void
     {
         $extractor = $this->createStub(NamespaceExtractorInterface::class);
@@ -377,17 +351,53 @@ final class DependenciesForNamespaceTest extends TestCase
         self::assertSame([['/library']], $scanned);
 
         self::assertSame(['phel.core', 'phel.string', 'helper'], $this->namesOf($deps->getDependenciesForNamespace($directories, ['phel.core', 'helper'])));
-        self::assertSame([['/library'], ['/library'], $directories], $scanned);
+        self::assertContains($directories, $scanned);
     }
 
     public function test_a_configured_file_finds_what_it_requires_in_the_working_directory(): void
     {
-        $scanned = [];
-        $deps = $this->deps($this->extractorWithLooseHelper($scanned, new NamespaceInformation('/src/app.phel', 'app', ['helper'])));
+        $file = (string) tempnam(sys_get_temp_dir(), 'phel-app');
+        // With a source, the error of the first look names a place in it.
+        file_put_contents($file, '(ns app (:require helper))');
 
-        $found = $deps->getDependenciesForNamespace(['/library', (string) getcwd()], ['app']);
+        foreach (['/src/app.phel', $file] as $app) {
+            $scanned = [];
+            $deps = $this->deps($this->extractorWithLooseHelper($scanned, new NamespaceInformation($app, 'app', ['helper'])));
 
-        self::assertSame(['phel.core', 'phel.string', 'helper', 'app'], $this->namesOf($found));
+            $found = $deps->getDependenciesForNamespace(['/library', (string) getcwd()], ['app']);
+
+            self::assertSame(['phel.core', 'phel.string', 'helper', 'app'], $this->namesOf($found));
+        }
+
+        unlink($file);
+    }
+
+    /**
+     * The loose one of the two requires nothing, so its place in the order is
+     * not the one of the configured file.
+     */
+    public function test_a_loose_file_does_not_replace_a_configured_one(): void
+    {
+        $extractor = $this->createStub(NamespaceExtractorInterface::class);
+        $extractor->method('getNamespacesFromDirectories')->willReturnCallback(
+            static fn(array $directories): array => in_array(getcwd(), $directories, true)
+                ? [
+                    new NamespaceInformation('app.phel', 'app', []),
+                    new NamespaceInformation('helper.phel', 'helper', ['app']),
+                    new NamespaceInformation('/src/zeta.phel', 'zeta', []),
+                ]
+                : [
+                    new NamespaceInformation('/src/zeta.phel', 'zeta', []),
+                    new NamespaceInformation('/src/app.phel', 'app', ['zeta']),
+                ],
+        );
+
+        $found = $this->deps($extractor)->getDependenciesForNamespace(['/src', (string) getcwd()], ['helper']);
+
+        self::assertSame(
+            ['/src/zeta.phel', '/src/app.phel', 'helper.phel'],
+            array_map(static fn(NamespaceInformation $info): string => $info->getFile(), $found),
+        );
     }
 
     public function test_a_root_layout_reads_the_working_directory_as_a_source_directory(): void
