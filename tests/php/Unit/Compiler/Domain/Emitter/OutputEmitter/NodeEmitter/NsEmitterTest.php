@@ -59,10 +59,9 @@ final class NsEmitterTest extends TestCase
     }
 
     /**
-     * Only `phel repl` sets `*repl-mode*`, so gating the source-directory lookup
-     * on it left `phel eval` and the nREPL server searching an empty path, and
-     * every `(:require my.ns)` of a project namespace silently loaded nothing
-     * (#2886).
+     * `phel eval` has no `*repl-mode*`, so gating the source-directory lookup on
+     * it left that searching an empty path, and every `(:require my.ns)` of a
+     * project namespace silently loaded nothing (#2886).
      */
     public function test_ns_with_requires_resolves_source_directories_without_a_repl_gate(): void
     {

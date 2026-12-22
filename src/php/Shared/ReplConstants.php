@@ -7,9 +7,9 @@ namespace Phel\Shared;
 interface ReplConstants
 {
     /**
-     * Set only by `phel repl`, and only for what is specific to that prompt:
-     * the `phel.repl` refers it injects into every namespace it analyses.
-     * Anything that is true of interactive evaluation in general belongs on
+     * Set by the prompts, `phel repl` and the nREPL server, and only for the
+     * names that they offer in each namespace: {@see PromptNames}. Anything
+     * that is true of interactive evaluation in general belongs on
      * {@see self::INTERACTIVE_MODE} instead.
      */
     public const string REPL_MODE = '*repl-mode*';

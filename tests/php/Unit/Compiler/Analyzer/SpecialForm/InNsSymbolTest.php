@@ -175,7 +175,7 @@ final class InNsSymbolTest extends TestCase
         ];
     }
 
-    public function test_dot_separator_in_in_ns_injects_repl_refers_under_normalized_name(): void
+    public function test_a_prompt_registers_its_alias_under_the_normalized_name(): void
     {
         Phel::addDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::REPL_MODE, true);
 
@@ -221,7 +221,7 @@ final class InNsSymbolTest extends TestCase
         self::assertSame($list->getStartLocation(), $node->getStartSourceLocation());
     }
 
-    public function test_injects_repl_refers_when_repl_mode_active(): void
+    public function test_a_prompt_has_the_alias_repl_and_imports_nothing(): void
     {
         Phel::addDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::REPL_MODE, true);
 
@@ -238,13 +238,21 @@ final class InNsSymbolTest extends TestCase
         self::assertArrayHasKey('repl', $aliases, 'repl alias should be registered after in-ns in REPL mode');
         self::assertSame('phel.repl', $aliases['repl']->getName());
 
-        $refers = $globalEnv->getRefers('my.new-ns');
-        self::assertArrayHasKey('doc', $refers, 'doc should be referred after in-ns in REPL mode');
-        self::assertArrayHasKey('require', $refers, 'require should be referred after in-ns in REPL mode');
-        self::assertArrayHasKey('use', $refers, 'use should be referred after in-ns in REPL mode');
+        self::assertSame([], $globalEnv->getRefers('my.new-ns'));
     }
 
-    public function test_does_not_inject_repl_refers_when_repl_mode_inactive(): void
+    public function test_a_prompt_leaves_the_alias_repl_of_a_namespace_alone(): void
+    {
+        Phel::addDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::REPL_MODE, true);
+        $globalEnv = $this->getGlobalEnvironment();
+        $globalEnv->addRequireAlias('my.new-ns', Symbol::create('repl'), Symbol::create('my.read-eval-print'));
+
+        $this->analyze(Phel::list([Symbol::create(Symbol::NAME_IN_NS), Symbol::create('my.new-ns')]));
+
+        self::assertSame('my.read-eval-print', $globalEnv->getRequireAliases('my.new-ns')['repl']->getName());
+    }
+
+    public function test_a_program_has_no_alias_repl(): void
     {
         $list = Phel::list([
             Symbol::create(Symbol::NAME_IN_NS),
@@ -257,9 +265,6 @@ final class InNsSymbolTest extends TestCase
 
         $aliases = $globalEnv->getRequireAliases('my.other-ns');
         self::assertArrayNotHasKey('repl', $aliases, 'repl alias should not exist when not in REPL mode');
-
-        $refers = $globalEnv->getRefers('my.other-ns');
-        self::assertEmpty($refers, 'No refers should be injected when not in REPL mode');
     }
 
     public function test_backslash_in_ns_form_emits_deprecation(): void

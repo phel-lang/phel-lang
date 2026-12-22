@@ -13,6 +13,7 @@ use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\FnInterface;
 use Phel\Lang\Keyword;
 use Phel\Shared\Api\CompletionResultTransfer;
+use Phel\Shared\PromptNames;
 
 use function array_keys;
 use function str_replace;
@@ -178,6 +179,13 @@ final class ReplCompleter implements ReplCompleterInterface
 
             foreach ($this->completeFromNamespaceWithTypes($currentNs, $input, '') as $result) {
                 $matches[$result->candidate] = $result;
+            }
+        }
+
+        foreach (PromptNames::all() as $name) {
+            $definition = Phel::getDefinition(PromptNames::LIBRARY, $name);
+            if (str_starts_with($name, $input) && $definition !== null && !isset($matches[$name])) {
+                $matches[$name] = new CompletionResultTransfer($name, $this->resolveDefinitionType(PromptNames::LIBRARY, $name, $definition));
             }
         }
 

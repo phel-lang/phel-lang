@@ -598,8 +598,8 @@ Returns nil. Prints one name per line, sorted alphabetically."
 (defn- with-interactive-mode
   "Runs `thunk` with `*interactive-mode*` enabled so re-evaluating a definition
   does not trip the duplicate-definition guard, restoring the previous mode
-  after. Not `*repl-mode*`: that one also injects the `phel.repl` refers, which
-  a reloaded project namespace must not silently gain."
+  after. Not `*repl-mode*`: with that one, a reloaded namespace would find the
+  names of a prompt."
   [thunk]
   (let [previous (Phel/getDefinition "phel.core" "*interactive-mode*")]
     (Phel/addDefinition "phel.core" "*interactive-mode*" true)

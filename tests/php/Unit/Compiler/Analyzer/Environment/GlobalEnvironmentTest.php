@@ -584,9 +584,9 @@ final class GlobalEnvironmentTest extends TestCase
     }
 
     /**
-     * `*repl-mode*` carries the `phel.repl` refer injection only. Leaving the
-     * guard on it too is what kept `phel eval` broken, so a mode flip alone
-     * must not reopen the guard.
+     * `*repl-mode*` is for the names of a prompt only. Leaving the guard on it
+     * too is what kept `phel eval` broken, so a mode flip alone must not reopen
+     * the guard.
      */
     public function test_repl_mode_alone_does_not_allow_redefining_an_already_bound_symbol(): void
     {

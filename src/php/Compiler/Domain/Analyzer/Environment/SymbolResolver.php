@@ -18,6 +18,7 @@ use Phel\Lang\Registry;
 use Phel\Lang\Symbol;
 use Phel\Shared\CompilerConstants;
 use Phel\Shared\FrameworkNamespaces;
+use Phel\Shared\PromptNames;
 use RuntimeException;
 
 use function strlen;
@@ -114,10 +115,23 @@ final readonly class SymbolResolver
         }
 
         if ($name->getNamespace() === null) {
-            return $this->resolveBareHostSymbol($name, $env);
+            return $this->resolvePromptName($name, $env)
+                ?? $this->resolveBareHostSymbol($name, $env);
         }
 
         return null;
+    }
+
+    /**
+     * `(doc map)` and `(require 'my.ns)` work in each namespace at a prompt.
+     * They come after all that a file defines or imports itself, so it means
+     * the same there as in a program (#4310).
+     */
+    private function resolvePromptName(Symbol $name, NodeEnvironmentInterface $env): ?AbstractNode
+    {
+        return PromptNames::has($name->getName())
+            ? $this->resolveInterfaceOrDefinition($name, $env, PromptNames::LIBRARY)
+            : null;
     }
 
     /**

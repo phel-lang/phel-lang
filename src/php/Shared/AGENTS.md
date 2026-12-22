@@ -26,7 +26,7 @@ Leaf contract layer: facade interfaces, constants, cross-module value objects, p
 ## Constants
 
 - `CompilerConstants::DEFAULT_SOURCE` (`'string'`): `CompilerFacadeInterface` defaults to it so it need not reference `Application\Lexer`.
-- `ReplConstants::REPL_MODE`: set by `phel repl` only; carries the `phel.repl` refer injection. `INTERACTIVE_MODE`: set by `phel repl`, `phel eval` and the nREPL server; disables the duplicate-definition guard.
+- `ReplConstants::REPL_MODE`: set by `phel repl` and the nREPL server. `SymbolResolver` then looks a name that nothing else has up in `phel.repl`, when `PromptNames` lists it. Never write these names into a namespace: they replaced its own imports (#4310). `INTERACTIVE_MODE`: set by `phel repl`, `phel eval` and the nREPL server; disables the duplicate-definition guard.
 
 ## Value objects and parse model
 
