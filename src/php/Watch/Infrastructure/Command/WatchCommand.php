@@ -11,6 +11,7 @@ use Phel;
 use Phel\Shared\ExistingPaths;
 use Phel\Shared\InvocationError;
 use Phel\Shared\NumericOption;
+use Phel\Shared\OptimizationLevel;
 use Phel\Shared\ScalarCoercion;
 use Phel\Watch\Application\Watcher\FileWatcherBuilder;
 use Phel\Watch\WatchConfig;
@@ -130,6 +131,9 @@ HELP)
             return InvocationError::report($output, $invalidArgumentException->getMessage());
         }
 
+        // Before anything compiles: at level 2 a caller can hold the body of a
+        // function, and would keep the old one when that function changes.
+        OptimizationLevel::pin(0);
         Phel::setupRuntimeArgs('watch', []);
         $this->getFactory()->getRunFacade()->loadPhelNamespaces();
 
@@ -147,6 +151,7 @@ HELP)
                 'backend' => $backend,
                 'poll' => $poll,
                 'debounce' => $debounce,
+                'publisher' => $this->getFactory()->createConsolePublisher($output),
             ]);
         } catch (Throwable $throwable) {
             $output->writeln(sprintf('<error>%s</error>', $throwable->getMessage()));
