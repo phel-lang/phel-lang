@@ -15,7 +15,7 @@ ignores it via a self-seeded `.phel/.gitignore` (`*`).
 | `.phel/error.log`               | Runtime          | Error log, plain text; rotates at 1 MiB into `.phel/error.log.1` |
 | `out/`                          | Build            | Compiled PHP entry points (build artifacts; lifecycle differs) |
 
-- `out/`: gitignore in source repos; commit only when shipping the compiled PHP.
+- `out/`: gitignore in source repos; commit only when shipping the compiled PHP. `out/.phel-files` lists what a build wrote, and the next one removes what is no longer part of the program.
 
 ## Overrides
 

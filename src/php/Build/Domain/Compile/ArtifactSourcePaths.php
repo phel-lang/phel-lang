@@ -26,9 +26,6 @@ final readonly class ArtifactSourcePaths
     /** @var array<string, string> */
     private array $originalSources;
 
-    /** @var list<string> */
-    private array $compiledFiles;
-
     /**
      * @param array<string, string> $compiledFiles
      */
@@ -36,27 +33,16 @@ final readonly class ArtifactSourcePaths
     {
         $targets = [];
         $originalSources = [];
-        $files = [];
         foreach ($compiledFiles as $source => $compiled) {
             $source = SourceFilePath::normalize($source);
             $compiled = SourceFilePath::normalize($compiled);
             $copy = SourceMapSiblings::sourceFile($compiled);
             $targets[$source] = $copy;
             $originalSources[$copy] = $source;
-            $files[] = $compiled;
         }
 
         $this->targets = $targets;
         $this->originalSources = $originalSources;
-        $this->compiledFiles = $files;
-    }
-
-    /**
-     * @return list<string>
-     */
-    public function compiledFiles(): array
-    {
-        return $this->compiledFiles;
     }
 
     /**

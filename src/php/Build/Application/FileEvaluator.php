@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Phel\Build\Application;
 
 use ParseError;
-use Phel;
 use Phel\Build\BuildFacade;
 use Phel\Build\Domain\Cache\CompiledCodeCacheInterface;
 use Phel\Build\Domain\Cache\CompiledEntry;
@@ -15,17 +14,13 @@ use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
 use Phel\Lang\Registry;
 use Phel\Shared\CompiledFile;
 use Phel\Shared\CompileOptions;
-use Phel\Shared\CompilerConstants;
 use Phel\Shared\Facade\CompilerFacadeInterface;
-use Phel\Shared\FrameworkNamespaces;
 use Phel\Shared\Munge;
 use Phel\Shared\NamespaceInformation;
 use Phel\Shared\SourceMap\BuiltFilePreamble;
 use RuntimeException;
 use Throwable;
 
-use function array_all;
-use function array_diff;
 use function array_keys;
 use function is_file;
 use function preg_replace;
@@ -106,7 +101,7 @@ final class FileEvaluator
 
     private function runFromCache(string $src, NamespaceInformation $namespaceInfo, LoadingFile $file): ?CompiledFile
     {
-        if (!$this->compiledCodeCache instanceof CompiledCodeCacheInterface || !$this->isAllItRequiresLoaded($namespaceInfo)) {
+        if (!$this->compiledCodeCache instanceof CompiledCodeCacheInterface) {
             return null;
         }
 
@@ -133,10 +128,7 @@ final class FileEvaluator
             throw $parseError;
         }
 
-        if ($file->loads !== $entry->loads) {
-            // A `load` that depends on the moment took another file than when
-            // this was compiled, so the code does not go with it.
-            $this->loadedSources->distrust($file);
+        if (!$this->loadedSources->confirm($file, $entry)) {
             $this->compiledCodeCache->remove($src, $namespace);
         }
 
@@ -224,21 +216,6 @@ final class FileEvaluator
         }
 
         return $content;
-    }
-
-    /**
-     * The cached code does not load what it requires, the runner does. What it
-     * did not find, such as a helper beside a script, is loaded or reported by
-     * the `ns` form of a fresh compile.
-     */
-    private function isAllItRequiresLoaded(NamespaceInformation $namespaceInfo): bool
-    {
-        return array_all(
-            // `phel.core` is there before any other file runs.
-            array_diff($namespaceInfo->getDependencies(), [CompilerConstants::PHEL_CORE_NAMESPACE]),
-            static fn(string $required): bool => Phel::isNamespaceLoaded(Munge::canonicalNs($required))
-                || Phel::isNamespaceLoaded(FrameworkNamespaces::clojureTarget($required) ?? $required),
-        );
     }
 
     /**

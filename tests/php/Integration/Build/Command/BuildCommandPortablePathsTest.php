@@ -64,7 +64,7 @@ final class BuildCommandPortablePathsTest extends TestCase
         self::assertStringNotContainsString($first, $error->stderr);
     }
 
-    public function test_warm_build_macros_keep_original_source_paths_and_incremental_stamps(): void
+    public function test_warm_build_macros_keep_original_source_paths_and_leave_unchanged_files_alone(): void
     {
         $project = $this->createProject('warm');
         file_put_contents($project . '/src/macros.phel', <<<'PHEL'
@@ -73,11 +73,9 @@ final class BuildCommandPortablePathsTest extends TestCase
             PHEL);
         file_put_contents($project . '/src/answer.txt', '42');
         file_put_contents($project . '/src/main.phel', "(ns portable.main (:require portable.macros :as m))\n(def answer (m/answer))\n");
-        touch($project . '/src/macros.phel', 1);
-        touch($project . '/src/main.phel', 1);
         $this->build($project);
         $macroTarget = $project . '/out/portable/macros.php';
-        self::assertSame(1, filemtime($macroTarget));
+        touch($macroTarget, 1);
 
         file_put_contents($project . '/src/main.phel', "(ns portable.main (:require portable.macros :as m))\n(def answer (m/answer))\n(def changed true)\n");
         $this->build($project, false);

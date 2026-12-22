@@ -6,19 +6,13 @@ namespace Phel\Build\Domain\Compile;
 
 use Phel\Build\Domain\IO\FileContentsIoInterface;
 use Phel\Shared\NamespaceInformation;
-use Phel\Shared\SourceMap\BuiltFilePreamble;
-use Phel\Shared\SourceMap\InlineSourceMapComments;
-use Phel\Shared\SourceMap\SourceMapSiblings;
 use RuntimeException;
 
-use function count;
 use function dirname;
 use function file_exists;
 use function is_dir;
 use function mkdir;
-use function preg_replace;
 use function sprintf;
-use function strlen;
 
 /**
  * Writes a compiled `(in-ns ...)` secondary into the build output directory.
@@ -42,7 +36,7 @@ final readonly class SecondaryFileHarvester
         private CompiledTargetPathResolver $targetPathResolver,
         private FileContentsIoInterface $fileIo,
         private CompiledSecondaryStore $compiledSecondaryStore,
-        private bool $stripSymbolMeta = false,
+        private ArtifactWriter $artifactWriter,
     ) {}
 
     /**
@@ -70,54 +64,18 @@ final readonly class SecondaryFileHarvester
         bool $enableSourceMaps = true,
     ): void {
         $sourceFile = $secondary->getFile();
-        $phpCode = $this->compiledSecondaryStore->get($sourceFile);
-        if ($phpCode === null) {
-            // The primary never (load ...)ed this secondary during the build
-            // (e.g. an orphaned file) — nothing to emit, the build still
-            // succeeds.
+        $content = $this->compiledSecondaryStore->get($sourceFile);
+        if ($content === null) {
+            // No `(load ...)` has pulled it in during this build.
             return;
         }
 
         $targetPath = $destDir . '/' . $this->targetPathResolver->resolve($secondary, $sourceDirectories, $primaryFile);
         $this->ensureDir(dirname($targetPath));
-        [$phpCode, $mappings] = $this->separateSourceMap($phpCode);
-        if ($this->stripSymbolMeta) {
-            // Same artifact-only strip as FileCompiler: the cached/stored
-            // code was evaluated with full meta during the build.
-            $phpCode = SymbolMetaStripper::strip($phpCode);
-            $mappings = null;
-        }
-
-        $this->fileIo->putContents($targetPath, BuiltFilePreamble::prepend($phpCode));
-        if ($mappings !== null && $enableSourceMaps) {
-            $this->fileIo->putContents(SourceMapSiblings::mapFile($targetPath), $mappings);
-        } else {
-            $this->fileIo->removeFile(SourceMapSiblings::mapFile($targetPath));
-        }
-
-        $this->fileIo->putContents(
-            SourceMapSiblings::sourceFile($targetPath),
-            $this->fileIo->getContents($sourceFile),
+        $this->artifactWriter->write(
+            new Artifact($targetPath, $this->fileIo->getContents($sourceFile), $enableSourceMaps),
+            CompiledCode::fromCacheFile($content),
         );
-    }
-
-    /**
-     * @return array{string, string|null}
-     */
-    private function separateSourceMap(string $phpCode): array
-    {
-        // The cache writes the hash of the source behind the opening tag.
-        $phpCode = (string) preg_replace('/\A<\?php[^\n]*\n/', '', $phpCode, 1);
-
-        $parts = explode("\n", $phpCode, 3);
-        if (count($parts) === 3
-            && str_starts_with($parts[0], InlineSourceMapComments::FILENAME_PREFIX)
-            && str_starts_with($parts[1], InlineSourceMapComments::MAPPINGS_PREFIX)
-        ) {
-            return [$parts[2], substr($parts[1], strlen(InlineSourceMapComments::MAPPINGS_PREFIX))];
-        }
-
-        return [$phpCode, null];
     }
 
     private function ensureDir(string $dir): void

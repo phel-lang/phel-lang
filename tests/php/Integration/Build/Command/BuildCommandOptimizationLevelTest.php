@@ -50,10 +50,6 @@ final class BuildCommandOptimizationLevelTest extends TestCase
         // `(add2 1 2)` inlined and folded to the literal 3.
         self::assertMatchesRegularExpression('/"result",\s+3,/', $php);
         self::assertStringNotContainsString('"add2"))->__invoke(1, 2)', $php);
-
-        $marker = $this->workspace->path('out-optimization/.phel-optimization-level');
-        self::assertFileExists($marker);
-        self::assertSame('2', file_get_contents($marker));
     }
 
     #[PreserveGlobalState(false)]
@@ -71,24 +67,20 @@ final class BuildCommandOptimizationLevelTest extends TestCase
         $php = $this->compiledOutput();
         self::assertStringNotContainsString('while (true)', $php);
         self::assertStringContainsString('"add2"))->__invoke(1, 2)', $php);
-
-        // Level 0 leaves no marker behind.
-        self::assertFileDoesNotExist($this->workspace->path('out-optimization/.phel-optimization-level'));
     }
 
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
-    public function test_level_change_invalidates_incremental_cache(): void
+    public function test_a_changed_level_counts_for_code_from_the_cache(): void
     {
         $this->bootstrapGacela();
 
-        // First build at level 0 with the incremental cache enabled.
+        // First build at level 0 with the cache enabled.
         $this->runBuild(['--no-source-map' => true, '--optimization-level' => '0']);
         self::assertStringNotContainsString('while (true)', $this->compiledOutput());
 
         // Same sources, cache still enabled: only the level changed (config
-        // level 2 applies). The mtime-based cache alone would reuse the stale
-        // level-0 output; the on-disk level marker must force a recompile.
+        // level 2 applies).
         $this->runBuild(['--no-source-map' => true]);
         self::assertStringContainsString('while (true)', $this->compiledOutput());
     }
