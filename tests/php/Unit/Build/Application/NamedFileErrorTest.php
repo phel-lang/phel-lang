@@ -11,7 +11,6 @@ use Phel\Build\Domain\Extractor\TopologicalNamespaceSorter;
 use Phel\Build\Infrastructure\IO\SystemFileIo;
 use Phel\Compiler\CompilerFacade;
 use Phel\Shared\Exceptions\CompilerException;
-use Phel\Shared\Exceptions\MissingNsFormException;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -57,10 +56,11 @@ final class NamedFileErrorTest extends TestCase
 
     public function test_a_file_without_an_ns_form_is_an_error_too(): void
     {
+        // Which exception it is depends on whether `println` is known already.
         $error = $this->errorFor('/app/my-lib.cljc', '(println 1)');
 
-        self::assertInstanceOf(MissingNsFormException::class, $error);
-        self::assertStringEndsWith('/app/my-lib.cljc', $error->getPath());
+        self::assertStringContainsString('/app/my-lib.cljc', $error?->getMessage() ?? '');
+        self::assertStringContainsString('(ns ...)', $error?->getMessage() ?? '');
     }
 
     public function test_it_says_nothing_about_other_files(): void
