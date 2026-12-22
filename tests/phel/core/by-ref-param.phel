@@ -20,3 +20,59 @@
     (aset counter "n" 5)
     (reset-counter! counter)
     (is (= 0 (aget counter "n")) "aset under ^:by-ref mutates caller")))
+
+(defn- push-one-or-more!
+  ([^:by-ref parts] (php/apush parts 1) nil)
+  ([^:by-ref parts x] (php/apush parts x) nil)
+  ([^:by-ref parts x & more]
+   (php/apush parts x)
+   (doseq [m more] (php/apush parts m))))
+
+(defn- push-until-zero!
+  ([^:by-ref parts] (push-until-zero! parts 3))
+  ([^:by-ref parts n]
+   (when (pos? n)
+     (php/apush parts n)
+     (push-until-zero! parts (dec n)))))
+
+(deftest test-by-ref-param-of-each-arity
+  (let [parts (php/array)]
+    (push-one-or-more! parts)
+    (push-one-or-more! parts 2)
+    (push-one-or-more! parts 3 4 5)
+    (is (= [1 2 3 4 5] (vec parts)) "one, two and more arguments"))
+  (let [parts (php/array)]
+    (push-until-zero! parts)
+    (is (= [3 2 1] (vec parts)) "an arity that calls another one")))
+
+(deftest test-by-ref-param-of-a-local-fn-with-two-arities
+  (let [push! (fn ([^:by-ref parts] (php/apush parts 1) nil)
+                  ([^:by-ref parts x] (php/apush parts x) nil))
+        parts (php/array)]
+    (push! parts)
+    (push! parts 2)
+    (is (= [1 2] (vec parts)))))
+
+(defn- count-and-push!
+  ([] 0)
+  ([x ^:by-ref parts & more]
+   (php/apush parts x)
+   (count more)))
+
+(deftest test-by-ref-param-after-another-one
+  (let [parts (php/array)]
+    (is (= 2 (count-and-push! :a parts 1 2)))
+    (is (= [:a] (vec parts)))))
+
+(defn- push-and-count!
+  ([^:by-ref parts] (php/count parts))
+  ([^:by-ref parts x] (php/apush parts x) (php/count parts)))
+
+(deftest test-a-value-in-the-place-of-a-by-ref-param
+  (is (= 2 (push-and-count! (php/array 1) 2)))
+  (is (= 1 (push-and-count! (php/array 1))))
+  (is (= 2 (push-and-count! (if true (php/array 1) nil) 2)))
+  (let [o (stdClass.)]
+    (set! (.-items o) (php/array 1))
+    (is (= 2 (push-and-count! (.-items o) 2)))
+    (is (= 2 (php/count (.-items o))) "a property is a variable")))

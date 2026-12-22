@@ -11,6 +11,8 @@ use Phel\Lang\Keyword;
 use Phel\Profile\Domain\ProfilerSession;
 use PHPUnit\Framework\TestCase;
 
+use function func_num_args;
+
 final class ProfilerSessionTest extends TestCase
 {
     public function test_records_per_fn_call_count_and_inclusive_time(): void
@@ -155,5 +157,27 @@ final class ProfilerSessionTest extends TestCase
         $wrapped = $session->wrapFn($fn);
 
         self::assertSame($meta, $wrapped->getMeta());
+    }
+
+    public function test_a_wrapped_fn_writes_to_the_variables_of_its_caller(): void
+    {
+        $session = new ProfilerSession();
+        $wrapped = $session->wrapFn(new class() extends AbstractFn {
+            public const string BOUND_TO = 'user\\fill';
+
+            public function __invoke(mixed $value, array &$list, mixed ...$rest): int
+            {
+                $list[] = $value;
+
+                return func_num_args();
+            }
+        });
+
+        $list = [];
+        self::assertSame(2, $wrapped('a', $list));
+        self::assertSame(4, $wrapped('b', $list, 'more', null));
+        self::assertSame(['a', 'b'], $list);
+        self::assertSame($wrapped, $session->wrapFn($wrapped));
+        self::assertSame(2, $session->stop()->fnStats()['user\\fill']['calls']);
     }
 }

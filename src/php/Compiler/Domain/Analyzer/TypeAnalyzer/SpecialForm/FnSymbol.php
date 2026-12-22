@@ -143,7 +143,10 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
             $fnNodes[] = $fnNode;
         }
 
-        return new MultiFnNode($env, $fnNodes, $list->getStartLocation(), $name);
+        $node = new MultiFnNode($env, $fnNodes, $list->getStartLocation(), $name);
+        LostReferenceWarner::warn($node);
+
+        return $node;
     }
 
     /**

@@ -22,7 +22,8 @@ The root import is not a cycle (the root never imports Profile), so `ModuleDepen
 ## How the hook works
 
 - When `Registry`'s profiler hook is set, `Registry::addDefinition` calls `wrapFn($value)` on each `AbstractFn` before storing. Off-state cost: one null check per `addDefinition`, none at call sites.
-- `ProfilerSession::wrapFn` returns a `ProfilingFn` proxy (idempotent) and copies the inner fn's metadata with `withMeta()`. `ProfilingFn extends AbstractFn` so `instanceof` checks pass.
+- `ProfilerSession::wrapFn` returns an `AbstractProfilingFn` proxy (idempotent) and copies the inner fn's metadata with `withMeta()`. It extends `AbstractFn` so `instanceof` checks pass.
+- A fn with a `^:by-ref` param gets a proxy class written for it (`ReferenceProfilingFn`): PHP decides by the signature what is a reference, and `...$args` by value would lose the writes.
 - `GlobalVarEmitter` routes global-fn calls through `\Phel::getDefinition(...)`, so the proxy is hit with no emitter changes.
 
 ## Key Constraints

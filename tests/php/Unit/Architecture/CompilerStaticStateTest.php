@@ -59,6 +59,7 @@ final class CompilerStaticStateTest extends TestCase
         'Domain/Analyzer/BundledSymbolIndex.php::$cache' => [self::MEMO, 'public names of the bundled stdlib, keyed by its directory; stale only if a stdlib file is edited mid-process, which costs a suggestion'],
         'Domain/Analyzer/TypeAnalyzer/SpecialForm/DefaultLangAliasesRegistrar.php::$cachedPairs' => [self::MEMO, 'symbol pairs built from a constant table; every reader must copy before stamping a location (BareHostClass::fromUseAlias)'],
         'Domain/Emitter/OutputEmitter/FixedAritySlots.php::$declared' => [self::MEMO, 'which invokeArityN a fn class declares; a redefined fn is a new anonymous class with a new name'],
+        'Domain/Emitter/OutputEmitter/FixedAritySlots.php::$references' => [self::MEMO, 'the places where a fn class takes a reference; the same as $declared'],
         'Domain/Emitter/OutputEmitter/PhelCoreCall.php::$answers' => [self::MEMO, 'a WeakMap keyed by the AST node, whose answer depends only on fields fixed at construction'],
         'Domain/Deprecation/DeprecationWarnings.php::$normalizedPaths' => [self::MEMO, 'realpath of a source path; a path that does not exist yet keeps its raw spelling'],
         'Domain/Analyzer/ReferCheckScope.php::$suspended' => [self::SCOPE, 'depth of without()'],

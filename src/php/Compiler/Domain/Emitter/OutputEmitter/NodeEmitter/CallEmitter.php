@@ -10,7 +10,9 @@ use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
 use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpClassNameNode;
+use Phel\Compiler\Domain\Analyzer\Ast\PhpObjectCallNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpVarNode;
+use Phel\Compiler\Domain\Analyzer\Ast\PropertyOrConstantAccessNode;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\AssocConjSpecialization;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\CallSpecialization;
@@ -37,8 +39,11 @@ use Phel\Lang\AbstractFn;
 use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
 
+use function array_any;
+use function array_filter;
 use function assert;
 use function count;
+use function str_starts_with;
 
 /**
  * @internal
@@ -269,7 +274,8 @@ final readonly class CallEmitter implements NodeEmitterInterface
      * variadic. For a variadic one, the call count must hit one of its fixed
      * arities, or the inherited `invokeArityN` would only bounce back into
      * `__invoke`; {@see FixedAritySlots} answers that from the definition
-     * the compiling process already holds.
+     * the compiling process already holds. So does it for the `^:by-ref`
+     * places, which a slot does not have.
      */
     private function isMultiArityArityShortcut(CallNode $node): bool
     {
@@ -283,29 +289,49 @@ final readonly class CallEmitter implements NodeEmitterInterface
             return false;
         }
 
-        // Only shortcut when the call site has a build-mode cache slot. The
-        // slot's `??=` makes re-emitting the callee across the ternary arms a
-        // single registry lookup; without it (the REPL path) re-emission would
-        // run the lookup twice, so we keep the plain `__invoke` there.
-        if ($this->outputEmitter->callSlotFor($node) === null) {
-            return false;
-        }
-
         $meta = $fn->getMeta();
         $maxArity = Keyword::create('max-arity');
         if (!$meta->contains('max-arity') && !$meta->contains($maxArity)) {
             return false;
         }
 
-        if (($meta->find('max-arity') ?? $meta->find($maxArity)) !== null) {
-            return true;
+        $ns = $this->outputEmitter->mungeEncodeRegistryKey($fn->getNamespace());
+        $name = $fn->getName()->getName();
+        $references = FixedAritySlots::referencePositions($ns, $name);
+        if ($references !== []) {
+            return $this->hasOnlyValuesAt($references, $node->getArguments());
         }
 
-        return FixedAritySlots::declares(
-            $this->outputEmitter->mungeEncodeRegistryKey($fn->getNamespace()),
-            $fn->getName()->getName(),
-            $argCount,
-        );
+        // Only with a build-mode cache slot does this save a registry lookup.
+        return $this->outputEmitter->callSlotFor($node) !== null
+            && (($meta->find('max-arity') ?? $meta->find($maxArity)) !== null
+                || FixedAritySlots::declares($ns, $name, $argCount));
+    }
+
+    /**
+     * PHP refuses a value for a reference. No variable is there for a write to
+     * reach, so such a call takes the slot, which has no references.
+     *
+     * @param non-empty-list<int> $references
+     * @param list<AbstractNode>  $arguments
+     */
+    private function hasOnlyValuesAt(array $references, array $arguments): bool
+    {
+        $taken = array_filter($references, static fn(int $position): bool => isset($arguments[$position]));
+
+        return $taken !== [] && !array_any($taken, fn(int $position): bool => $this->isPhpVariable($arguments[$position]));
+    }
+
+    private function isPhpVariable(AbstractNode $node): bool
+    {
+        if (!$node instanceof PhpObjectCallNode) {
+            return $node instanceof LocalVarNode;
+        }
+
+        $member = $node->getCallExpr();
+
+        return $member instanceof PropertyOrConstantAccessNode
+            && (!$node->isStatic() || str_starts_with($member->getName()->getName(), '$'));
     }
 
     /**
@@ -474,13 +500,14 @@ final readonly class CallEmitter implements NodeEmitterInterface
     {
         $fn = $node->getFn();
         $slot = $this->outputEmitter->callSlotFor($node);
-        assert($fn instanceof GlobalVarNode && $slot !== null);
+        assert($fn instanceof GlobalVarNode);
 
         $ns = PhpStringEscape::doubleQuoted($this->outputEmitter->mungeEncodeRegistryKey($fn->getNamespace()));
         $name = PhpStringEscape::doubleQuoted($fn->getName()->getName());
 
+        $lookup = '\\' . Phel::class . '::fnSlot("' . $ns . '", "' . $name . '")';
         $this->outputEmitter->emitStr(
-            '($__phel_call_' . $slot . ' ??= \\' . Phel::class . '::fnSlot("' . $ns . '", "' . $name . '"))',
+            $slot === null ? $lookup : '($__phel_call_' . $slot . ' ??= ' . $lookup . ')',
             $node->getStartSourceLocation(),
         );
     }
