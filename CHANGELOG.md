@@ -39,12 +39,12 @@ Compiler:
 - `defonce` works at the REPL, in `phel eval` and as the last form of a function. (#4242)
 - `phel build -O2` compiles a file that `load` pulls in at that level, too, as `withOptimizationLevel(2)` does. (#4236)
 - `phel build` ships every part of a namespace that is split with `load`, also when only one of them changed. (#4252)
-- PHP calls convert types in a built app and in `phel.phar` as in `phel run`: `(php/str_repeat 5 3)` is `"555"`. The first build after an upgrade writes every file again. (#4260)
-- After a program was stopped with Ctrl+C or a signal, and after a file threw while it was loaded, the next run uses what the source says. A server that is always stopped by a signal starts from the cache, in 0.3 s instead of 2.4 s. (#4248)
+- PHP calls convert types in a built app as in `phel run`: `(php/str_repeat 5 3)` is `"555"`. The library in `phel.phar` does the same. The first build after an upgrade writes every file again. (#4260)
+- After a program was stopped with Ctrl+C or a signal, and after a file threw while it was loaded, the next run uses what the source says. A server that is always stopped by a signal starts from the cache: in 0.3 s instead of 2 s with a Composer install. (#4248)
 
 Tooling:
 
-- The REPL and `phel eval` of `phel.phar` have `doc`, `require`, `pprint` and the other helpers, and completion works there and in an editor. In every install, a REPL that starts right after a file was saved has them, too. (#4255)
+- The REPL and `phel eval` of `phel.phar` have `doc`, `require`, `pprint` and the other helpers, and completion works there and in an editor over nREPL. In every install, a REPL that starts right after a file was saved has them, too. (#4255)
 - `phel run <file>` runs the named file when another one in the source directories has its namespace, and finds a helper beside a script on every run. A required file that defines nothing runs once. (#4250 #4251 #4254)
 - `phel.phar`: one line says what the platform lacks (the PHP version, an extension or a temporary directory with free space), with exit code 2. `phel agent-install` works, and `phel init --template` prints commands that run with the PHAR. (#4224)
 - Windows: `phel test --parallel` and `phel mutate --parallel` work, and an app built with `phel.phar` starts. `ignore-when-building`, `no-cache-when-building` and the `:exclude` globs of `phel lint` find their files. (#4224 #4235)
