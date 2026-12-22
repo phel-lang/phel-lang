@@ -198,6 +198,7 @@ final class ReloadOrchestratorTest extends TestCase
             );
 
             self::assertSame(['app\\healthy'], $reloaded);
+            self::assertSame(['boom'], $publisher->failures);
         } finally {
             @unlink($file);
         }
@@ -391,9 +392,17 @@ final class RecordingPublisher implements ReloadEventPublisherInterface
     /** @var list<WatchEvent> */
     public array $lastEvents = [];
 
+    /** @var list<string> */
+    public array $failures = [];
+
     public function publish(array $events, array $reloadedNamespaces): void
     {
         $this->lastEvents = $events;
         $this->lastNamespaces = $reloadedNamespaces;
+    }
+
+    public function publishFailure(Throwable $error): void
+    {
+        $this->failures[] = $error->getMessage();
     }
 }

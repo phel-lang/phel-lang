@@ -147,6 +147,7 @@ HELP)
                 'backend' => $backend,
                 'poll' => $poll,
                 'debounce' => $debounce,
+                'publisher' => $this->getFactory()->createConsolePublisher($output),
             ]);
         } catch (Throwable $throwable) {
             $output->writeln(sprintf('<error>%s</error>', $throwable->getMessage()));

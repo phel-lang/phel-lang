@@ -28,6 +28,7 @@ Factory getters return the Shared contract; `SatelliteFactoryFacadeInjectionTest
 - Only `PollingWatcher` runs against a real filesystem in CI. `InotifyWatcher` / `FswatchWatcher` are runtime-probed by `FileWatcherBuilder`; `ShellWatcherIntegrationTest` drives them through fake binaries that print each tool's output format.
 - `AbstractShellWatcher` buffers stdout and splits on `recordSeparator()` (newline, NUL for fswatch `-0`). A non-blocking read can stop mid-record, so never parse a raw read.
 - `EventDebouncer` coalesces rapid changes so an editor double-save triggers one reload.
-- `ReloadOrchestrator::handleChanges` order: resolve namespaces, reload in dependency order, run `(phel.watch/run-on-reload-hooks <ns>)` per ns, re-index, publish. Reload, hooks and re-index catch `Throwable` so one broken file never kills the loop. Deleted files are skipped.
-- `NullReloadEventPublisher` is the default; inject an nREPL-aware publisher for nREPL contexts.
+- `ReloadOrchestrator::handleChanges` order: resolve namespaces, reload in dependency order, run `(phel.watch/run-on-reload-hooks <ns>)` per ns, re-index, publish. Reload, hooks and re-index catch `Throwable` so one broken file never kills the loop; a file that fails to load goes to `publishFailure()`. Deleted files are skipped.
+- Each file is loaded in interactive mode, or its second version fails with PHEL004 at the first name it defines again. Set it per file: `phel.core` can be in the batch and switches it off.
+- `NullReloadEventPublisher` is the default, `phel watch` passes `ConsoleReloadEventPublisher`, which prints failures; inject an nREPL-aware publisher for nREPL contexts.
 - `NamespaceResolver` uses a regex on the first `ns`/`in-ns` form, not the compiler reader: it runs on every change, so speed wins over a full parse.

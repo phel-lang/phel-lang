@@ -11,6 +11,7 @@ use Phel\Shared\Facade\BuildFacadeInterface;
 use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\Facade\RunFacadeInterface;
 use Phel\Watch\Application\ApiProjectReindexer;
+use Phel\Watch\Application\ConsoleReloadEventPublisher;
 use Phel\Watch\Application\MtimeFileSystemScanner;
 use Phel\Watch\Application\NamespaceResolver;
 use Phel\Watch\Application\NullReloadEventPublisher;
@@ -25,6 +26,7 @@ use Phel\Watch\Domain\NamespaceResolverInterface;
 use Phel\Watch\Domain\ProjectReindexerInterface;
 use Phel\Watch\Domain\ReloadEventPublisherInterface;
 use Phel\Watch\Domain\ReloadOrchestratorInterface;
+use Symfony\Component\Console\Output\OutputInterface;
 
 /**
  * @extends AbstractFactory<WatchConfig>
@@ -96,6 +98,11 @@ final class WatchFactory extends AbstractFactory
     public function createDefaultPublisher(): ReloadEventPublisherInterface
     {
         return new NullReloadEventPublisher();
+    }
+
+    public function createConsolePublisher(OutputInterface $output): ReloadEventPublisherInterface
+    {
+        return new ConsoleReloadEventPublisher($output, $this->getRunFacade());
     }
 
     public function getRunFacade(): RunFacadeInterface

@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace Phel\Watch\Application;
 
+use Phel;
 use Phel\Shared\CompileOptions;
+use Phel\Shared\CompilerConstants;
 use Phel\Shared\Facade\BuildFacadeInterface;
 use Phel\Shared\Facade\RunFacadeInterface;
+use Phel\Shared\NamespaceInformation;
+use Phel\Shared\ReplConstants;
 use Phel\Watch\Domain\NamespaceResolverInterface;
 use Phel\Watch\Domain\ProjectReindexerInterface;
 use Phel\Watch\Domain\ReloadEventPublisherInterface;
@@ -101,17 +105,20 @@ final readonly class ReloadOrchestrator implements ReloadOrchestratorInterface
     {
         try {
             $deps = $this->buildFacade->getDependenciesForNamespace($srcDirs, $namespaces);
-        } catch (Throwable) {
+        } catch (Throwable $throwable) {
+            $this->publisher->publishFailure($throwable);
+
             return [];
         }
 
         $reloaded = [];
         foreach ($deps as $info) {
             try {
-                $this->runFacade->evalFile($info);
-            } catch (Throwable) {
+                $this->evalRedefining($info);
+            } catch (Throwable $throwable) {
                 // Keep going so one broken file doesn't prevent the rest of
                 // the chain from reloading.
+                $this->publisher->publishFailure($throwable);
                 continue;
             }
 
@@ -119,6 +126,22 @@ final readonly class ReloadOrchestrator implements ReloadOrchestratorInterface
         }
 
         return $reloaded;
+    }
+
+    /**
+     * A changed file defines the names of its earlier version again, which only
+     * the interactive mode allows. It is set for each file, because `phel.core`
+     * can be one of them, and loading it switches the mode off.
+     */
+    private function evalRedefining(NamespaceInformation $info): void
+    {
+        $previous = Phel::getDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::INTERACTIVE_MODE);
+        Phel::addDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::INTERACTIVE_MODE, true);
+        try {
+            $this->runFacade->evalFile($info);
+        } finally {
+            Phel::addDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::INTERACTIVE_MODE, $previous);
+        }
     }
 
     /**
