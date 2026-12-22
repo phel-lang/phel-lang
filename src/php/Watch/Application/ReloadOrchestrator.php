@@ -20,9 +20,9 @@ use Phel\Watch\Transfer\WatchEvent;
 use Throwable;
 
 use function array_intersect;
+use function array_keys;
 use function array_map;
-use function clearstatcache;
-use function filemtime;
+use function hash_file;
 use function in_array;
 use function is_file;
 use function sprintf;
@@ -37,11 +37,19 @@ use function sprintf;
 final class ReloadOrchestrator implements ReloadOrchestratorInterface
 {
     /**
-     * The namespaces this watcher loaded, with the time their file had then.
+     * The namespaces this watcher loaded, with the hash of the source.
      *
-     * @var array<string, int>
+     * @var array<string, string>
      */
     private array $loaded = [];
+
+    /**
+     * Changed files that could not load yet, because one they require never
+     * did. They come with the next batch, so fixing that one loads them, too.
+     *
+     * @var array<string, true>
+     */
+    private array $waiting = [];
 
     public function __construct(
         private readonly NamespaceResolverInterface $namespaceResolver,
@@ -122,7 +130,7 @@ final class ReloadOrchestrator implements ReloadOrchestratorInterface
         $this->buildFacade->refreshNamespaceScans();
 
         try {
-            $files = $this->buildFacade->getDependenciesForNamespace($srcDirs, $namespaces);
+            $files = $this->buildFacade->getDependenciesForNamespace($srcDirs, [...$namespaces, ...array_keys($this->waiting)]);
         } catch (Throwable $throwable) {
             $this->publisher->publishFailure($throwable);
 
@@ -157,16 +165,19 @@ final class ReloadOrchestrator implements ReloadOrchestratorInterface
         $missing = [];
         foreach ($files as $info) {
             $namespace = Munge::canonicalNs($info->getNamespace());
-            $modified = $this->modificationTime($info->getFile());
+            $source = $this->sourceHash($info->getFile());
             $loaded = $this->loaded[$namespace] ?? null;
-            if ($loaded === $modified && !in_array($namespace, $changed, true)) {
+            if ($loaded === $source && !in_array($namespace, $changed, true)) {
                 continue;
             }
 
             if (array_intersect(array_map(Munge::canonicalNs(...), $info->getDependencies()), $missing) !== []) {
                 $missing[] = $namespace;
+                $this->waiting[$namespace] = true;
                 continue;
             }
+
+            unset($this->waiting[$namespace]);
 
             try {
                 $this->runFacade->evalFile($info);
@@ -179,18 +190,20 @@ final class ReloadOrchestrator implements ReloadOrchestratorInterface
                 continue;
             }
 
-            $this->loaded[$namespace] = $modified;
+            $this->loaded[$namespace] = $source;
             $reloaded[] = $info->getNamespace();
         }
 
         return $reloaded;
     }
 
-    private function modificationTime(string $file): int
+    /**
+     * Not the modification time: it has whole seconds, and two versions of a
+     * file outside the watched paths can be written within one.
+     */
+    private function sourceHash(string $file): string
     {
-        clearstatcache(true, $file);
-
-        return is_file($file) ? (int) filemtime($file) : 0;
+        return is_file($file) ? (string) hash_file('xxh128', $file) : '';
     }
 
     /**

@@ -129,7 +129,6 @@ final class WatchRepeatEvaluationTest extends TestCase implements ReloadEventPub
         $this->save('dep', '(ns dep) (def value 1)');
         $this->save('watched', '(ns watched (:require dep)) (def value dep/value)');
         file_put_contents($this->directory . '/dep.phel', '(ns dep) (def value 2)');
-        touch($this->directory . '/dep.phel', time() + 10);
 
         self::assertSame(['dep', 'watched'], $this->save('watched', "(ns watched (:require dep)) {$this->write('result', 'dep/value')}"));
         self::assertSame('2', $this->read('result'));
@@ -146,6 +145,18 @@ final class WatchRepeatEvaluationTest extends TestCase implements ReloadEventPub
         self::assertSame([], $this->save('watched', '(ns watched (:require dep)) (def value dep/value)'));
         self::assertSame(["Cannot resolve symbol 'not-defined'"], $this->failures);
         self::assertSame('d', $this->read('loads'));
+    }
+
+    public function test_a_file_that_waited_for_a_broken_dependency_loads_once_that_is_fixed(): void
+    {
+        file_put_contents($this->directory . '/dep.phel', '(ns dep) (def value (not-defined))');
+        file_put_contents($this->directory . '/mid.phel', '(ns mid (:require dep)) (def value dep/value)');
+        self::assertSame([], $this->save('watched', "(ns watched (:require mid)) {$this->append('result', 'w')}"));
+
+        self::assertSame(['dep', 'mid', 'watched'], $this->save('dep', '(ns dep) (def value 1)'));
+        self::assertSame(['dep'], $this->save('dep', '(ns dep) (def value 2)'));
+        self::assertSame('w', $this->read('result'));
+        self::assertCount(1, $this->failures);
     }
 
     public function test_a_file_loads_with_the_last_good_version_of_what_it_requires(): void
