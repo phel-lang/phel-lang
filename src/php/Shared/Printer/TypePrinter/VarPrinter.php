@@ -21,6 +21,6 @@ final class VarPrinter implements TypePrinterInterface
      */
     public function print(mixed $form): string
     {
-        return $this->colorize("#'" . $form->getFullName(), self::COLOR);
+        return $this->colorize((string) $form, self::COLOR);
     }
 }

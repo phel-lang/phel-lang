@@ -8,6 +8,7 @@ use NoDiscard;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 
 use RuntimeException;
+use Stringable;
 use WeakMap;
 
 use function get_debug_type;
@@ -34,7 +35,7 @@ use function sprintf;
  * {@see PhelVarStateRegistry}, keyed by `ns/name`, so all handles to the
  * same slot observe the same state.
  */
-final readonly class PhelVar implements EqualsInterface, FnInterface, HashableInterface, MetaInterface
+final readonly class PhelVar implements EqualsInterface, FnInterface, HashableInterface, MetaInterface, Stringable
 {
     public function __construct(
         private string $namespace,
@@ -52,13 +53,21 @@ final readonly class PhelVar implements EqualsInterface, FnInterface, HashableIn
         $value = $this->deref();
         if (!is_callable($value)) {
             throw new RuntimeException(sprintf(
-                "Cannot invoke #'%s: root value is not callable (got %s)",
-                $this->getFullName(),
+                'Cannot invoke %s: root value is not callable (got %s)',
+                $this,
                 get_debug_type($value),
             ));
         }
 
         return $value(...$args);
+    }
+
+    /**
+     * As the reader takes it: `#'my-app.core/f`.
+     */
+    public function __toString(): string
+    {
+        return "#'" . $this->readableNamespace() . '/' . $this->name;
     }
 
     public function getNamespace(): string
@@ -114,8 +123,8 @@ final readonly class PhelVar implements EqualsInterface, FnInterface, HashableIn
         $registry = Registry::getInstance();
         if (!$registry->isDefined($this->namespace, $this->name)) {
             throw new RuntimeException(sprintf(
-                "Cannot deref var #'%s: definition has been removed from the registry",
-                $this->getFullName(),
+                'Cannot deref var %s: definition has been removed from the registry',
+                $this,
             ));
         }
 
@@ -137,12 +146,9 @@ final readonly class PhelVar implements EqualsInterface, FnInterface, HashableIn
 
         // As in Clojure, a var knows its own name and namespace. Phel has no
         // namespace objects, so `:ns` is the namespace name as `*ns*` spells it.
-        // The registry key encodes `-` as `_` (`Munge::decodeNs()` reverses
-        // it); Lang may not call Shared here without widening the Lang -> Shared
-        // cycle, so the one-rule decoding is spelled out.
         return $meta
             ->put(Keyword::create('name'), Symbol::create($this->name))
-            ->put(Keyword::create('ns'), str_replace('_', '-', $this->namespace));
+            ->put(Keyword::create('ns'), $this->readableNamespace());
     }
 
     /**
@@ -191,8 +197,8 @@ final readonly class PhelVar implements EqualsInterface, FnInterface, HashableIn
         $registry = Registry::getInstance();
         if (!$registry->isDefined($this->namespace, $this->name)) {
             throw new RuntimeException(sprintf(
-                "Cannot alter-var-root on #'%s: definition has been removed from the registry",
-                $this->getFullName(),
+                'Cannot alter-var-root on %s: definition has been removed from the registry',
+                $this,
             ));
         }
 
@@ -246,6 +252,16 @@ final readonly class PhelVar implements EqualsInterface, FnInterface, HashableIn
     public function hash(): int
     {
         return crc32($this->getFullName());
+    }
+
+    /**
+     * The registry key encodes `-` as `_` (`Munge::decodeNs()` reverses it).
+     * Lang may not call Shared here without widening the Lang -> Shared cycle,
+     * so the one-rule decoding is spelled out.
+     */
+    private function readableNamespace(): string
+    {
+        return str_replace('_', '-', $this->namespace);
     }
 
     /**
