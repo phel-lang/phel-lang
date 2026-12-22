@@ -26,8 +26,8 @@ final class WorkerTempCleanupTest extends TestCase
                 <<<'PHP'
                 require $argv[1] . '/tests/bootstrap.php';
                 $root = getenv('TMPDIR');
-                $cache = new \Phel\Build\Infrastructure\Cache\CompiledCodeCache($root . '/cache');
-                $cache->put($root . '/source.phel', 'example', 'hash', '$value = 1;');
+                $cache = new \Phel\Build\Infrastructure\Cache\PhpNamespaceCache($root . '/cache/namespace-cache.php');
+                $cache->put(__FILE__, new \Phel\Build\Domain\Cache\NamespaceCacheEntry(__FILE__, 1, 'example', []));
                 echo $root;
                 PHP,
                 dirname(__DIR__, 4),
