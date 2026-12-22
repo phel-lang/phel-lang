@@ -449,9 +449,9 @@ final readonly class PhelConfig implements JsonSerializable
     }
 
     /**
-     * Skip files during `phel build`. Each entry is matched as a substring
-     * against the source file path; a matching file is not compiled and not
-     * included in the output. Default: `[]`.
+     * Skip files during `phel build`: neither compiled nor part of the output.
+     * Each entry is matched as a substring of the source file path. Write it
+     * with `/`, which matches on every system. Default: `[]`.
      *
      * @param list<string> $list
      */
@@ -461,9 +461,9 @@ final readonly class PhelConfig implements JsonSerializable
     }
 
     /**
-     * Bypass the incremental cache for selected files during `phel build`. Each
-     * entry is matched as a substring against the compiled output path; a
-     * matching file is recompiled on every build. Default: `[]`.
+     * Recompile selected files on every `phel build`. Each entry is matched as
+     * a substring of the compiled output path, such as `out/app/main.php`.
+     * Write it with `/`, which matches on every system. Default: `[]`.
      *
      * @param list<string> $list
      */

@@ -13,10 +13,11 @@ use function strtolower;
 use function substr;
 
 /**
- * Whether a file lies under a directory, compared as strings: callers resolve
- * real paths first when they need to. On Windows a backslash is a separator,
- * letters compare case-insensitively (ASCII only) and the `\\?\` long-path
- * prefix is dropped. On other systems a backslash is part of a file name.
+ * Whether a file lies under a directory or its path contains a part, compared
+ * as strings: callers resolve real paths first when they need to. On Windows a
+ * backslash is a separator, letters compare case-insensitively (ASCII only)
+ * and the `\\?\` long-path prefix is dropped. On other systems a backslash is
+ * part of a file name.
  *
  * @internal
  */

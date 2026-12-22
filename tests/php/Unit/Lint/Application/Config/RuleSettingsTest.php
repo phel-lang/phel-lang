@@ -50,6 +50,16 @@ final class RuleSettingsTest extends TestCase
         ));
     }
 
+    public function test_a_path_glob_matches_a_windows_path(): void
+    {
+        $globs = [LintRuleCodes::UNUSED_BINDING => ['*/src/gen/*']];
+        $path = 'C:\\app\\src\\gen\\data.phel';
+
+        self::assertTrue(new RuleSettings([], $globs, windows: true)->isExcluded(LintRuleCodes::UNUSED_BINDING, $path, 'app.gen'));
+        self::assertTrue(new RuleSettings([], [], windows: true)->withOverrides([], $globs)->isExcluded(LintRuleCodes::UNUSED_BINDING, $path, 'app.gen'));
+        self::assertFalse(new RuleSettings([], $globs, windows: false)->isExcluded(LintRuleCodes::UNUSED_BINDING, $path, 'app.gen'));
+    }
+
     public function test_it_matches_namespace_glob_exclusion(): void
     {
         $settings = new RuleSettings(
