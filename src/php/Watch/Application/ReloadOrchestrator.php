@@ -19,9 +19,13 @@ use Phel\Watch\Domain\ReloadOrchestratorInterface;
 use Phel\Watch\Transfer\WatchEvent;
 use Throwable;
 
-use function array_intersect;
+use function array_diff_key;
+use function array_filter;
+use function array_find;
 use function array_keys;
 use function array_map;
+use function array_merge;
+use function count;
 use function hash_file;
 use function in_array;
 use function is_file;
@@ -44,10 +48,10 @@ final class ReloadOrchestrator implements ReloadOrchestratorInterface
     private array $loaded = [];
 
     /**
-     * Changed files that could not load yet, because one they require never
-     * did. They come with the next batch, so fixing that one loads them, too.
+     * Files that could not load yet, each with the broken one it waits for.
+     * They load as soon as that one does.
      *
-     * @var array<string, true>
+     * @var array<string, string>
      */
     private array $waiting = [];
 
@@ -129,23 +133,55 @@ final class ReloadOrchestrator implements ReloadOrchestratorInterface
         // file that is new, renamed or moved to another namespace is not in it.
         $this->buildFacade->refreshNamespaceScans();
 
-        try {
-            $files = $this->buildFacade->getDependenciesForNamespace($srcDirs, [...$namespaces, ...array_keys($this->waiting)]);
-        } catch (Throwable $throwable) {
-            $this->publisher->publishFailure($throwable);
-
-            return [];
-        }
-
         // A changed file defines the names of its earlier version again, which
         // only the interactive mode allows.
         $previous = Phel::getDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::INTERACTIVE_MODE);
         Phel::addDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::INTERACTIVE_MODE, true);
         try {
-            return $this->load($files, array_map(Munge::canonicalNs(...), $namespaces));
+            $reloaded = $this->loadWithDependencies($namespaces, $srcDirs);
+            while (($ready = $this->takeReady()) !== []) {
+                $reloaded = [...$reloaded, ...$this->loadWithDependencies($ready, $srcDirs)];
+            }
+
+            return $reloaded;
         } finally {
             Phel::addDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::INTERACTIVE_MODE, $previous);
         }
+    }
+
+    /**
+     * @return list<string> the files whose broken one has loaded, which wait no longer
+     */
+    private function takeReady(): array
+    {
+        $ready = array_filter($this->waiting, fn(string $broken): bool => isset($this->loaded[$broken]));
+        $this->waiting = array_diff_key($this->waiting, $ready);
+
+        return array_keys($ready);
+    }
+
+    /**
+     * @param list<string> $namespaces
+     * @param list<string> $srcDirs
+     *
+     * @return list<string>
+     */
+    private function loadWithDependencies(array $namespaces, array $srcDirs): array
+    {
+        try {
+            $files = $this->buildFacade->getDependenciesForNamespace($srcDirs, $namespaces);
+        } catch (Throwable $throwable) {
+            if (count($namespaces) > 1) {
+                // One of them requires what does not exist. The others load.
+                return array_merge(...array_map(fn(string $namespace): array => $this->loadWithDependencies([$namespace], $srcDirs), $namespaces));
+            }
+
+            $this->publisher->publishFailure($throwable);
+
+            return [];
+        }
+
+        return $this->load($files, array_map(Munge::canonicalNs(...), $namespaces));
     }
 
     /**
@@ -162,7 +198,7 @@ final class ReloadOrchestrator implements ReloadOrchestratorInterface
     private function load(array $files, array $changed): array
     {
         $reloaded = [];
-        $missing = [];
+        $broken = [];
         foreach ($files as $info) {
             $namespace = Munge::canonicalNs($info->getNamespace());
             $source = $this->sourceHash($info->getFile());
@@ -171,20 +207,23 @@ final class ReloadOrchestrator implements ReloadOrchestratorInterface
                 continue;
             }
 
-            if (array_intersect(array_map(Munge::canonicalNs(...), $info->getDependencies()), $missing) !== []) {
-                $missing[] = $namespace;
-                $this->waiting[$namespace] = true;
+            $waitsFor = array_find(
+                array_map(static fn(string $required): ?string => $broken[Munge::canonicalNs($required)] ?? null, $info->getDependencies()),
+                static fn(?string $cause): bool => $cause !== null,
+            );
+            if ($waitsFor !== null) {
+                $broken[$namespace] = $waitsFor;
+                $this->waiting[$namespace] = $waitsFor;
                 continue;
             }
 
             unset($this->waiting[$namespace]);
-
             try {
                 $this->runFacade->evalFile($info);
             } catch (Throwable $throwable) {
                 $this->publisher->publishFailure($throwable);
                 if ($loaded === null) {
-                    $missing[] = $namespace;
+                    $broken[$namespace] = $namespace;
                 }
 
                 continue;

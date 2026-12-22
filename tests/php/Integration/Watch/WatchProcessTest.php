@@ -82,6 +82,11 @@ final class WatchProcessTest extends TestCase
         $this->waitFor('then 22');
     }
 
+    private function printed(): string
+    {
+        return (string) file_get_contents($this->directory . '/output.txt');
+    }
+
     private function start(): void
     {
         $process = proc_open(
@@ -93,6 +98,15 @@ final class WatchProcessTest extends TestCase
         self::assertIsResource($process);
         $this->process = $process;
         $this->waitFor('Watching src');
+
+        // The watcher takes its first look at the files after that message, and
+        // a save before it is no change. So this one is repeated until it is seen.
+        $deadline = hrtime(true) + self::TIMEOUT_SECONDS * 1_000_000_000;
+        for ($i = 0; !str_contains($this->printed(), 'the watcher is ready'); ++$i) {
+            self::assertLessThan($deadline, hrtime(true), 'The watcher printed: ' . $this->printed());
+            $this->save('ready', sprintf('(println "the watcher is ready" %d)', $i));
+            usleep(200_000);
+        }
     }
 
     private function save(string $name, string $code): void
@@ -105,7 +119,7 @@ final class WatchProcessTest extends TestCase
     {
         $deadline = hrtime(true) + self::TIMEOUT_SECONDS * 1_000_000_000;
         do {
-            $output = (string) file_get_contents($this->directory . '/output.txt');
+            $output = $this->printed();
             if (str_contains($output, $text)) {
                 return $output;
             }

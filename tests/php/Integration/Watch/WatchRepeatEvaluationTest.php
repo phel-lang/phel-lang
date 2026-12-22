@@ -159,6 +159,31 @@ final class WatchRepeatEvaluationTest extends TestCase implements ReloadEventPub
         self::assertCount(1, $this->failures);
     }
 
+    public function test_a_waiting_file_leaves_the_saves_of_other_files_alone(): void
+    {
+        file_put_contents($this->directory . '/dep.phel', "(ns dep) {$this->append('loads', 'd')} (def value (not-defined))");
+        $this->save('watched', '(ns watched (:require dep)) (def value dep/value)');
+
+        self::assertSame(['other'], $this->save('other', '(ns other) (def value 1)'));
+        unlink($this->directory . '/dep.phel');
+        self::assertSame(['other'], $this->save('other', '(ns other) (def value 2)'));
+        self::assertCount(1, $this->failures);
+        self::assertSame('d', $this->read('loads'));
+    }
+
+    public function test_a_require_that_cannot_be_found_does_not_stop_the_other_changed_files(): void
+    {
+        $paths = [];
+        foreach (['bad' => '(ns bad (:require not.there))', 'good' => '(ns good)'] as $file => $source) {
+            $paths[$file] = $this->directory . '/' . $file . '.phel';
+            file_put_contents($paths[$file], $source);
+        }
+
+        self::assertSame(['good'], $this->watch->handleChanges([new WatchEvent($paths['bad']), new WatchEvent($paths['good'])], [$this->directory]));
+        self::assertCount(1, $this->failures);
+        self::assertStringContainsString('not.there', $this->failures[0]);
+    }
+
     public function test_a_file_loads_with_the_last_good_version_of_what_it_requires(): void
     {
         $this->save('dep', '(ns dep) (def value 1)');
