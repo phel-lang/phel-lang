@@ -76,6 +76,7 @@ final class BuildFactory extends AbstractFactory
             $this->createNamespaceExtractor(),
             $this->createBundledNamespaceIndex(),
             $this->createMissingRequireReporter(),
+            $this->getCommandFacade(),
         );
     }
 

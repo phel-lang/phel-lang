@@ -184,6 +184,16 @@ final class ScriptInvocationTest extends TestCase
         self::assertStringContainsString('"<b>x</b>"', $result->stdout, $result->stderr);
     }
 
+    public function test_a_project_with_its_sources_in_the_directory_can_replace_a_library_namespace(): void
+    {
+        file_put_contents($this->work . '/phel-config.php', "<?php\nreturn (new \\Phel\\Config\\PhelConfig())->withSrcDirs(['.'])->withTestDirs([]);\n");
+        file_put_contents($this->work . '/edn.phel', '(ns phel.edn) (defn owner [] "this project")');
+        file_put_contents($this->work . '/app.phel', '(ns app (:require phel.edn :as e)) (println (e/owner))');
+
+        self::assertStringEndsWith("this project\n", $this->phel('run', 'app.phel')->stdout);
+        self::assertStringEndsWith("\"this project\"\n", $this->phel('eval', '(phel.edn/owner)')->stdout);
+    }
+
     /**
      * The second file is written after the first one was looked for.
      */

@@ -9,6 +9,7 @@ use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
 use Phel\Build\Domain\Extractor\NamespaceSorterInterface;
 use Phel\Build\Domain\Extractor\TopologicalNamespaceSorter;
 use Phel\Shared\Exceptions\CompilerException;
+use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\FrameworkNamespaces;
 use Phel\Shared\Munge;
 use Phel\Shared\NamespaceInformation;
@@ -26,6 +27,8 @@ use function array_values;
 use function getcwd;
 use function in_array;
 
+use const ARRAY_FILTER_USE_BOTH;
+
 /**
  * @internal
  */
@@ -35,6 +38,7 @@ final readonly class DependenciesForNamespace
         private NamespaceExtractorInterface $namespaceExtractor,
         private BundledNamespaceIndex $bundledNamespaces,
         private MissingRequireReporter $missingRequireReporter,
+        private CommandFacadeInterface $commandFacade,
         private NamespaceSorterInterface $sorter = new TopologicalNamespaceSorter(),
     ) {}
 
@@ -53,57 +57,79 @@ final readonly class DependenciesForNamespace
         // no error; `Watch`'s file-change resolver produces exactly that form.
         $ns = array_map(Munge::canonicalNs(...), $ns);
 
-        if ($directories === [] || array_last($directories) !== getcwd()) {
+        $workingDirectory = getcwd();
+        if ($directories === [] || array_last($directories) !== $workingDirectory) {
             return $this->find($this->namespaceExtractor->getNamespacesFromDirectories($directories), $directories, $ns);
         }
 
-        return $this->findWithoutWorkingDirectory(array_slice($directories, 0, -1), $ns)
-            ?? $this->find($this->scanWithWorkingDirectory($directories), $directories, $ns);
+        // A prompt adds the working directory last, for loose files in it. It
+        // can be a home directory, or hold other projects with a library of
+        // their own, so it is read only for what is nowhere else, unless the
+        // project has its sources there.
+        $configured = in_array($workingDirectory, $this->commandFacade->getAllPhelDirectories(), true)
+            ? $directories
+            : array_slice($directories, 0, -1);
+        $found = $this->findAll($this->namespaceExtractor->getNamespacesFromDirectories($configured), $configured, $ns)
+            ?? $this->findAll($this->scanWithLooseFiles($directories, $configured), $directories, $ns);
+
+        if ($found !== null) {
+            return $found;
+        }
+
+        // A prompt also asks for a file that was just written.
+        if ($this->namespaceExtractor instanceof CachedNamespaceExtractor) {
+            $this->namespaceExtractor->resetDirectoryScans();
+        }
+
+        return $this->find($this->scanWithLooseFiles($directories, $configured), $directories, $ns);
     }
 
     /**
-     * A prompt adds the working directory last, for loose files in it. It can
-     * be a home directory, or hold other projects with a library of their own,
-     * so it is read only for what is nowhere else.
+     * Null when a namespace, or one that it requires, is missing.
      *
-     * @param list<string> $directories
-     * @param list<string> $ns
+     * @param list<NamespaceInformation> $namespaceInformation
+     * @param list<string>               $directories
+     * @param list<string>               $ns
      *
      * @return list<NamespaceInformation>|null
      */
-    private function findWithoutWorkingDirectory(array $directories, array $ns): ?array
+    private function findAll(array $namespaceInformation, array $directories, array $ns): ?array
     {
         try {
-            $found = $this->find($this->namespaceExtractor->getNamespacesFromDirectories($directories), $directories, $ns);
+            $found = $this->find($namespaceInformation, $directories, $ns);
         } catch (CompilerException|ExtractorException) {
             return null;
         }
 
-        $names = array_keys($this->indexPrimaries($found));
-        $isFound = static fn(string $seed): bool => in_array($seed, $names, true)
-            || in_array(FrameworkNamespaces::clojureTarget($seed), $names, true);
+        $index = $this->indexPrimaries($found);
+        $isFound = static fn(string $seed): bool => isset($index[$seed])
+            || isset($index[FrameworkNamespaces::clojureTarget($seed) ?? '']);
 
         return array_all($ns, $isFound) ? $found : null;
     }
 
     /**
-     * Read anew, since a prompt also asks for a file that was just written. A
-     * loose file does not replace one of the configured directories.
+     * A loose file does not replace one of the configured directories.
      *
      * @param list<string> $directories
+     * @param list<string> $configured
      *
      * @return list<NamespaceInformation>
      */
-    private function scanWithWorkingDirectory(array $directories): array
+    private function scanWithLooseFiles(array $directories, array $configured): array
     {
-        if ($this->namespaceExtractor instanceof CachedNamespaceExtractor) {
-            $this->namespaceExtractor->resetDirectoryScans();
+        $all = $this->namespaceExtractor->getNamespacesFromDirectories($directories);
+        $index = $this->indexPrimaries($all);
+        $replaced = array_filter(
+            $this->indexPrimaries($this->namespaceExtractor->getNamespacesFromDirectories($configured)),
+            static fn(NamespaceInformation $info, string $namespace): bool => ($index[$namespace] ?? null)?->getFile() !== $info->getFile(),
+            ARRAY_FILTER_USE_BOTH,
+        );
+        if ($replaced === []) {
+            return $all;
         }
 
-        $index = array_replace(
-            $this->indexPrimaries($this->namespaceExtractor->getNamespacesFromDirectories($directories)),
-            $this->indexPrimaries($this->namespaceExtractor->getNamespacesFromDirectories(array_slice($directories, 0, -1))),
-        );
+        $index = array_replace($index, $replaced);
         $dependencies = array_map(
             static fn(NamespaceInformation $info): array => array_map(Munge::canonicalNs(...), $info->getDependencies()),
             $index,
