@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Lint\Application\Rule;
 
+use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
@@ -30,7 +31,7 @@ final class FormWalker
             return;
         }
 
-        if ($form instanceof PersistentListInterface || $form instanceof PersistentVectorInterface) {
+        if ($form instanceof PersistentListInterface || $form instanceof PersistentVectorInterface || $form instanceof PersistentHashSetInterface) {
             foreach ($form as $child) {
                 self::walk($child, $visit);
             }

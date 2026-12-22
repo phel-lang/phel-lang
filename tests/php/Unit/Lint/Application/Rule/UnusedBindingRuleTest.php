@@ -29,6 +29,15 @@ final class UnusedBindingRuleTest extends RuleTestCase
         self::assertSame([], $rule->apply($analysis));
     }
 
+    public function test_it_looks_into_sets(): void
+    {
+        $rule = new UnusedBindingRule();
+
+        self::assertSame([], $rule->apply($this->buildAnalysis("(let [x 1] (contains? #{x} 1))\n")));
+        self::assertCount(1, $rule->apply($this->buildAnalysis("#{(let [x 1] 2)}\n")));
+        self::assertCount(1, $rule->apply($this->buildAnalysis("(let [x 1] #{2})\n")));
+    }
+
     public function test_it_ignores_underscore_bindings(): void
     {
         $rule = new UnusedBindingRule();

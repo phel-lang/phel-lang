@@ -31,6 +31,11 @@ final class UnknownClassRuleTest extends RuleTestCase
         self::assertCount(1, $diagnostics);
     }
 
+    public function test_it_looks_into_sets(): void
+    {
+        self::assertCount(1, $this->rule()->apply($this->buildAnalysis("(ns app)\n#{(Integer/parseInt \"3\")}\n")));
+    }
+
     public function test_it_flags_a_java_class_call_with_its_phel_replacement(): void
     {
         $diagnostics = $this->rule()->apply($this->buildAnalysis("(ns app)\n(Integer/parseInt \"3\")\n"));
