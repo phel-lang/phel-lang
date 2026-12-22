@@ -113,7 +113,11 @@ PHP);
         self::assertSame($serial, $this->graph('parallel-cli'));
     }
 
-    public function test_cold_fifty_namespace_compile_commits_the_graph_once(): void
+    /**
+     * Once before the program starts, since a signal can stop it, and once at the
+     * end for the file it starts with. Never once for each namespace.
+     */
+    public function test_cold_fifty_namespace_compile_commits_the_graph_twice(): void
     {
         mkdir($this->root . '/src');
         mkdir($this->root . '/vendor');
@@ -147,7 +151,7 @@ PHP;
         $result = Subprocess::run([PHP_BINARY, '-r', $code, dirname(__DIR__, 5), $this->root], $this->root, env: $env);
         self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
         self::assertStringContainsString('42', $result->stdout);
-        self::assertSame([0, 1], json_decode(file_get_contents($this->root . '/writes.json'), true));
+        self::assertSame([1, 2], json_decode(file_get_contents($this->root . '/writes.json'), true));
         self::assertCount(50, array_filter(array_keys($this->graph('cold-cli')), fn(string $key): bool => str_starts_with($key, 'file:' . $this->root . '/src/')));
     }
 
