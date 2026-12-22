@@ -124,7 +124,7 @@ Full: <https://phel-lang.org/documentation/testing/>.
 - File `_test.phel`, namespace `-test`.
 - `:refer [deftest is]` required.
 - `(thrown? body)` catches any `Throwable`; specify class to target.
-- No `:reload`. Restart REPL or run `phel test`.
+- In a REPL, `(repl/reload!)` loads changed files and `(repl/run-tests 'my-app.core-test)` runs them.
 - Typed fn under test: literal arg mismatch is now a compile error in the test file too. Cast or use a non-literal binding to test runtime paths.
 
 ## See also

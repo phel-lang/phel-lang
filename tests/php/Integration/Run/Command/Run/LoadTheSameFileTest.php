@@ -84,6 +84,19 @@ final class LoadTheSameFileTest extends TestCase
     }
 
     /**
+     * As Clojure writes it (#4311).
+     */
+    public function test_a_part_can_quote_the_namespace(): void
+    {
+        $this->write('src/app/main.phel', '(ns app.main) (load "main/part") (println part)');
+        $this->write('src/app/main/part.phel', "(in-ns 'app.main) (def part :part)");
+
+        self::assertSame(":part\n", $this->phel('run', 'src/app/main.phel'), 'compiled');
+        self::assertSame(":part\n", $this->phel('run', 'src/app/main.phel'), 'from the cache');
+        self::assertStringContainsString('No lint issues found', $this->phel('lint'));
+    }
+
+    /**
      * It has no value, as in Clojure.
      */
     public function test_a_load_can_stand_where_a_value_does(): void
