@@ -1,0 +1,9 @@
+--PHEL--
+[(def x 1)]
+--PHP--
+\Phel::vector([\Phel::addDefinition(
+  "user",
+  "x",
+  1,
+  static fn() => \Phel::locationMeta(\Phel::location("Def/def-as-vector-item.test", 1, 1), \Phel::location("Def/def-as-vector-item.test", 1, 10))
+)]);

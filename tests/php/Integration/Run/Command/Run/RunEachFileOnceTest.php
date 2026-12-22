@@ -85,6 +85,21 @@ final class RunEachFileOnceTest extends TestCase
         self::assertSame('xx', file_get_contents($this->directory . '/compiled.txt'));
     }
 
+    /**
+     * A file that is compiled later still finds the definitions.
+     */
+    public function test_a_definition_inside_another_form_comes_from_the_cache(): void
+    {
+        $compiled = '(defmacro compiled [] (php/file_put_contents "compiled.txt" "x" php/FILE_APPEND) nil) (compiled)';
+        file_put_contents($this->directory . '/src/my-app/defs.phel', '(ns my-app.defs) (let [v (def in-let 1)] v) [(def in-vector 2)] (if (defonce once 3) 1 2)' . $compiled);
+        foreach (['first', 'second'] as $text) {
+            file_put_contents($this->directory . '/src/my-app/main.phel', '(ns my-app.main (:require my-app.defs :as d)) (println d/in-let d/in-vector d/once "' . $text . '")');
+
+            self::assertSame("1 2 3 {$text}\n", $this->phel('src/my-app/main.phel'));
+            self::assertSame('x', file_get_contents($this->directory . '/compiled.txt'));
+        }
+    }
+
     #[DataProvider('provideNames')]
     public function test_the_named_file_runs_when_another_one_has_its_namespace(string $name, string $expected): void
     {

@@ -1,0 +1,9 @@
+--PHEL--
+(php/var_export (def x 1) true)
+--PHP--
+var_export(\Phel::addDefinition(
+  "user",
+  "x",
+  1,
+  static fn() => \Phel::locationMeta(\Phel::location("Def/def-as-argument.test", 1, 16), \Phel::location("Def/def-as-argument.test", 1, 25))
+), true);

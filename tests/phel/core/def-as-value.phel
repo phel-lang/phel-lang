@@ -1,0 +1,25 @@
+(ns phel-test.core.def-as-value
+  (:require phel.test :refer [deftest is]))
+
+;; A definition gives its var, wherever it stands (#4247).
+
+(def- in-vector [(def- listed 1) (def- listed-too 2)])
+(def- in-map {:var (def- in-a-map 3)})
+(def- in-call (deref (def- argument 4)))
+(def- in-test (if (def- tested false) :var :nothing))
+(def- in-let (let [v (def- bound 5)] (deref v)))
+(def- in-fn ((fn [] (def- made-in-fn 6))))
+(def- once [(defonce made-once 7) (defonce made-once 8)])
+
+(deftest test-def-as-value
+  (is (= [1 2] (map deref in-vector)))
+  (is (= [1 2] [listed listed-too]))
+  (is (= 3 (deref (get in-map :var)) in-a-map))
+  (is (= 4 in-call argument))
+  (is (= :var in-test) "a var is truthy, whatever it holds")
+  (is (= 5 in-let bound))
+  (is (= 6 (deref in-fn) made-in-fn)))
+
+(deftest test-defonce-as-value
+  (is (= 7 (deref (first once)) made-once))
+  (is (nil? (second once)) "it was defined already"))

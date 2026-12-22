@@ -24,8 +24,8 @@ use function tempnam;
 /**
  * A compiled-code cache file registers its top-level definitions in the global
  * environment with one call at its end, so a later file compiled from source
- * resolves them (#3470). A `def` that is not a top-level form keeps its own
- * guarded registration, because it registers only if it runs. Any other
+ * resolves them (#3470). A `def` that is not a top-level form is registered by
+ * its own call, because it registers only if it runs. Any other
  * top-level form may compile another file or throw, so the definitions before
  * it are registered first.
  */
@@ -63,7 +63,8 @@ final class CachedDefinitionRegistrationTest extends TestCase
             '::getInstance()->addCompiledDefinitions(["probe.cached_defs" => ["x", "f"]]);' . "\n",
             $this->compiledCode,
         );
-        self::assertSame(1, substr_count($this->compiledCode, '->hasDefinition('), 'Only the nested def keeps its guard');
+        self::assertSame(1, substr_count($this->compiledCode, '::declare('), 'Only the nested def is registered by itself');
+        self::assertStringContainsString('::declare("probe.cached_defs", "y")', $this->compiledCode);
     }
 
     public function test_loading_the_file_registers_its_definitions_and_a_reload_is_harmless(): void
@@ -137,6 +138,6 @@ final class CachedDefinitionRegistrationTest extends TestCase
             (int) strpos($code, 'addCompiledDefinitions(["probe.cached_flush" => ["a"]]);'),
         );
         self::assertStringEndsWith('addCompiledDefinitions(["probe.cached_flush" => ["c"]]);' . "\n", $code);
-        self::assertSame(1, substr_count($code, '->hasDefinition('), 'b registers where it runs');
+        self::assertSame(1, substr_count($code, '::declare('), 'b registers where it runs');
     }
 }

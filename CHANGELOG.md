@@ -36,7 +36,7 @@ All notable changes to this project are documented in this file. Releases before
 Compiler:
 
 - A function defined inside an `if` or a `case` gives the same result at optimization level 2 as at level 0, and so does a second `defonce`. (#4239)
-- `defonce` works at the REPL, in `phel eval` and as the last form of a function. (#4242)
+- `def` and `defonce` work inside any other form, such as `[(def x 1)]` or `(foo (def x 1))`, and give their var. That was a PHP syntax error, and a file with a `def` in a `let` was compiled on every run. `defonce` works at the REPL and in `phel eval`, too. (#4242 #4247)
 - After an edit, a file still finds the interfaces and enums of other namespaces. (#4275)
 - A call is checked against the parameter types of a function (`PHEL003`) on every run, also when only the caller is compiled again, and never against a branch of a condition that did not run. A function of the library converts a literal as PHP does. (#4262 #4244)
 - `phel build -O2` compiles a file that `load` pulls in at that level, too, as `withOptimizationLevel(2)` does. (#4236)

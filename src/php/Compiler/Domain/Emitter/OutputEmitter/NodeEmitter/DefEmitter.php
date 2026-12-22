@@ -6,10 +6,10 @@ namespace Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitter;
 
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\DefNode;
+use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitterInterface;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\PhpStringEscape;
 use Phel\Compiler\Infrastructure\GlobalEnvironmentSingleton;
-use Phel\Lang\Symbol;
 
 use function assert;
 
@@ -24,36 +24,31 @@ final class DefEmitter implements NodeEmitterInterface
     {
         assert($node instanceof DefNode);
 
-        // In cache mode, also register the definition in GlobalEnvironment
-        // so the analyzer can resolve symbols when other files have cache misses.
-        // A top-level def is registered by the file's closing batch instead.
-        if ($this->outputEmitter->getOptions()->isCacheEmitMode()) {
-            $registryKey = $this->outputEmitter->mungeEncodeRegistryKey($node->getNamespace());
-            if (!$this->outputEmitter->getDeferredDefinitions()->defer($node, $registryKey)) {
-                $this->emitInlineRegistration($node, $registryKey);
-            }
-        }
+        $env = $node->getEnv();
+        $this->outputEmitter->emitContextPrefix($env, $node->getStartSourceLocation());
 
-        $this->outputEmitter->emitContextPrefix($node->getEnv(), $node->getStartSourceLocation());
-
-        $ns = PhpStringEscape::doubleQuoted($this->outputEmitter->mungeEncodeRegistryKey($node->getNamespace()));
+        $registryKey = $this->outputEmitter->mungeEncodeRegistryKey($node->getNamespace());
+        $ns = '"' . PhpStringEscape::doubleQuoted($registryKey) . '"';
         $name = PhpStringEscape::doubleQuoted($node->getName()->getName());
+        // As the first argument it is evaluated before the value, and valid
+        // wherever the definition stands.
+        $firstNs = $this->isDeclaredWhenItRuns($node, $registryKey)
+            ? '\\' . GlobalEnvironmentSingleton::class . '::declare(' . $ns . ', "' . $name . '")'
+            : $ns;
 
+        $isWrapped = $node->isDefonce() && $env->isContext(NodeEnvironment::CONTEXT_EXPRESSION);
         if ($node->isDefonce()) {
             // One expression, because at a prompt it stands after `return`.
             // `isDefined`, unlike `hasDefinition`, tells a stored `null` from
             // a missing entry, so `(defonce x nil)` keeps its value, too.
-            $this->outputEmitter->emitStr('\\Phel::isDefined("' . $ns . '", "' . $name . '") ? null : ');
+            $this->outputEmitter->emitStr(($isWrapped ? '(' : '') . '\\Phel::isDefined(' . $firstNs . ', "' . $name . '") ? null : ');
+            $firstNs = $ns;
         }
 
         $this->outputEmitter->emitLine('\\Phel::addDefinition(');
         $this->outputEmitter->increaseIndentLevel();
-        $this->outputEmitter->emitStr('"');
-        $this->outputEmitter->emitStr($ns);
-        $this->outputEmitter->emitLine('",');
-        $this->outputEmitter->emitStr('"');
-        $this->outputEmitter->emitStr($name);
-        $this->outputEmitter->emitLine('",');
+        $this->outputEmitter->emitLine($firstNs . ',');
+        $this->outputEmitter->emitLine('"' . $name . '",');
         $this->outputEmitter->emitNode($node->getInit());
         if ($node->getMeta()->getKeyValues() !== []) {
             $this->outputEmitter->emitLine(',');
@@ -69,24 +64,20 @@ final class DefEmitter implements NodeEmitterInterface
 
         $this->outputEmitter->emitLine();
         $this->outputEmitter->decreaseIndentLevel();
-        $this->outputEmitter->emitLine(');');
+        $this->outputEmitter->emitStr($isWrapped ? '))' : ')');
+        if (!$env->isContext(NodeEnvironment::CONTEXT_EXPRESSION)) {
+            $this->outputEmitter->emitLine(';');
+        }
     }
 
-    private function emitInlineRegistration(DefNode $node, string $registryKey): void
+    /**
+     * Code from the cache was not analyzed in this process, so the analyzer has
+     * to learn its definitions from it. The end of the file does that for those
+     * at the top level. One that is nested may never run.
+     */
+    private function isDeclaredWhenItRuns(DefNode $node, string $registryKey): bool
     {
-        $ns = PhpStringEscape::doubleQuoted($registryKey);
-        $name = PhpStringEscape::doubleQuoted($node->getName()->getName());
-        $this->outputEmitter->emitLine('if (!\\' . GlobalEnvironmentSingleton::class . '::getInstance()->hasDefinition("' . $ns . '", \\' . Symbol::class . '::create("' . $name . '"))) {');
-        $this->outputEmitter->increaseIndentLevel();
-        $this->outputEmitter->emitLine('\\' . GlobalEnvironmentSingleton::class . '::getInstance()->addDefinition(');
-        $this->outputEmitter->increaseIndentLevel();
-        $this->outputEmitter->emitStr('"');
-        $this->outputEmitter->emitStr($ns);
-        $this->outputEmitter->emitLine('",');
-        $this->outputEmitter->emitLine('\\' . Symbol::class . '::create("' . $name . '")');
-        $this->outputEmitter->decreaseIndentLevel();
-        $this->outputEmitter->emitLine(');');
-        $this->outputEmitter->decreaseIndentLevel();
-        $this->outputEmitter->emitLine('}');
+        return $this->outputEmitter->getOptions()->isCacheEmitMode()
+            && !$this->outputEmitter->getDeferredDefinitions()->defer($node, $registryKey);
     }
 }
