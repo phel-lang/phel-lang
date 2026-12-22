@@ -53,6 +53,7 @@ final class ReloadOpTest extends TestCase
         return new ReloadOp(
             $run,
             new EvalResultResponder($this->createStub(PrinterInterface::class), $binder),
+            $binder,
         );
     }
 }

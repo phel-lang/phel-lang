@@ -28,6 +28,8 @@ final class OpStatus
 
     public const string NO_CODE = 'no-code';
 
+    public const string NAMESPACE_NOT_FOUND = 'namespace-not-found';
+
     public const string LOAD_FILE_ERROR = 'load-file-error';
 
     public const string INCOMPLETE = 'incomplete';

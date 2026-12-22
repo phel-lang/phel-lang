@@ -134,6 +134,20 @@ final class ReplCompleterTest extends TestCase
         self::assertContains('html', $matches);
     }
 
+    public function test_the_current_namespace_completes_its_own_names(): void
+    {
+        $globalEnv = new GlobalEnvironment();
+        $globalEnv->setNs('my-app.core');
+        $globalEnv->addRefer('my-app.core', Symbol::create('own'), Symbol::create('other'));
+        Phel::addDefinition('other', 'own', 'imported');
+        Phel::addDefinition('my_app.core', 'own', self::createStub(FnInterface::class));
+        Phel::addDefinition('elsewhere', 'owner', 1);
+
+        $results = new ReplCompleter(self::createStub(PhelFnLoaderInterface::class), globalEnvironment: $globalEnv)->completeWithTypes('ow');
+
+        self::assertEquals([new CompletionResultTransfer('own', 'function')], $results);
+    }
+
     public function test_empty_input_returns_nothing_with_types(): void
     {
         self::assertSame([], $this->completer->completeWithTypes(''));

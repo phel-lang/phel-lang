@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Nrepl\Application\Op;
 
+use Phel\Nrepl\Application\Session\SessionNamespaceBinder;
 use Phel\Nrepl\Domain\Op\OpHandlerInterface;
 use Phel\Nrepl\Domain\Op\OpRequest;
 use Phel\Nrepl\Domain\Op\OpResponse;
@@ -33,6 +34,7 @@ final readonly class RunTestsOp implements OpHandlerInterface
     public function __construct(
         private RunFacadeInterface $runFacade,
         private EvalResultResponder $responder,
+        private SessionNamespaceBinder $namespaceBinder,
     ) {}
 
     public function name(): string
@@ -66,8 +68,10 @@ final readonly class RunTestsOp implements OpHandlerInterface
             ? "(phel.repl/run-tests '" . $ns . ')'
             : "(phel.repl/run-test '" . $identifier . ')';
 
-        $result = $this->runFacade->structuredEval($code, new CompileOptions());
-
-        return $this->responder->respond($request, $result, 'run-tests failed.');
+        return $this->namespaceBinder->within($request, fn(): array => $this->responder->respond(
+            $request,
+            $this->runFacade->structuredEval($code, new CompileOptions()),
+            'run-tests failed.',
+        ));
     }
 }

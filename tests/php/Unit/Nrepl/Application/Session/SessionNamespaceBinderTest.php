@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
 
 final class SessionNamespaceBinderTest extends TestCase
 {
-    public function test_bind_points_the_environment_at_the_session_namespace(): void
+    public function test_work_runs_in_the_namespace_of_the_session(): void
     {
         $sessions = new SessionRegistry();
         $session = $sessions->create();
@@ -24,7 +24,7 @@ final class SessionNamespaceBinderTest extends TestCase
         $env->expects(self::once())->method('setNs')->with('alice.scratch');
 
         new SessionNamespaceBinder($this->compilerWith($env), $sessions)
-            ->bind($this->request($session->id));
+            ->within($this->request($session->id), static fn(): null => null);
     }
 
     /**
@@ -32,25 +32,25 @@ final class SessionNamespaceBinderTest extends TestCase
      * ambient namespace is the one already in place. Moving it would be
      * inventing state the client never asked for.
      */
-    public function test_bind_leaves_a_session_less_request_alone(): void
+    public function test_a_session_less_request_stays_in_the_ambient_namespace(): void
     {
         $env = $this->createMock(GlobalEnvironmentInterface::class);
         $env->expects(self::never())->method('setNs');
 
         new SessionNamespaceBinder($this->compilerWith($env), new SessionRegistry())
-            ->bind($this->request(null));
+            ->within($this->request(null), static fn(): null => null);
     }
 
-    public function test_bind_ignores_a_session_id_that_no_longer_exists(): void
+    public function test_so_does_a_session_id_that_no_longer_exists(): void
     {
         $env = $this->createMock(GlobalEnvironmentInterface::class);
         $env->expects(self::never())->method('setNs');
 
         new SessionNamespaceBinder($this->compilerWith($env), new SessionRegistry())
-            ->bind($this->request('closed-session'));
+            ->within($this->request('closed-session'), static fn(): null => null);
     }
 
-    public function test_bind_is_a_no_op_before_the_global_environment_exists(): void
+    public function test_nothing_moves_before_the_global_environment_exists(): void
     {
         $sessions = new SessionRegistry();
         $session = $sessions->create();
@@ -59,7 +59,7 @@ final class SessionNamespaceBinderTest extends TestCase
         $compiler->method('isGlobalEnvironmentInitialized')->willReturn(false);
         $compiler->expects(self::never())->method('getGlobalEnvironment');
 
-        new SessionNamespaceBinder($compiler, $sessions)->bind($this->request($session->id));
+        new SessionNamespaceBinder($compiler, $sessions)->within($this->request($session->id), static fn(): null => null);
     }
 
     public function test_sync_records_the_post_eval_namespace_on_the_session(): void

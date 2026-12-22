@@ -436,13 +436,18 @@ directory and removes the file when it stops. Next to the standard nREPL ops it
 answers `reload` (param `all`: `true` or `1` reloads every namespace, else only
 the changed ones) and `run-tests` (param `ns`, optional `var` for one test).
 
+`eval` runs in the namespace that its `ns` param names, for that request alone. A
+namespace that is not loaded gives the status `namespace-not-found`: evaluate its
+`ns` form or load its file first. `completions` and `lookup` take `ns`, too.
+Without it, the namespace of the session counts.
+
 #### Incremental value inspection
 
 `describe` advertises `phel-inspect-start`, `phel-inspect-page` and `phel-inspect-release`. These operations require a live session created by `clone`. Standard `eval` replies are unchanged.
 
 | Operation | Parameters | Result |
 |-----------|------------|--------|
-| `phel-inspect-start` | `session`, `code` | Evaluates once; returns `inspection`, `root`, `ns`, bounded `out` and `output-truncated` |
+| `phel-inspect-start` | `session`, `code`, optional `ns` | Evaluates once; returns `inspection`, `root`, `ns`, bounded `out` and `output-truncated` |
 | `phel-inspect-page` | `session`, `inspection`, `handle`, optional integer `offset` (0) and `limit` (32) | Returns `children`, `next-offset`, `truncated` and `reason` |
 | `phel-inspect-release` | `session`, `inspection` | Releases every handle in the inspection; returns `released: 1` |
 

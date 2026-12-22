@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Nrepl\Application\Op;
 
+use Phel\Nrepl\Application\Session\SessionNamespaceBinder;
 use Phel\Nrepl\Domain\Op\OpHandlerInterface;
 use Phel\Nrepl\Domain\Op\OpRequest;
 use Phel\Nrepl\Domain\Op\OpResponse;
@@ -15,7 +16,10 @@ use Phel\Shared\Facade\ApiFacadeInterface;
  */
 final readonly class CompletionsOp implements OpHandlerInterface
 {
-    public function __construct(private ApiFacadeInterface $apiFacade) {}
+    public function __construct(
+        private ApiFacadeInterface $apiFacade,
+        private SessionNamespaceBinder $namespaceBinder,
+    ) {}
 
     public function name(): string
     {
@@ -25,7 +29,12 @@ final readonly class CompletionsOp implements OpHandlerInterface
     public function handle(OpRequest $request): array
     {
         $prefix = $request->stringParam('prefix');
-        $results = $this->apiFacade->replCompleteWithTypes($prefix);
+        $namespace = $request->stringParam('ns');
+        $results = $this->namespaceBinder->within(
+            $request,
+            fn(): array => $this->apiFacade->replCompleteWithTypes($prefix),
+            $this->namespaceBinder->exists($namespace) ? $namespace : '',
+        );
 
         $completions = [];
         foreach ($results as $result) {

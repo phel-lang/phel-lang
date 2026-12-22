@@ -12,6 +12,7 @@ use Phel\Nrepl\Domain\Op\OpStatus;
 use Phel\Shared\CompileOptions;
 use Phel\Shared\Facade\RunFacadeInterface;
 
+use function sprintf;
 use function trim;
 
 /**
@@ -41,17 +42,29 @@ final readonly class EvalOp implements OpHandlerInterface
             )];
         }
 
+        $namespace = $request->stringParam('ns');
+        if ($namespace !== '' && !$this->namespaceBinder->exists($namespace)) {
+            return [OpResponse::errorDone(
+                $request,
+                sprintf("Namespace '%s' is not loaded.", $namespace),
+                [OpStatus::NAMESPACE_NOT_FOUND],
+            )->withExtra(['ns' => $namespace])];
+        }
+
+        return $this->namespaceBinder->within($request, fn(): array => $this->evaluate($request, $code), $namespace);
+    }
+
+    /**
+     * @return list<OpResponse>
+     */
+    private function evaluate(OpRequest $request, string $code): array
+    {
         // Nothing to evaluate: editors send an empty init eval on connect to
         // prime their namespace state from the response (CIDER sets its
         // initial prompt from it), so the reply must still report the `ns`.
         if (trim($code) === '') {
             return $this->responder->respondEmptyCode($request);
         }
-
-        // The compiler's namespace is process-wide, so point it at this
-        // session's before compiling: without it another session's `(ns ...)`
-        // decides where this code lands.
-        $this->namespaceBinder->bind($request);
 
         // CompileOptions is left empty: there is currently no nREPL-specific
         // tuning (no optimization flags) to pass through.
