@@ -177,7 +177,7 @@ final class ReloadOrchestratorTest extends TestCase
             file_put_contents($file, "(ns app\\broken)\n");
 
             $infoA = new NamespaceInformation($file, 'app\\broken', []);
-            $infoB = new NamespaceInformation($file . '-b', 'app\\healthy', ['app\\broken']);
+            $infoB = new NamespaceInformation($file . '-b', 'app\\healthy', []);
 
             $build = new FakeBuildFacade([$infoA, $infoB]);
             $run = new FakeRunFacade(throwOnCall: 1);

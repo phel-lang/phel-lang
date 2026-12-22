@@ -23,10 +23,11 @@
   {:example "(run-on-reload-hooks \"my-app.core\")"}
   [namespace]
   (let [entry (get (deref on-reload-hooks) namespace {})]
-    (foreach [_ hook entry]
+    (foreach [name hook entry]
       (try
         (hook)
-        (catch Throwable _e nil)))
+        (catch Throwable e
+          (println (str "The reload hook " name " of " namespace " failed: " (.getMessage e))))))
     (count entry)))
 
 (defn watch!

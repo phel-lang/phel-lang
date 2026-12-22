@@ -9,6 +9,7 @@ use Phel\Shared\CompileOptions;
 use Phel\Shared\CompilerConstants;
 use Phel\Shared\Facade\BuildFacadeInterface;
 use Phel\Shared\Facade\RunFacadeInterface;
+use Phel\Shared\Munge;
 use Phel\Shared\NamespaceInformation;
 use Phel\Shared\ReplConstants;
 use Phel\Watch\Domain\NamespaceResolverInterface;
@@ -18,6 +19,12 @@ use Phel\Watch\Domain\ReloadOrchestratorInterface;
 use Phel\Watch\Transfer\WatchEvent;
 use Throwable;
 
+use function array_intersect;
+use function array_map;
+use function clearstatcache;
+use function filemtime;
+use function in_array;
+use function is_file;
 use function sprintf;
 
 /**
@@ -27,14 +34,21 @@ use function sprintf;
  *
  * @internal
  */
-final readonly class ReloadOrchestrator implements ReloadOrchestratorInterface
+final class ReloadOrchestrator implements ReloadOrchestratorInterface
 {
+    /**
+     * The namespaces this watcher loaded, with the time their file had then.
+     *
+     * @var array<string, int>
+     */
+    private array $loaded = [];
+
     public function __construct(
-        private NamespaceResolverInterface $namespaceResolver,
-        private RunFacadeInterface $runFacade,
-        private BuildFacadeInterface $buildFacade,
-        private ProjectReindexerInterface $reindexer,
-        private ReloadEventPublisherInterface $publisher,
+        private readonly NamespaceResolverInterface $namespaceResolver,
+        private readonly RunFacadeInterface $runFacade,
+        private readonly BuildFacadeInterface $buildFacade,
+        private readonly ProjectReindexerInterface $reindexer,
+        private readonly ReloadEventPublisherInterface $publisher,
     ) {}
 
     /**
@@ -103,45 +117,80 @@ final readonly class ReloadOrchestrator implements ReloadOrchestratorInterface
      */
     private function reloadNamespaces(array $namespaces, array $srcDirs): array
     {
+        // The scan of the source directories is kept for the whole process. A
+        // file that is new, renamed or moved to another namespace is not in it.
+        $this->buildFacade->refreshNamespaceScans();
+
         try {
-            $deps = $this->buildFacade->getDependenciesForNamespace($srcDirs, $namespaces);
+            $files = $this->buildFacade->getDependenciesForNamespace($srcDirs, $namespaces);
         } catch (Throwable $throwable) {
             $this->publisher->publishFailure($throwable);
 
             return [];
         }
 
+        // A changed file defines the names of its earlier version again, which
+        // only the interactive mode allows.
+        $previous = Phel::getDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::INTERACTIVE_MODE);
+        Phel::addDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::INTERACTIVE_MODE, true);
+        try {
+            return $this->load($files, array_map(Munge::canonicalNs(...), $namespaces));
+        } finally {
+            Phel::addDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::INTERACTIVE_MODE, $previous);
+        }
+    }
+
+    /**
+     * Loads the changed files, and what they require unless this watcher has
+     * loaded it already: its state would start over with every save. A file
+     * that fails does not keep the others from loading, except those that
+     * require it when there is no earlier version of it in memory.
+     *
+     * @param list<NamespaceInformation> $files   in dependency order
+     * @param list<string>               $changed namespaces
+     *
+     * @return list<string>
+     */
+    private function load(array $files, array $changed): array
+    {
         $reloaded = [];
-        foreach ($deps as $info) {
-            try {
-                $this->evalRedefining($info);
-            } catch (Throwable $throwable) {
-                // Keep going so one broken file doesn't prevent the rest of
-                // the chain from reloading.
-                $this->publisher->publishFailure($throwable);
+        $missing = [];
+        foreach ($files as $info) {
+            $namespace = Munge::canonicalNs($info->getNamespace());
+            $modified = $this->modificationTime($info->getFile());
+            $loaded = $this->loaded[$namespace] ?? null;
+            if ($loaded === $modified && !in_array($namespace, $changed, true)) {
                 continue;
             }
 
+            if (array_intersect(array_map(Munge::canonicalNs(...), $info->getDependencies()), $missing) !== []) {
+                $missing[] = $namespace;
+                continue;
+            }
+
+            try {
+                $this->runFacade->evalFile($info);
+            } catch (Throwable $throwable) {
+                $this->publisher->publishFailure($throwable);
+                if ($loaded === null) {
+                    $missing[] = $namespace;
+                }
+
+                continue;
+            }
+
+            $this->loaded[$namespace] = $modified;
             $reloaded[] = $info->getNamespace();
         }
 
         return $reloaded;
     }
 
-    /**
-     * A changed file defines the names of its earlier version again, which only
-     * the interactive mode allows. It is set for each file, because `phel.core`
-     * can be one of them, and loading it switches the mode off.
-     */
-    private function evalRedefining(NamespaceInformation $info): void
+    private function modificationTime(string $file): int
     {
-        $previous = Phel::getDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::INTERACTIVE_MODE);
-        Phel::addDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::INTERACTIVE_MODE, true);
-        try {
-            $this->runFacade->evalFile($info);
-        } finally {
-            Phel::addDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, ReplConstants::INTERACTIVE_MODE, $previous);
-        }
+        clearstatcache(true, $file);
+
+        return is_file($file) ? (int) filemtime($file) : 0;
     }
 
     /**
@@ -149,12 +198,18 @@ final readonly class ReloadOrchestrator implements ReloadOrchestratorInterface
      */
     private function runReloadHooks(array $reloadedNamespaces): void
     {
+        // Without the namespace that registers them there are no hooks.
+        if (!Phel::hasDefinition('phel.watch', 'run-on-reload-hooks')) {
+            return;
+        }
+
         foreach ($reloadedNamespaces as $namespace) {
             $code = sprintf('(phel.watch/run-on-reload-hooks "%s")', $namespace);
             try {
-                $this->runFacade->structuredEval($code, new CompileOptions());
-            } catch (Throwable) {
+                $this->runFacade->eval($code, new CompileOptions());
+            } catch (Throwable $throwable) {
                 // Hooks are best-effort. Do not fail the watch loop.
+                $this->publisher->publishFailure($throwable);
             }
         }
     }
