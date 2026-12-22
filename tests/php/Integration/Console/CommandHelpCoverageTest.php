@@ -24,7 +24,7 @@ final class CommandHelpCoverageTest extends TestCase
     private const array SKIP = [
         'help', 'list', 'completion', '_test-worker', '_mutate-worker', '_mcp-worker', '_complete',
         'cache:warm', 'debug:container', 'debug:dependencies', 'debug:modules',
-        'list:modules', 'profile:report', 'validate:config',
+        'list:modules', 'validate:config',
     ];
 
     public function test_every_command_has_description_and_example(): void

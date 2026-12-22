@@ -77,7 +77,7 @@ final class ReleaseAnchorList extends PersistentList
 
     private static bool $shuttingDown = false;
 
-    /** @var SplDoublyLinkedList<self<mixed>>|null */
+    /** @var SplDoublyLinkedList<self<*>>|null */
     private static ?SplDoublyLinkedList $noLink = null;
 
     /**
@@ -98,7 +98,7 @@ final class ReleaseAnchorList extends PersistentList
      * `var_dump`, `print_r` and `serialize` leave it out, `unserialize` resets it and
      * `clone` copies it. Phel `=`, `hash` and `count` never read it.
      *
-     * @var SplDoublyLinkedList<self<mixed>>|null
+     * @var SplDoublyLinkedList<self<*>>|null
      */
     // @phpstan-ignore property.onlyWritten (only held, so the engine frees the tail anchor by anchor)
     private ?SplDoublyLinkedList $nextAnchor = null;
@@ -117,7 +117,7 @@ final class ReleaseAnchorList extends PersistentList
         if (gc_status()['running']) {
             $cell = $this->anchorBelow($this->rest());
             if ($cell instanceof self) {
-                /** @var SplDoublyLinkedList<self<mixed>> $link */
+                /** @var SplDoublyLinkedList<self<*>> $link */
                 $link = new SplDoublyLinkedList();
                 $link->push($cell);
                 $this->nextAnchor = $link;
@@ -240,9 +240,9 @@ final class ReleaseAnchorList extends PersistentList
     }
 
     /**
-     * @param PersistentListInterface<mixed> $tail
+     * @param PersistentListInterface<*> $tail
      *
-     * @return self<mixed>|null
+     * @return self<*>|null
      */
     private function anchorBelow(PersistentListInterface $tail): ?self
     {
@@ -271,7 +271,7 @@ final class ReleaseAnchorList extends PersistentList
     /**
      * Shared by every unlinked anchor: a null would compare unequal to a link.
      *
-     * @return SplDoublyLinkedList<self<mixed>>
+     * @return SplDoublyLinkedList<self<*>>
      */
     private static function noLink(): SplDoublyLinkedList
     {

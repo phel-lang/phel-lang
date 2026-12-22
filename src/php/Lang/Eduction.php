@@ -101,6 +101,8 @@ final class Eduction implements IteratorAggregate, EqualsInterface, HashableInte
      * keeps the one-item-per-input case as cheap as before.
      *
      * @param list<mixed> $buffer
+     *
+     * @return Generator<int, mixed, mixed, void>
      */
     private function drain(array &$buffer): Generator
     {

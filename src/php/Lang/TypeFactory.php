@@ -44,7 +44,7 @@ final class TypeFactory
     }
 
     /**
-     * @param list<mixed> $kvs
+     * @param mixed ...$kvs
      *
      * @return PersistentMapInterface<mixed, mixed>
      */

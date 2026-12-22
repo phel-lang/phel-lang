@@ -154,6 +154,12 @@
                 <file name="src/php/Run/Application/Test/Coverage/HtmlCoverageRenderer.php" />
             </errorLevel>
         </WeakHash>
+        <!-- A field of a record or a struct is a property of its generated class. -->
+        <DynamicPropertyAssignment>
+            <errorLevel type="suppress">
+                <file name="src/php/Lang/Collections/Struct/AbstractPersistentStruct.php" />
+            </errorLevel>
+        </DynamicPropertyAssignment>
         <!-- `__unserialize` runs after an element's own `__wakeup`, which may read the list. -->
         <DeprecatedSyntax>
             <errorLevel type="suppress">

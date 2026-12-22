@@ -100,7 +100,7 @@ final class Cons extends AbstractType implements SeqInterface, ConsInterface, Co
      * helper for `LazySeq::nextSeq()`, `ChunkedSeq::nextSeq()`, and
      * `Cons::nextSeq()`.
      *
-     * @param LazySeqInterface<mixed>|null $cdr
+     * @param LazySeqInterface<*>|null $cdr
      *
      * @return self<mixed>|null
      */

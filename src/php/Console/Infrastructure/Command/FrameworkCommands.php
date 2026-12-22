@@ -9,7 +9,6 @@ use Gacela\Console\Infrastructure\Command\DebugContainerCommand;
 use Gacela\Console\Infrastructure\Command\DebugDependenciesCommand;
 use Gacela\Console\Infrastructure\Command\DebugModulesCommand;
 use Gacela\Console\Infrastructure\Command\ListModulesCommand;
-use Gacela\Console\Infrastructure\Command\ProfileReportCommand;
 use Gacela\Console\Infrastructure\Command\ValidateConfigCommand;
 use Phel\Console\Domain\ConsoleCommandProviderInterface;
 use Symfony\Component\Console\Command\Command;
@@ -28,7 +27,6 @@ final class FrameworkCommands implements ConsoleCommandProviderInterface
             new LazyCommand('debug:dependencies', [], 'Show the constructor parameters of a class and their resolvability through the container', false, static fn(): DebugDependenciesCommand => self::withPhelHelp(new DebugDependenciesCommand())),
             new LazyCommand('debug:modules', [], 'Show dependency resolvability of every Gacela module pillar (Facade, Factory, Config, Provider)', false, static fn(): DebugModulesCommand => self::withPhelHelp(new DebugModulesCommand())),
             new LazyCommand('list:modules', [], 'Render all modules found', false, static fn(): ListModulesCommand => self::withPhelHelp(new ListModulesCommand())),
-            new LazyCommand('profile:report', [], 'Display performance profiling report', false, static fn(): ProfileReportCommand => self::withPhelHelp(new ProfileReportCommand())),
             new LazyCommand('validate:config', [], 'Validate Gacela configuration for errors and best practices', false, static fn(): ValidateConfigCommand => self::withPhelHelp(new ValidateConfigCommand())),
         ];
     }

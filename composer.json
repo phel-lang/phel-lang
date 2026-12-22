@@ -127,7 +127,7 @@
         "test-integration": "./vendor/bin/paratest --testsuite=integration --runner=WrapperRunner --display-skipped",
         "test-integration:serial": "./vendor/bin/phpunit --testsuite=integration",
         "test-agents": "./tools/validate-agents.sh",
-        "test-tools": "./tools/bashunit tools/*-test.sh --simple",
+        "test-tools": "./tools/bashunit tools/*-test.sh --simple --jobs auto",
         "test-core": "php ./bin/phel test --parallel=auto",
         "test-core:serial": "php ./bin/phel test",
         "test-quality": [

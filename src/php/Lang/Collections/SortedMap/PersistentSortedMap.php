@@ -34,10 +34,11 @@ final class PersistentSortedMap extends AbstractPersistentMap
     private readonly Closure $effectiveComparator;
 
     /**
-     * @param array<int, mixed>                  $array          Flat [k, v, k, v, ...] in sorted key order
-     * @param ?Closure(mixed, mixed): (bool|int) $userComparator Original user comparator (null = natural
-     *                                                           order). `(sorted-map-by < ...)` passes a
-     *                                                           predicate, hence the `bool` arm.
+     * @param PersistentMapInterface<mixed, mixed>|null $meta
+     * @param array<int, mixed>                         $array          Flat [k, v, k, v, ...] in sorted key order
+     * @param ?Closure(mixed, mixed): (bool|int)        $userComparator Original user comparator (null = natural
+     *                                                                  order). `(sorted-map-by < ...)` passes a
+     *                                                                  predicate, hence the `bool` arm.
      */
     public function __construct(
         HasherInterface $hasher,

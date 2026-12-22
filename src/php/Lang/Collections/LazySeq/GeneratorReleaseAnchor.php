@@ -80,8 +80,8 @@ final class GeneratorReleaseAnchor
     private static int $gapState = 0;
 
     /**
-     * @param Generator<mixed, mixed>|null     $generator
-     * @param WeakReference<ChunkedSeq<mixed>> $owner
+     * @param Generator<mixed, mixed>|null $generator
+     * @param WeakReference<ChunkedSeq<*>> $owner
      */
     private function __construct(
         private ?Generator $generator,
@@ -153,7 +153,7 @@ final class GeneratorReleaseAnchor
     }
 
     /**
-     * @param ChunkedSeq<mixed> $owner
+     * @param ChunkedSeq<*> $owner
      */
     public function copyFor(ChunkedSeq $owner): self
     {

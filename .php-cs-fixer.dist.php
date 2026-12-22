@@ -21,8 +21,8 @@ return (new Config())
         // ------------------------------------------------------------------
         // Base preset: PER Coding Style 3.0
         // ------------------------------------------------------------------
-        '@PER-CS3.0' => true,
-        '@PER-CS3.0:risky' => true,
+        '@PER-CS3x0' => true,
+        '@PER-CS3x0:risky' => true,
 
         // ------------------------------------------------------------------
         // Language level & typing
@@ -80,7 +80,7 @@ return (new Config())
             'imports_order' => ['class', 'function', 'const'],
             'sort_algorithm' => 'alpha',
         ],
-        // @PER-CS3.0 takes this from @PSR12 with `group_to_single_imports`
+        // @PER-CS3x0 takes this from @PSR12 with `group_to_single_imports`
         // off, which leaves `use Ns\{A, B};` standing. The architecture tests
         // read imports with line-based regexes, and a group-use hides every
         // name after the brace from them, so the module boundaries would stop

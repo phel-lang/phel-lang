@@ -5,7 +5,7 @@
 # so the compiler never runs on a request.
 
 # --- Build stage -----------------------------------------------------------
-FROM php:8.6-cli@sha256:9bc69093cdff73d2dcf12bc34f4c308b8496a27dc3e6a4d0c332877289c6bf13 AS build
+FROM php:8.6-cli@sha256:a0db6ef9e38b73a8f87ea30c1797bbb7425f4213488c98d43a25d989916b0a50 AS build
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
@@ -16,7 +16,7 @@ RUN composer install --no-dev --optimize-autoloader --no-interaction \
     && ./vendor/bin/phel build --report
 
 # --- Runtime stage ---------------------------------------------------------
-FROM php:8.6-cli@sha256:9bc69093cdff73d2dcf12bc34f4c308b8496a27dc3e6a4d0c332877289c6bf13 AS runtime
+FROM php:8.6-cli@sha256:a0db6ef9e38b73a8f87ea30c1797bbb7425f4213488c98d43a25d989916b0a50 AS runtime
 
 # Opcache for the compiled output (immutable image: skip timestamp checks).
 RUN docker-php-ext-install opcache

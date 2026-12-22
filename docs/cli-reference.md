@@ -54,8 +54,8 @@ executable file that starts with this line runs by itself, with its arguments in
 
 Symfony adds `help`, `list` and `completion`. Gacela registers a few more
 through `Console/Infrastructure/Command/FrameworkCommands`: `cache:warm`,
-`debug:container`, `debug:dependencies`, `debug:modules`, `list:modules`,
-`profile:report` and `validate:config`. They inspect the module wiring rather than
+`debug:container`, `debug:dependencies`, `debug:modules`, `list:modules` and
+`validate:config`. They inspect the module wiring rather than
 your Phel code, and `phel list` shows them alongside the commands above. The
 table above is the command surface the
 [stability policy](stability.md#command-line-interface) covers; these are not

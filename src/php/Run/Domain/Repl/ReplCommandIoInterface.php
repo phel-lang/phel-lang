@@ -28,16 +28,8 @@ interface ReplCommandIoInterface
 
     public function writeLocatedException(AbstractLocatedException $e, CodeSnippet $codeSnippet): void;
 
-    /**
-     * @psalm-taint-escape html
-     * @psalm-taint-escape has_quotes
-     */
     public function write(string $string = ''): void;
 
-    /**
-     * @psalm-taint-escape html
-     * @psalm-taint-escape has_quotes
-     */
     public function writeln(string $string = ''): void;
 
     public function isBracketedPasteSupported(): bool;
