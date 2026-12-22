@@ -8,12 +8,10 @@ use PhelTest\Support\RemoveDirTrait;
 use PhelTest\Support\Subprocess;
 use PHPUnit\Framework\TestCase;
 
-use function array_diff_key;
 use function bin2hex;
 use function dirname;
 use function file_get_contents;
 use function file_put_contents;
-use function getenv;
 use function mkdir;
 use function random_bytes;
 use function sprintf;
@@ -100,13 +98,10 @@ final class CachePerOptimizationLevelTest extends TestCase
 
     private function phel(string $level, string ...$arguments): Subprocess
     {
-        // A cache of its own, since the tests share one otherwise.
-        $environment = array_diff_key(getenv(), ['PHEL_CACHE_DIR' => '', 'PHEL_TEST_SHARED_CACHE_DIR' => '']);
-
         return Subprocess::run(
             [PHP_BINARY, dirname(__DIR__, 5) . '/bin/phel', ...$arguments],
             $this->directory,
-            env: [...$environment, 'PHEL_OPTIMIZATION_LEVEL' => $level],
+            env: [...Subprocess::ownStateEnvironment(), 'PHEL_OPTIMIZATION_LEVEL' => $level],
         );
     }
 }

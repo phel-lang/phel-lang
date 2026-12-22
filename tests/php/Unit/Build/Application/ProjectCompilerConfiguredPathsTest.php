@@ -20,6 +20,7 @@ use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\NamespaceInformation;
 use Phel\Shared\PathContainment;
+use Phel\Shared\SourceMap\BuiltFilePreamble;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -123,7 +124,7 @@ final class ProjectCompilerConfiguredPathsTest extends TestCase
 
         $fileCompiler = $this->createStub(FileCompilerInterface::class);
         $fileCompiler->method('compileFile')->willReturnCallback(static function (string $source, string $target): CompiledFile {
-            file_put_contents($target, '<?php');
+            file_put_contents($target, BuiltFilePreamble::prepend(''));
 
             return new CompiledFile($source, $target, 'main');
         });

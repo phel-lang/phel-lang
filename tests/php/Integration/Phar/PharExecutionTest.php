@@ -477,6 +477,25 @@ PHEL);
         self::assertStringContainsString('6', $result['stdout']);
     }
 
+    public function test_the_repl_of_the_phar_has_its_helpers(): void
+    {
+        $input = "(require 'phel.json :as j)\n(println (j/encode [1 2]))\n(pprint {:a 1})\n(doc inc)\n(find-ns 'phel.core)\n";
+        $result = $this->runPharWithStdin(['repl'], $input);
+
+        $output = $result['stdout'] . $result['stderr'];
+        self::assertStringNotContainsString('[PHEL', $output);
+        foreach (["phel.json\n", '[1,2]', '{:a 1}', 'Increments `x` by one', '"phel.core"'] as $printed) {
+            self::assertStringContainsString($printed, $output);
+        }
+    }
+
+    public function test_the_phar_completes_names_and_keeps_what_the_session_defined(): void
+    {
+        $result = $this->runPhar(['eval', '(def map :mine) (println (php/implode " " (.replComplete (new Phel.Api.ApiFacade) "pprint")) map *ns*)']);
+
+        self::assertStringContainsString('pprint pprint-str :mine user', $result['stdout'] . $result['stderr']);
+    }
+
     public function test_phar_config_reports_the_cwd_project_root_not_the_phar_dir(): void
     {
         // Regression #2640: a PHAR must root at the user's project (the CWD),

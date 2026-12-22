@@ -9,12 +9,10 @@ use PhelTest\Support\Subprocess;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-use function array_diff_key;
 use function bin2hex;
 use function dirname;
 use function file_get_contents;
 use function file_put_contents;
-use function getenv;
 use function mkdir;
 use function random_bytes;
 use function sprintf;
@@ -99,8 +97,7 @@ final class FailedLoadCacheTest extends TestCase
             [PHP_BINARY, dirname(__DIR__, 5) . '/bin/phel', 'test'],
             $this->directory,
             env: [
-                // A cache of its own, since the tests share one otherwise.
-                ...array_diff_key(getenv(), ['PHEL_CACHE_DIR' => '', 'PHEL_TEST_SHARED_CACHE_DIR' => '']),
+                ...Subprocess::ownStateEnvironment(),
                 'THROW' => $throws ? '1' : '0',
                 'EXPECTED' => $version,
             ],

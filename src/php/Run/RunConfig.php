@@ -9,6 +9,8 @@ use Phel\Config\PhelConfig;
 use Phel\Shared\CompileOptions;
 use Phel\Shared\OptimizationLevel;
 
+use function dirname;
+
 /**
  * @internal
  */
@@ -19,7 +21,9 @@ final class RunConfig extends AbstractConfig
         // Lives outside `src/` so the default `srcDirs = ['src']` walk
         // never picks up the bundled REPL bootstrap as a primary
         // `(ns user)` definition for downstream projects dogfooding Phel.
-        return __DIR__ . '/../../../resources/repl/startup.phel';
+        // No `..` in the path: a PHAR has the file under it, but a scan of the
+        // directory finds nothing, and the REPL started without its helpers.
+        return dirname(__DIR__, 3) . '/resources/repl/startup.phel';
     }
 
     public function getOptimizationLevel(): int

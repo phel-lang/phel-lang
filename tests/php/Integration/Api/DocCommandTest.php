@@ -8,6 +8,8 @@ use Phel;
 use Phel\Api\Infrastructure\Command\DocCommand;
 use Phel\Compiler\Infrastructure\GlobalEnvironmentSingleton;
 use Phel\Lang\Symbol;
+use PhelTest\Support\RemoveDirTrait;
+use PhelTest\Support\Subprocess;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
@@ -15,15 +17,25 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandCompletionTester;
 use Symfony\Component\Console\Tester\CommandTester;
 
+use function bin2hex;
+use function dirname;
+use function glob;
 use function is_array;
 use function json_decode;
+use function mkdir;
+use function preg_grep;
+use function random_bytes;
 use function similar_text;
 use function sprintf;
+use function sys_get_temp_dir;
 
 use const JSON_THROW_ON_ERROR;
+use const PHP_BINARY;
 
 final class DocCommandTest extends TestCase
 {
+    use RemoveDirTrait;
+
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
     public function test_search_argument_completes_function_names(): void
@@ -220,6 +232,30 @@ final class DocCommandTest extends TestCase
 
         self::assertSame('phel.core', $map['requireNs']);
         self::assertNull($map['require']);
+    }
+
+    /**
+     * An editor asks for the functions with every hover.
+     */
+    public function test_it_leaves_no_compiled_file_of_its_own(): void
+    {
+        $directory = sys_get_temp_dir() . '/phel-doc-' . bin2hex(random_bytes(6));
+        mkdir($directory);
+
+        try {
+            $result = Subprocess::run(
+                [PHP_BINARY, dirname(__DIR__, 4) . '/bin/phel', 'doc', 'map', '--ns=phel.core'],
+                $directory,
+                env: [...Subprocess::ownStateEnvironment(), 'PHEL_DIR' => $directory . '/state'],
+            );
+            $compiled = (array) glob($directory . '/state/cache/compiled/*.php');
+
+            self::assertStringContainsString('core/map', $result->stdout . $result->stderr);
+            self::assertNotSame([], preg_grep('/phel\\.core/', $compiled));
+            self::assertSame([], preg_grep('/phel-internal/', $compiled));
+        } finally {
+            $this->removeDir($directory);
+        }
     }
 
     /**

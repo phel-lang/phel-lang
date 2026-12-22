@@ -8,16 +8,16 @@ use PhelTest\Support\RemoveDirTrait;
 use PhelTest\Support\Subprocess;
 use PHPUnit\Framework\TestCase;
 
-use function array_diff_key;
 use function bin2hex;
 use function dirname;
 use function file_put_contents;
-use function getenv;
 use function mkdir;
 use function random_bytes;
 use function sprintf;
 use function symlink;
 use function sys_get_temp_dir;
+use function time;
+use function touch;
 use function var_export;
 
 use const PHP_BINARY;
@@ -66,6 +66,32 @@ final class BuildChangedPartTest extends TestCase
         self::assertSame("first1 second3 second3\n", $this->runArtifact());
     }
 
+    /**
+     * The second build keeps the compiled file of the namespace and compiles
+     * the part, which uses an alias of that namespace.
+     */
+    public function test_a_part_is_compiled_for_a_namespace_that_did_not_change(): void
+    {
+        file_put_contents($this->directory . '/src/main.phel', '(ns app.main (:require phel.string :as s)) (load "main/first") (println (first-part))');
+        $part = $this->directory . '/src/main/first.phel';
+        file_put_contents($part, '(in-ns app.main) (defn first-part [] (s/upper-case "one"))');
+        foreach ([$this->directory . '/src/main.phel', $part] as $file) {
+            // A target is kept only when its source is older than the build.
+            touch($file, time() - 60);
+        }
+
+        $this->phel('build');
+        self::assertSame("ONE\n", $this->runArtifact());
+
+        file_put_contents($part, '(in-ns app.main) (defn first-part [] (s/upper-case "two"))');
+        self::assertStringContainsString('reused from cache', $this->phel('build'));
+        self::assertSame("TWO\n", $this->runArtifact());
+
+        $this->removeDir($this->directory . '/.phel');
+        $this->phel('build');
+        self::assertSame("TWO\n", $this->runArtifact());
+    }
+
     public function test_a_part_that_nothing_loads_any_more_is_not_in_the_output(): void
     {
         $this->phel('run', 'src/main.phel');
@@ -111,8 +137,7 @@ final class BuildChangedPartTest extends TestCase
         $result = Subprocess::run(
             [PHP_BINARY, dirname(__DIR__, 5) . '/bin/phel', ...$arguments],
             $this->directory,
-            // A cache of its own, since the tests share one otherwise.
-            env: array_diff_key(getenv(), ['PHEL_CACHE_DIR' => '', 'PHEL_TEST_SHARED_CACHE_DIR' => '']),
+            env: Subprocess::ownStateEnvironment(),
         );
         self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
 
