@@ -6,9 +6,9 @@ namespace Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification;
 
 use Phel\Compiler\Domain\Analyzer\AnalyzerInterface;
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
+use Phel\Compiler\Domain\Analyzer\Ast\DefNode;
 use Phel\Compiler\Domain\Analyzer\Ast\FnNodeInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
-use Phel\Lang\Symbol;
 
 /**
  * Decides which definitions stay in memory for {@see CallInliner}: those some
@@ -25,26 +25,25 @@ final readonly class InlinableFunctions
     ) {}
 
     /**
-     * Drops what an earlier definition of the name left when this one is not
-     * inlinable: a later call would get the old body.
-     *
-     * @param AbstractNode                         $init of the definition, a function or any other value
-     * @param PersistentMapInterface<mixed, mixed> $meta of the definition
+     * Takes a top-level form once it has run. A definition inside another form
+     * may never run, and a `defonce` leaves an earlier value alone, so a call
+     * to either looks the function up instead of getting a body.
      */
-    public function keep(
-        AnalyzerInterface $analyzer,
-        string $namespace,
-        Symbol $name,
-        AbstractNode $init,
-        PersistentMapInterface $meta,
-    ): void {
-        if (!$init instanceof FnNodeInterface
-            || $analyzer->getOptimizationLevel() < 2
-            || !$this->body->existsIn($init, $meta)
-        ) {
-            $init = null;
+    public function keep(AnalyzerInterface $analyzer, AbstractNode $topLevelForm, int $optimizationLevel): void
+    {
+        if ($optimizationLevel < 2 || !$topLevelForm instanceof DefNode || $topLevelForm->isDefonce()) {
+            return;
         }
 
-        $analyzer->setDefFnNode($namespace, $name, $init);
+        $namespace = $topLevelForm->getNamespace();
+        $name = $topLevelForm->getName();
+        $function = $topLevelForm->getInit();
+        $meta = $analyzer->getDefinition($namespace, $name);
+        if ($function instanceof FnNodeInterface
+            && $meta instanceof PersistentMapInterface
+            && $this->body->existsIn($function, $meta)
+        ) {
+            $analyzer->setDefFnNode($namespace, $name, $function);
+        }
     }
 }

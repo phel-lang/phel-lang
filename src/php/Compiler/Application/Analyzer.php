@@ -166,6 +166,14 @@ final class Analyzer implements AnalyzerInterface
         $this->globalEnvironment->setCompileTimeMeta($ns, $symbol, $meta);
     }
 
+    /**
+     * @return PersistentMapInterface<mixed, mixed>|null
+     */
+    public function getDefinition(string $ns, Symbol $symbol): ?PersistentMapInterface
+    {
+        return $this->globalEnvironment->getDefinition($ns, $symbol);
+    }
+
     public function setDefFnNode(string $ns, Symbol $symbol, ?FnNodeInterface $node): void
     {
         $this->globalEnvironment->setDefFnNode($ns, $symbol, $node);

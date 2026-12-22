@@ -15,7 +15,6 @@ use Phel\Compiler\Domain\Analyzer\Environment\ClassShadowWarner;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Environment\ReferShadowWarner;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
-use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\InlinableFunctions;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
@@ -61,7 +60,6 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
     public function __construct(
         private AnalyzerInterface $analyzer,
         private bool $defonce = false,
-        private InlinableFunctions $inlinableFunctions = new InlinableFunctions(),
     ) {}
 
     /**
@@ -90,6 +88,9 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
         ClassShadowWarner::getInstance()->maybeWarn($namespace, $nameSymbol);
 
         $this->analyzer->addDefinition($namespace, $nameSymbol, $this->defonce);
+        // No later call may get the body this definition replaces, nor may one
+        // in its own body. `InlinableFunctions` keeps the new one once it ran.
+        $this->analyzer->setDefFnNode($namespace, $nameSymbol, null);
 
         [$metaMap, $init] = $this->createMetaMapAndInit($list);
         // Stored as the rooted class so a caller in another namespace reads
@@ -127,7 +128,6 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
             $metaMap = $this->withArglists($metaMap, new DefArglistBuilder()->buildMultiFnNodeArglists($initNode, $skip));
         }
 
-        $this->inlinableFunctions->keep($this->analyzer, $namespace, $nameSymbol, $initNode, $metaMap);
         $metaMap = $this->persistInferredReturnTag($metaMap, $this->inferredReturnTypeOf($initNode));
 
         // Stash a compile-time-only superset of the meta with `:param-tags`
