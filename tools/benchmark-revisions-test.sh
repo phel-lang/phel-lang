@@ -11,6 +11,7 @@ function set_up() {
     git -C "$BENCHMARK_FIXTURE" init --quiet
     git -C "$BENCHMARK_FIXTURE" config user.name 'Benchmark test'
     git -C "$BENCHMARK_FIXTURE" config user.email 'benchmark@example.test'
+    git -C "$BENCHMARK_FIXTURE" config commit.gpgsign false
     git -C "$BENCHMARK_FIXTURE" commit --quiet --allow-empty -m base
     BENCHMARK_STALE_BASE=$(git -C "$BENCHMARK_FIXTURE" rev-parse HEAD)
     git -C "$BENCHMARK_FIXTURE" checkout --quiet -b contribution

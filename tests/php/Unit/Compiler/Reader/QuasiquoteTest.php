@@ -38,6 +38,18 @@ final class QuasiquoteTest extends TestCase
         $q->transform(Phel::list([Symbol::create(Symbol::NAME_UNQUOTE_SPLICING), 1]));
     }
 
+    public function test_a_string_with_the_name_of_an_unquote_is_data(): void
+    {
+        $q = new QuasiquoteTransformer(new GlobalEnvironment());
+
+        foreach ([Symbol::NAME_UNQUOTE, Symbol::NAME_UNQUOTE_SPLICING] as $name) {
+            $result = $q->transform(Phel::list([$name, 1]));
+
+            self::assertInstanceOf(PersistentListInterface::class, $result);
+            self::assertEquals(Symbol::create(Symbol::NAME_APPLY), $result->first());
+        }
+    }
+
     public function test_transform_create_list(): void
     {
         $q = new QuasiquoteTransformer(new GlobalEnvironment());

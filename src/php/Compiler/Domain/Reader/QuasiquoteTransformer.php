@@ -92,7 +92,7 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
      */
     private function isUnquote($form): bool
     {
-        return $form instanceof PersistentListInterface && count($form) > 0 && $form->get(0) == Symbol::NAME_UNQUOTE;
+        return $this->isCallOf(Symbol::NAME_UNQUOTE, $form);
     }
 
     /**
@@ -100,7 +100,14 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
      */
     private function isUnquoteSplicing($form): bool
     {
-        return $form instanceof PersistentListInterface && count($form) > 0 && $form->get(0) == Symbol::NAME_UNQUOTE_SPLICING;
+        return $this->isCallOf(Symbol::NAME_UNQUOTE_SPLICING, $form);
+    }
+
+    private function isCallOf(string $name, mixed $form): bool
+    {
+        $head = $form instanceof PersistentListInterface && count($form) > 0 ? $form->get(0) : null;
+
+        return $head instanceof Symbol && $head->getFullName() === $name;
     }
 
     /**
@@ -220,6 +227,9 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
             || $x instanceof Keyword;
     }
 
+    /**
+     * @return PersistentListInterface<mixed>|TypeInterface
+     */
     private function createOtherwise(bool|float|int|TypeInterface|string|null $form, GensymContext $context): PersistentListInterface|TypeInterface
     {
         if ($form instanceof Symbol) {

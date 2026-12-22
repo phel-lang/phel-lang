@@ -10,6 +10,7 @@ function set_up() {
     git -C "$AFFECTED_FIXTURE" init --quiet
     git -C "$AFFECTED_FIXTURE" config user.name 'Benchmark test'
     git -C "$AFFECTED_FIXTURE" config user.email 'benchmark@example.test'
+    git -C "$AFFECTED_FIXTURE" config commit.gpgsign false
     git -C "$AFFECTED_FIXTURE" commit --quiet --allow-empty -m base
 }
 

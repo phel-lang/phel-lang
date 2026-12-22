@@ -48,10 +48,10 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          version="v0.102.0"
+          version="v0.106.0"
           curl -sSfL -o agnostic-ai.tar.gz \
             "https://github.com/Chemaclass/agnostic-ai/releases/download/${version}/agnostic-ai_linux_amd64.tar.gz"
-          echo "d8245a3e6208aff8a4d3890ecf4c6b573ada17eb007454761c90ac9b14bdce87  agnostic-ai.tar.gz" | sha256sum -c -
+          echo "c7ebd512596ef330090e83d76c494118827ba0bc32f4583097300be455e8157f  agnostic-ai.tar.gz" | sha256sum -c -
           tar -xzf agnostic-ai.tar.gz agnostic-ai
           sudo mv agnostic-ai /usr/local/bin/
           agnostic-ai --version

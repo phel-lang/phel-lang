@@ -35,6 +35,7 @@ namespace-cache.php
 .phel-release.php
 phel.phar
 
+/.bashunit/
 /.nrepl-port
 
 # >>> agnostic-ai (managed) >>>

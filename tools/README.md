@@ -31,7 +31,7 @@ foo-lib.sh      # Pure functions. No I/O, no git/network. Sourceable by tests.
 foo-test.sh     # bashunit suite for foo-lib.sh + CLI smoke tests for foo.sh.
 ```
 
-CI runs `tools/bashunit tools/*-test.sh --simple` so new tests are picked up by
+CI runs `tools/bashunit tools/*-test.sh --simple --jobs auto` so new tests are picked up by
 the glob automatically — name the file `<name>-test.sh` and it ships.
 
 ## Running
@@ -50,7 +50,7 @@ the glob automatically — name the file `<name>-test.sh` and it ships.
 ./tools/upgrade-ecosystem.sh --direct-push --yes   # commit + push to default branch, no PR
 
 # Run the bash test suite
-composer test-tools      # same as: ./tools/bashunit tools/*-test.sh --simple
+composer test-tools      # same as: ./tools/bashunit tools/*-test.sh --simple --jobs auto
 
 # Validate agent resources
 composer test-agents     # same as: ./tools/validate-agents.sh

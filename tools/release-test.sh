@@ -16,9 +16,17 @@ TEMP_DIR=""
 
 function set_up() {
     TEMP_DIR=$(mktemp -d)
+
+    # Isolate from the developer's git config: signing each commit is slow and
+    # fails when the tests run in parallel.
+    printf '[user]\n\tname = Test\n\temail = test@example.com\n[commit]\n\tgpgsign = false\n[init]\n\tdefaultBranch = main\n' \
+        > "$TEMP_DIR/gitconfig"
+    export GIT_CONFIG_GLOBAL="$TEMP_DIR/gitconfig"
+    export GIT_CONFIG_NOSYSTEM=1
 }
 
 function tear_down() {
+    unset GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM
     [[ -n "$TEMP_DIR" ]] && rm -rf "$TEMP_DIR"
 }
 
@@ -272,9 +280,6 @@ function test_get_latest_tag_version_returns_latest() {
     local test_repo="$TEMP_DIR/test-repo"
     mkdir -p "$test_repo"
     git -C "$test_repo" init --quiet
-    git -C "$test_repo" config user.email "test@test.com"
-    git -C "$test_repo" config user.name "Test"
-    git -C "$test_repo" config tag.gpgsign false
     touch "$test_repo/file.txt"
     git -C "$test_repo" add .
     git -C "$test_repo" commit -m "initial" --quiet
@@ -294,9 +299,6 @@ function test_get_latest_tag_version_ignores_non_semver() {
     local test_repo="$TEMP_DIR/test-repo"
     mkdir -p "$test_repo"
     git -C "$test_repo" init --quiet
-    git -C "$test_repo" config user.email "test@test.com"
-    git -C "$test_repo" config user.name "Test"
-    git -C "$test_repo" config tag.gpgsign false
     touch "$test_repo/file.txt"
     git -C "$test_repo" add .
     git -C "$test_repo" commit -m "initial" --quiet
@@ -314,9 +316,6 @@ function test_get_latest_tag_version_leaves_out_prereleases() {
     local test_repo="$TEMP_DIR/test-repo"
     mkdir -p "$test_repo"
     git -C "$test_repo" init --quiet
-    git -C "$test_repo" config user.email "test@test.com"
-    git -C "$test_repo" config user.name "Test"
-    git -C "$test_repo" config tag.gpgsign false
     touch "$test_repo/file.txt"
     git -C "$test_repo" add .
     git -C "$test_repo" commit -m "initial" --quiet
@@ -334,9 +333,6 @@ function test_get_latest_tag_version_empty_repo() {
     local test_repo="$TEMP_DIR/test-repo"
     mkdir -p "$test_repo"
     git -C "$test_repo" init --quiet
-    git -C "$test_repo" config user.email "test@test.com"
-    git -C "$test_repo" config user.name "Test"
-    git -C "$test_repo" config tag.gpgsign false
     touch "$test_repo/file.txt"
     git -C "$test_repo" add .
     git -C "$test_repo" commit -m "initial" --quiet
@@ -470,9 +466,6 @@ function test_parse_args_auto_detects_version() {
     local test_repo="$TEMP_DIR/test-repo"
     mkdir -p "$test_repo"
     git -C "$test_repo" init --quiet
-    git -C "$test_repo" config user.email "test@test.com"
-    git -C "$test_repo" config user.name "Test"
-    git -C "$test_repo" config tag.gpgsign false
     touch "$test_repo/file.txt"
     git -C "$test_repo" add .
     git -C "$test_repo" commit -m "initial" --quiet

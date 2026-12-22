@@ -324,7 +324,7 @@ Not covered, free to change in any release:
 - Command prefixes. Symfony runs `phel li` as `phel lint` while the prefix is
   unique; a new command can make it ambiguous.
 - Symfony's `help`, `list` and `completion` and its global options, and the
-  Gacela commands `cache:warm`, `debug:*`, `list:modules`, `profile:report` and
+  Gacela commands `cache:warm`, `debug:*`, `list:modules` and
   `validate:config`. They follow those projects.
 - The hidden worker commands `_test-worker`, `_mutate-worker` and `_mcp-worker`.
 - `phel mcp`, experimental: its tools, their arguments and results, and the

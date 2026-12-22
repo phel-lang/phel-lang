@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Rector\CodeQuality\Rector\Isset_\IssetOnPropertyObjectToPropertyExistsRector;
 use Rector\CodingStyle\Rector\String_\UseClassKeywordForClassNameResolutionRector;
 use Rector\Config\RectorConfig;
-use Rector\DeadCode\Rector\Cast\RecastingRemovalRector;
 use Rector\DeadCode\Rector\Expression\RemoveDeadStmtRector;
 use Rector\DeadCode\Rector\Property\RemoveUnusedPrivatePropertyRector;
 use Rector\DeadCode\Rector\ClassMethod\RemoveUselessUnionReturnDocblockRector;
@@ -13,14 +12,9 @@ use Rector\Php55\Rector\String_\StringClassNameToClassConstantRector;
 use Rector\Php84\Rector\Foreach_\ForeachToArrayAllRector;
 use Rector\Php85\Rector\Class_\WakeupToUnserializeRector;
 use Rector\PHPUnit\CodeQuality\Rector\Class_\PreferPHPUnitThisCallRector;
-use Rector\PHPUnit\Set\PHPUnitSetList;
-use Rector\Renaming\Rector\MethodCall\RenameMethodRector;
 use Rector\Privatization\Rector\MethodCall\PrivatizeLocalGetterToPropertyRector;
 use Rector\Privatization\Rector\Property\PrivatizeFinalClassPropertyRector;
-use Rector\Set\ValueObject\LevelSetList;
-use Rector\Set\ValueObject\SetList;
 use Rector\TypeDeclaration\Rector\ClassMethod\KnownMagicClassMethodTypeRector;
-use Rector\TypeDeclaration\Rector\ClassMethod\ReturnTypeFromReturnNewRector;
 use Rector\TypeDeclaration\Rector\ClassMethod\ReturnTypeFromStrictConstantReturnRector;
 
 return RectorConfig::configure()
@@ -42,7 +36,7 @@ return RectorConfig::configure()
         ForeachToArrayAllRector::class => [
             __DIR__ . '/src/php/Compiler/Domain/Analyzer/Ast/Reference/LocalVarReferences.php',
         ],
-        // Rector 2.6 does not know PHP 8.5's `(void)` cast and treats it as a
+        // Rector does not know PHP 8.5's `(void)` cast and treats it as a
         // dead statement, so it strips the very thing that tells `#[NoDiscard]`
         // the discard is deliberate. Removing it costs 11x on the subject,
         // because every call then emits a warning. Scoped to the whole
@@ -52,22 +46,6 @@ return RectorConfig::configure()
         RemoveDeadStmtRector::class => [
             __DIR__ . '/tests/php/Benchmark',
             __DIR__ . '/tests/php/Unit/Lang/Collections',
-        ],
-        // COMPOSER_BASED renames `expectExceptionMessage()` to
-        // `expectExceptionMessageIsOrContains()` once PHPUnit 13.2 is installed,
-        // but the symfony/console 7.3 compat job in tests.yml resolves PHPUnit 12,
-        // which lacks the new method. Drop this with console 7.3 support.
-        RenameMethodRector::class => [
-            __DIR__ . '/tests/php',
-        ],
-        // `ob_get_clean()` returns `string|false`; Rector 2.5 narrows it to
-        // `string` inside these catch blocks and strips the cast, which Psalm
-        // then rejects as PossiblyFalseArgument.
-        RecastingRemovalRector::class => [
-            __DIR__ . '/src/php/Run/Application/StructuredEvaluator.php',
-        ],
-        ReturnTypeFromReturnNewRector::class => [
-            __DIR__ . '/tests/php/Unit/Interop/Generator/CompiledPhpMethodBuilderTest.php',
         ],
         ReturnTypeFromStrictConstantReturnRector::class => [
             __DIR__ . '/tests/php/Unit/Interop/Generator/CompiledPhpMethodBuilderTest.php',
@@ -125,32 +103,22 @@ return RectorConfig::configure()
             __DIR__ . '/tests/php/Benchmark/Lang/Collections/Struct/FiveFieldStruct.php',
         ],
         PreferPHPUnitThisCallRector::class,
-        // Rector 2.5 rule that treats `@return self<T>|null` as redundant with a
+        // This rule treats `@return self<T>|null` as redundant with a
         // native `?self` return type, dropping the generics PHPStan needs
         // (missingType.generics) across the Lang collections.
         RemoveUselessUnionReturnDocblockRector::class,
     ])
-    ->withSets([
-        SetList::CODE_QUALITY,
-        SetList::CODING_STYLE,
-        SetList::DEAD_CODE,
-        // STRICT_BOOLEANS is gone as of rector 2.6: the set file and its three
-        // boolean rules no longer exist in the package. Its one survivor,
-        // DisallowedEmptyRuleFixerRector, is in CodeQualityLevel::RULES, which
-        // CODE_QUALITY above already loads, so nothing that still ships is lost.
-        SetList::PRIVATIZATION,
-        SetList::TYPE_DECLARATION,
-        LevelSetList::UP_TO_PHP_85,
-        PHPUnitSetList::PHPUNIT_CODE_QUALITY,
-        // `COMPOSER_BASED`, not a pinned `PHPUNIT_<version>` set. Two reasons.
-        // It reads the PHPUnit version out of `composer.json`, so the set
-        // always matches what the suite actually runs: this was pinned to
-        // `PHPUNIT_100` while the repo requires `^11.0|^12.0|^13.0` and runs
-        // PHPUnit 13, applying the PHPUnit 10 migration rules to a codebase
-        // six majors past them. And the versioned constants are not stable
-        // across `rector-phpunit` releases, so a contributor whose install
-        // resolves a build without them cannot run `composer test-quality` at
-        // all (#3133).
-        PHPUnitSetList::COMPOSER_BASED,
-    ])
+    // Reads the PHP version from `composer.json`. Rector's version constants
+    // still exist, but they load an empty file.
+    ->withPhpSets()
+    ->withPreparedSets(
+        deadCode: true,
+        codeQuality: true,
+        codingStyle: true,
+        typeDeclarations: true,
+        privatization: true,
+        phpunitCodeQuality: true,
+    )
+    // The rules for the PHPUnit versions that `composer.json` allows (#3133).
+    ->withComposerBased(phpunit: true)
     ->withImportNames(removeUnusedImports: true);

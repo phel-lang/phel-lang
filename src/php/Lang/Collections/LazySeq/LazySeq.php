@@ -473,12 +473,12 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
         }
 
         $rest = $seq->cdr();
-
         if ($rest === null) {
             return null;
         }
 
         if ($rest instanceof LazySeqInterface) {
+            /** @var LazySeqInterface<T> $rest */
             return $rest;
         }
 

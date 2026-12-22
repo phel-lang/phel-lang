@@ -7,12 +7,12 @@ namespace Phel\Shared\Process;
 use InvalidArgumentException;
 use Phel\Shared\EnvVar;
 
+use function clamp;
 use function file_exists;
 use function file_get_contents;
 use function getenv;
 use function is_string;
 use function max;
-use function min;
 use function preg_match_all;
 use function trim;
 
@@ -55,7 +55,7 @@ final class CpuCountDetector
     public function detect(): int
     {
         return self::fromEnv()
-            ?? max(1, min($this->detectFromSystem(), self::DEFAULT_CAP));
+            ?? clamp($this->detectFromSystem(), 1, self::DEFAULT_CAP);
     }
 
     public function detectMax(): int
