@@ -240,6 +240,17 @@ final class PharPackagingTest extends TestCase
         self::assertSame($original, file_get_contents($this->root . '/composer.json'));
     }
 
+    public function test_a_path_to_leave_out_that_moved_stops_the_build(): void
+    {
+        file_put_contents($this->root . '/stubs/composer', "\nmkdir -p vendor/symfony/console\n", FILE_APPEND);
+        $environment = getenv();
+        $environment['PATH'] = $this->root . '/stubs:' . $environment['PATH'];
+        $process = Subprocess::run(['bash', 'build/phar.sh'], $this->root, env: $environment);
+
+        self::assertNotSame(0, $process->exitCode);
+        self::assertStringContainsString('The build leaves out /vendor/symfony/console/', $process->stdout . $process->stderr);
+    }
+
     public function test_release_build_pins_the_composer_root_version(): void
     {
         $this->build(['OFFICIAL_RELEASE' => 'true']);
