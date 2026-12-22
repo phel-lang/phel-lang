@@ -143,6 +143,7 @@ final readonly class ProjectCompiler
         // A failed pass can leave fresh timestamps on a mix of old and new macro expansions.
         $this->storeMarker($dest, self::INCOMPLETE_BUILD_FILE, '1');
         $previousSources = ArtifactSourcePath::setOriginalSources($sourcePaths->originalSources());
+        $this->secondaryFileHarvester->start();
         try {
             /** @var list<CompiledFile> $result */
             $result = [];
@@ -156,10 +157,10 @@ final readonly class ProjectCompiler
                 }
 
                 // Secondary `(in-ns ...)` files are pulled in by the primary's
-                // `(load ...)` during build-time evaluation; that run caches
-                // their compiled output. We relocate those cached files below
-                // so we don't recompile them standalone, which would re-run
-                // macro expansions against a partially-ready registry.
+                // `(load ...)` during build-time evaluation; that run keeps
+                // their compiled output. It is written below, so we don't
+                // recompile them standalone, which would re-run macro
+                // expansions against a partially-ready registry.
                 if (!$info->isPrimaryDefinition()) {
                     continue;
                 }
@@ -209,7 +210,7 @@ final readonly class ProjectCompiler
             $this->storeOptimizationLevel($dest, $optimizationLevel);
             $this->storeStripSymbolMeta($dest, $stripSymbolMeta);
             $this->storeCacheEnvFingerprint($dest);
-            $this->harvestSecondaries($namespaceInformation, $dest, $srcDirectories, $buildOptions->isSourceMapEnabled(), $optimizationLevel);
+            $this->harvestSecondaries($namespaceInformation, $dest, $srcDirectories, $buildOptions->isSourceMapEnabled());
             $this->rewriteArtifactSourcePaths($sourcePaths);
 
             if ($this->config->shouldCreateEntryPointPhpFile()) {
@@ -220,6 +221,7 @@ final readonly class ProjectCompiler
 
             return $result;
         } finally {
+            $this->secondaryFileHarvester->finish();
             ArtifactSourcePath::setOriginalSources($previousSources);
         }
     }
@@ -264,7 +266,6 @@ final readonly class ProjectCompiler
         string $dest,
         array $srcDirectories,
         bool $enableSourceMaps,
-        int $optimizationLevel,
     ): void {
         $primaryFiles = [];
         foreach ($namespaceInformation as $info) {
@@ -288,7 +289,6 @@ final readonly class ProjectCompiler
                 $srcDirectories,
                 $primaryFiles[$info->getNamespace()] ?? null,
                 $enableSourceMaps,
-                $optimizationLevel,
             );
         }
     }

@@ -54,11 +54,8 @@ final class CompiledCodeCache implements CompiledCodeCacheInterface
     private array $tombstones = [];
 
     /**
-     * Source paths put or read in this process. A build `(load ...)`s its
-     * secondaries into the cache and the `SecondaryFileHarvester` reads them
-     * back at the end of the same run; LRU eviction triggered by a later
-     * `put` must never delete a file this run still needs, or the build
-     * would ship a `(load ...)` with no compiled sibling.
+     * Source paths put or read in this process. LRU eviction triggered by a
+     * later `put` must never delete a file this run has just compiled or run.
      *
      * @var array<string, true>
      */
@@ -349,12 +346,9 @@ final class CompiledCodeCache implements CompiledCodeCacheInterface
      * Evicts least-recently-used entries when the entry count exceeds
      * `$maxEntries`. Removes ~10% of the oldest entries.
      *
-     * Entries touched in this process are never evicted: a build loads its
-     * secondaries into the cache and the `SecondaryFileHarvester` reads them
-     * back at the end of the same run, so dropping one mid-build would ship
-     * a `(load ...)` with no compiled sibling. This makes `maxEntries` a soft
-     * cap for the current run; stale entries from earlier runs reclaim space
-     * on the next process.
+     * Entries touched in this process are never evicted. This makes
+     * `maxEntries` a soft cap for the current run; stale entries from earlier
+     * runs reclaim space on the next process.
      */
     private function evictLRU(): void
     {
