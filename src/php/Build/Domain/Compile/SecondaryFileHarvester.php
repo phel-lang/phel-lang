@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Build\Domain\Compile;
 
-use Phel\Build\Domain\Cache\CompiledCodeCacheInterface;
 use Phel\Build\Domain\IO\FileContentsIoInterface;
-use Phel\Shared\CompiledSourceHash;
 use Phel\Shared\NamespaceInformation;
 use Phel\Shared\SourceMap\BuiltFilePreamble;
 use Phel\Shared\SourceMap\InlineSourceMapComments;
@@ -18,6 +16,7 @@ use function dirname;
 use function file_exists;
 use function is_dir;
 use function mkdir;
+use function preg_replace;
 use function sprintf;
 use function strlen;
 
@@ -31,13 +30,9 @@ use function strlen;
  * sibling for every `(in-ns ...)` file and can `(load ...)` it without the
  * `.phel` sources or a runtime compiler.
  *
- * It never recompiles a secondary standalone — that re-runs macro expansion
- * against a partially-ready registry and fails. It takes the build-time output
- * from the compiled-code cache when enabled, else from the in-memory
- * {@see CompiledSecondaryStore} the evaluator fills during the same build. With
- * the cache off and no store a build emitted the primary `out/phel/core.php`
- * but none of its `out/phel/core/*.php` secondaries, so the bundle fataled with
- * "Cannot locate core/… for (load ...)" on first load.
+ * It never recompiles a secondary standalone: that re-runs macro expansion
+ * against a partially-ready registry and fails. It takes what the evaluator put
+ * into {@see CompiledSecondaryStore} when it ran the secondary in this build.
  *
  * @internal
  */
@@ -47,15 +42,25 @@ final readonly class SecondaryFileHarvester
         private CompiledTargetPathResolver $targetPathResolver,
         private FileContentsIoInterface $fileIo,
         private CompiledSecondaryStore $compiledSecondaryStore,
-        private ?CompiledCodeCacheInterface $compiledCodeCache = null,
         private bool $stripSymbolMeta = false,
-        private string $cacheEnvFingerprint = '',
     ) {}
+
+    /**
+     * Keeps what the evaluator runs from here on, until {@see finish()}.
+     */
+    public function start(): void
+    {
+        $this->compiledSecondaryStore->open();
+    }
+
+    public function finish(): void
+    {
+        $this->compiledSecondaryStore->close();
+    }
 
     /**
      * @param list<string> $sourceDirectories
      * @param string|null  $primaryFile       source file of the secondary's `(ns X)`
-     * @param int          $optimizationLevel of the build that compiled it
      */
     public function harvest(
         NamespaceInformation $secondary,
@@ -63,12 +68,9 @@ final readonly class SecondaryFileHarvester
         array $sourceDirectories,
         ?string $primaryFile = null,
         bool $enableSourceMaps = true,
-        int $optimizationLevel = 0,
     ): void {
         $sourceFile = $secondary->getFile();
-        $sourceCode = $this->fileIo->getContents($sourceFile);
-
-        $phpCode = $this->compiledPhp($sourceFile, $sourceCode, $optimizationLevel);
+        $phpCode = $this->compiledSecondaryStore->get($sourceFile);
         if ($phpCode === null) {
             // The primary never (load ...)ed this secondary during the build
             // (e.g. an orphaned file) — nothing to emit, the build still
@@ -95,7 +97,7 @@ final readonly class SecondaryFileHarvester
 
         $this->fileIo->putContents(
             SourceMapSiblings::sourceFile($targetPath),
-            $sourceCode,
+            $this->fileIo->getContents($sourceFile),
         );
     }
 
@@ -104,9 +106,8 @@ final readonly class SecondaryFileHarvester
      */
     private function separateSourceMap(string $phpCode): array
     {
-        if (str_starts_with($phpCode, "<?php\n")) {
-            $phpCode = substr($phpCode, strlen("<?php\n"));
-        }
+        // The cache writes the hash of the source behind the opening tag.
+        $phpCode = (string) preg_replace('/\A<\?php[^\n]*\n/', '', $phpCode, 1);
 
         $parts = explode("\n", $phpCode, 3);
         if (count($parts) === 3
@@ -117,23 +118,6 @@ final readonly class SecondaryFileHarvester
         }
 
         return [$phpCode, null];
-    }
-
-    private function compiledPhp(string $sourceFile, string $sourceCode, int $optimizationLevel): ?string
-    {
-        if ($this->compiledCodeCache instanceof CompiledCodeCacheInterface) {
-            // Must key identically to FileEvaluator's writer, or an -O>0 build
-            // misses every secondary and ships a broken artifact (the #2449 mode).
-            $cachedPath = $this->compiledCodeCache->get(
-                $sourceFile,
-                CompiledSourceHash::of($sourceCode, $optimizationLevel, $this->cacheEnvFingerprint),
-            );
-            if ($cachedPath !== null) {
-                return $this->fileIo->getContents($cachedPath);
-            }
-        }
-
-        return $this->compiledSecondaryStore->get($sourceFile);
     }
 
     private function ensureDir(string $dir): void

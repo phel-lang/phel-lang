@@ -12,7 +12,7 @@ Namespace extraction, dependency ordering, compilation, caching.
 ## Facade notes
 
 - `unresolvedRequireError(...)`: error for a require with no source file, null when `BundledNamespaceIndex` resolves it. The emitted `ns` form (`NsEmitter`) throws it on its miss path.
-- `flushCompiledCodeCache()`: a parent calls it before spawning workers.
+- `flushCompiledCodeCache()`: a parent calls it before spawning workers, and `phel run`, the REPL, the nREPL server and `phel watch` before user code runs. It saves the dependency graph before the index: an entry without its edges would never be compiled again when a file it depends on changes.
 - `refreshNamespaceScans()`: drops process-local scans and the namespace restoration memo for daemon analysis; disk caches stay.
 - `clearCache()`: clears `<tempDir>` and `<cacheDir>`, empties `<phelDir>/opcache` in place.
 - `enableBuildMode()` / `disableBuildMode()` / `isBuildMode()` are static and write `*build-mode*` straight to `Registry`, avoiding `Phel::__callStatic` on the hot `(load ...)` path.
@@ -30,7 +30,7 @@ Non-facade edge, **Config**: `BuildConfig` and `Domain/Compile/Output/EntryPoint
 ## Namespace extraction errors
 
 - First form not `ns`/`in-ns` and fails on an unresolved symbol: asking for that file throws `Shared\Exceptions\MissingNsFormException`; `phel run <file>` still gets the hint.
-- Rejected namespace analysis restores the compiler environment, so a failed saved declaration cannot replace aliases before source analysis starts.
+- Reading an `ns` form in a scan keeps the current namespace, and leaves the aliases of the namespace it read: a build that keeps the compiled file of a namespace compiles a changed part of it with them. Rejected namespace analysis restores the whole compiler environment, so a failed saved declaration cannot replace aliases before source analysis starts.
 - An `ns` form the analyzer rejects (`(:require [x :refer :all])`) throws `CompilerException` with its snippet. `ProjectCompiler` passes `failOnInvalidNsForm: true`, so `build` fails naming the file; so does `phel test` with no paths for its test directories (`BuildFacade::getNamespaceFromDirectories`).
 - A directory scan (`NamespaceExtractor`, `CachedNamespaceExtractor`) skips both cases and unparseable files: one stray `.cljc` must not stop `eval`, `run`, `lint` or the REPL. The scan index stamps a skipped file's mtime, so it is reread only after a change.
 
@@ -53,14 +53,17 @@ Non-facade edge, **Config**: `BuildConfig` and `Domain/Compile/Output/EntryPoint
 - `ProjectCompiler` plans every primary and secondary source copy (`ArtifactSourcePaths`), then rewrites completed artifacts after harvesting. Match source-path slots, not arbitrary strings. Preserve target mtimes for incremental reuse and invalidate rewritten OPcache entries.
 - Outside a build, `ArtifactSourcePath::resolve()` names the shipped `.phel` copy beside the compiled PHP. While compiling, a scoped map restores original paths when a warm artifact supplies `*file*`, definition metadata or magic constants; restore the previous map in `finally`.
 - `SourcePathNode` keeps bare `__FILE__` / `__DIR__` out of literal folding. Compiler FILE/CACHE output carries `SourcePathMarker` comments for the artifact pass; statement evaluation still gets the original value.
-- Harvested secondaries (`SecondaryFileHarvester`) use `BuiltFilePreamble` and sibling `.php.map` / `.phel` files, like primaries. They come from the compiled-code cache, else `CompiledSecondaryStore`, so a cache-off build still emits them. `ArtifactSourceMap` rebases generated map columns after token replacements without changing source coordinates or line counts.
+- Harvested secondaries (`SecondaryFileHarvester`) use `BuiltFilePreamble` and sibling `.php.map` / `.phel` files, like primaries. They come from `CompiledSecondaryStore`, where `FileEvaluator` puts each one it runs in a build, never from the cache: a part that changed takes the others of its namespace out of it, also those this build has run. `ArtifactSourceMap` rebases generated map columns after token replacements without changing source coordinates or line counts.
 - Rationale: `docs/adr/0023-build-source-paths-follow-the-artifact.md`.
 
 ## Compiled-code cache
 
 - `CompiledCodeCache` keys on `CompiledSourceHash::of(source, optimizationLevel, envFingerprint)` under an index stamped with the running Phel version. `SourceFilePath` canonicalizes parent dirs for index keys and emitted source paths but keeps file-symlink identity (source-relative loads can differ). Bump `CacheIndexFile::INDEX_FORMAT_VERSION` when entry shape or keys change.
+- `put()` writes the compiled file at once, the index follows when the process ends, and a signal skips that. So the first line of a compiled file holds the hash of its source, and `get()` treats another hash as a miss; `has()` stays true, which compiles the dependents again. Keep it on the first line: the source map starts on the second. `SecondaryFileHarvester` strips it.
+- Compiled code from the cache does not load what it requires. So `FileEvaluator` takes a file from there only when every namespace it requires is loaded; else the `ns` form of a fresh compile loads the rest or reports it. `evalFile()` registers the namespace of each file that ran: one that defines nothing would look unloaded.
+- A source that throws, cached or not, keeps an entry that is never served (`markFailed()`). `phel test` and the REPL go on after it and compile what requires it against the part that ran, and only a source with an entry reaches its dependents. They are compiled again when another version of it is compiled or when it loads to its end, and not while the same version fails.
 - An entry stores its compile's deprecation notices; `FileEvaluator` replays them on every hit via `CompilerFacadeInterface::replayDeprecations()`, so `--warn-deprecations` matches warm and cold. Never key the cache on the flag. `NamespaceExtractor` reads `ns` forms inside `withoutDeprecations()` and `withoutReferChecks()`: a scan runs before dependencies load, when `phel.core` already holds `*build-mode*`.
-- `put`/`invalidate` mutate the in-memory index only; it flushes once per process at shutdown (`DeferredFlushTrait`), keeping cold-build index I/O O(N). `CacheIndexFile::save()` does atomic write, `flock` and disk merge, so concurrent test workers lose no entries. Compiled `.php` files and `clear()` write eagerly.
+- `put`/`invalidate` mutate the in-memory index only; it flushes at shutdown (`DeferredFlushTrait`) and where `flushCompiledCodeCache()` is called, never per file, keeping cold-build index I/O O(N). `CacheIndexFile::save()` does atomic write, `flock` and disk merge, so concurrent test workers lose no entries. Compiled `.php` files and `clear()` write eagerly.
 - Test gotcha: a test needing cross-instance disk persistence in one process must call `save()`.
 - `put` over a file this process `require`d keeps its old header in `Shared\SourceMap\SupersededSourceMaps`, and `get` stops serving that path, so one path never runs two versions. `FileEvaluator` caches `getCodeWithSourceMap()` so cached errors map to `.phel`.
 - `FileEvaluator` is a singleton so repeated `(load ...)` calls keep the index.
@@ -98,7 +101,7 @@ The incremental check is mtime-only, so `ProjectCompiler` writes a marker per se
 ## Settings
 
 - Optimization level (`BuildConfig::getOptimizationLevel()`): `FileCompiler` constructor default, a per-call override wins (`phel build -O`). `FileEvaluator` mixes it into the cache hash when > 0.
-- `cache-env-vars` (`PhelConfig::withCacheEnvVars`): env vars joining the compiled-code cache key, because a macro reading `getenv` bakes the value into PHP. `EnvCacheFingerprint::of()` hashes sorted, deduplicated name + `md5(value)` pairs (unset is `-`). `BuildFactory::cacheEnvFingerprint()` feeds `FileEvaluator` (writer) and `SecondaryFileHarvester` (reader). Values are never stored.
+- `cache-env-vars` (`PhelConfig::withCacheEnvVars`): env vars joining the compiled-code cache key, because a macro reading `getenv` bakes the value into PHP. `EnvCacheFingerprint::of()` hashes sorted, deduplicated name + `md5(value)` pairs (unset is `-`). `BuildFactory::cacheEnvFingerprint()` feeds `FileEvaluator`. Values are never stored.
   - Project-wide: flipping a value invalidates every entry, overwritten in place (`CachePathResolver::compiledPath()` keys on namespace + path). Alternating values want a `cache-dir` each.
   - Declaring nothing leaves the hash byte-identical.
   - Keep the marker: without it the reuse path `require_once`s the old primary, whose build-mode `(load ...)` misses its secondary and recompiles against a half-registered registry (`Cannot resolve symbol 'map'`).
@@ -108,8 +111,9 @@ The incremental check is mtime-only, so `ProjectCompiler` writes a marker per se
 ## Precompiled-sibling fast path
 
 - Before the cache, `FileEvaluator::evalFile` `require_once`s a `BuiltFilePreamble`-marked `<name>.php` next to the source. Use `require_once`, not `require`: a second load must not re-null forward-declared defs.
-- Reuse it only when its version stamp matches; otherwise compile. `BuiltFilePreamble::isPresent()` stays tolerant for source-map recognition.
-- The PHAR ships `phel.core`, `phel.json`, `phel.string`, `phel.test.selector` and `phel.test` this way (`build/build-phar.php::addPrecompiledStdlibSiblings`). Bundle a namespace only with its full transitive `(:require ...)` closure (FILE-mode output `require_once`s dependency siblings).
+- Reuse it only when its version stamp matches; otherwise compile. A built file has no `declare(strict_types=1)`: cached code has none, and PHP calls would treat types in another way in a built app and in the PHAR than in `phel run`.
+- The PHAR ships `phel.core`, `phel.test` and what the REPL starts with this way (`BUNDLED_STDLIB_PATHS` in `build/build-phar.php`). Bundle a namespace only with its full transitive `(:require ...)` closure: FILE-mode output `require_once`s dependency siblings, by their PHP name. A name with a hyphen is there twice, `http_client.php` for them and a stub `http-client.php` next to the source for the evaluator.
+- `ProjectCompiler` takes a file over from the output directory only with the same stamp, too.
 - Disabled, with the emitted `(load ...)` `.php` preference, under `*build-mode*`, so `phel build` recompiles and harvests the stdlib. `PhelSourceLoader::load` keeps an outer build mode across every `(load ...)`.
 
 ## `--timing` and `--report`

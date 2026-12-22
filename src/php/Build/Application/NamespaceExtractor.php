@@ -147,6 +147,12 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
                 throw new CompilerException($analyzerException, $readerResult->getCodeSnippet());
             }
 
+            // Reading which namespace a file has does not enter it. A REPL
+            // started in the last file that changed, without its helpers. The
+            // aliases stay: when a build keeps the compiled file of a namespace,
+            // it compiles a changed part of it with them.
+            $globalEnvironment->setNs($snapshot['ns']);
+
             if ($node instanceof NsNode) {
                 $realFile = realpath($path);
 

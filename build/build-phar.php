@@ -31,6 +31,13 @@ final class PharBuilder
         'string.phel',
         'test/selector.phel',
         'test.phel',
+        // What the REPL and `phel eval` start with, per resources/repl/startup.phel.
+        'ai.phel',
+        'http.phel',
+        'http-client.phel',
+        'pprint.phel',
+        'repl.phel',
+        'walk.phel',
     ];
     private string $root;
     private string $pharFile;
@@ -391,17 +398,25 @@ final class PharBuilder
                 continue;
             }
 
-            $pharPath = 'src/phel/' . preg_replace('/\.(phel|cljc)$/i', '.php', $relative);
             $code = $this->relocateSourcePaths(
                 $this->stripInlineSourceMap((string) file_get_contents($compiled)),
                 $srcPhelDir,
                 substr_count($relative, '/'),
             );
 
-            $phar->addFromString($pharPath, $code);
-            ++$this->stats['files_added'];
-            $this->stats['total_size'] += \strlen($code);
-            ++$count;
+            // Compiled files require each other by their PHP name, and the
+            // evaluator looks for one next to its source: `http-client.phel` is
+            // `http_client.php` for the first and `http-client.php` for the other.
+            $directory = 'src/phel/' . substr($relative, 0, -\strlen(basename($relative)));
+            $files = [$directory . basename($compiled) => $code];
+            $files[$directory . preg_replace('/\.(phel|cljc)$/i', '.php', basename($relative))] ??=
+                strstr($code, "\n", true) . "\nrequire_once __DIR__ . '/" . basename($compiled) . "';\n";
+            foreach ($files as $pharPath => $content) {
+                $phar->addFromString($pharPath, $content);
+                ++$this->stats['files_added'];
+                $this->stats['total_size'] += \strlen($content);
+                ++$count;
+            }
         }
 
         echo "📦  Bundled {$count} precompiled stdlib file(s) as PHAR siblings\n";

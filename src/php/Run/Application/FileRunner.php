@@ -12,10 +12,14 @@ use Phel\Shared\Facade\BuildFacadeInterface;
 use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\NamespaceInformation;
 
+use function array_diff;
+use function array_find;
 use function array_unique;
 use function array_values;
 use function dirname;
 use function is_file;
+use function realpath;
+use function stat;
 use function str_replace;
 use function str_starts_with;
 
@@ -47,20 +51,65 @@ final readonly class FileRunner
         LoadClasspath::publish([...$primaryDirs, $scriptDir]);
         new DataReadersLoader($this->buildFacade)->load($primaryDirs);
 
-        $primaryInfos = $this->buildFacade->getDependenciesForNamespace(
-            $primaryDirs,
-            $this->primarySeeds($scriptInfo, $filename),
-        );
+        $namespace = $scriptInfo->getNamespace();
+        $seeds = $this->primarySeeds($scriptInfo, $filename);
+        $hasNamesake = $this->hasNamesake($scriptInfo, $primaryDirs);
+        if ($hasNamesake) {
+            $seeds = array_values(array_diff($seeds, [$namespace]));
+        }
 
+        $primaryInfos = $this->buildFacade->getDependenciesForNamespace($primaryDirs, $seeds);
+
+        $evaluator = new ProgramEvaluator($this->buildFacade);
         $resolved = $this->indexByNamespace($primaryInfos);
 
-        if (isset($resolved[$scriptInfo->getNamespace()])) {
-            $this->evalAll($primaryInfos);
+        if (!$hasNamesake && isset($resolved[$namespace])) {
+            $evaluator->evaluate($primaryInfos, $namespace);
             return;
         }
 
         $fallbackInfos = $this->resolveAdHocFallback($scriptInfo, $scriptDir, $resolved);
-        $this->evalAll([...$primaryInfos, ...$fallbackInfos, $scriptInfo]);
+        $evaluator->evaluate([...$primaryInfos, ...$fallbackInfos, $scriptInfo], $namespace);
+    }
+
+    /**
+     * Whether another file in the source directories has the namespace of the
+     * script. The named one runs then. A part, which starts with `in-ns`, runs
+     * with the file that has its namespace.
+     *
+     * @param list<string> $primaryDirs
+     */
+    private function hasNamesake(NamespaceInformation $scriptInfo, array $primaryDirs): bool
+    {
+        if (!$scriptInfo->isPrimaryDefinition()) {
+            return false;
+        }
+
+        $own = array_find(
+            $this->buildFacade->getNamespaceFromDirectories($primaryDirs),
+            static fn(NamespaceInformation $info): bool => $info->isPrimaryDefinition()
+                && $info->getNamespace() === $scriptInfo->getNamespace(),
+        );
+
+        return $own !== null && !$this->isSameFile($own->getFile(), $scriptInfo->getFile());
+    }
+
+    /**
+     * Not by path alone: `realpath()` keeps the case in which it was typed.
+     */
+    private function isSameFile(string $file, string $other): bool
+    {
+        if (realpath($file) === realpath($other)) {
+            return true;
+        }
+
+        $stat = @stat($file);
+        $otherStat = @stat($other);
+
+        return $stat !== false && $otherStat !== false
+            && $stat['ino'] > 0
+            && $stat['ino'] === $otherStat['ino']
+            && $stat['dev'] === $otherStat['dev'];
     }
 
     /**
@@ -91,16 +140,6 @@ final readonly class FileRunner
             ...$this->bundledNamespaceDetector->remapClojureDependencies($dependencies),
             ...$dependencies,
         ]));
-    }
-
-    /**
-     * @param list<NamespaceInformation> $infos
-     */
-    private function evalAll(array $infos): void
-    {
-        foreach ($infos as $info) {
-            $this->buildFacade->evalFile($info->getFile());
-        }
     }
 
     /**

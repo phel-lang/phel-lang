@@ -7,8 +7,10 @@ All notable changes to this project are documented in this file. Releases before
 ### Highlights
 
 - `phel.phar self-update` installs a newer release over the old file, and `phel.phar agent-install` installs the agent skills. When PHP lacks something it needs, one line says what.
+- The REPL of `phel.phar` has all its helpers, such as `doc`, `require` and `pprint`, and completes names.
 - A Phel file runs like a script: `phel tool.phel`, or an executable file that starts with `#!/usr/bin/env phel`.
-- Compiling a large project without a cache takes about half the time and half the memory.
+- A built app converts PHP types as `phel run` does, and has every part of a namespace that is split with `load`.
+- Compiling a large project without a cache takes about half the time and half the memory, and `phel watch` next to `phel run` no longer compiles the project again.
 - The first `phel test` of a project compiles only the library modules it uses, and `--parallel` starts the longest namespace first.
 - On Windows, `phel test --parallel` works and an app built with `phel.phar` starts.
 
@@ -25,6 +27,7 @@ All notable changes to this project are documented in this file. Releases before
 ### Performance
 
 - Compiling a large project without a cache takes about half the time and memory: `phel build` of 120 namespaces takes 11 s instead of 21 s, and 220 MB instead of 490 MB. (#4236)
+- Commands that run in turn no longer compile each other's files again: those at different optimization levels, such as `phel watch` and `phel run`, and two programs of a project with more than 500 files. The next run takes 0.2 s instead of 1 to 2 s. `phel cache:clear` removes what an older version left. (#4265)
 - `phel test`, `phel bench` and `phel mutate` load only the `phel.*` modules a run names, with or without a `(:require ...)`. The first `phel test` of a new project takes 0.6 s instead of 2.4 s with `phel.phar`. A project file that compiles code at run time, for example with `eval` or `load-file`, still gets all of them. (#4225)
 - `phel test --parallel` starts the longest namespace first, by the times of the last parallel run in `.phel/test-timings.json`. One 3 s namespace among sixteen short ones takes 3.4 s instead of 5.3 s on 4 workers. The progress line names the last namespace that failed, and `--timeout` no longer counts the start of a worker. (#4225)
 
@@ -35,12 +38,17 @@ Compiler:
 - A function defined inside an `if` or a `case` gives the same result at optimization level 2 as at level 0, and so does a second `defonce`. (#4239)
 - `defonce` works at the REPL, in `phel eval` and as the last form of a function. (#4242)
 - `phel build -O2` compiles a file that `load` pulls in at that level, too, as `withOptimizationLevel(2)` does. (#4236)
+- `phel build` ships every part of a namespace that is split with `load`, also when only one of them changed. (#4252)
+- PHP calls convert types in a built app and in `phel.phar` as in `phel run`: `(php/str_repeat 5 3)` is `"555"`. The first build after an upgrade writes every file again. (#4260)
+- After a program was stopped with Ctrl+C or a signal, and after a file threw while it was loaded, the next run uses what the source says. A server that is always stopped by a signal starts from the cache, in 0.3 s instead of 2.4 s. (#4248)
 
 Tooling:
 
+- The REPL and `phel eval` of `phel.phar` have `doc`, `require`, `pprint` and the other helpers, and completion works there and in an editor. In every install, a REPL that starts right after a file was saved has them, too. (#4255)
+- `phel run <file>` runs the named file when another one in the source directories has its namespace, and finds a helper beside a script on every run. A required file that defines nothing runs once. (#4250 #4251 #4254)
 - `phel.phar`: one line says what the platform lacks (the PHP version, an extension or a temporary directory with free space), with exit code 2. `phel agent-install` works, and `phel init --template` prints commands that run with the PHAR. (#4224)
 - Windows: `phel test --parallel` and `phel mutate --parallel` work, and an app built with `phel.phar` starts. `ignore-when-building`, `no-cache-when-building` and the `:exclude` globs of `phel lint` find their files. (#4224 #4235)
-- `phel watch` loads every change of a file, not only the first, and prints why a file fails. It finds new files, and a required file that did not change keeps its state. (#4243)
+- `phel watch` loads every change of a file, not only the first, and prints why a file fails. A fix also loads the files that failed because of it. It finds new files, and a required file that did not change keeps its state. (#4243)
 - `phel test --parallel`: `--slowest=N` prints its list, and a test namespace can exclude or redefine core names such as `get`. (#4225)
 
 ## [1.0.0](https://github.com/phel-lang/phel-lang/compare/v0.54.0...v1.0.0) - 2026-12-19

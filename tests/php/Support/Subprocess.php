@@ -6,6 +6,7 @@ namespace PhelTest\Support;
 
 use RuntimeException;
 
+use function array_diff_key;
 use function array_reverse;
 use function array_shift;
 use function array_values;
@@ -15,6 +16,7 @@ use function feof;
 use function fread;
 use function function_exists;
 use function fwrite;
+use function getenv;
 use function hrtime;
 use function implode;
 use function intdiv;
@@ -51,6 +53,17 @@ final readonly class Subprocess
         public string $stdout,
         public string $stderr,
     ) {}
+
+    /**
+     * The environment of the tests without the variables that give all of them
+     * one state directory. A process with it keeps its files in its project.
+     *
+     * @return array<string, string>
+     */
+    public static function ownStateEnvironment(): array
+    {
+        return array_diff_key(getenv(), ['PHEL_CACHE_DIR' => '', 'PHEL_DIR' => '', 'PHEL_TEST_SHARED_CACHE_DIR' => '']);
+    }
 
     /**
      * @param list<string>|string        $command              a list runs without a shell

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Build\Application;
 
 use ParseError;
+use Phel;
 use Phel\Build\BuildFacade;
 use Phel\Build\Domain\Cache\CompiledCodeCacheInterface;
 use Phel\Build\Domain\Cache\DependencyTrackerInterface;
@@ -12,17 +13,24 @@ use Phel\Build\Domain\Cache\SourceFilePath;
 use Phel\Build\Domain\Compile\CompiledSecondaryStore;
 use Phel\Build\Domain\Extractor\FirstFormExtractor;
 use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
+use Phel\Lang\Registry;
 use Phel\Lang\TypeInterface;
 use Phel\Shared\CompiledFile;
 use Phel\Shared\CompiledSourceHash;
 use Phel\Shared\CompileOptions;
+use Phel\Shared\CompilerConstants;
 use Phel\Shared\Facade\CompilerFacadeInterface;
+use Phel\Shared\FrameworkNamespaces;
+use Phel\Shared\Munge;
+use Phel\Shared\NamespaceInformation;
 use Phel\Shared\Parser\Node\NodeInterface;
 use Phel\Shared\Parser\Node\TriviaNodeInterface;
 use Phel\Shared\SourceMap\BuiltFilePreamble;
 use RuntimeException;
 use Throwable;
 
+use function array_all;
+use function array_diff;
 use function is_file;
 use function preg_replace;
 use function sprintf;
@@ -78,6 +86,17 @@ final class FileEvaluator
         }
 
         $namespaceInfo = $this->namespaceExtractor->getNamespaceFromFile($src);
+        $compiledFile = $this->evaluate($src, $code, $namespaceInfo);
+
+        // A file that defines nothing leaves no trace of its namespace, and the
+        // `ns` form of one that requires it would run it a second time.
+        Registry::getInstance()->registerNamespace(new Munge()->encodeRegistryKey($namespaceInfo->getNamespace()));
+
+        return $compiledFile;
+    }
+
+    private function evaluate(string $src, string $code, NamespaceInformation $namespaceInfo): CompiledFile
+    {
         $namespace = $namespaceInfo->getNamespace();
 
         $precompiledSibling = $this->precompiledSiblingPath($src);
@@ -96,7 +115,7 @@ final class FileEvaluator
             $sourceHash = $this->sourceHash($code);
             $cachedPath = $this->compiledCodeCache->get($src, $sourceHash);
 
-            if ($cachedPath !== null) {
+            if ($cachedPath !== null && $this->isAllItRequiresLoaded($namespaceInfo)) {
                 $this->compilerFacade->initializeGlobalEnvironment();
                 try {
                     if (!isset(self::$restoredNamespaces[$namespace])) {
@@ -122,18 +141,25 @@ final class FileEvaluator
                     // used to hide every one of them (#3222).
                     $this->compilerFacade->replayDeprecations($this->compiledCodeCache->getDeprecations($src));
 
+                    if ($this->isPartOfBuild($namespaceInfo)) {
+                        $this->compiledSecondaryStore?->put($src, $this->read($cachedPath));
+                    }
+
                     return new CompiledFile($src, $cachedPath, $namespace);
                 } catch (ParseError) {
-                    $this->compiledCodeCache->invalidate($src);
+                    $this->compiledCodeCache->markFailed($src, $namespace, $sourceHash);
                 } catch (Throwable $e) {
-                    $this->compiledCodeCache->invalidate($src);
+                    $this->compiledCodeCache->markFailed($src, $namespace, $sourceHash);
                     throw $e;
                 }
-            } elseif ($this->dependencyTracker instanceof DependencyTrackerInterface
-                && $this->compiledCodeCache->has($src)
-            ) {
-                // Stale cache entry — source changed. Cascade invalidation to dependents.
-                $this->dependencyTracker->invalidateDependentsOf($namespace, $this->compiledCodeCache);
+            }
+
+            // What depends on a source that fails was compiled against the part
+            // that ran. That stays right for as long as the same source fails.
+            $hasFailedBefore = $this->compiledCodeCache->hasFailed($src, $sourceHash);
+            if ($cachedPath === null && !$hasFailedBefore && $this->compiledCodeCache->has($src)) {
+                // Stale cache entry: the source changed.
+                $this->dependencyTracker?->invalidateDependentsOf($namespace, $this->compiledCodeCache);
             }
 
             // Fresh compile: register dependencies so future runs can cascade
@@ -152,8 +178,22 @@ final class FileEvaluator
                 ->setIsEnabledSourceMaps(true)
                 ->setOptimizationLevel($this->optimizationLevel);
 
-            $result = $this->compilerFacade->compileForCache($code, $options);
+            try {
+                $result = $this->compilerFacade->compileForCache($code, $options);
+            } catch (Throwable $e) {
+                $this->compiledCodeCache->markFailed($src, $namespace, $sourceHash);
+                throw $e;
+            }
+
+            if ($hasFailedBefore) {
+                $this->dependencyTracker?->invalidateDependentsOf($namespace, $this->compiledCodeCache);
+            }
+
             $this->compiledCodeCache->put($src, $namespace, $sourceHash, $result->getCodeWithSourceMap(), $result->getDeprecations());
+
+            if ($this->isPartOfBuild($namespaceInfo)) {
+                $this->compiledSecondaryStore?->put($src, "<?php\n" . $result->getCodeWithSourceMap());
+            }
 
             $envData = $this->compilerFacade->getNamespaceEnvironmentData($namespace);
             $this->compiledCodeCache->putEnvironment($namespace, $envData);
@@ -170,15 +210,10 @@ final class FileEvaluator
             ->setIsEnabledSourceMaps(true)
             ->setOptimizationLevel($this->optimizationLevel);
 
-        // With no persistent cache there is nowhere for the harvester to pick up
-        // a built `(load ...)` secondary. During a build, capture the compiled
-        // PHP here — the one point the registry is warm in the right order — so
-        // the harvester can still emit `out/<ns>/*.php`. `compileForCache()`
-        // evaluates each form as it emits (so later forms still resolve) and
-        // produces the same cache-mode output (forward-decl guards + inline
-        // source map) the harvester would otherwise copy from the cache. The
-        // "<?php\n" prefix mirrors CompiledCodeCache::put, so the harvested file
-        // is byte-identical whether it came from the cache or from here.
+        // `compileForCache()` evaluates each form as it emits (so later forms
+        // still resolve) and produces the same output with a cache and without
+        // (forward-decl guards + inline source map). A build strips the first
+        // line, so the file it writes is byte-identical either way.
         if ($this->compiledSecondaryStore instanceof CompiledSecondaryStore && BuildFacade::isBuildMode()) {
             $result = $this->compilerFacade->compileForCache($code, $options);
             $this->compiledSecondaryStore->put($src, "<?php\n" . $result->getCodeWithSourceMap());
@@ -189,6 +224,41 @@ final class FileEvaluator
         $this->compilerFacade->eval($code, $options);
 
         return new CompiledFile($src, '', $namespace);
+    }
+
+    /**
+     * A build writes the parts it ran next to their primary when all have run.
+     * The cache is no place to find them then: a part that changed takes the
+     * others of its namespace out of it.
+     */
+    private function isPartOfBuild(NamespaceInformation $namespaceInfo): bool
+    {
+        return $this->compiledSecondaryStore?->isOpen() === true && !$namespaceInfo->isPrimaryDefinition();
+    }
+
+    private function read(string $file): string
+    {
+        $content = file_get_contents($file);
+        if ($content === false) {
+            throw new RuntimeException('Unable to read compiled file ' . $file);
+        }
+
+        return $content;
+    }
+
+    /**
+     * The cached code does not load what it requires, the runner does. What it
+     * did not find, such as a helper beside a script, is loaded or reported by
+     * the `ns` form of a fresh compile.
+     */
+    private function isAllItRequiresLoaded(NamespaceInformation $namespaceInfo): bool
+    {
+        return array_all(
+            // `phel.core` is there before any other file runs.
+            array_diff($namespaceInfo->getDependencies(), [CompilerConstants::PHEL_CORE_NAMESPACE]),
+            static fn(string $required): bool => Phel::isNamespaceLoaded(Munge::canonicalNs($required))
+                || Phel::isNamespaceLoaded(FrameworkNamespaces::clojureTarget($required) ?? $required),
+        );
     }
 
     private function sourceHash(string $code): string
@@ -212,7 +282,7 @@ final class FileEvaluator
     private function precompiledSiblingPath(string $src): ?string
     {
         // `phel build` must compile every namespace into its output tree
-        // (including `(load ...)` secondaries harvested from the cache), so the
+        // (including the `(load ...)` secondaries it runs), so the
         // runtime fast path is disabled while building a deployable artifact —
         // otherwise a bundled sibling would short-circuit compilation and the
         // emitted tree would miss those secondaries.

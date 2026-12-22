@@ -8,8 +8,8 @@ use Phel\Shared\Facade\CompilerFacadeInterface;
 
 /**
  * Contract for the compiled-code cache. Lives in Domain so Application
- * collaborators (FileEvaluator, SecondaryFileHarvester, DependencyTracker)
- * can depend on the abstraction instead of the Infrastructure concrete.
+ * collaborators (FileEvaluator, DependencyTracker) can depend on the
+ * abstraction instead of the Infrastructure concrete.
  *
  * @phpstan-import-type SerializedNamespaceEnvironment from CompilerFacadeInterface
  *
@@ -56,6 +56,19 @@ interface CompiledCodeCacheInterface
     public function putEnvironment(string $namespace, array $envData): void;
 
     public function invalidate(string $sourcePath): void;
+
+    /**
+     * For a source that did not load to its end. It has an entry from now on,
+     * but one that is never served: what requires it can be compiled in this
+     * state all the same, and only a source with an entry reaches those when
+     * it is compiled the next time ({@see has()}).
+     */
+    public function markFailed(string $sourcePath, string $namespace, string $sourceHash): void;
+
+    /**
+     * True when this version of the source did not load to its end the last time.
+     */
+    public function hasFailed(string $sourcePath, string $sourceHash): bool;
 
     public function clear(): void;
 }

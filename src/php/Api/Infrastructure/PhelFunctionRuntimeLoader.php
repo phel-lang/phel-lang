@@ -6,9 +6,8 @@ namespace Phel\Api\Infrastructure;
 
 use Phar;
 use Phel;
-use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentInterface;
 use Phel\Lang\Registry;
-use Phel\Lang\Symbol;
+use Phel\Shared\CompilerConstants;
 use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\Facade\RunFacadeInterface;
 use Phel\Shared\StandardError;
@@ -37,19 +36,18 @@ final readonly class PhelFunctionRuntimeLoader
     ) {}
 
     /**
+     * Loads what is missing next to what the session has: a REPL and an nREPL
+     * server go on with their definitions. The library of a PHAR could not be
+     * loaded a second time, either, since it comes in by `require_once`.
+     *
      * @param list<string> $namespaces
      */
     public function load(array $namespaces): void
     {
-        $previousEnv = $this->compilerFacade->isGlobalEnvironmentInitialized()
-            ? $this->compilerFacade->getGlobalEnvironment()
-            : null;
-        $previousRegistry = Registry::getInstance()->snapshot();
-        $previousNs = $previousEnv?->getNs();
-
-        Phel::clear();
-        Symbol::resetGen();
-        $this->compilerFacade->initializeNewGlobalEnvironment();
+        $this->compilerFacade->initializeGlobalEnvironment();
+        $environment = $this->compilerFacade->getGlobalEnvironment();
+        $currentNs = $environment->getNs();
+        $session = Registry::getInstance()->snapshot();
 
         [$phelFile, $tempDir] = $this->writeDocumentSource($namespaces);
 
@@ -75,7 +73,9 @@ final readonly class PhelFunctionRuntimeLoader
             // `doc --format=json` and the LSP own stdout.
             StandardError::redirectEcho(function () use ($namespaceInformation): void {
                 foreach ($namespaceInformation as $info) {
-                    $this->runFacade->evalFile($info);
+                    if (!$this->isLoaded($info->getNamespace())) {
+                        $this->runFacade->evalFile($info);
+                    }
                 }
             });
         } finally {
@@ -85,48 +85,37 @@ final readonly class PhelFunctionRuntimeLoader
                 rmdir($tempDir);
             }
 
-            if ($previousEnv instanceof GlobalEnvironmentInterface) {
-                $this->mergePreviousState($previousEnv, $previousRegistry, $previousNs);
+            $this->restoreSession($session);
+            if ($currentNs !== '') {
+                $environment->setNs($currentNs);
             }
         }
     }
 
+    private function isLoaded(string $namespace): bool
+    {
+        // The environment defines a few names in `phel.core` before it is loaded.
+        return $namespace === CompilerConstants::PHEL_CORE_NAMESPACE
+            ? Phel::hasDefinition($namespace, 'defn')
+            : Phel::isNamespaceLoaded($namespace);
+    }
+
     /**
-     * Merges the snapshot taken before the destructive load back on top of
-     * the loaded state so that callers (REPL, nREPL) keep their session
-     * intact while still seeing the freshly loaded documentation namespaces.
+     * What the session defined wins, `*ns*` and a `(def map ...)` included.
      *
-     * @param RegistrySnapshot $previousRegistry
+     * @param RegistrySnapshot $session
      */
-    private function mergePreviousState(
-        GlobalEnvironmentInterface $previousEnv,
-        array $previousRegistry,
-        ?string $previousNs,
-    ): void {
+    private function restoreSession(array $session): void
+    {
         $registry = Registry::getInstance();
-        $current = $registry->snapshot();
-
-        // User-defined entries win on key collisions: a `(def map ...)` in the
-        // REPL must survive a doc/completion reload of `phel\core`.
-        $mergedDefinitions = $current['definitions'];
-        foreach ($previousRegistry['definitions'] as $ns => $entries) {
-            $mergedDefinitions[$ns] = $entries + ($mergedDefinitions[$ns] ?? []);
+        $merged = $registry->snapshot();
+        foreach (['definitions', 'definitionsMetaData'] as $kind) {
+            foreach ($session[$kind] as $ns => $entries) {
+                $merged[$kind][$ns] = $entries + ($merged[$kind][$ns] ?? []);
+            }
         }
 
-        $mergedMeta = $current['definitionsMetaData'];
-        foreach ($previousRegistry['definitionsMetaData'] as $ns => $entries) {
-            $mergedMeta[$ns] = $entries + ($mergedMeta[$ns] ?? []);
-        }
-
-        $registry->restore([
-            'definitions' => $mergedDefinitions,
-            'definitionsMetaData' => $mergedMeta,
-        ]);
-
-        $this->compilerFacade->setGlobalEnvironment($previousEnv);
-        if ($previousNs !== null && $previousNs !== '') {
-            $previousEnv->setNs($previousNs);
-        }
+        $registry->restore($merged);
     }
 
     /**

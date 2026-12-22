@@ -23,6 +23,7 @@ use Phel\Shared\Munge;
 use Phel\Shared\NamespaceInformation;
 use Phel\Shared\OptimizationLevel;
 use Phel\Shared\PathContainment;
+use Phel\Shared\SourceMap\BuiltFilePreamble;
 use Phel\Shared\SourceMap\SourceMapSiblings;
 use RuntimeException;
 
@@ -32,6 +33,7 @@ use function function_exists;
 use function getenv;
 use function putenv;
 use function sprintf;
+use function strlen;
 use function strtolower;
 use function time;
 
@@ -143,6 +145,7 @@ final readonly class ProjectCompiler
         // A failed pass can leave fresh timestamps on a mix of old and new macro expansions.
         $this->storeMarker($dest, self::INCOMPLETE_BUILD_FILE, '1');
         $previousSources = ArtifactSourcePath::setOriginalSources($sourcePaths->originalSources());
+        $this->secondaryFileHarvester->start();
         try {
             /** @var list<CompiledFile> $result */
             $result = [];
@@ -156,10 +159,10 @@ final readonly class ProjectCompiler
                 }
 
                 // Secondary `(in-ns ...)` files are pulled in by the primary's
-                // `(load ...)` during build-time evaluation; that run caches
-                // their compiled output. We relocate those cached files below
-                // so we don't recompile them standalone, which would re-run
-                // macro expansions against a partially-ready registry.
+                // `(load ...)` during build-time evaluation; that run keeps
+                // their compiled output. It is written below, so we don't
+                // recompile them standalone, which would re-run macro
+                // expansions against a partially-ready registry.
                 if (!$info->isPrimaryDefinition()) {
                     continue;
                 }
@@ -209,7 +212,7 @@ final readonly class ProjectCompiler
             $this->storeOptimizationLevel($dest, $optimizationLevel);
             $this->storeStripSymbolMeta($dest, $stripSymbolMeta);
             $this->storeCacheEnvFingerprint($dest);
-            $this->harvestSecondaries($namespaceInformation, $dest, $srcDirectories, $buildOptions->isSourceMapEnabled(), $optimizationLevel);
+            $this->harvestSecondaries($namespaceInformation, $dest, $srcDirectories, $buildOptions->isSourceMapEnabled());
             $this->rewriteArtifactSourcePaths($sourcePaths);
 
             if ($this->config->shouldCreateEntryPointPhpFile()) {
@@ -220,6 +223,7 @@ final readonly class ProjectCompiler
 
             return $result;
         } finally {
+            $this->secondaryFileHarvester->finish();
             ArtifactSourcePath::setOriginalSources($previousSources);
         }
     }
@@ -264,7 +268,6 @@ final readonly class ProjectCompiler
         string $dest,
         array $srcDirectories,
         bool $enableSourceMaps,
-        int $optimizationLevel,
     ): void {
         $primaryFiles = [];
         foreach ($namespaceInformation as $info) {
@@ -288,7 +291,6 @@ final readonly class ProjectCompiler
                 $srcDirectories,
                 $primaryFiles[$info->getNamespace()] ?? null,
                 $enableSourceMaps,
-                $optimizationLevel,
             );
         }
     }
@@ -387,6 +389,7 @@ final readonly class ProjectCompiler
         if (!$buildOptions->isCacheEnabled()
             || !is_file($targetFile)
             || $this->getFileMtime($targetFile) !== $this->getFileMtime($info->getFile())
+            || !$this->isBuiltByThisVersion($targetFile)
         ) {
             return false;
         }
@@ -397,6 +400,13 @@ final readonly class ProjectCompiler
         }
 
         return array_all($this->config->getPathsToAvoidCache(), fn(string $path): bool => !$this->paths->contains($targetFile, $path));
+    }
+
+    private function isBuiltByThisVersion(string $targetFile): bool
+    {
+        $head = @file_get_contents($targetFile, length: strlen(BuiltFilePreamble::prepend('')));
+
+        return $head !== false && BuiltFilePreamble::isCurrent($head);
     }
 
     // A source not older than its compile's second may have changed after the read, so its target never matches.

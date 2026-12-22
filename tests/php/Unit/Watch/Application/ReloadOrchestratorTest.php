@@ -14,6 +14,7 @@ use Phel\Shared\Exceptions\CompilerException;
 use Phel\Shared\Facade\BuildFacadeInterface;
 use Phel\Shared\Facade\RunFacadeInterface;
 use Phel\Shared\NamespaceInformation;
+use Phel\Watch\Application\NamespaceReloader;
 use Phel\Watch\Application\NamespaceResolver;
 use Phel\Watch\Application\ReloadOrchestrator;
 use Phel\Watch\Domain\ProjectReindexerInterface;
@@ -49,8 +50,8 @@ final class ReloadOrchestratorTest extends TestCase
 
             $orchestrator = new ReloadOrchestrator(
                 new NamespaceResolver(),
+                new NamespaceReloader($run, $build, $publisher),
                 $run,
-                $build,
                 $reindexer,
                 $publisher,
             );
@@ -78,8 +79,8 @@ final class ReloadOrchestratorTest extends TestCase
 
         $orchestrator = new ReloadOrchestrator(
             new NamespaceResolver(),
+            new NamespaceReloader($run, $build, $publisher),
             $run,
-            $build,
             $reindexer,
             $publisher,
         );
@@ -99,8 +100,8 @@ final class ReloadOrchestratorTest extends TestCase
     {
         $orchestrator = new ReloadOrchestrator(
             new NamespaceResolver(),
+            new NamespaceReloader(new FakeRunFacade(), new FakeBuildFacade([]), new RecordingPublisher()),
             new FakeRunFacade(),
-            new FakeBuildFacade([]),
             new FakeProjectReindexer(),
             new RecordingPublisher(),
         );
@@ -115,8 +116,8 @@ final class ReloadOrchestratorTest extends TestCase
 
         $orchestrator = new ReloadOrchestrator(
             new NamespaceResolver(),
+            new NamespaceReloader(new FakeRunFacade(), new FakeBuildFacade([]), $publisher),
             new FakeRunFacade(),
-            new FakeBuildFacade([]),
             $reindexer,
             $publisher,
         );
@@ -147,8 +148,8 @@ final class ReloadOrchestratorTest extends TestCase
 
             $orchestrator = new ReloadOrchestrator(
                 new NamespaceResolver(),
+                new NamespaceReloader($run, $build, $publisher),
                 $run,
-                $build,
                 new FakeProjectReindexer(),
                 $publisher,
             );
@@ -177,7 +178,7 @@ final class ReloadOrchestratorTest extends TestCase
             file_put_contents($file, "(ns app\\broken)\n");
 
             $infoA = new NamespaceInformation($file, 'app\\broken', []);
-            $infoB = new NamespaceInformation($file . '-b', 'app\\healthy', ['app\\broken']);
+            $infoB = new NamespaceInformation($file . '-b', 'app\\healthy', []);
 
             $build = new FakeBuildFacade([$infoA, $infoB]);
             $run = new FakeRunFacade(throwOnCall: 1);
@@ -186,8 +187,8 @@ final class ReloadOrchestratorTest extends TestCase
 
             $orchestrator = new ReloadOrchestrator(
                 new NamespaceResolver(),
+                new NamespaceReloader($run, $build, $publisher),
                 $run,
-                $build,
                 $reindexer,
                 $publisher,
             );
@@ -198,6 +199,7 @@ final class ReloadOrchestratorTest extends TestCase
             );
 
             self::assertSame(['app\\healthy'], $reloaded);
+            self::assertSame(['boom'], $publisher->failures);
         } finally {
             @unlink($file);
         }
@@ -391,9 +393,17 @@ final class RecordingPublisher implements ReloadEventPublisherInterface
     /** @var list<WatchEvent> */
     public array $lastEvents = [];
 
+    /** @var list<string> */
+    public array $failures = [];
+
     public function publish(array $events, array $reloadedNamespaces): void
     {
         $this->lastEvents = $events;
         $this->lastNamespaces = $reloadedNamespaces;
+    }
+
+    public function publishFailure(Throwable $error): void
+    {
+        $this->failures[] = $error->getMessage();
     }
 }

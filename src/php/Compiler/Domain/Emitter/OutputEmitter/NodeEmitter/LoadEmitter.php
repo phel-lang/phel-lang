@@ -126,8 +126,8 @@ final class LoadEmitter implements NodeEmitterInterface
         $this->outputEmitter->emitLine('$__phelLoadPath = null;');
 
         // While `phel build` is producing a deployable artifact, `(load ...)`
-        // must resolve to `.phel` and recompile so the secondary is cached and
-        // harvested into the output tree. Otherwise a precompiled `.php`
+        // must resolve to `.phel`, so that the secondary runs through the
+        // evaluator, which hands it to the build. Otherwise a precompiled `.php`
         // (e.g. a stdlib sibling shipped in the PHAR) would be required
         // directly and the build would emit no compiled file for it. Inert at
         // deploy time, where build mode is off.

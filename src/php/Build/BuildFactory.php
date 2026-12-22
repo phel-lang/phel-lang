@@ -200,34 +200,32 @@ final class BuildFactory extends AbstractFactory
     }
 
     /**
-     * The index only flushes at shutdown ({@see Infrastructure\Cache\DeferredFlushTrait}); a parent
+     * The index only flushes at shutdown ({@see Infrastructure\Cache\DeferredFlushTrait}). A parent
      * about to hand work to subprocesses flushes it early so they see its
-     * entries. Same singleton the evaluator writes through, so nothing is lost.
+     * entries, and a program before it starts to run, since a signal can stop
+     * it. Same singleton the evaluator writes through, so nothing is lost.
      */
     public function flushCompiledCodeCache(): void
     {
-        $this->createCompiledCodeCache()?->save();
+        // The graph first: stopped between the two, an entry without its edges
+        // would never be compiled again when a file it depends on changes.
         $this->createDependencyTracker()?->save();
+        $this->createCompiledCodeCache()?->save();
     }
 
     private function createSecondaryFileHarvester(): SecondaryFileHarvester
     {
-        // Always present: with the compiled-code cache off it falls back to the
-        // in-memory store the evaluator fills, so secondaries are still emitted.
         return new SecondaryFileHarvester(
             new CompiledTargetPathResolver($this->getCompilerFacade()),
             $this->createFileIo(),
             $this->createCompiledSecondaryStore(),
-            $this->createCompiledCodeCache(),
             $this->getConfig()->shouldStripSymbolMeta(),
-            $this->cacheEnvFingerprint(),
         );
     }
 
     private function createCompiledSecondaryStore(): CompiledSecondaryStore
     {
-        // Shared singleton: the FileEvaluator writes built secondaries into it
-        // and the harvester drains it within the same build process.
+        // Shared: the FileEvaluator writes into it what the harvester reads.
         return $this->singleton(
             CompiledSecondaryStore::class,
             static fn(): CompiledSecondaryStore => new CompiledSecondaryStore(),
@@ -235,11 +233,8 @@ final class BuildFactory extends AbstractFactory
     }
 
     /**
-     * One derivation for every cache-key site: the evaluator writes entries and
-     * the harvester reads them back, and a drift between the two silently drops
-     * every `(load ...)` secondary from the build. Memoized because the two are
-     * constructed at different moments, and a `putenv` in between would be
-     * exactly that drift.
+     * Memoized, so a `putenv` between two of its readers does not give them two
+     * different fingerprints.
      */
     private function cacheEnvFingerprint(): string
     {

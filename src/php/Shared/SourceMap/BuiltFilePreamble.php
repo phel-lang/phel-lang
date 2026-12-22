@@ -10,7 +10,16 @@ use function substr_count;
 
 final class BuiltFilePreamble
 {
-    private const string OPENER = '<?php declare(strict_types=1);';
+    /**
+     * Without `strict_types`, since the code that `phel run` compiles has none:
+     * a call such as `(php/str_repeat 5 3)` would fail in the built app only.
+     */
+    private const string OPENER = '<?php';
+
+    /** Of files built up to 1.0.0. */
+    private const string STRICT_OPENER = '<?php declare(strict_types=1);';
+
+    private const string STAMP = ' // Built with Phel ';
 
     private function __construct() {}
 
@@ -28,17 +37,21 @@ final class BuiltFilePreamble
     }
 
     /**
-     * Whether the given code begins with the build preamble, marking it as a
-     * `phel build` artifact. Used to tell an intentionally precompiled `.php`
-     * sibling apart from an unrelated hand-written PHP file sitting next to a
-     * Phel source.
+     * Whether the given code begins with the build preamble of any version,
+     * marking it as a `phel build` artifact.
      */
     public static function isPresent(string $code): bool
     {
-        return str_starts_with($code, self::OPENER . "\n")
-            || str_starts_with($code, self::OPENER . ' // Built with Phel ');
+        return str_starts_with($code, self::OPENER . self::STAMP)
+            || str_starts_with($code, self::STRICT_OPENER . self::STAMP)
+            || str_starts_with($code, self::STRICT_OPENER . "\n");
     }
 
+    /**
+     * Whether the code was built by this version of Phel. Tells a precompiled
+     * `.php` sibling apart from an outdated one and from a hand-written PHP
+     * file that sits next to a Phel source.
+     */
     public static function isCurrent(string $code): bool
     {
         return str_starts_with($code, self::content());
@@ -47,6 +60,6 @@ final class BuiltFilePreamble
     private static function content(): string
     {
         // Keep the stamp on the opener line so existing source-map offsets stay valid.
-        return self::OPENER . ' // Built with Phel ' . VersionResolver::current() . "\n";
+        return self::OPENER . self::STAMP . VersionResolver::current() . "\n";
     }
 }
