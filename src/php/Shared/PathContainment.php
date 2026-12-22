@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Shared;
 
 use function rtrim;
+use function str_contains;
 use function str_replace;
 use function str_starts_with;
 use function strlen;
@@ -55,6 +56,15 @@ final readonly class PathContainment
         }
 
         return substr($path, strlen($root) + 1);
+    }
+
+    /**
+     * Whether `$part` occurs in `$path`, such as `src/scratch.phel` from a
+     * config file, which is written with `/` on every system.
+     */
+    public function contains(string $path, string $part): bool
+    {
+        return str_contains($this->comparable($path), $this->comparable($part));
     }
 
     /**

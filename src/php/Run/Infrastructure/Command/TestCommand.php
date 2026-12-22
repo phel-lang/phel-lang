@@ -24,6 +24,7 @@ use Phel\Shared\Exceptions\CompilerException;
 use Phel\Shared\ExistingPaths;
 use Phel\Shared\InvocationError;
 use Phel\Shared\NamespaceInformation;
+use Phel\Shared\PathContainment;
 use Phel\Shared\Process\GitUnavailableException;
 use Phel\Shared\ResourceUsageFormatter;
 use Phel\Shared\ScalarCoercion;
@@ -461,8 +462,10 @@ HELP);
      */
     private static function isPhpUnitFixture(NamespaceInformation $info): bool
     {
-        return str_contains($info->getFile(), 'tests/php/Integration/')
-            || str_contains($info->getFile(), 'tests/php/Benchmark/');
+        $paths = new PathContainment();
+
+        return $paths->contains($info->getFile(), 'tests/php/Integration/')
+            || $paths->contains($info->getFile(), 'tests/php/Benchmark/');
     }
 
     /**
