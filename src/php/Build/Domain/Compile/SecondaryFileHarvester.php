@@ -46,6 +46,19 @@ final readonly class SecondaryFileHarvester
     ) {}
 
     /**
+     * Keeps what the evaluator runs from here on, until {@see finish()}.
+     */
+    public function start(): void
+    {
+        $this->compiledSecondaryStore->open();
+    }
+
+    public function finish(): void
+    {
+        $this->compiledSecondaryStore->close();
+    }
+
+    /**
      * @param list<string> $sourceDirectories
      * @param string|null  $primaryFile       source file of the secondary's `(ns X)`
      */
