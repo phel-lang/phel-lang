@@ -679,21 +679,35 @@ PHP);
         self::assertSame($earlier, file_get_contents($phar));
     }
 
-    public function test_replacing_the_running_archive_works_with_colours_forced(): void
+    /**
+     * The archive reads the version of the other one from its output, and what
+     * the environment says about output reaches both.
+     *
+     * @param list<string>          $options
+     * @param array<string, string> $env
+     */
+    #[DataProvider('provideOutputSettings')]
+    public function test_replacing_the_running_archive_works_with_any_output_setting(array $options, array $env, string $printed): void
     {
         $phar = $this->tempProjectDir . '/phel.phar';
         copy($this->pharPath, $phar);
         copy($this->pharPath, $phar . '.old');
 
         $result = Subprocess::run(
-            [PHP_BINARY, $phar, 'self-update', '--rollback'],
+            [PHP_BINARY, $phar, 'self-update', '--rollback', ...$options],
             $this->tempProjectDir,
-            env: ['FORCE_COLOR' => '1'] + getenv(),
+            env: $env + getenv(),
         );
 
         self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
-        self::assertStringContainsString('Went back from Phel v', $result->stdout);
+        self::assertMatchesRegularExpression($printed, $result->stdout);
         self::assertFileDoesNotExist($phar . '.old');
+    }
+
+    public static function provideOutputSettings(): iterable
+    {
+        yield 'colours forced' => [[], ['FORCE_COLOR' => '1'], '/^Went back from Phel v/'];
+        yield 'quiet' => [['-q'], [], '/^$/'];
     }
 
     public function test_an_archive_that_cannot_be_replaced_stays_and_says_so(): void

@@ -150,6 +150,16 @@ final class SelfUpdateCommandTest extends TestCase
         self::assertSame($broken, file_get_contents($this->phar . '.old'));
     }
 
+    public function test_a_notice_before_the_version_is_not_taken_for_it(): void
+    {
+        file_put_contents($this->phar . '.old', '<?php echo "Deprecated: x in /tools/v2/prepend.php on line 3\nPhel v0.9.0\n";');
+
+        $tester = $this->selfUpdate($this->source('v1.1.0'), ['--rollback' => true]);
+
+        self::assertSame(0, $tester->getStatusCode(), $tester->getErrorOutput());
+        self::assertSame("Went back from Phel v1.0.0 to v0.9.0.\n", $tester->getDisplay(true));
+    }
+
     public function test_an_archive_that_cannot_be_kept_is_not_replaced(): void
     {
         mkdir($this->phar . '.old');

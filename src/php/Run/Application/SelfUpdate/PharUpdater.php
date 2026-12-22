@@ -25,6 +25,7 @@ use function flock;
 use function fopen;
 use function fsync;
 use function fwrite;
+use function getenv;
 use function hash;
 use function is_file;
 use function is_resource;
@@ -246,8 +247,14 @@ final readonly class PharUpdater
             return [null, 'PHP cannot create a temporary file.'];
         }
 
-        // A variable such as FORCE_COLOR would put colour codes around the version.
-        $process = @proc_open([$this->phpBinary, $path, '--version', '--no-ansi'], [0 => ['null'], 1 => $log, 2 => $log], $pipes);
+        // Forced colours would put codes around the version, and `-q` hides it:
+        // the console hands both on to what it starts.
+        $process = @proc_open(
+            [$this->phpBinary, $path, '--version', '--no-ansi'],
+            [0 => ['null'], 1 => $log, 2 => $log],
+            $pipes,
+            env_vars: ['SHELL_VERBOSITY' => '0'] + getenv(),
+        );
         if (!is_resource($process)) {
             return [null, 'PHP cannot start a process to try it.'];
         }
@@ -255,11 +262,11 @@ final readonly class PharUpdater
         $exitCode = proc_close($process);
         rewind($log);
         $output = (string) stream_get_contents($log);
-        if ($exitCode !== 0 || preg_match('/\bv\d\S*/', $output, $version) !== 1) {
+        if ($exitCode !== 0 || preg_match('/^Phel (v\d\S*)\s*$/m', $output, $version) !== 1) {
             return [null, $output];
         }
 
-        return [$version[0], $output];
+        return [$version[1], $output];
     }
 
     private function firstLine(string $output): string
