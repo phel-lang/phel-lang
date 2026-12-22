@@ -40,7 +40,6 @@ final class LazyBundledNamespaceResolverTest extends TestCase
 
         $resolver = new LazyBundledNamespaceResolver(
             $buildFacade,
-            ['phel.core', 'phel.json'],
             ['/src'],
             new NamespaceFileTracker(),
         );
@@ -65,7 +64,6 @@ final class LazyBundledNamespaceResolverTest extends TestCase
 
         $resolver = new LazyBundledNamespaceResolver(
             $buildFacade,
-            ['phel.json'],
             ['/src'],
             new NamespaceFileTracker(),
         );
@@ -82,12 +80,22 @@ final class LazyBundledNamespaceResolverTest extends TestCase
 
         $resolver = new LazyBundledNamespaceResolver(
             $buildFacade,
-            ['phel.core', 'phel.json'],
             ['/src'],
             new NamespaceFileTracker(),
         );
 
         self::assertFalse($resolver->resolveBundledNamespace('app.core'));
+    }
+
+    public function test_a_misspelled_namespace_loads_nothing(): void
+    {
+        $buildFacade = $this->createMock(BuildFacadeInterface::class);
+        $buildFacade->method('getDependenciesForNamespace')->willReturn([]);
+        $buildFacade->expects(self::never())->method('evalFile');
+
+        $resolver = new LazyBundledNamespaceResolver($buildFacade, ['/src'], new NamespaceFileTracker());
+
+        self::assertFalse($resolver->resolveBundledNamespace('phel.jsn'));
     }
 
     public function test_does_not_re_evaluate_already_loaded_files(): void
@@ -109,7 +117,6 @@ final class LazyBundledNamespaceResolverTest extends TestCase
 
         $resolver = new LazyBundledNamespaceResolver(
             $buildFacade,
-            ['phel.json'],
             ['/src'],
             $tracker,
         );

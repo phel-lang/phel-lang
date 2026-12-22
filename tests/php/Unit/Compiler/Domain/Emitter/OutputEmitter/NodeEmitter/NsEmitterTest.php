@@ -12,6 +12,7 @@ use Phel\Lang\Symbol;
 use PHPUnit\Framework\TestCase;
 
 use function sprintf;
+use function strpos;
 
 final class NsEmitterTest extends TestCase
 {
@@ -86,6 +87,20 @@ final class NsEmitterTest extends TestCase
             $output,
             'Fallback should use CommandFacade to resolve directories',
         );
+    }
+
+    /**
+     * The lookup can read every directory that has sources.
+     */
+    public function test_a_loaded_namespace_is_not_looked_up(): void
+    {
+        ob_start();
+        $this->nsEmitter->emit(new NsNode('my\\app', [Symbol::create('phel\\string')], []));
+        $output = (string) ob_get_clean();
+
+        $guard = strpos($output, "::isNamespaceLoaded('phel");
+        self::assertNotFalse($guard);
+        self::assertGreaterThan($guard, strpos($output, 'getDependenciesForNamespace('));
     }
 
     /**

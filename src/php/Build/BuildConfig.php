@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Build;
 
 use Gacela\Framework\AbstractConfig;
+use Phel;
 use Phel\Config\PhelBuildConfig;
 use Phel\Config\PhelConfig;
 use Phel\Shared\CompileOptions;
@@ -112,6 +113,15 @@ final class BuildConfig extends AbstractConfig implements BuildConfigInterface
     public function getOpcacheDir(): string
     {
         return PhelProjectDirectory::opcachePath($this->getAppRootDir());
+    }
+
+    /**
+     * Whether the source directories follow from the names in the project root,
+     * because it has no config.
+     */
+    public function hasGuessedDirectories(): bool
+    {
+        return Phel::getAutoDetectedConfig() instanceof PhelConfig;
     }
 
     public function getNamespaceCacheFile(): string

@@ -6,25 +6,23 @@ namespace Phel\Build\Application;
 
 use Phel\Build\Domain\Extractor\ExtractorException;
 use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
-use Phel\Build\Domain\Extractor\NamespaceSorterInterface;
-use Phel\Build\Domain\Extractor\TopologicalNamespaceSorter;
+use Phel\Build\Domain\Extractor\SourcePrecedence;
 use Phel\Shared\Exceptions\CompilerException;
 use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\FrameworkNamespaces;
 use Phel\Shared\Munge;
 use Phel\Shared\NamespaceInformation;
 
+use function array_all;
+use function array_any;
 use function array_filter;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
-use function array_replace;
 use function array_slice;
 use function array_values;
 use function getcwd;
 use function in_array;
-
-use const ARRAY_FILTER_USE_BOTH;
 
 /**
  * @internal
@@ -36,7 +34,8 @@ final readonly class DependenciesForNamespace
         private BundledNamespaceIndex $bundledNamespaces,
         private MissingRequireReporter $missingRequireReporter,
         private CommandFacadeInterface $commandFacade,
-        private NamespaceSorterInterface $sorter = new TopologicalNamespaceSorter(),
+        private LooseFiles $looseFiles,
+        private SourcePrecedence $precedence = new SourcePrecedence(),
     ) {}
 
     /**
@@ -54,20 +53,28 @@ final readonly class DependenciesForNamespace
         // no error; `Watch`'s file-change resolver produces exactly that form.
         $ns = array_map(Munge::canonicalNs(...), $ns);
 
+        // A prompt adds the working directory last, for loose files in it. It
+        // can be a home directory, or hold other projects with a library of
+        // their own. So it is read only for a file that has another name than
+        // its namespace, unless the project has its sources there.
         $workingDirectory = getcwd();
-        if ($directories === [] || array_last($directories) !== $workingDirectory) {
+        $isPrompt = $directories !== [] && array_last($directories) === $workingDirectory;
+        $configured = !$isPrompt || in_array($workingDirectory, $this->commandFacade->getAllPhelDirectories(), true)
+            ? $directories
+            : array_slice($directories, 0, -1);
+
+        $found = $this->findOutsideGuessed($configured, $ns);
+        if ($found !== null) {
+            return $found;
+        }
+
+        if (!$isPrompt) {
             return $this->find($this->namespaceExtractor->getNamespacesFromDirectories($directories), $directories, $ns);
         }
 
-        // A prompt adds the working directory last, for loose files in it. It
-        // can be a home directory, or hold other projects with a library of
-        // their own, so it is read only for what is nowhere else, unless the
-        // project has its sources there.
-        $configured = in_array($workingDirectory, $this->commandFacade->getAllPhelDirectories(), true)
-            ? $directories
-            : array_slice($directories, 0, -1);
         $found = $this->findAll($this->namespaceExtractor->getNamespacesFromDirectories($configured), $configured, $ns)
-            ?? $this->findAll($this->scanWithLooseFiles($directories, $configured), $directories, $ns);
+            ?? $this->findAll($this->addLooseFiles($workingDirectory, $configured, $ns), $directories, $ns)
+            ?? $this->findAll($this->namespaceExtractor->getNamespacesFromDirectories($directories), $directories, $ns);
 
         if ($found !== null) {
             return $found;
@@ -78,7 +85,45 @@ final readonly class DependenciesForNamespace
             $this->namespaceExtractor->resetDirectoryScans();
         }
 
-        return $this->find($this->scanWithLooseFiles($directories, $configured), $directories, $ns);
+        return $this->find($this->namespaceExtractor->getNamespacesFromDirectories($directories), $directories, $ns);
+    }
+
+    /**
+     * A one-liner seldom needs a file of a guessed directory, which can be large.
+     *
+     * @param list<string> $directories
+     * @param list<string> $ns
+     *
+     * @return list<NamespaceInformation>|null null also when such a file replaces one of these namespaces
+     */
+    private function findOutsideGuessed(array $directories, array $ns): ?array
+    {
+        if (!$this->precedence->hasGuessedDirectories()) {
+            return null;
+        }
+
+        $directories = $this->precedence->withoutGuessed($directories);
+        $found = $this->findAll($this->namespaceExtractor->getNamespacesFromDirectories($directories), $directories, $ns);
+        if ($found === null) {
+            return null;
+        }
+
+        $names = [...$ns, ...array_map(static fn(NamespaceInformation $info): string => $info->getNamespace(), $found)];
+
+        return array_any($names, $this->precedence->isReplaced(...)) ? null : $found;
+    }
+
+    /**
+     * @param list<string> $configured
+     * @param list<string> $ns
+     *
+     * @return list<NamespaceInformation>
+     */
+    private function addLooseFiles(string $workingDirectory, array $configured, array $ns): array
+    {
+        $known = $this->indexPrimaries($this->namespaceExtractor->getNamespacesFromDirectories($configured));
+
+        return array_values($this->looseFiles->addTo($known, $workingDirectory, $ns));
     }
 
     /**
@@ -103,40 +148,6 @@ final readonly class DependenciesForNamespace
             || isset($index[FrameworkNamespaces::clojureTarget($seed) ?? '']);
 
         return array_all($ns, $isFound) ? $found : null;
-    }
-
-    /**
-     * A loose file does not replace one of the configured directories.
-     *
-     * @param list<string> $directories
-     * @param list<string> $configured
-     *
-     * @return list<NamespaceInformation>
-     */
-    private function scanWithLooseFiles(array $directories, array $configured): array
-    {
-        $all = $this->namespaceExtractor->getNamespacesFromDirectories($directories);
-        $index = $this->indexPrimaries($all);
-        $replaced = array_filter(
-            $this->indexPrimaries($this->namespaceExtractor->getNamespacesFromDirectories($configured)),
-            static fn(NamespaceInformation $info, string $namespace): bool => ($index[$namespace] ?? null)?->getFile() !== $info->getFile(),
-            ARRAY_FILTER_USE_BOTH,
-        );
-        if ($replaced === []) {
-            return $all;
-        }
-
-        $index = array_replace($index, $replaced);
-        $dependencies = array_map(
-            static fn(NamespaceInformation $info): array => array_map(Munge::canonicalNs(...), $info->getDependencies()),
-            $index,
-        );
-
-        // The sorter also returns the names of dependencies without a file.
-        return array_values(array_filter(array_map(
-            static fn(string $namespace): ?NamespaceInformation => $index[$namespace] ?? null,
-            $this->sorter->sort(array_keys($index), $dependencies),
-        )));
     }
 
     /**

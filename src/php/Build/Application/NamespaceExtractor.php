@@ -11,6 +11,7 @@ use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
 use Phel\Build\Domain\Extractor\NamespaceFileGrouper;
 use Phel\Build\Domain\Extractor\NamespaceSorterInterface;
 use Phel\Build\Domain\Extractor\SourcePathResolver;
+use Phel\Build\Domain\Extractor\SourcePrecedence;
 use Phel\Build\Domain\IO\FileContentsIoInterface;
 use Phel\Compiler\Domain\Analyzer\Ast\InNsNode;
 use Phel\Compiler\Domain\Analyzer\Ast\NsNode;
@@ -51,6 +52,7 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
         private FileContentsIoInterface $fileIo,
         ?ExcludedScanPaths $excludedPaths = null,
         ?Closure $warningWriter = null,
+        private SourcePrecedence $precedence = new SourcePrecedence(),
     ) {
         $this->grouper = new NamespaceFileGrouper($namespaceSorter, $warningWriter);
         $this->excludedPaths = $excludedPaths ?? ExcludedScanPaths::none();
@@ -105,7 +107,7 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
             }
         }
 
-        return $this->grouper->groupAndSort(array_values($allInfos));
+        return $this->grouper->groupAndSort($this->precedence->apply(array_values($allInfos), $directories));
     }
 
     /**

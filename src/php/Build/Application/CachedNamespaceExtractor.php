@@ -16,6 +16,7 @@ use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
 use Phel\Build\Domain\Extractor\NamespaceFileGrouper;
 use Phel\Build\Domain\Extractor\NamespaceSorterInterface;
 use Phel\Build\Domain\Extractor\SourcePathResolver;
+use Phel\Build\Domain\Extractor\SourcePrecedence;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
 use Phel\Shared\Exceptions\CompilerException;
 use Phel\Shared\Exceptions\MissingNsFormException;
@@ -51,6 +52,7 @@ final class CachedNamespaceExtractor implements NamespaceExtractorInterface
         NamespaceSorterInterface $namespaceSorter,
         ?ExcludedScanPaths $excludedPaths = null,
         ?ScanIndexCacheInterface $scanIndexCache = null,
+        private readonly SourcePrecedence $precedence = new SourcePrecedence(),
     ) {
         $this->grouper = new NamespaceFileGrouper($namespaceSorter);
         $this->excludedPaths = $excludedPaths ?? ExcludedScanPaths::none();
@@ -134,7 +136,7 @@ final class CachedNamespaceExtractor implements NamespaceExtractorInterface
             }
         }
 
-        $grouped = $this->grouper->groupAndSort($allInfos);
+        $grouped = $this->grouper->groupAndSort($this->precedence->apply($allInfos, $directories));
 
         $this->scanIndexCache->put($cacheKey, $perDir, $grouped, $recordedAt, $skippedFiles);
 
@@ -178,7 +180,7 @@ final class CachedNamespaceExtractor implements NamespaceExtractorInterface
 
         sort($resolved);
 
-        return implode("\0", $resolved);
+        return implode("\0", [...$resolved, ...$this->precedence->keyFor($directories)]);
     }
 
     private function cacheNamespaceInfo(NamespaceInformation $info, int $recordedAt): void

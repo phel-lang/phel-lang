@@ -26,7 +26,6 @@ final class NamespaceLoader
         private readonly BuildFacadeInterface $buildFacade,
         private readonly CommandFacadeInterface $commandFacade,
         private readonly CompilerFacadeInterface $compilerFacade,
-        private readonly BundledNamespaces $bundledNamespaces,
         private readonly NamespaceFileTracker $fileTracker,
         private readonly string $defaultReplStartupFile,
     ) {}
@@ -62,7 +61,7 @@ final class NamespaceLoader
         Phel::addDefinition(CompilerConstants::PHEL_CORE_NAMESPACE, '*file*', '');
 
         $this->loadDataReaders($srcDirectories);
-        $this->registerLazyBundledNamespaceResolver($srcDirectories);
+        $this->registerLazyBundledNamespaceResolver();
     }
 
     /**
@@ -118,16 +117,16 @@ final class NamespaceLoader
      * bundled namespace that was not seeded eagerly (`phel.json/encode`) loads
      * that namespace the first time the analyzer meets it, instead of failing
      * with "not defined".
-     *
-     * @param list<string> $srcDirectories
      */
-    private function registerLazyBundledNamespaceResolver(array $srcDirectories): void
+    private function registerLazyBundledNamespaceResolver(): void
     {
         $this->compilerFacade->getGlobalEnvironment()->setBundledNamespaceResolver(
             new LazyBundledNamespaceResolver(
                 $this->buildFacade,
-                $this->bundledNamespaces->all(),
-                $srcDirectories,
+                [
+                    ...$this->commandFacade->getSourceDirectories(),
+                    ...$this->commandFacade->getVendorSourceDirectories(),
+                ],
                 $this->fileTracker,
             ),
         );

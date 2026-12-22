@@ -99,9 +99,7 @@ class Phel
         }
 
         $configPath = $projectRootDir . '/' . self::PHEL_CONFIG_FILE_NAME;
-        if (!file_exists($configPath)) {
-            self::$autoDetectedConfig = self::detectProjectStructure($projectRootDir);
-        }
+        self::$autoDetectedConfig = file_exists($configPath) ? null : self::detectProjectStructure($projectRootDir);
 
         try {
             $configure = self::configFn(self::readAppModulePaths($configPath));
