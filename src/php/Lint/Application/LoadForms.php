@@ -42,7 +42,7 @@ final class LoadForms
             return false;
         }
 
-        $target = $form->get(1);
+        $target = self::withoutQuote($form->get(1));
         $targetName = match (true) {
             $target instanceof Symbol => $target->getFullName(),
             is_string($target) && $head->getFullName() === Symbol::NAME_IN_NS => $target,
@@ -50,6 +50,20 @@ final class LoadForms
         };
 
         return $targetName !== null && Munge::canonicalNs($targetName) !== Munge::canonicalNs($namespace);
+    }
+
+    /**
+     * `(in-ns 'my-app.core)`, as Clojure writes it.
+     */
+    private static function withoutQuote(mixed $target): mixed
+    {
+        if (!$target instanceof PersistentListInterface) {
+            return $target;
+        }
+
+        $head = $target->first();
+
+        return $head instanceof Symbol && $head->getFullName() === Symbol::NAME_QUOTE ? $target->get(1) : $target;
     }
 
     /**

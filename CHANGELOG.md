@@ -47,6 +47,7 @@ Compiler:
 - PHP types: a built app and the library in `phel.phar` convert them as `phel run` does, so `(php/str_repeat 5 3)` is `"555"`. The compiler knows the interfaces, enums and parameter types of other namespaces on every run, and reports a literal of the wrong type (`PHEL003`) each time. (#4244 #4260 #4262 #4275)
 - `def` and `defonce` work inside any other form, such as `[(def x 1)]`, and give their var. `defonce` works at the REPL and in `phel eval`. Optimization level 2 gives the same result as level 0 for a definition inside an `if` or a `case`. (#4239 #4242 #4247)
 - A function with several arities keeps the writes to its `^:by-ref` parameters, and `phel profile` keeps them for every function. The compiler warns when another arity takes the argument at that place by value. (#4271 #4272)
+- `(in-ns 'my-app.core)`, with a quote as in Clojure, works at a prompt and in a file that `load` pulls in. (#4311)
 - In a syntax quote, a list that starts with the string `"unquote"` or `"unquote-splicing"` is data. (#4301)
 
 Runtime:

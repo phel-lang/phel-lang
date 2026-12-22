@@ -18,7 +18,7 @@ use function is_string;
 use function str_replace;
 
 /**
- * (in-ns namespace)
+ * (in-ns namespace) or (in-ns 'namespace)
  *
  * Switches to an existing namespace without creating it. Two uses: at the
  * REPL, navigating into a namespace to inspect or test private functions;
@@ -50,10 +50,10 @@ final class InNsSymbol implements SpecialFormAnalyzerInterface
             throw AnalyzerException::withLocation("'in-ns requires exactly 1 argument, got " . ($listCount - 1), $list, errorCode: ErrorCode::ARITY_ERROR);
         }
 
-        $nsArg = $list->get(1);
+        $nsArg = $this->withoutQuote($list->get(1));
 
         if (!($nsArg instanceof Symbol) && !is_string($nsArg)) {
-            throw AnalyzerException::withLocation("First argument of 'in-ns must be a Symbol or String, got: " . get_debug_type($nsArg), $list, errorCode: ErrorCode::TYPE_ERROR);
+            throw AnalyzerException::wrongArgumentType("First argument of 'in-ns", 'Symbol, quoted or not, or a String', $nsArg, $list);
         }
 
         if ($nsArg instanceof Symbol) {
@@ -81,5 +81,19 @@ final class InNsSymbol implements SpecialFormAnalyzerInterface
         ReplAliasRegistrar::register($this->analyzer, $ns);
 
         return new InNsNode($ns, $list->getStartLocation());
+    }
+
+    /**
+     * `(in-ns 'my-app.core)`, as Clojure writes it.
+     */
+    private function withoutQuote(mixed $argument): mixed
+    {
+        if (!$argument instanceof PersistentListInterface || $argument->count() !== 2) {
+            return $argument;
+        }
+
+        $head = $argument->first();
+
+        return $head instanceof Symbol && $head->getName() === Symbol::NAME_QUOTE ? $argument->get(1) : $argument;
     }
 }

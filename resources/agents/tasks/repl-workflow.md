@@ -4,7 +4,7 @@
 ./vendor/bin/phel repl
 ```
 
-Exit: `(exit)` or Ctrl-D. No hot-reload — restart after source edits or run `phel test`.
+Exit: `(exit)` or Ctrl-D. After source edits, `(repl/reload!)` loads what changed.
 
 ## Load + switch ns
 
@@ -56,8 +56,7 @@ Errors print trace and keep REPL alive. `(try expr (catch Foo e (.getMessage e))
 
 ## Gotchas
 
-- No `:reload`. Restart after source edits.
-- `require` of a throwing file crashes REPL.
+- No `:reload`. Use `(repl/reload!)`, or `(repl/reload-all!)` for every project namespace.
 - `in-ns` on missing ns creates empty one. `require` first.
 - `(def map ...)` shadows core until restart.
 

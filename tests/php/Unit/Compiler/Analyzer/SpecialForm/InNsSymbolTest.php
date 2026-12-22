@@ -71,7 +71,7 @@ final class InNsSymbolTest extends TestCase
     public function test_first_argument_must_be_symbol_or_string(): void
     {
         $this->expectException(AnalyzerException::class);
-        $this->expectExceptionMessage("First argument of 'in-ns must be a Symbol or String, got: int");
+        $this->expectExceptionMessage("First argument of 'in-ns must be a Symbol, quoted or not, or a String, got int");
 
         $list = Phel::list([
             Symbol::create(Symbol::NAME_IN_NS),
@@ -79,6 +79,14 @@ final class InNsSymbolTest extends TestCase
         ]);
 
         $this->analyze($list);
+    }
+
+    public function test_the_name_is_not_computed(): void
+    {
+        $this->expectException(AnalyzerException::class);
+        $this->expectExceptionMessage("First argument of 'in-ns must be a Symbol, quoted or not, or a String, got list");
+
+        $this->analyze(Phel::list([Symbol::create(Symbol::NAME_IN_NS), Phel::list([Symbol::create('f'), Symbol::create('x')])]));
     }
 
     public function test_rejects_empty_namespace(): void
@@ -167,6 +175,16 @@ final class InNsSymbolTest extends TestCase
         yield 'Mixed separators in string form' => [
             'app\\modules.user.domain',
             'app.modules.user.domain',
+        ];
+
+        yield 'A quoted string is a name, too' => [
+            Phel::list([Symbol::create(Symbol::NAME_QUOTE), 'my-app.core']),
+            'my-app.core',
+        ];
+
+        yield 'Quoted, as in Clojure' => [
+            Phel::list([Symbol::create(Symbol::NAME_QUOTE), Symbol::create('my-app.core')]),
+            'my-app.core',
         ];
 
         yield 'Single dotted segment' => [
