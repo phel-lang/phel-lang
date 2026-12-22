@@ -107,7 +107,7 @@ Non-facade edge, **Config**: `BuildConfig` and `Domain/Compile/Output/EntryPoint
 - `cache-env-vars` (`PhelConfig::withCacheEnvVars`): env vars joining the compiled-code cache key, because a macro reading `getenv` bakes the value into PHP. `EnvCacheFingerprint::of()` hashes sorted, deduplicated name + `md5(value)` pairs (unset is `-`). `BuildFactory::cacheEnvFingerprint()` feeds `LoadedSources`. Values are never stored.
   - Project-wide: flipping a value invalidates every entry, overwritten in place (`CachePathResolver::compiledPath()` keys on namespace + path). Alternating values want a `cache-dir` each.
   - Not covered: the precompiled-sibling fast path and `Lint`'s diagnostic cache.
-- `strip-symbol-meta`: `ArtifactWriter` strips def metadata (`SymbolMetaStripper`) from what it writes. The cache and what runs during the build keep it, because it tells what is a macro. Stripped builds drop source maps.
+- `strip-symbol-meta`: `ArtifactWriter` strips def metadata (`SymbolMetaStripper`) from what it writes. `:dynamic` and `:macro` stay, since `binding` and `eval` ask for them at run time. The cache and what runs during the build keep it, because it tells what is a macro. Stripped builds drop source maps.
 
 ## Precompiled-sibling fast path
 

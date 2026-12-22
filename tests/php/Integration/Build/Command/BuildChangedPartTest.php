@@ -147,7 +147,8 @@ final class BuildChangedPartTest extends TestCase
     }
 
     /**
-     * Without its meta a definition does not say that it is a macro.
+     * Without its meta a definition does not say that it is a macro: not to the
+     * files that are compiled after it, and not to `eval` in the app.
      */
     public function test_a_stripped_build_from_the_cache_knows_its_macros(): void
     {
@@ -155,8 +156,8 @@ final class BuildChangedPartTest extends TestCase
         $this->writeLib('v1');
         $this->write('other', '(ns app.other (:require app.lib)) (defn text [] (app.lib/version))');
         foreach (['one', 'two'] as $text) {
-            $this->write('main', sprintf('(ns app.main (:require app.lib) (:require app.other)) (declare later) (load "main/part") (defn later [] "%s") (println (text) (app.other/text) (later))', $text));
-            $this->assertBuilds('v1 v1 ' . $text);
+            $this->write('main', sprintf('(ns app.main (:require app.lib) (:require app.other)) (declare later) (load "main/part") (defn later [] "%s") (println (text) (app.other/text) (later) (eval \'(when true 1)))', $text));
+            $this->assertBuilds('v1 v1 ' . $text . ' 1');
         }
     }
 

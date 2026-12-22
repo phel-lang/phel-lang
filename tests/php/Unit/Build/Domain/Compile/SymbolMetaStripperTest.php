@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Build\Domain\Compile;
 
+use Phel;
 use Phel\Build\Domain\Compile\SymbolMetaStripper;
+use Phel\Lang\Keyword;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class SymbolMetaStripperTest extends TestCase
@@ -53,6 +56,36 @@ PHP;
         self::assertStringNotContainsString('locationMeta', $stripped);
         self::assertStringNotContainsString('min-arity', $stripped);
         self::assertStringContainsString('__invoke', $stripped);
+    }
+
+    /**
+     * `binding` and `eval` ask for them in the built app.
+     */
+    #[DataProvider('provideFlags')]
+    public function test_what_decides_how_code_runs_stays(string $entries, string $kept): void
+    {
+        $code = '\\' . Phel::class . '::addDefinition("user", "x", 1, static fn() => \\' . Phel::class . '::locationMeta($start, $end' . $entries . '));';
+
+        self::assertSame('\\' . Phel::class . '::addDefinition("user", "x", 1' . $kept . ');', SymbolMetaStripper::strip($code));
+    }
+
+    public static function provideFlags(): iterable
+    {
+        $keyword = '\\' . Keyword::class;
+        $map = ', static fn() => \\' . Phel::class . '::map(';
+
+        yield 'a dynamic var' => [", {$keyword}::create(\"dynamic\"), true", "{$map}{$keyword}::create(\"dynamic\"),true)"];
+        yield 'a macro with more' => [
+            ",\n  {$keyword}::create(\"doc\"), \"(f)\",\n  {$keyword}::create(\"macro\"), true,\n  \"min-arity\", 1",
+            "{$map}{$keyword}::create(\"macro\"),true)",
+        ];
+        yield 'both' => [
+            ", {$keyword}::create(\"macro\"), true, {$keyword}::create(\"dynamic\"), true",
+            "{$map}{$keyword}::create(\"macro\"),true, {$keyword}::create(\"dynamic\"),true)",
+        ];
+        yield 'the flag is off' => [", {$keyword}::create(\"dynamic\"), false", ''];
+        yield 'only in a text' => [", {$keyword}::create(\"doc\"), \"{:macro true}\"", ''];
+        yield 'only in a value' => [", {$keyword}::create(\"example\"), \\" . Phel::class . "::map({$keyword}::create(\"macro\"), true)", ''];
     }
 
     public function test_definitions_without_meta_pass_through_unchanged(): void

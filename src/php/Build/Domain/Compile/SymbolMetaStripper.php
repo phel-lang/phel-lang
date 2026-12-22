@@ -4,33 +4,36 @@ declare(strict_types=1);
 
 namespace Phel\Build\Domain\Compile;
 
+use Phel;
+use Phel\Lang\Keyword;
+
+use function array_slice;
 use function count;
+use function implode;
+use function in_array;
 use function is_array;
 
 /**
- * Removes the `\Phel::locationMeta(...)` argument from every
- * `\Phel::addDefinition(...)` call in compiled build output.
+ * Removes the metadata of definitions (source locations, docstrings, arguments,
+ * tags) from compiled code. The compiler reads it while other namespaces build,
+ * and a built app only runs the definitions. On the library that is 28% of the
+ * size and 40% of the time a cold start takes to load it.
  *
- * Def metadata (source locations, docstrings, arglists, arity info,
- * tags) is consumed at COMPILE time — the analyzer reads it from the
- * in-process registry while later namespaces build — but a deployed
- * artifact only executes the definitions, so the meta is load-time dead
- * weight there (measured on this repo's own build: −28% artifact size,
- * −40% cold require time, −2MB peak memory).
+ * Two flags stay, because they do not describe a definition but decide what code
+ * does: `binding` asks for `:dynamic`, and `eval` has to know what is a `:macro`.
  *
- * Token-based so parens inside docstring literals cannot desynchronise
- * the argument boundary. Only the exact `, \Phel::locationMeta( ... )`
- * argument sequence is dropped; everything else passes through verbatim.
- *
- * Trade-offs of a stripped artifact (opt-in, see `strip-symbol-meta`):
- * runtime doc/meta introspection (`phel doc`, `(meta ...)`) over its defs
- * returns nil, and it does not tell what is a macro, so a build runs the whole
- * code (see {@see ArtifactWriter::writeAndLoad()}).
+ * It reads tokens, so a parenthesis in a docstring does no harm. A build itself
+ * runs the whole code (see {@see ArtifactWriter::writeAndLoad()}).
  *
  * @internal
  */
 final readonly class SymbolMetaStripper
 {
+    private const array FLAGS = [
+        '\\' . Keyword::class . '::create("dynamic"),true',
+        '\\' . Keyword::class . '::create("macro"),true',
+    ];
+
     private function __construct() {}
 
     public static function strip(string $phpCode): string
@@ -43,6 +46,7 @@ final readonly class SymbolMetaStripper
             $t = $tokens[$i];
 
             if ($t === ',' && ($skipTo = self::metaArgumentEnd($tokens, $n, $i)) !== null) {
+                $out[] = self::flags(array_slice($tokens, $i + 1, $skipTo - $i));
                 $i = $skipTo;
                 continue;
             }
@@ -51,6 +55,40 @@ final readonly class SymbolMetaStripper
         }
 
         return implode('', $out);
+    }
+
+    /**
+     * The argument with the flags of the definition only, or '' without any.
+     *
+     * @param list<array{int, string, int}|string> $metaArgument
+     */
+    private static function flags(array $metaArgument): string
+    {
+        $texts = [];
+        foreach ($metaArgument as $token) {
+            if (!is_array($token) || ($token[0] !== T_WHITESPACE && $token[0] !== T_COMMENT)) {
+                $texts[] = is_array($token) ? $token[1] : $token;
+            }
+        }
+
+        $flags = [];
+        $depth = 0;
+        foreach ($texts as $index => $text) {
+            $depth += match ($text) {
+                '(' => 1,
+                ')' => -1,
+                default => 0,
+            };
+            // Deeper ones are part of a value, such as the map of an `:example`.
+            if ($depth === 1 && $text === '\\' . Keyword::class) {
+                $entry = implode('', array_slice($texts, $index, 8));
+                if (in_array($entry, self::FLAGS, true)) {
+                    $flags[] = $entry;
+                }
+            }
+        }
+
+        return $flags === [] ? '' : ', static fn() => \\' . Phel::class . '::map(' . implode(', ', $flags) . ')';
     }
 
     /**
