@@ -633,13 +633,10 @@ final readonly class PhelConfig implements JsonSerializable
     }
 
     /**
-     * When enabled, `phel build` removes symbol metadata (source locations,
-     * docstrings, arglists, arity info) from the compiled output. Meta is
-     * only consumed at compile time, so a deployed artifact loads faster
-     * and smaller without it — but runtime introspection (`phel doc`,
-     * `(meta ...)`) over the built defs returns nil, and every build with
-     * the flag flipped forces a full recompile. Intended for production
-     * builds only.
+     * When enabled, `phel build` leaves the metadata of definitions out
+     * (source locations, docstrings, arguments), so the app is smaller and
+     * starts faster. It behaves the same, but `phel doc` and `(meta ...)`
+     * find nothing there. Intended for production builds.
      */
     public function withStripSymbolMeta(bool $strip = true): self
     {

@@ -43,6 +43,7 @@ Compiler:
 - `phel build` ships what the sources say: every file that `load` pulls in, the new version of a macro that only such a file uses, and nothing of a deleted file. A new output directory is filled from the cache. (#4252 #4258)
 - `(load ...)` takes the same file on every run, in every command and in a built app: first the one beside its namespace, then the source directories in their order. So a script takes its own files, `phel test` finds a path that starts with `/`, and a file that is loaded can load others in a built app. `phel build` fails when a loaded file stops with an error, instead of leaving it out. (#4259 #4261)
 - `with-redefs` reaches the calls in a file that `load` pulls in, also after a `phel build`. (#4279)
+- `binding` and `eval` work in an app that is built with `withStripSymbolMeta()`. (#4288)
 - PHP calls convert types in a built app as in `phel run`: `(php/str_repeat 5 3)` is `"555"`. The library in `phel.phar` does the same. The first build after an upgrade writes every file again. (#4260)
 - What comes from the compile cache is what the sources say, always: after a change in a file that `load` pulls in, a namespace that moved to another file, a macro typed at the REPL, a stopped program, a file that threw, and with a CI cache that was put back in part. A server that a signal stops starts from the cache the next time, in 0.3 s instead of 2 s. (#4248 #4263)
 

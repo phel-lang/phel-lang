@@ -84,6 +84,7 @@ final class BuildCommandStripSymbolMetaTest extends TestCase
         $output = trim((string) shell_exec('php ' . escapeshellarg($this->writeRunner()) . ' 2>&1'));
 
         self::assertStringContainsString('>> STRIPPED extra-ok', $output);
+        self::assertStringContainsString('>> 2', $output, 'binding');
     }
 
     #[PreserveGlobalState(false)]
