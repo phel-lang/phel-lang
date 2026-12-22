@@ -8,11 +8,9 @@ use PhelTest\Support\RemoveDirTrait;
 use PhelTest\Support\Subprocess;
 use PHPUnit\Framework\TestCase;
 
-use function array_diff_key;
 use function bin2hex;
 use function dirname;
 use function file_put_contents;
-use function getenv;
 use function mkdir;
 use function random_bytes;
 use function sprintf;
@@ -139,8 +137,7 @@ final class BuildChangedPartTest extends TestCase
         $result = Subprocess::run(
             [PHP_BINARY, dirname(__DIR__, 5) . '/bin/phel', ...$arguments],
             $this->directory,
-            // A cache of its own, since the tests share one otherwise.
-            env: array_diff_key(getenv(), ['PHEL_CACHE_DIR' => '', 'PHEL_TEST_SHARED_CACHE_DIR' => '']),
+            env: Subprocess::ownStateEnvironment(),
         );
         self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
 

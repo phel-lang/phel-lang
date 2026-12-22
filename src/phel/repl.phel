@@ -61,7 +61,7 @@
       (throw (new RuntimeException
                   (str "Could not locate namespace '" canonical "' on the source paths."))))
     (foreach [dep dependencies]
-      (when-not (php/in_array (.getNamespace dep) (Phel/getNamespaces))
+      (when-not (Phel/isNamespaceLoaded (.getNamespace dep))
         (eval-file (.getFile dep))))))
 
 (defn- clean-doc [str]

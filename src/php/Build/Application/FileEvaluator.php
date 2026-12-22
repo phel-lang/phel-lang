@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Build\Application;
 
 use ParseError;
+use Phel;
 use Phel\Build\BuildFacade;
 use Phel\Build\Domain\Cache\CompiledCodeCacheInterface;
 use Phel\Build\Domain\Cache\DependencyTrackerInterface;
@@ -12,11 +13,15 @@ use Phel\Build\Domain\Cache\SourceFilePath;
 use Phel\Build\Domain\Compile\CompiledSecondaryStore;
 use Phel\Build\Domain\Extractor\FirstFormExtractor;
 use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
+use Phel\Lang\Registry;
 use Phel\Lang\TypeInterface;
 use Phel\Shared\CompiledFile;
 use Phel\Shared\CompiledSourceHash;
 use Phel\Shared\CompileOptions;
+use Phel\Shared\CompilerConstants;
 use Phel\Shared\Facade\CompilerFacadeInterface;
+use Phel\Shared\FrameworkNamespaces;
+use Phel\Shared\Munge;
 use Phel\Shared\NamespaceInformation;
 use Phel\Shared\Parser\Node\NodeInterface;
 use Phel\Shared\Parser\Node\TriviaNodeInterface;
@@ -24,6 +29,8 @@ use Phel\Shared\SourceMap\BuiltFilePreamble;
 use RuntimeException;
 use Throwable;
 
+use function array_all;
+use function array_diff;
 use function is_file;
 use function preg_replace;
 use function sprintf;
@@ -79,6 +86,17 @@ final class FileEvaluator
         }
 
         $namespaceInfo = $this->namespaceExtractor->getNamespaceFromFile($src);
+        $compiledFile = $this->evaluate($src, $code, $namespaceInfo);
+
+        // A file that defines nothing leaves no trace of its namespace, and the
+        // `ns` form of one that requires it would run it a second time.
+        Registry::getInstance()->registerNamespace(new Munge()->encodeRegistryKey($namespaceInfo->getNamespace()));
+
+        return $compiledFile;
+    }
+
+    private function evaluate(string $src, string $code, NamespaceInformation $namespaceInfo): CompiledFile
+    {
         $namespace = $namespaceInfo->getNamespace();
 
         $precompiledSibling = $this->precompiledSiblingPath($src);
@@ -97,7 +115,7 @@ final class FileEvaluator
             $sourceHash = $this->sourceHash($code);
             $cachedPath = $this->compiledCodeCache->get($src, $sourceHash);
 
-            if ($cachedPath !== null) {
+            if ($cachedPath !== null && $this->isAllItRequiresLoaded($namespaceInfo)) {
                 $this->compilerFacade->initializeGlobalEnvironment();
                 try {
                     if (!isset(self::$restoredNamespaces[$namespace])) {
@@ -139,7 +157,7 @@ final class FileEvaluator
             // What depends on a source that fails was compiled against the part
             // that ran. That stays right for as long as the same source fails.
             $hasFailedBefore = $this->compiledCodeCache->hasFailed($src, $sourceHash);
-            if (!$hasFailedBefore && $this->compiledCodeCache->has($src)) {
+            if ($cachedPath === null && !$hasFailedBefore && $this->compiledCodeCache->has($src)) {
                 // Stale cache entry: the source changed.
                 $this->dependencyTracker?->invalidateDependentsOf($namespace, $this->compiledCodeCache);
             }
@@ -226,6 +244,21 @@ final class FileEvaluator
         }
 
         return $content;
+    }
+
+    /**
+     * The cached code does not load what it requires, the runner does. What it
+     * did not find, such as a helper beside a script, is loaded or reported by
+     * the `ns` form of a fresh compile.
+     */
+    private function isAllItRequiresLoaded(NamespaceInformation $namespaceInfo): bool
+    {
+        return array_all(
+            // `phel.core` is there before any other file runs.
+            array_diff($namespaceInfo->getDependencies(), [CompilerConstants::PHEL_CORE_NAMESPACE]),
+            static fn(string $required): bool => Phel::isNamespaceLoaded(Munge::canonicalNs($required))
+                || Phel::isNamespaceLoaded(FrameworkNamespaces::clojureTarget($required) ?? $required),
+        );
     }
 
     private function sourceHash(string $code): string

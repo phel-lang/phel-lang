@@ -93,6 +93,40 @@ final class FileRunnerTest extends TestCase
         }
     }
 
+    public function test_the_named_file_runs_and_not_another_one_with_its_namespace(): void
+    {
+        $script = $this->tmpDir . '/tool.phel';
+        $namesake = $this->primarySrc . '/tool.phel';
+        file_put_contents($script, "(ns app.tool)\n");
+        file_put_contents($namesake, "(ns app.tool)\n");
+        $scriptInfo = new NamespaceInformation($script, 'app.tool', [], true);
+        $observedSeeds = [];
+        $evaluated = [];
+
+        $buildFacade = $this->createStub(BuildFacadeInterface::class);
+        $buildFacade->method('getNamespaceFromFile')->willReturn($scriptInfo);
+        $buildFacade->method('getNamespaceFromDirectories')->willReturn([new NamespaceInformation($namesake, 'app.tool', [], true)]);
+        $buildFacade->method('getDependenciesForNamespace')->willReturnCallback(
+            static function (array $dirs, array $ns) use (&$observedSeeds): array {
+                $observedSeeds = $ns;
+                return [new NamespaceInformation('/phel/core.phel', 'phel.core', [], true)];
+            },
+        );
+        $buildFacade->method('evalFile')->willReturnCallback(static function (string $file) use (&$evaluated): CompiledFile {
+            $evaluated[] = $file;
+            return new CompiledFile($file, '', '', false);
+        });
+
+        $commandFacade = $this->createStub(CommandFacadeInterface::class);
+        $commandFacade->method('getSourceDirectories')->willReturn([$this->primarySrc]);
+        $commandFacade->method('getVendorSourceDirectories')->willReturn([]);
+
+        $this->createFileRunner($buildFacade, $commandFacade)->run($script);
+
+        self::assertNotContains('app.tool', $observedSeeds);
+        self::assertSame(['/phel/core.phel', $script], $evaluated);
+    }
+
     public function test_resolves_ad_hoc_requires_from_script_dirname_only_as_fallback(): void
     {
         $script = $this->tmpDir . '/demo.phel';
@@ -252,8 +286,11 @@ final class FileRunnerTest extends TestCase
         $buildFacade = $this->createStub(BuildFacadeInterface::class);
         $buildFacade->method('getNamespaceFromFile')->willReturn($scriptInfo);
         $buildFacade->method('getNamespaceFromDirectories')->willReturnCallback(
-            static function () use (&$bundledDiscoveryCalls): array {
-                ++$bundledDiscoveryCalls;
+            function (array $directories) use (&$bundledDiscoveryCalls): array {
+                if ($directories !== [$this->primarySrc]) {
+                    ++$bundledDiscoveryCalls;
+                }
+
                 return [];
             },
         );

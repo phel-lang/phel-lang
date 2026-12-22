@@ -8,12 +8,10 @@ use PhelTest\Support\RemoveDirTrait;
 use PhelTest\Support\Subprocess;
 use PHPUnit\Framework\TestCase;
 
-use function array_diff_key;
 use function bin2hex;
 use function dirname;
 use function file_get_contents;
 use function file_put_contents;
-use function getenv;
 use function hrtime;
 use function mkdir;
 use function proc_close;
@@ -157,7 +155,6 @@ final class StoppedProgramCacheTest extends TestCase
      */
     private function environment(): array
     {
-        // A cache of its own, since the tests share one otherwise.
-        return array_diff_key(getenv(), ['PHEL_CACHE_DIR' => '', 'PHEL_TEST_SHARED_CACHE_DIR' => '']);
+        return Subprocess::ownStateEnvironment();
     }
 }
