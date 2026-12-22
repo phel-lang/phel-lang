@@ -68,6 +68,38 @@ final class StoppedProgramCacheTest extends TestCase
         self::assertSame("ready v1\n", Subprocess::run($this->command(), $this->directory, env: $this->environment())->stdout);
     }
 
+    /**
+     * The program runs in a file that another one requires, so it stops before
+     * the index is saved. Only the compiled files themselves can tell then.
+     */
+    public function test_a_program_stopped_before_the_index_is_saved_leaves_no_wrong_code(): void
+    {
+        $this->write('main', '(ns app.main (:require app.server :as s)) (println "end")');
+        $this->write('server', '(ns app.server (:require app.page :as p)) (def state 1) (println "ready" (p/text)) (when (= "1" (php/getenv "KEEP_RUNNING")) (php/sleep 300))');
+        $this->writeLib('v1');
+        self::assertStringContainsString("ready v1\n", Subprocess::run($this->command(), $this->directory, env: $this->environment())->stdout);
+
+        $this->writeLib('v2');
+        $this->runUntilReadyAndStop('ready v2');
+
+        $this->writeLib('v1');
+        self::assertStringContainsString("ready v1\n", Subprocess::run($this->command(), $this->directory, env: $this->environment())->stdout);
+        self::assertStringContainsString("ready v1\n", Subprocess::run($this->command(), $this->directory, env: $this->environment())->stdout);
+    }
+
+    /**
+     * Without its entry the next change of the file would not be seen as one.
+     */
+    public function test_a_file_that_threw_while_loading_still_reaches_what_depends_on_it(): void
+    {
+        $this->write('lib', '(ns app.lib) (defmacro version [] "v1") (when (= "1" (php/getenv "KEEP_RUNNING")) (throw (new \\Exception "stop")))');
+        self::assertSame("ready v1\n", Subprocess::run($this->command(), $this->directory, env: $this->environment())->stdout);
+        Subprocess::run($this->command(), $this->directory, env: [...$this->environment(), 'KEEP_RUNNING' => '1']);
+
+        $this->writeLib('v2');
+        self::assertSame("ready v2\n", Subprocess::run($this->command(), $this->directory, env: $this->environment())->stdout);
+    }
+
     public function test_what_a_stopped_program_compiled_is_not_compiled_again(): void
     {
         $this->writeLib('v1');

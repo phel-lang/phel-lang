@@ -139,7 +139,7 @@ $metrics = $argv[2] . '/writes.json';
 register_shutdown_function(static function () use ($metrics): void {
     $before = \PhelTest\Integration\Build\Cache\GraphWriteStream::$graphWrites;
     register_shutdown_function(static function () use ($metrics, $before): void {
-        file_put_contents($metrics, json_encode([$before, \PhelTest\Integration\Build\Cache\GraphWriteStream::$graphWrites]));
+        file_put_contents($metrics, json_encode([$before, \PhelTest\Integration\Build\Cache\GraphWriteStream::$graphWrites, \PhelTest\Integration\Build\Cache\GraphWriteStream::$writes]));
     });
 });
 $_SERVER['argv'] = [$argv[1] . '/bin/phel', 'run', 'src/ns49.phel'];
@@ -151,7 +151,8 @@ PHP;
         $result = Subprocess::run([PHP_BINARY, '-r', $code, dirname(__DIR__, 5), $this->root], $this->root, env: $env);
         self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
         self::assertStringContainsString('42', $result->stdout);
-        self::assertSame([1, 2], json_decode(file_get_contents($this->root . '/writes.json'), true));
+        // The graph first: a signal between the two must not leave an entry without its edges.
+        self::assertSame([1, 2, ['graph', 'index', 'graph', 'index']], json_decode(file_get_contents($this->root . '/writes.json'), true));
         self::assertCount(50, array_filter(array_keys($this->graph('cold-cli')), fn(string $key): bool => str_starts_with($key, 'file:' . $this->root . '/src/')));
     }
 

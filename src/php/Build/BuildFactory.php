@@ -200,14 +200,17 @@ final class BuildFactory extends AbstractFactory
     }
 
     /**
-     * The index only flushes at shutdown ({@see Infrastructure\Cache\DeferredFlushTrait}); a parent
+     * The index only flushes at shutdown ({@see Infrastructure\Cache\DeferredFlushTrait}). A parent
      * about to hand work to subprocesses flushes it early so they see its
-     * entries. Same singleton the evaluator writes through, so nothing is lost.
+     * entries, and a program before it starts to run, since a signal can stop
+     * it. Same singleton the evaluator writes through, so nothing is lost.
      */
     public function flushCompiledCodeCache(): void
     {
-        $this->createCompiledCodeCache()?->save();
+        // The graph first: stopped between the two, an entry without its edges
+        // would never be compiled again when a file it depends on changes.
         $this->createDependencyTracker()?->save();
+        $this->createCompiledCodeCache()?->save();
     }
 
     private function createSecondaryFileHarvester(): SecondaryFileHarvester

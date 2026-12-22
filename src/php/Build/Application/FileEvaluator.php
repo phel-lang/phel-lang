@@ -124,9 +124,9 @@ final class FileEvaluator
 
                     return new CompiledFile($src, $cachedPath, $namespace);
                 } catch (ParseError) {
-                    $this->compiledCodeCache->invalidate($src);
+                    $this->invalidateWithDependents($src, $namespace);
                 } catch (Throwable $e) {
-                    $this->compiledCodeCache->invalidate($src);
+                    $this->invalidateWithDependents($src, $namespace);
                     throw $e;
                 }
             } elseif ($this->dependencyTracker instanceof DependencyTrackerInterface
@@ -177,8 +177,8 @@ final class FileEvaluator
         // evaluates each form as it emits (so later forms still resolve) and
         // produces the same cache-mode output (forward-decl guards + inline
         // source map) the harvester would otherwise copy from the cache. The
-        // "<?php\n" prefix mirrors CompiledCodeCache::put, so the harvested file
-        // is byte-identical whether it came from the cache or from here.
+        // harvester strips the first line, so the harvested file is byte-identical
+        // whether it came from the cache or from here.
         if ($this->compiledSecondaryStore instanceof CompiledSecondaryStore && BuildFacade::isBuildMode()) {
             $result = $this->compilerFacade->compileForCache($code, $options);
             $this->compiledSecondaryStore->put($src, "<?php\n" . $result->getCodeWithSourceMap());
@@ -189,6 +189,20 @@ final class FileEvaluator
         $this->compilerFacade->eval($code, $options);
 
         return new CompiledFile($src, '', $namespace);
+    }
+
+    /**
+     * Without an entry the next change of this source would not reach the
+     * files that depend on it, so theirs go with it.
+     */
+    private function invalidateWithDependents(string $src, string $namespace): void
+    {
+        if (!$this->compiledCodeCache instanceof CompiledCodeCacheInterface) {
+            return;
+        }
+
+        $this->dependencyTracker?->invalidateDependentsOf($namespace, $this->compiledCodeCache);
+        $this->compiledCodeCache->invalidate($src);
     }
 
     private function sourceHash(string $code): string
