@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Phel\Shared\Performance;
 
+use function addcslashes;
+
 /**
  * @internal
  * Builds the `-d` CLI flags that make a spawned PHP process share a compiled-code
@@ -33,8 +35,18 @@ final class OpcacheWorkerFlags
 
         return [
             '-d', 'opcache.enable_cli=1',
-            '-d', 'opcache.file_cache=' . $fileCacheDir,
+            '-d', 'opcache.file_cache=' . self::iniValue($fileCacheDir),
             '-d', 'opcache.jit=disable',
         ];
+    }
+
+    /**
+     * PHP reads what follows `-d` as ini syntax, where the `~` of a short
+     * Windows path (`C:\Users\RUNNER~1`) is an operator and a backslash can
+     * escape the character after it.
+     */
+    private static function iniValue(string $path): string
+    {
+        return '"' . addcslashes($path, '\\"$') . '"';
     }
 }

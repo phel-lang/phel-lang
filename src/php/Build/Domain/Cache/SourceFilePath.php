@@ -9,6 +9,9 @@ use function dirname;
 use function realpath;
 use function rtrim;
 use function str_contains;
+use function str_replace;
+
+use const PHP_OS_FAMILY;
 
 /**
  * @internal
@@ -17,10 +20,12 @@ final class SourceFilePath
 {
     private function __construct() {}
 
-    public static function normalize(string $sourcePath): string
+    public static function normalize(string $sourcePath, bool $windows = PHP_OS_FAMILY === 'Windows'): string
     {
         if (str_contains($sourcePath, '://')) {
-            return $sourcePath;
+            // realpath() does not resolve a path inside a PHAR. On Windows a
+            // directory scan joins one with `\` and `(load ...)` with `/`.
+            return $windows ? str_replace('\\', '/', $sourcePath) : $sourcePath;
         }
 
         return rtrim(self::directoryPath(dirname($sourcePath)), '/\\') . DIRECTORY_SEPARATOR . basename($sourcePath);

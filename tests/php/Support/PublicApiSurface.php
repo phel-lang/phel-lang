@@ -46,6 +46,7 @@ use Phel\Shared\PathContainment;
 use Phel\Shared\PhelProjectDirectory;
 use Phel\Shared\Process\CpuCountDetector;
 use Phel\Shared\Process\ExternalProgram;
+use Phel\Shared\Process\WorkerStreams;
 use Phel\Shared\ProjectRootResolver;
 use Phel\Shared\SourceMap\SupersededSourceMaps;
 use Phel\Shared\StandardError;
@@ -251,6 +252,7 @@ final readonly class PublicApiSurface
             PathContainment::class,
             SymbolicLink::class,
             ExternalProgram::class,
+            WorkerStreams::class,
             SourceMappedErrorHandler::class,
             RegexDelimiter::class,
             ReleaseQueueTrait::class,
