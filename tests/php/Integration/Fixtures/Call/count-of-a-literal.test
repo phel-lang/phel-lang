@@ -1,0 +1,14 @@
+--PHEL--
+(fn [] (count [1 2 3]))
+(fn [f] (count [(f 1) 2]))
+(fn [a b] (count #{a b}))
+--PHP--
+(function() {
+  return 3;
+});(function($f): int {
+  static $__phel_call_0;
+  return ($__phel_call_0 ??= \Phel::getDefinition("phel.core", "count"))->__invoke(\Phel::vector([($f)(1), 2]));
+});(function($a, $b): int {
+  static $__phel_call_0;
+  return ($__phel_call_0 ??= \Phel::getDefinition("phel.core", "count"))->__invoke(\Phel::set([$a, $b]));
+});

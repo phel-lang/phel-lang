@@ -9,7 +9,6 @@ use Phel\Compiler\Domain\Analyzer\Ast\DefNode;
 use Phel\Compiler\Domain\Analyzer\Ast\DefStructMethod;
 use Phel\Compiler\Domain\Analyzer\Ast\FnNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
-use Phel\Compiler\Domain\Analyzer\Ast\MapNode;
 use Phel\Compiler\Domain\Analyzer\Ast\MethodCallNode;
 use Phel\Compiler\Domain\Analyzer\Ast\MultiFnNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpClassNameNode;
@@ -19,9 +18,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\PhpRefNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PropertyOrConstantAccessNode;
 use Phel\Compiler\Domain\Analyzer\Ast\QuoteNode;
 use Phel\Compiler\Domain\Analyzer\Ast\ReifyNode;
-use Phel\Compiler\Domain\Analyzer\Ast\SetNode;
 use Phel\Compiler\Domain\Analyzer\Ast\SourcePathNode;
-use Phel\Compiler\Domain\Analyzer\Ast\VectorNode;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\ByRefLocalCollector;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\ContextualWrapEmitter;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\NodeChildren;
@@ -34,7 +31,6 @@ use Phel\Lang\Symbol;
 use RuntimeException;
 
 use function array_any;
-use function array_filter;
 use function array_map;
 use function assert;
 
@@ -278,8 +274,6 @@ final readonly class PhpObjectCallEmitter implements NodeEmitterInterface
             $node instanceof FnNode => [$node->getBody()],
             $node instanceof MultiFnNode => $node->getFnNodes(),
             $node instanceof ReifyNode => array_map(static fn(DefStructMethod $method): FnNode => $method->getFnNode(), $node->getMethods()),
-            $node instanceof MapNode => [...(NodeChildren::of($node) ?? []), ...array_filter([$node->getLiteralMeta()])],
-            $node instanceof VectorNode, $node instanceof SetNode => [...(NodeChildren::of($node) ?? []), ...array_filter([$node->getMeta()])],
             default => NodeChildren::of($node),
         };
 

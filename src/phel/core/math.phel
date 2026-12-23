@@ -64,9 +64,19 @@
 ;; Bitwise operation
 ;; -----------------
 
+(defn- bit-operation-form
+  "What a bit operation expands to. The guard and the operation both read the
+  arguments, so a call among them gets a local and runs once."
+  [operator args]
+  (let [form (fn [operands] `(do (assert-non-nil ~@operands) (~operator ~@operands)))]
+    (if (some coll? args)
+      (let [names (mapv (fn [_] (gensym)) args)]
+        `(let [~@(interleave names args)] ~(form names)))
+      (form args))))
+
 (defn bit-and
   "Bitwise and."
-  {:inline (fn [x y & args] `(do (assert-non-nil ~x ~y ~@args) (php/& ~x ~y ~@args)))
+  {:inline (fn [x y & args] (bit-operation-form 'php/& (concat [x y] args)))
    :example "(bit-and 12 10) ; => 8"
    :see-also ["bit-or" "bit-xor" "bit-not"]}
   ;; Fixed arities for the two- and three-argument calls. Direct calls expand
@@ -86,7 +96,7 @@
 
 (defn bit-or
   "Bitwise or."
-  {:inline (fn [x y & args] `(do (assert-non-nil ~x ~y ~@args) (php/| ~x ~y ~@args)))
+  {:inline (fn [x y & args] (bit-operation-form 'php/| (concat [x y] args)))
    :example "(bit-or 12 10) ; => 14"
    :see-also ["bit-and" "bit-xor" "bit-not"]}
   ;; Fixed arities for the two- and three-argument calls. Direct calls expand
@@ -106,7 +116,7 @@
 
 (defn bit-xor
   "Bitwise xor."
-  {:inline (fn [x y & args] `(do (assert-non-nil ~x ~y ~@args) (php/^ ~x ~y ~@args)))
+  {:inline (fn [x y & args] (bit-operation-form 'php/^ (concat [x y] args)))
    :example "(bit-xor 12 10) ; => 6"
    :see-also ["bit-and" "bit-or" "bit-not"]}
   ;; Fixed arities for the two- and three-argument calls. Direct calls expand
@@ -126,7 +136,7 @@
 
 (defn bit-not
   "Bitwise complement."
-  {:inline (fn [x] `(do (assert-non-nil ~x) (php/~ ~x)))
+  {:inline (fn [x] (bit-operation-form 'php/~ [x]))
    :example "(bit-not 0) ; => -1"
    :see-also ["bit-and" "bit-or" "bit-xor"]}
   [x]
@@ -135,7 +145,7 @@
 
 (defn bit-shift-left
   "Bitwise shift left."
-  {:inline (fn [x n] `(do (assert-non-nil ~x ~n) (php/<< ~x ~n)))
+  {:inline (fn [x n] (bit-operation-form 'php/<< [x n]))
    :example "(bit-shift-left 1 4) ; => 16"
    :see-also ["bit-shift-right"]}
   [x n]
@@ -144,7 +154,7 @@
 
 (defn bit-shift-right
   "Bitwise shift right."
-  {:inline (fn [x n] `(do (assert-non-nil ~x ~n) (php/>> ~x ~n)))
+  {:inline (fn [x n] (bit-operation-form 'php/>> [x n]))
    :example "(bit-shift-right 16 2) ; => 4"
    :see-also ["bit-shift-left"]}
   [x n]
@@ -545,9 +555,10 @@ returns 1. If `xs` has one value, returns the reciprocal of x.
   [a b]
   (loop [x (abs a)
          y (abs b)]
-    (if (zero? y)
-      x
-      (recur y (mod x y)))))
+    (cond
+      (zero? y) x
+      (NaN? y)  y
+      :else     (recur y (mod x y)))))
 
 (defn lcm
   "Returns the least common multiple of `a` and `b`. The result is always

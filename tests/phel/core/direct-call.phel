@@ -1,0 +1,81 @@
+(ns phel-test.core.direct-call
+  (:require phel.repl :refer [ns-publics])
+  (:require phel.string :as s)
+  (:require phel.test :refer [deftest is]))
+
+;; The compiler takes shortcuts for a direct call: it folds constants, checks a
+;; predicate in place and pastes the body of a small function. `apply` takes none
+;; of them, so both must give the same result and run each argument once.
+
+(def- calls (atom []))
+(defn- hit [x] (swap! calls conj x) x)
+
+(def- arithmetic
+  ["+" "-" "*" "/" "mod" "rem" "quot" "min" "max" "=" "==" "not=" "<" "<=" ">" ">=" "compare" "identical?"
+   "bit-and" "bit-or" "bit-xor" "bit-shift-left" "bit-shift-right" "get" "contains?" "cons" "conj" "concat" "gcd"])
+
+(def- one-argument
+  ["inc" "dec" "abs" "bit-not" "not" "count" "first" "second" "last" "rest" "next" "seq" "vec" "set" "empty" "reverse"
+   "str" "name" "keyword" "symbol" "type" "int" "float" "boolean" "peek" "pop" "keys" "vals" "key" "val" "distinct"])
+
+(defn- outcome [form]
+  (reset! calls [])
+  (let [result (try (pr-str (eval form)) (catch \Throwable _ :error))]
+    ;; What ran before an error is the affair of the function.
+    (if (= :error result) result [result @calls])))
+
+(defn- differences [function-names arguments]
+  (for [name  :in function-names
+        args  :in arguments
+        :let  [f       (symbol "phel.core" name)
+               locals  (take (count args) '[a b])
+               applied (outcome (list 'phel.core/apply f (vec args)))]
+        form  :in [(apply list f args)
+                   (list 'let (vec (interleave locals args)) (apply list f locals))]
+        :when (not= applied (outcome form))]
+    [form (outcome form) applied]))
+
+(deftest test-one-argument
+  (let [predicates (filter #(and (s/ends-with? % "?") (not= "tag-registered?" %))
+                           (map name (keys (ns-publics 'phel.core))))
+        values     '[(hit 1) (hit nil) (hit :a) [(hit 1) (hit 2)] {(hit :a) (hit 1)} #{(hit 1) (hit 2)}
+                     ^{:m (hit 3)} [1] 0 0.0 -0.0 2.5 1/2 "" "a" nil true [] '(1)]]
+    (is (= [] (differences predicates (map vector values))))
+    (is (= [] (differences one-argument (map vector values))))))
+
+(deftest test-two-arguments
+  (let [values '[(hit 2) (hit nil) [(hit 1) 5] 0 0.0 9223372036854775807]]
+    (is (= [] (differences arithmetic (for [a :in values b :in values] [a b]))))))
+
+(deftest test-a-call-among-the-arguments-runs-once
+  (let [n (atom 0)]
+    (is (false? (vector? (swap! n inc))))
+    (is (false? (seq? (swap! n inc))))
+    (is (false? (map? (swap! n inc))))
+    (is (= -5 (bit-not (swap! n inc))))
+    (is (= 7 (bit-or (swap! n inc) 2 (swap! n inc))))
+    (is (= 6 @n))))
+
+(deftest test-count-of-a-literal
+  (let [n (atom 0)]
+    (is (= 2 (count [(swap! n inc) (swap! n inc)])))
+    (is (= 2 @n) "the elements run")
+    (is (= 1 (let [a 1 b 1] (count #{a b}))) "two locals can be one element")
+    (is (= 1 (count #{(inc 0) (dec 2)})) "so can two constant calls")
+    (is (= 1 (count {(inc 0) :a (dec 2) :b})))
+    (is (= [2 2 3 0] [(count #{1 2}) (count {:a 1 :b 2}) (count [1 2 3]) (count [])]))))
+
+(deftest test-zero-of-a-float
+  (is (true? (let [x 0.0] (zero? x))))
+  (is (true? (let [x -0.0] (zero? x))))
+  (is (false? (let [x 0.5] (zero? x))))
+  (is (true? ((fn [^float x] (zero? x)) 0.0)))
+  (is (= 0.0 (loop [x 2.0] (if (zero? x) x (recur (- x 1.0)))))))
+
+(deftest test-a-local-that-only-metadata-uses
+  (is (= {:b 1} (let [a 1] (meta ^{:b a} [1]))))
+  (is (= {:b 1} (let [a 1] (meta ^{:b a} {:c 1}))))
+  (is (= {:b 1} (let [a 1] (meta ^{:b a} #{1}))))
+  (is (= {:b 4} (((fn [a] (fn [] (meta ^{:b a} [1]))) 4))) "a closure keeps it")
+  (is (= [{:x 5} {:x 5}] (map (fn [v] (meta v)) ((fn [x] (map (fn [y] ^{:x x} [y]) [1 2])) 5))))
+  (is (= [{:x 1} {:x 2}] (loop [a 1 acc []] (if (< a 3) (recur (inc a) (conj acc (meta ^{:x a} [a]))) acc)))))

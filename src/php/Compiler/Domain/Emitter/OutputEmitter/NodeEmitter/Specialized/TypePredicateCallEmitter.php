@@ -6,6 +6,8 @@ namespace Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitter\Specialized;
 
 use InvalidArgumentException;
 use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
+use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
+use Phel\Compiler\Domain\Emitter\OutputEmitter\TagNormalizer;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\TypePredicateSpecialization;
 use Phel\Compiler\Domain\Emitter\OutputEmitterInterface;
 
@@ -46,11 +48,12 @@ final readonly class TypePredicateCallEmitter implements SpecializedCallEmitterI
         }
 
         $loc = $node->getStartSourceLocation();
+        $argument = $node->getArguments()[0];
         $this->outputEmitter->emitStr('(', $loc);
-        $this->outputEmitter->emitNode($node->getArguments()[0]);
+        $this->outputEmitter->emitNode($argument);
 
         $op = match ($name) {
-            'zero?' => ' === 0',
+            'zero?' => TagNormalizer::ofNode($argument) === 'float' ? ' === 0.0' : ' === 0',
             'pos?' => ' > 0',
             'neg?' => ' < 0',
             // isNumericPredicate only ever returns these three names.
@@ -62,10 +65,8 @@ final readonly class TypePredicateCallEmitter implements SpecializedCallEmitterI
     }
 
     /**
-     * Splice the argument into the native predicate fragment from
-     * `TypePredicateSpecialization::typePredicateFragment`. The fragment uses
-     * `sprintf` placeholders so multi-instanceof predicates (`map?`,
-     * `vector?`, `seq?`) can reference the argument multiple times.
+     * `map?`, `vector?` and `seq?` check the value more than once. A local is
+     * read again as it is; any other argument is evaluated once into `$__subject`.
      */
     private function tryEmitTypePredicate(CallNode $node): bool
     {
@@ -76,9 +77,15 @@ final readonly class TypePredicateCallEmitter implements SpecializedCallEmitterI
 
         $loc = $node->getStartSourceLocation();
 
-        $argEmit = $this->outputEmitter->captureNodeAsExpression($node->getArguments()[0]);
+        $argument = $node->getArguments()[0];
+        $first = $this->outputEmitter->captureNodeAsExpression($argument);
+        $again = $first;
+        if (str_contains($fragment, '%2$s') && !$argument instanceof LocalVarNode) {
+            $first = '($__subject = ' . $first . ')';
+            $again = '$__subject';
+        }
 
-        $this->outputEmitter->emitStr(sprintf($fragment, $argEmit), $loc);
+        $this->outputEmitter->emitStr(sprintf($fragment, $first, $again), $loc);
         return true;
     }
 }

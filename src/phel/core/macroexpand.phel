@@ -36,6 +36,7 @@
   [form]
   (loop [f form]
     (let [e (macroexpand-1 f)]
-      (if (= e f)
+      ;; `=` would never end for a form that holds a NaN.
+      (if (or (identical? e f) (not (list? e)))
         e
         (recur e)))))
