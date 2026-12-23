@@ -34,8 +34,7 @@ use function is_string;
  *
  * - the source is read best-effort (`readFormsBestEffort`), so a buffer that
  *   does not parse yields the forms read up to the failure and nothing after;
- * - any `Throwable` mid-extraction is swallowed and whatever was collected so
- *   far is returned;
+ * - a form that raises any `Throwable` is left out, and the others count;
  * - only literal top-level `def*` forms are seen, so definitions produced by a
  *   macro expansion are invisible.
  *
@@ -96,8 +95,8 @@ final readonly class SymbolExtractor
         $references = new ReferenceCollector($source, $uri);
         $requires = ['aliases' => [], 'refers' => []];
 
-        try {
-            foreach ($this->compilerFacade->readFormsBestEffort($source, $uri) as $form) {
+        foreach ($this->compilerFacade->readFormsBestEffort($source, $uri) as $form) {
+            try {
                 if ($namespace === '') {
                     $namespaceSymbol = $this->namespaceForm->namespaceIn($form);
                     if ($namespaceSymbol instanceof Symbol) {
@@ -129,9 +128,9 @@ final readonly class SymbolExtractor
                 }
 
                 $references->collect($form);
+            } catch (Throwable) {
+                // One form must not hide the others: a rename would miss their uses.
             }
-        } catch (Throwable) {
-            // Best-effort extractor: if anything fails we just return what we have.
         }
 
         return [

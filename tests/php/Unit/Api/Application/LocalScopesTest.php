@@ -101,7 +101,7 @@ final class LocalScopesTest extends TestCase
         yield 'in every collection' => ['(let [x.1 1] [x.1 {x.1 x.1} #{x.1} (x.1 x.1)])'];
         yield 'another let' => ['(my/let [x 1] x)'];
         yield 'a qualified name' => ['(let [x.1 1] my/x)'];
-        yield 'nothing to bind' => ['(let) (fn) (for) (if-let) (letfn) (catch) (defrecord R) (foreach []) (let x x)'];
+        yield 'nothing to bind' => ['(let) (fn) (for) (if-let) (letfn) (catch) (defrecord R) (foreach []) (let x x) (match)'];
         yield 'vector pattern' => ['(let [[a.1 [b.2] & c.3 :as d.4] x] [a.1 b.2 c.3 d.4])'];
         yield 'map pattern, keys' => ['(let [{:keys [a.1 x/b.2] :strs [c.3] :syms [d.4] :as e.5} x] [a.1 b.2 c.3 d.4 e.5])'];
         yield 'map pattern, both orders' => ['(let [{a.1 :a [b.2] :b :c c.3 :d {:keys [d.4]}} x] [a.1 b.2 c.3 d.4])'];

@@ -386,7 +386,7 @@ final class BindingForms
      */
     private static function clauses(PersistentListInterface $form): ?array
     {
-        $values = $form->get(1);
+        $values = self::vectorAt($form, 1);
         if (!$values instanceof PersistentVectorInterface) {
             return null;
         }
