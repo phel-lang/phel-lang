@@ -1,0 +1,33 @@
+(ns phel-test.core.names
+  (:require phel.test :refer [deftest is]))
+
+;; PHP does not take each of these names as it is written.
+
+(defn $add [x] (inc x))
+(defn a$b ([x] x) ([x y] [x y]))
+(defmacro $twice [x] `[~x ~x])
+
+(deftest test-a-dollar-in-the-name-of-a-function
+  (is (= 2 ($add 1)))
+  (is (= [1 2] (a$b 1 2)))
+  (is (= [1 1] ($twice 1)))
+  (is (= "Wrong number of args (0) passed to phel-test.core.names/a$b, expected 1 or 2"
+         (try (apply a$b []) (catch \Throwable e (ex-message e))))))
+
+(defn signs [-x +y *opts* <in> %p $q = & /rest] [-x +y *opts* <in> %p $q = /rest])
+
+(deftest test-a-parameter-can-start-with-a-sign
+  (is (= [1 2 3 4 5 6 7 [8]] (signs 1 2 3 4 5 6 7 8)))
+  (is (= 3 ((fn [-x _x] (+ -x _x)) 1 2)) "two names that PHP writes in the same way"))
+
+(defrecord Request [_GET _SERVER GLOBALS])
+(defrecord Similar [_GET_ _GET -GET__ GLOBALS])
+
+(definterface Reader (read-from [this _GET -x _x]))
+(defrecord Doubling [n] Reader (read-from [this _GET -x _x] [n _GET -x _x]))
+
+(deftest test-a-field-can-have-the-name-of-a-superglobal
+  (is (= [1 2 3 4] (vals (->Similar 1 2 3 4))))
+  (is (= [1 2 3 4] (read-from (->Doubling 1) 2 3 4)))
+  (is (= [1 2 3] (vals (->Request 1 2 3))))
+  (is (= {:_GET 4 :_SERVER 2 :GLOBALS 3} (into {} (assoc (->Request 1 2 3) :_GET 4)))))

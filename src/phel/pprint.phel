@@ -24,7 +24,7 @@
 (defn- pp-parts
   "Pretty-prints each element of `form` at `inner-indent`, joined by a newline
   and that much padding."
-  [form inner-indent width printer]
+  [form ^int inner-indent width printer]
   ;; Collected into a PHP array and imploded rather than spread through
   ;; `apply`: the `for` built a transient vector only for `apply` to flatten
   ;; it back into call arguments. Same shape `render-attrs` fixed in `html`.
@@ -37,7 +37,7 @@
 (defn- pp-pairs
   "The same for a map or struct, where each entry is a key, a space, and its
   value laid out from just past the key."
-  [form inner-indent width printer]
+  [form ^int inner-indent width printer]
   ;; `foreach` and not `for … :pairs`, for the same two reasons as
   ;; `pp-parts`: no spread through `apply`, and no destructuring per entry.
   (let [pad   (php/str_repeat " " inner-indent)

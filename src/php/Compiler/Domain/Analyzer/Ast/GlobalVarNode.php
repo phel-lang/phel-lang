@@ -53,10 +53,18 @@ final class GlobalVarNode extends AbstractNode
      */
     public function isRebindable(): bool
     {
-        return (bool) $this->meta->find('dynamic')
-            || (bool) $this->meta->find(Keyword::create('dynamic'))
-            || (bool) $this->meta->find('redef')
-            || (bool) $this->meta->find(Keyword::create('redef'));
+        return self::marksRebindable($this->meta);
+    }
+
+    /**
+     * @param PersistentMapInterface<mixed, mixed> $meta
+     */
+    public static function marksRebindable(PersistentMapInterface $meta): bool
+    {
+        return (bool) $meta->find('dynamic')
+            || (bool) $meta->find(Keyword::create('dynamic'))
+            || (bool) $meta->find('redef')
+            || (bool) $meta->find(Keyword::create('redef'));
     }
 
     public function hasFnMeta(): bool

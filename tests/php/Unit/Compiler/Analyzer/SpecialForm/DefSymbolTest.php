@@ -210,8 +210,7 @@ final class DefSymbolTest extends TestCase
                 new LiteralNode(
                     $env
                         ->withExpressionContext()
-                        ->withDisallowRecurFrame()
-                        ->withReturnInferenceDeferred(true),
+                        ->withDisallowRecurFrame(),
                     'any value',
                 ),
             ),
@@ -251,8 +250,7 @@ final class DefSymbolTest extends TestCase
                 new LiteralNode(
                     $env
                         ->withExpressionContext()
-                        ->withDisallowRecurFrame()
-                        ->withReturnInferenceDeferred(true),
+                        ->withDisallowRecurFrame(),
                     'any value',
                 ),
             ),
@@ -292,8 +290,7 @@ final class DefSymbolTest extends TestCase
                 new LiteralNode(
                     $env
                         ->withExpressionContext()
-                        ->withDisallowRecurFrame()
-                        ->withReturnInferenceDeferred(true),
+                        ->withDisallowRecurFrame(),
                     'any value',
                 ),
             ),
@@ -372,8 +369,7 @@ final class DefSymbolTest extends TestCase
                 new LiteralNode(
                     $env
                         ->withExpressionContext()
-                        ->withDisallowRecurFrame()
-                        ->withReturnInferenceDeferred(true),
+                        ->withDisallowRecurFrame(),
                     'any value',
                 ),
             ),

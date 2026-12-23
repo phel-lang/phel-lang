@@ -55,7 +55,10 @@ final readonly class DocumentSymbolHandler implements HandlerInterface
 
         $symbols = [];
         foreach ($this->apiFacade->extractDefinitions($document->text, $document->uri) as $definition) {
-            $symbols[] = $this->symbolBuilder->fromDefinition($definition);
+            // The outline shows what is written: `Point`, and not `->Point` as well.
+            if ($definition->derivedFrom === '') {
+                $symbols[] = $this->symbolBuilder->fromDefinition($definition);
+            }
         }
 
         return $symbols;

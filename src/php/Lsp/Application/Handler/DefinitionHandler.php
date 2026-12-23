@@ -53,6 +53,10 @@ final readonly class DefinitionHandler implements HandlerInterface
         }
 
         $symbol = $this->symbols->resolve($context);
+        if ($symbol['isLocal']) {
+            return null;
+        }
+
         if ($symbol['function'] instanceof PhelFunction) {
             $library = $this->apiFacade->libraryLocation($symbol['function']);
 

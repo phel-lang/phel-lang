@@ -701,7 +701,7 @@ returns 1. If `xs` has one value, returns the reciprocal of x.
   "Returns a random integer in `[0, n)` for a positive integer `n`, or `0` when `n` is non-positive."
   {:example "(rand-int 100) ; => 42"
    :see-also ["rand" "rand-nth"]}
-  [n]
+  [^int n]
   (if (<= n 0)
     0
     (php/random_int 0 (dec n))))

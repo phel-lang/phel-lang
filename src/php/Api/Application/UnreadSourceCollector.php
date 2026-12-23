@@ -61,7 +61,7 @@ final class UnreadSourceCollector
     {
         $sources = [];
         foreach ($this->broken as ['file' => $file, 'text' => $text, 'namespace' => $namespace, 'line' => $line, 'hasAliases' => $hasAliases]) {
-            $requires = $namespaceRequires[$namespace] ?? ['aliases' => [], 'refers' => []];
+            $requires = $namespaceRequires[$namespace] ?? ['aliases' => [], 'refers' => [], 'imports' => []];
             $sources[] = new UnreadSource(
                 $file,
                 $text,

@@ -354,7 +354,7 @@ Returns nil. Prints one name per line, sorted alphabetically."
   "Prints the documentation of every public definition whose name or docstring matches `re-string-or-pattern`, across all loaded namespaces, sorted by name. A plain string is read as a regex, as in Clojure. Returns nil."
   {:example "(find-doc \"partition\")\n(find-doc #\"^re-\")"
    :see-also ["doc" "apropos" "search-doc"]}
-  [re-string-or-pattern]
+  [^string re-string-or-pattern]
   (let [re      (re-pattern re-string-or-pattern)
         munge   munge-instance
         matches (transient [])]

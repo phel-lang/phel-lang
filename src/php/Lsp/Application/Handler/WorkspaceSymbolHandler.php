@@ -48,7 +48,7 @@ final readonly class WorkspaceSymbolHandler implements HandlerInterface
 
         $symbols = [];
         foreach ($index->definitions as $def) {
-            if ($query !== '' && !str_contains(strtolower($def->name), $query)) {
+            if ($def->derivedFrom !== '' || ($query !== '' && !str_contains(strtolower($def->name), $query))) {
                 continue;
             }
 

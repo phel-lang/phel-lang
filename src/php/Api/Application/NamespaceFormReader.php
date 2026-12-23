@@ -25,6 +25,8 @@ use function is_string;
  * Reads the first form of a file, which names its namespace and what that
  * requires. It reads the form as it is written and evaluates nothing.
  *
+ * @phpstan-import-type Requires from SymbolExtractor
+ *
  * @internal
  */
 final readonly class NamespaceFormReader
@@ -111,14 +113,14 @@ final readonly class NamespaceFormReader
     /**
      * The aliases and `:refer`red names of an `ns` form's `:require` clauses, in
      * both the `(:require a.b :as b :refer [f])` and the
-     * `(:require [a.b :as b :refer [f]])` spellings. Without `:as` the last part of
-     * the name is the alias.
+     * `(:require [a.b :as b :refer [f]])` spellings, and the PHP classes of its
+     * `:use` clauses. Without `:as` the last part of the name is the alias.
      *
-     * @return array{aliases: array<string, string>, refers: array<string, string>}
+     * @return Requires
      */
     public function requires(mixed $nsForm): array
     {
-        $requires = ['aliases' => [], 'refers' => []];
+        $requires = ['aliases' => [], 'refers' => [], 'imports' => []];
         if (!$nsForm instanceof PersistentListInterface) {
             return $requires;
         }
@@ -128,8 +130,12 @@ final readonly class NamespaceFormReader
                 continue;
             }
 
-            $head = $clause->get(0);
-            if (!$head instanceof Keyword || $head->getName() !== 'require') {
+            $clauseName = $this->clauseName($clause);
+            foreach ($clauseName === 'use' ? ImportedClass::in($clause) : [] as $import) {
+                $requires['imports'][$import->name()] = $import->className();
+            }
+
+            if ($clauseName !== 'require') {
                 continue;
             }
 
@@ -169,10 +175,10 @@ final readonly class NamespaceFormReader
     }
 
     /**
-     * @param array{aliases: array<string, string>, refers: array<string, string>} $requires
-     * @param array<mixed>                                                         $entry    a namespace symbol, then keyword options
+     * @param Requires     $requires
+     * @param array<mixed> $entry    a namespace symbol, then keyword options
      *
-     * @return array{aliases: array<string, string>, refers: array<string, string>}
+     * @return Requires
      */
     private function addRequire(array $requires, array $entry): array
     {

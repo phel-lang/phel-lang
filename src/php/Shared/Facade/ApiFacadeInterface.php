@@ -136,6 +136,12 @@ interface ApiFacadeInterface
     public function nameAt(string $source, int $line, int $col): string;
 
     /**
+     * Whether a definition can have this name: one word without a namespace,
+     * and no number, keyword, literal or special form.
+     */
+    public function isName(string $text): bool;
+
+    /**
      * What a word at the given 1-based {line, column} stands for: a local, a
      * definition of the project or a function of the library. Read as the
      * compiler does, through the `:refer`s and aliases of that source.

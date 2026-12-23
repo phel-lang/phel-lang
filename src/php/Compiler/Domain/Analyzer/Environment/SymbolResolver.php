@@ -403,9 +403,8 @@ final readonly class SymbolResolver
      * definition passes the `:deprecated`-metadata check exactly once and is
      * noted as used.
      *
-     * The parameter types of a library function are for the library alone. They
-     * are inferred from its body, and with a new one, source that has compiled
-     * would not any more.
+     * The parameter types of a library function are for the library alone: with a
+     * new one, source that has compiled would not any more.
      *
      * @param PersistentMapInterface<mixed, mixed> $def
      */

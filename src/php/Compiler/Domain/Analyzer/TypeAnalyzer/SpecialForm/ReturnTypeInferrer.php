@@ -386,7 +386,7 @@ final class ReturnTypeInferrer
 
         if (isset(self::NUMERIC_OPS[$op])) {
             $this->sawOperator = true;
-            return $this->inferNumeric($node, $locals);
+            return $this->inferNumeric($op, $node, $locals);
         }
 
         $pureReturnType = PhpFunctionReturnTypes::strictReturnTypeOf($op);
@@ -403,10 +403,15 @@ final class ReturnTypeInferrer
      * type. The callee's tag is either user-declared or already filled
      * by this inferrer on a previous pass; either way it represents the
      * same contract the call site is bound to honour, so propagating it
-     * cannot disagree with what the callee actually returns.
+     * cannot disagree with what the callee actually returns. Another fn
+     * can stand in for a `^:redef` or `^:dynamic` one.
      */
     private function inferGlobalCall(GlobalVarNode $fn): ?string
     {
+        if ($fn->isRebindable()) {
+            return null;
+        }
+
         if ($fn->getNamespace() === CompilerConstants::PHEL_CORE_NAMESPACE) {
             $constructed = self::CORE_CONSTRUCTORS[$fn->getName()->getName()] ?? null;
             if ($constructed !== null) {
@@ -435,11 +440,12 @@ final class ReturnTypeInferrer
     /**
      * @param array<string, string> $locals
      */
-    private function inferNumeric(CallNode $node, array $locals): ?string
+    private function inferNumeric(string $operator, CallNode $node, array $locals): ?string
     {
         // A `BOTTOM` operand maps to neither int nor float, so the shared rule
         // treats it as non-numeric and yields null — same as the explicit guard.
-        return ArithmeticResultType::fromOperands(
+        return ArithmeticResultType::ofPhpOperator(
+            $operator,
             array_map(fn(AbstractNode $arg): ?string => $this->inferNode($arg, $locals), $node->getArguments()),
         );
     }

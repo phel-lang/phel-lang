@@ -24,7 +24,6 @@ $__phel_local_1 = \Phel::vector([1, 2]);
       \Phel::vector([
         (\Phel\Lang\Symbol::create("o"))
       ])
-    ]),
-    \Phel\Lang\Keyword::create("tag"), "int"
+    ])
   )
 );

@@ -37,7 +37,7 @@ final class LocalVarNode extends AbstractNode
     /**
      * Inferred type for this reference, derived from the binding's `:tag`
      * meta (set by `defn` param tags, `let` / `loop` `^Type` annotations,
-     * the `ParamTypeInferrer`, and the `BindingTypeInferrer`). Returns
+     * and the `BindingTypeInferrer`). Returns
      * `null` when the binding has no known type — the call site falls back
      * to runtime dispatch.
      *

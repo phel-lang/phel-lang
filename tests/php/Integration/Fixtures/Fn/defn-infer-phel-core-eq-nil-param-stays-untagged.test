@@ -22,7 +22,6 @@
       \Phel::vector([
         (\Phel\Lang\Symbol::create("x"))
       ])
-    ]),
-    \Phel\Lang\Keyword::create("tag"), "int"
+    ])
   )
 );
