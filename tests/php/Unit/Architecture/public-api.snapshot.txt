@@ -952,7 +952,7 @@ final class Phel\Lang\Collections\Vector\RangeIterator implements Iterator
 final class Phel\Lang\Collections\Vector\SubVector extends Phel\Lang\Collections\Vector\AbstractPersistentVector
   public function __construct(Phel\Lang\HasherInterface $hasher, Phel\Lang\EqualizerInterface $equalizer, ?Phel\Lang\Collections\Map\PersistentMapInterface $meta, Phel\Lang\Collections\Vector\PersistentVectorInterface $vector, int $start, int $end)
   public function append($value): Phel\Lang\Collections\Vector\PersistentVectorInterface
-  public function asTransient(): never
+  public function asTransient(): Phel\Lang\Collections\Vector\TransientVector
   public function cdr(): ?Phel\Lang\Collections\Vector\SubVector
   public function cons(mixed $x): Phel\Lang\Collections\Vector\PersistentVectorInterface
   public function count(): int

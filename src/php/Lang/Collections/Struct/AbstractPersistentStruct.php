@@ -346,6 +346,6 @@ abstract class AbstractPersistentStruct extends AbstractPersistentMap
             $kvs[] = isset(self::PRIVATE_PROPERTIES[$property]) ? $this->readShadowed($property) : $this->{$property};
         }
 
-        return TypeFactory::getInstance()->persistentMapFromArray($kvs);
+        return TypeFactory::getInstance()->persistentMapFromArray($kvs)->withMeta($this->meta);
     }
 }

@@ -35,6 +35,38 @@ final class KeywordTest extends TestCase
         $this->assertNull($keyword->getNamespace());
     }
 
+    public function test_an_unserialized_keyword_is_the_interned_one_when_nobody_used_it_before(): void
+    {
+        $serialized = str_replace('placeholder', 'never-used1', serialize(Keyword::create('placeholder')));
+
+        $keyword = unserialize($serialized);
+
+        self::assertSame(Keyword::create('never-used1'), $keyword);
+        self::assertSame(crc32(':never-used1'), $keyword->hash());
+    }
+
+    public function test_an_unserialized_copy_is_announced(): void
+    {
+        $keyword = Keyword::create('role', 'app');
+
+        $copy = unserialize(serialize($keyword));
+
+        self::assertNotSame($keyword, $copy);
+        self::assertTrue($keyword->equals($copy));
+        self::assertSame(['app', 'role', $keyword->hash()], [$copy->getNamespace(), $copy->getName(), $copy->hash()]);
+        self::assertTrue(Keyword::$hasCopies);
+    }
+
+    public function test_a_clone_is_announced(): void
+    {
+        Keyword::$hasCopies = false;
+
+        $copy = clone Keyword::create('role');
+
+        self::assertTrue($copy->equals(Keyword::create('role')));
+        self::assertTrue(Keyword::$hasCopies);
+    }
+
     public function test_empty_string_namespace_is_preserved(): void
     {
         $keyword = Keyword::create('hi', '');

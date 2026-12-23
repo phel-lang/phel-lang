@@ -1,0 +1,39 @@
+(ns phel-test.core.collection-shortcuts
+  (:require phel.test :refer [deftest is]))
+
+(deftest test-a-map-of-each-size-keeps-its-metadata
+  (is (= []
+         (for [n [0 1 2 3 4 5 6 7 8 9 15 16 17 32 33]
+               [name change] {"assoc"  #(assoc % :new 1)
+                              "two"    #(assoc % :new 1 :other 2)
+                              "conj"   #(conj % [:new 1])
+                              "map"    #(conj % {:new 1 :other 2})
+                              "in"     #(assoc-in % [:new :other] 1)
+                              "update" #(update % :new (fnil inc 0))
+                              "merge"  #(merge % {:new 1 :other 2})
+                              "into"   #(into % {:new 1 :other 2})}
+               :let [m (with-meta (into {} (map (fn [i] [i i]) (range n))) {:q 1})]
+               :when (not= {:q 1} (meta (change m)))]
+           [n name]))))
+
+(defstruct point [x y])
+
+(defn- move [^map m] (assoc (assoc m :x 1) :y 2))
+(defn- longer [^vector v] (conj (conj v 5) 6))
+
+(deftest test-a-map-made-from-another-keeps-its-metadata
+  (let [m (with-meta {:a 1 :b 2} {:q 1})]
+    (is (= [{:a 2 :b 3} {:q 1}] [(update-vals m inc) (meta (update-vals m inc))]))
+    (is (= [{"a" 1 "b" 2} {:q 1}] [(update-keys m name) (meta (update-keys m name))]))
+    (is (= [nil nil] [(meta (update-vals {:a 1} inc)) (meta (update-keys {:a 1} name))]))
+    (is (= [{} {}] [(update-vals nil inc) (update-keys nil name)])))
+  (let [p (with-meta (point 5 6) {:q 1})]
+    (is (= [{:y 6} {:q 1}] [(dissoc p :x) (meta (dissoc p :x))]))
+    (is (= [{:x 6 :y 7} {:q 1}] [(update-vals p inc) (meta (update-vals p inc))]))))
+
+(deftest test-a-chain-on-a-value-that-has-no-transient
+  (is (= (point 1 2) (move (point 5 6))) "a struct is a map")
+  (is (= {:x 1 :y 2 :z 3} (move {:z 3})))
+  (is (= [2 3 5 6] (longer (subvec [1 2 3] 1))) "a part of a vector is a vector")
+  (is (= {:a 1} (meta (longer (with-meta (subvec [1 2 3] 1) {:a 1})))))
+  (is (= [2 3 9] (persistent (conj (transient (subvec [1 2 3] 1)) 9)))))

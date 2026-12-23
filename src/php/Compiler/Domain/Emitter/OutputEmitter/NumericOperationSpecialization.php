@@ -203,6 +203,24 @@ final readonly class NumericOperationSpecialization
         return null;
     }
 
+    /**
+     * The value that a two-arg `=` compares with a keyword literal, `null`
+     * when neither or both operands are one.
+     */
+    public static function comparedWithKeyword(CallNode $node): ?AbstractNode
+    {
+        $args = $node->getArguments();
+        if (!PhelCoreCall::is($node, '=') || count($args) !== 2) {
+            return null;
+        }
+
+        return match ([self::isKeywordLiteral($args[0]), self::isKeywordLiteral($args[1])]) {
+            [true, false] => $args[1],
+            [false, true] => $args[0],
+            default => null,
+        };
+    }
+
     public static function isTypedBinaryOp(CallNode $node): bool
     {
         return self::typedBinaryOpName($node) !== null;
@@ -389,17 +407,17 @@ final readonly class NumericOperationSpecialization
      * ({@see Keyword::create()} returns the same object for equal ns/name),
      * and {@see \Phel\Lang\Equalizer::equals()} short-circuits on `===`, so:
      *
-     *  - keyword vs keyword → equal keywords are `===`, unequal are not →
-     *    native `===` is exact;
+     *  - keyword vs keyword → equal keywords are `===`, unequal are not,
+     *    unless one of them came out of `unserialize` or `clone`. The emitter
+     *    looks at {@see Keyword::$hasCopies} for that;
      *  - keyword vs non-keyword → `Equalizer::equals` returns false and PHP
      *    `===` of a `Keyword` object against any non-`Keyword` value is also
-     *    false → identical result.
+     *    false → identical result. Only a `deftype` whose own `equals` accepts
+     *    a keyword is not asked.
      *
-     * So `($x === <hoisted-kw>)` is behaviour-preserving for *every* runtime
-     * value of the other operand, regardless of its static type or tag — no
-     * tag is required. Restricted to {@see Keyword} only: `Symbol` is not
-     * interned, so `===` would diverge from `=` for equal-but-distinct
-     * symbol objects.
+     * No tag is required for the other operand. Restricted to {@see Keyword}
+     * only: `Symbol` is not interned, so `===` would diverge from `=` for
+     * equal-but-distinct symbol objects.
      *
      * @param list<AbstractNode> $args
      */

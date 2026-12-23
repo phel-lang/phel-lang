@@ -1,0 +1,37 @@
+(ns phel-test.core.unserialized-data
+  (:require phel.test :refer [deftest is]))
+
+;; Data out of a PHP session or a cache. `unserialize` makes a new object of a
+;; keyword, and PHP gives no way to return the existing one.
+
+(defn- through-a-session [x]
+  (php/unserialize (php/serialize x)))
+
+(deftest test-a-keyword-is-equal-to-its-literal
+  (let [k (through-a-session :admin)
+        q (through-a-session :my-app/admin)]
+    (is (= k :admin))
+    (is (= :admin k))
+    (is (false? (not= k :admin)))
+    (is (false? (not (= k :admin))))
+    (is (= q :my-app/admin))
+    (is (not= k :user))
+    (is (not= k q))
+    (is (= :yes (if (= k :admin) :yes :no)))
+    (is (= [2 2 2] [(case k :user 1 :admin 2) (cond (= k :user) 1 (= k :admin) 2) (condp = k :user 1 :admin 2)]))
+    (is (= [false false false] [(= nil :admin) (= "admin" :admin) (= 'admin :admin)]))))
+
+(deftest test-the-value-is-read-once
+  (let [n (atom 0)
+        k (through-a-session :admin)]
+    (is (= [true false] [(= (do (swap! n inc) k) :admin) (= (do (swap! n inc) k) :user)]))
+    (is (= 2 @n))))
+
+(deftest test-a-map-with-keywords
+  (let [user (through-a-session {:id 1 :role :admin :tags #{:new} :path [:a {:b :c}]})]
+    (is (= :admin (:role user)))
+    (is (= (:role user) :admin))
+    (is (= user {:id 1 :role :admin :tags #{:new} :path [:a {:b :c}]}))
+    (is (contains? (:tags user) :new))
+    (is (= :c (get-in user [:path 1 :b])))
+    (is (= {:id 1 :role :user} (select-keys (assoc user :role :user) [:id :role])))))

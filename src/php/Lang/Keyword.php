@@ -10,6 +10,7 @@ use Override;
 use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 
+use function is_string;
 use function sprintf;
 use function strcmp;
 
@@ -18,6 +19,13 @@ use function strcmp;
  */
 final class Keyword extends AbstractType implements IdenticalInterface, FnInterface, NamedInterface
 {
+    /**
+     * Whether `unserialize` or `clone` made a second object of a keyword. Generated
+     * code compares a keyword with `===`, and asks {@see self::equals()} only then.
+     *
+     * @internal
+     */
+    public static bool $hasCopies = false;
     /**
      * Keyed by namespace then name, so (ns nil, name "a/b") and (ns "a",
      * name "b") never share a slot. Keywords without a namespace live in
@@ -36,9 +44,7 @@ final class Keyword extends AbstractType implements IdenticalInterface, FnInterf
         private readonly ?string $namespace,
         private readonly string $name,
     ) {
-        $this->hash = $namespace !== null
-            ? crc32(':' . $namespace . '/' . $name)
-            : crc32(':' . $name);
+        $this->hash = self::hashOf($namespace, $name);
     }
 
     /**
@@ -68,6 +74,37 @@ final class Keyword extends AbstractType implements IdenticalInterface, FnInterf
     public function __toString(): string
     {
         return ':' . $this->getFullName();
+    }
+
+    /**
+     * A keyword out of a session or a cache is a new object. It is the interned
+     * one when nobody used the keyword before.
+     *
+     * @internal
+     *
+     * @param array<string, mixed> $data the properties, as PHP names private ones
+     */
+    public function __unserialize(array $data): void
+    {
+        $property = "\0" . self::class . "\0";
+        $namespace = $data[$property . 'namespace'] ?? null;
+        $name = $data[$property . 'name'] ?? null;
+        $this->namespace = is_string($namespace) ? $namespace : null;
+        $this->name = is_string($name) ? $name : '';
+        $this->hash = self::hashOf($this->namespace, $this->name);
+
+        $interned = $this->namespace === null
+            ? self::$noNamespacePool[$this->name] ??= $this
+            : self::$internPool[$this->namespace][$this->name] ??= $this;
+        self::$hasCopies = self::$hasCopies || $interned !== $this;
+    }
+
+    /**
+     * @internal
+     */
+    public function __clone(): void
+    {
+        self::$hasCopies = true;
     }
 
     /**
@@ -203,6 +240,13 @@ final class Keyword extends AbstractType implements IdenticalInterface, FnInterf
     public function setEndLocation(?SourceLocation $endLocation): static
     {
         return $this;
+    }
+
+    private static function hashOf(?string $namespace, string $name): int
+    {
+        return $namespace !== null
+            ? crc32(':' . $namespace . '/' . $name)
+            : crc32(':' . $name);
     }
 
     private static function intern(?string $namespace, string $name): self
