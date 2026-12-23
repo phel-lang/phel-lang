@@ -53,6 +53,17 @@ final readonly class NameReader
     }
 
     /**
+     * Whether a definition can have this name. A dot in front calls a method, and
+     * one behind makes an object.
+     */
+    public function isName(string $text): bool
+    {
+        return preg_match('~^(?:/|[^./][^/]*)$~', $text) === 1
+            && !str_ends_with($text, '.')
+            && $this->at($text, 1, 1)->name === $text;
+    }
+
+    /**
      * The word that touches the caret, or the string or comment around it. Null for brackets and white space.
      */
     private function tokenAt(string $source, int $line, int $column): ?Token

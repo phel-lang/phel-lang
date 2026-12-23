@@ -267,13 +267,15 @@ With `-o <file>` it also writes the full index there, the shape the `api-daemon`
 | `namespaceLocations` | the location of each namespace's `ns` form, keyed by namespace |
 
 A definition carries `namespace`, `name`, `uri`, `line`, `col`, `kind` (`def`,
-`defn`, `defmacro`, `defstruct`, `definterface`, `defprotocol`, `defexception`
-or `unknown`), `signature` (a list of strings), `docstring`, `private` and
-`deprecated` (the deprecation message, or `""`). A location carries `uri`,
-`line`, `col`, `endLine` and `endCol`. A reference location spans the name,
-`add` in `calc/add` too, and is keyed by the namespace it names: a use through
-an `:as` alias or a `:refer` of the `ns` form counts under the required
-namespace.
+`defn`, `defmacro`, `defstruct`, `defenum`, `definterface`, `defprotocol`,
+`defexception` or `unknown`), `signature` (a list of strings), `docstring`,
+`private`, `deprecated` (the deprecation message, or `""`) and `derivedFrom`
+(the name in the source when a form adds this one, as `Point` for `->Point`, or
+`""`). A location carries `uri`, `line`, `col`, `endLine` and `endCol`. A
+reference location spans the name, `add` in `calc/add` too, and is keyed by the
+namespace it names: a use through an `:as` alias or a `:refer` of the `ns` form
+counts under the required namespace. A use of a type counts under its
+definition: `(Point. 1 2)`, `^Point p` and `Suit/hearts`.
 
 ### `api-daemon`
 

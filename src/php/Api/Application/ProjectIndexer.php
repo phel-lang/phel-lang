@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Api\Application;
 
+use Generator;
 use Phel\Api\Domain\ProjectIndexerInterface;
 use Phel\Shared\Api\Definition;
 use Phel\Shared\Api\Location;
@@ -19,8 +20,6 @@ use function is_dir;
 use function realpath;
 use function stat;
 use function str_starts_with;
-use function strpos;
-use function substr;
 use function trim;
 
 /**
@@ -93,7 +92,7 @@ final readonly class ProjectIndexer implements ProjectIndexerInterface
 
         return new ProjectIndex(
             $definitions,
-            $this->references($extractions, $namespaceRequires),
+            $this->references($extractions, $namespaceRequires, $definitions),
             $namespaceLocations,
             $namespaceRequires,
             $unread->sources($namespaceRequires),
@@ -176,20 +175,18 @@ final readonly class ProjectIndexer implements ProjectIndexerInterface
     }
 
     /**
-     * @param list<Extraction>        $extractions
-     * @param array<string, Requires> $namespaceRequires
+     * @param list<Extraction>          $extractions
+     * @param array<string, Requires>   $namespaceRequires
+     * @param array<string, Definition> $definitions
      *
      * @return array<string, list<Location>>
      */
-    private function references(array $extractions, array $namespaceRequires): array
+    private function references(array $extractions, array $namespaceRequires, array $definitions): array
     {
         $references = [];
+        $table = new DefinitionTable($definitions);
         foreach ($extractions as $result) {
-            $namespace = Munge::canonicalNs($result['namespace']);
-            $requires = $result['namespaceLocation'] instanceof Location ? null : $namespaceRequires[$namespace] ?? null;
-            foreach ($result['references'] as $sourceKey => $locations) {
-                // `app\calc/add` and `app.calc/add` name one function.
-                $key = Munge::canonicalNs($requires === null ? $sourceKey : $this->throughRequires($sourceKey, $namespace, $requires));
+            foreach ($this->places($result, $namespaceRequires, $table) as $key => $locations) {
                 $references[$key] = [...$references[$key] ?? [], ...$locations];
             }
         }
@@ -198,25 +195,35 @@ final readonly class ProjectIndexer implements ProjectIndexerInterface
     }
 
     /**
-     * A file that starts with `in-ns` uses the aliases and `:refer`s of the file
-     * with the `ns` form.
+     * @param Extraction              $extraction
+     * @param array<string, Requires> $namespaceRequires
      *
-     * @param Requires $requires
+     * @return Generator<string, list<Location>>
      */
-    private function throughRequires(string $key, string $ownNamespace, array $requires): string
+    private function places(array $extraction, array $namespaceRequires, DefinitionTable $table): Generator
     {
-        $slash = strpos($key, '/');
-        if ($slash === false) {
-            return $key;
+        $namespace = Munge::canonicalNs($extraction['namespace']);
+        $names = new RequiredNames($namespace, $extraction['namespaceLocation'] instanceof Location ? null : $namespaceRequires[$namespace] ?? null);
+        $uses = $extraction['uses'];
+        foreach ($uses['names'] as $key => $locations) {
+            yield $names->resolve($key) => $locations;
         }
 
-        $namespace = substr($key, 0, $slash);
-        $name = substr($key, $slash + 1);
-        if (Munge::canonicalNs($namespace) === $ownNamespace) {
-            return ($requires['refers'][$name] ?? $namespace) . '/' . $name;
+        foreach ($uses['types'] as $key => $locations) {
+            $type = $table->type($names->resolve($key));
+            if ($type instanceof Definition) {
+                yield DefinitionTable::keyOf($type) => $locations;
+            }
         }
 
-        return ($requires['aliases'][$namespace] ?? $namespace) . '/' . $name;
+        foreach ($uses['methods'] as $protocol => $methods) {
+            foreach ($methods as $name => $locations) {
+                $method = $table->method($names->resolve($protocol), $name);
+                if ($method instanceof Definition) {
+                    yield DefinitionTable::keyOf($method) => $locations;
+                }
+            }
+        }
     }
 
     /**

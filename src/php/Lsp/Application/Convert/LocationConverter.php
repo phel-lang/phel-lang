@@ -45,7 +45,7 @@ final readonly class LocationConverter
      */
     public function fromDefinition(Definition $definition): array
     {
-        $endCol = $definition->col + max(1, mb_strlen($definition->name));
+        $endCol = $definition->col + max(1, mb_strlen($definition->writtenName()));
 
         return [
             'uri' => $this->uris->toClientUri($definition->uri),

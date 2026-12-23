@@ -1569,6 +1569,7 @@ final readonly class Phel\Shared\Api\CompletionResultTransfer
 
 final readonly class Phel\Shared\Api\Definition
   public const string KIND_DEF = 'def'
+  public const string KIND_DEFENUM = 'defenum'
   public const string KIND_DEFEXCEPTION = 'defexception'
   public const string KIND_DEFINTERFACE = 'definterface'
   public const string KIND_DEFMACRO = 'defmacro'
@@ -1581,15 +1582,21 @@ final readonly class Phel\Shared\Api\Definition
   public readonly int $col
   public readonly int $line
   public readonly string $deprecated
+  public readonly string $derivedFrom
   public readonly string $docstring
   public readonly string $kind
   public readonly string $name
   public readonly string $namespace
   public readonly string $uri
-  public function __construct(string $namespace, string $name, string $uri, int $line, int $col, string $kind, array $signature, string $docstring, bool $private, string $deprecated = '')
+  public function __construct(string $namespace, string $name, string $uri, int $line, int $col, string $kind, array $signature, string $docstring, bool $private, string $deprecated = '', string $derivedFrom = '')
   public function fullName(): string
+  public function hasMethods(): bool
   public function isDeprecated(): bool
+  public function isType(): bool
+  public function nameAfter(string $writtenName): string
   public function toArray(): array
+  public function writtenName(): string
+  public function writtenNameFor(string $newName): ?string
 
 final readonly class Phel\Shared\Api\Diagnostic
   public const string SEVERITY_ERROR = 'error'
@@ -1663,7 +1670,7 @@ final readonly class Phel\Shared\Api\UnreadSource
   public readonly string $text
   public readonly string $uri
   public function __construct(string $uri, string $text, Phel\Shared\Api\Location $brokenForm, array $namespaces, bool $hasAliases = true)
-  public function mayUse(string $namespace, string $name, array $knownPlaces): bool
+  public function mayUse(string $namespace, string $name, array $knownPlaces, bool $isType = false): bool
 
 final class Phel\Shared\Binding\IterationHead
   public static function entries(string $formName, Phel\Lang\Collections\Vector\PersistentVectorInterface $head): array

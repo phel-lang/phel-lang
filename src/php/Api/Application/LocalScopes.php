@@ -65,6 +65,7 @@ final readonly class LocalScopes
      */
     private function read(mixed $form, array $scope): void
     {
+        $this->readMetadata($form, $scope);
         if ($form instanceof Symbol) {
             $binding = $form->getNamespace() === null ? $scope[$form->getName()] ?? null : null;
             if ($binding instanceof Symbol) {
@@ -88,6 +89,17 @@ final readonly class LocalScopes
     }
 
     /**
+     * @param array<string, Symbol> $scope
+     */
+    private function readMetadata(mixed $form, array $scope): void
+    {
+        $metadata = MetadataForm::of($form);
+        if ($metadata instanceof PersistentMapInterface) {
+            $this->read($metadata, $scope);
+        }
+    }
+
+    /**
      * @param list<BindingStep>     $steps
      * @param array<string, Symbol> $scope
      */
@@ -99,6 +111,7 @@ final readonly class LocalScopes
             } elseif ($step->kind === BindingStepKind::Scope) {
                 $this->follow($step->steps, $scope);
             } elseif ($step->form instanceof Symbol) {
+                $this->readMetadata($step->form, $scope);
                 $this->bindings[$step->form] = $step->form;
                 $scope[$step->form->getName()] = $step->form;
             }

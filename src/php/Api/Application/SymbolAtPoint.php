@@ -11,8 +11,10 @@ use Phel\Shared\Api\ProjectIndex;
 use Phel\Shared\CompilerConstants;
 use Phel\Shared\Munge;
 
+use function array_any;
 use function array_find;
 use function array_reverse;
+use function array_values;
 use function strpos;
 use function substr;
 
@@ -23,6 +25,8 @@ use function substr;
  *
  * The source is the buffer of an editor, so its requires count and not those that
  * the index has read from the disk.
+ *
+ * @phpstan-import-type Extraction from SymbolExtractor
  *
  * @phpstan-type SymbolInFile array{namespace: string, name: string, isLocal: bool, definition: ?Definition, function: ?PhelFunction}
  *
@@ -49,6 +53,11 @@ final readonly class SymbolAtPoint
 
         // A file that starts with `in-ns` uses those of the file with the `ns` form.
         $requires = $file['namespaceLocation'] instanceof Location ? $file['requires'] : $index->namespaceRequires[$own] ?? $file['requires'];
+        $byPlace = $this->byPlace($file, new RequiredNames($own, $file['namespaceLocation'] instanceof Location ? null : $requires), $index, $line, $col);
+        if ($byPlace !== null) {
+            return $byPlace;
+        }
+
         $meanings = $this->meanings($word, $own, $requires);
         foreach ($meanings as [$namespace, $name]) {
             // The document first: another project can have the same namespace.
@@ -68,6 +77,52 @@ final readonly class SymbolAtPoint
         }
 
         return $this->symbol(...$meanings[0]);
+    }
+
+    /**
+     * What the place says and the word does not: `area` in `(extend-type :string
+     * a/Shape (area [s] 1))` is the method of `Shape`, and `Suit` in `Suit/hearts`
+     * is a type.
+     *
+     * @param Extraction $file
+     *
+     * @return SymbolInFile|null null for any other place
+     */
+    private function byPlace(array $file, RequiredNames $names, ProjectIndex $index, int $line, int $col): ?array
+    {
+        $table = new DefinitionTable([...array_values($index->definitions), ...$file['definitions']]);
+        foreach ($file['uses']['methods'] as $protocol => $methods) {
+            foreach ($methods as $name => $places) {
+                if ($this->covers($places, $line, $col)) {
+                    return $this->defined($table->method($names->resolve($protocol), $name), $name);
+                }
+            }
+        }
+
+        foreach ($file['uses']['types'] as $key => $places) {
+            $type = $this->covers($places, $line, $col) ? $table->type($names->resolve($key)) : null;
+            if ($type instanceof Definition) {
+                return $this->defined($type, $type->name);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param list<Location> $places
+     */
+    private function covers(array $places, int $line, int $col): bool
+    {
+        return array_any($places, static fn(Location $it): bool => $it->line === $line && $it->col <= $col && $col <= $it->endCol);
+    }
+
+    /**
+     * @return SymbolInFile
+     */
+    private function defined(?Definition $definition, string $name): array
+    {
+        return $this->symbol(Munge::canonicalNs($definition->namespace ?? ''), $name, definition: $definition);
     }
 
     /**

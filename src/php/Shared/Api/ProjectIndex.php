@@ -85,7 +85,7 @@ final readonly class ProjectIndex
 
         return array_find(
             $this->unread,
-            fn(UnreadSource $source): bool => $source->mayUse($namespace, $definition->name, $this->placesOf($definition->name, $source->uri)),
+            fn(UnreadSource $source): bool => $source->mayUse($namespace, $definition->name, $this->placesOf($definition->name, $source->uri), $definition->isType()),
         );
     }
 
