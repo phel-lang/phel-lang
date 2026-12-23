@@ -7,6 +7,7 @@ namespace Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm;
 use Phel\Lang\Symbol;
 use Phel\Shared\Munge;
 
+use function in_array;
 use function preg_match;
 use function str_starts_with;
 
@@ -15,6 +16,16 @@ use function str_starts_with;
  */
 final class LocalBindingName
 {
+    private const array SUPERGLOBALS = ['GLOBALS', '_SERVER', '_GET', '_POST', '_FILES', '_COOKIE', '_SESSION', '_REQUEST', '_ENV'];
+
+    /**
+     * PHP refuses these as parameter names: `Cannot re-assign auto-global variable`.
+     */
+    public static function isSuperglobal(string $phpName): bool
+    {
+        return in_array($phpName, self::SUPERGLOBALS, true);
+    }
+
     public static function isReserved(Symbol $symbol, ?string $phpName = null): bool
     {
         $name = $symbol->getName();
