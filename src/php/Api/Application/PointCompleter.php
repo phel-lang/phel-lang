@@ -208,8 +208,8 @@ final readonly class PointCompleter implements PointCompleterInterface
     }
 
     /**
-     * `for` / `dofor` / `foreach` heads are not name/value pairs, so reading one
-     * pairwise offers the collection expression as a local that does not exist.
+     * The head of a loop is no list of name/value pairs: reading it as one
+     * offers the collection expression as a local that does not exist.
      *
      * @param PersistentListInterface<mixed> $form
      * @param list<string>                   $scope

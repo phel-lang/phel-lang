@@ -56,7 +56,7 @@ See [`tasks/common-gotchas.md`](tasks/common-gotchas.md) for details. Quick summ
 
 - **CLI args**: use `*argv*` (vec of strings after script path), not `php/$argv`.
 - **`transduce` + `max`/`min`**: these don't support 0-arity; pass explicit init: `(transduce xf max 0 coll)`. A hand-written 2-arity reducer needs `completing`.
-- **`for` vs `doseq`**: `for` builds a sequence (lazy); `doseq` is for side effects. Don't use `for` for `println` loops.
+- **`for` vs `doseq`**: `for` builds a vector at once; `doseq` is for side effects. Don't use `for` for `println` loops.
 - **`phel.string`**: was `phel.str` before v0.33.
 - **Clojure habits**: no JVM classes (`Math/abs` is `abs`, `Integer/parseInt` is `parse-long`), no `:refer :all`, no `:import`, no top-level `require` in a file. Table in `tasks/common-gotchas.md`.
 

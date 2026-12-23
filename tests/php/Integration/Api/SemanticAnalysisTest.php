@@ -309,8 +309,8 @@ PHEL;
 (ns user)
 (defn my-fn []
   (for [item :in coll]
-    (foreach [k v other]
-      item)))
+    (doseq [each more] (foreach [k v other]
+      item))))
 PHEL;
 
         $empty = new ProjectIndex([], []);
@@ -327,10 +327,12 @@ PHEL;
         );
 
         self::assertContains('item', $labels);
+        self::assertContains('each', $labels);
         self::assertContains('k', $labels);
         self::assertContains('v', $labels);
-        // The trailing element of either head is the collection, not a local.
+        // The trailing element of each head is the collection, not a local.
         self::assertNotContains('coll', $labels);
+        self::assertNotContains('more', $labels);
         self::assertNotContains('other', $labels);
     }
 

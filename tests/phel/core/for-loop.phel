@@ -99,6 +99,17 @@
   (is (= [[1 :a] [2 :b]] (for [[k v] {:a 1 :b 2}] [v k])))
   (is (= [1 2] (for [x :in {:a 1 :b 2}] x)) "with `:in`, the values only"))
 
+(defrecord Point [x y])
+
+(deftest test-pairs-give-the-entries-of-a-record
+  (let [seen (atom [])]
+    (is (= [[:x 1] [:y 2]] (for [entry (->Point 1 2)] entry)))
+    (is (= [[1 :x] [2 :y]] (for [[k v] (->Point 1 2)] [v k])))
+    (doseq [[k v] (->Point 1 2)]
+      (swap! seen conj [k v]))
+    (is (= [[:x 1] [:y 2]] @seen))
+    (is (= [1 2] (for [v :in (->Point 1 2)] v)) "with `:in`, the values only")))
+
 (deftest test-for-pairs-and-triples-mix
   (is (= [[:a 0] [:a 1]] (for [x [:a] y :range [0 2]] [x y])))
   (is (= [[0 :a] [1 :a]] (for [x :range [0 2] y [:a]] [x y]))))
@@ -124,5 +135,30 @@
   (is (thrown-with-msg? InvalidArgumentException "for: the bindings must be a vector, got x"
                         (macroexpand-1 '(for x x)))))
 
-(deftest test-an-unfinished-for-still-compiles
-  (is (= [] (eval '(for [x :in] x))) "as in 1.0"))
+(deftest test-an-unfinished-head-still-compiles-as-in-1.0
+  (is (= [] (eval '(for [x :in] x))))
+  (is (= [] (eval '(for [x :in [1 2] :when] x))))
+  (is (nil? (eval '(dofor [x :in] x)))))
+
+(deftest test-an-unfinished-head-with-a-pair-is-an-error
+  (is (thrown-with-msg? InvalidArgumentException "for: nothing follows :when"
+                        (macroexpand-1 '(for [x [1 2] :when] x))))
+  (is (thrown-with-msg? InvalidArgumentException "for: nothing follows :in"
+                        (macroexpand-1 '(for [x [1 2] y :in] [x y])))))
+
+(defmacro- with-php-array-head [macro-name & body]
+  `(~macro-name ~(php/array 'x [1 2]) ~@body))
+
+(defmacro- with-transient-head [& body]
+  `(for ~(transient ['x :in [1 2]]) ~@body))
+
+(defmacro- with-optional-head [head & body]
+  `(for ~head ~@body))
+
+(deftest test-a-macro-can-pass-any-head-that-counts
+  (let [seen (atom [])]
+    (is (= [2 3] (with-php-array-head for (inc x))))
+    (with-php-array-head doseq (swap! seen conj x))
+    (is (= [1 2] @seen))
+    (is (= [2 3] (with-transient-head (inc x))))
+    (is (= [:once] (with-optional-head nil :once)) "no head is one round")))

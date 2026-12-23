@@ -20,6 +20,7 @@ All notable changes to this project are documented in this file. Releases before
 - `load-file` at a prompt no longer leaves you in the namespace of the file. `(in-ns other.file)` goes there. The rest of the same input still knows the names of the file, and a program runs as before. (#4297)
 - Without a `phel-config.php`, a file in `src/` or `tests/` replaces a namespace of the library only at its path, such as `src/phel/walk.phel` for `phel.walk`. (#4269)
 - Regex: a named group counts once, by its number, in `re-find`, `re-matches`, `re-seq` and a replacement function: `(re-find #"(?<n>\d+)" "a12")` is `["12" "12"]`. Code that read the pairs with the name, or took the extra argument, has to change. (#4324)
+- `doseq` over a record or struct gives its entries, as over a map, and as `map` and `seq` do. `(doseq [v :in point] ...)` gives the values. (#4325)
 
 ### Added
 

@@ -3,6 +3,7 @@
 (use InvalidArgumentException)
 (use Phel)
 (use Phel.Lang.Collections.LazySeq.ChunkedSeq)
+(use Phel.Lang.Collections.Map.PersistentMapInterface)
 (use Phel.Lang.DynamicScope)
 (use Phel.Lang.Equalizer)
 (use Phel.Lang.Hasher)
@@ -273,11 +274,11 @@ Returns the new value after the swap."
 
 (defn doseq-iterable
   "Internal helper used by the expansion of a Clojure pair in `for`, `dofor`
-  and `doseq`. Returns a value suitable for Clojure-style iteration: maps are
-  expanded to a sequence of `[k v]` pair vectors so destructuring binds entries
-  as in Clojure. Every other value is returned unchanged."
+  and `doseq`. Returns a value suitable for Clojure-style iteration: maps and
+  structs are expanded to a sequence of `[k v]` pair vectors so destructuring
+  binds entries as in Clojure. Every other value is returned unchanged."
   [coll]
-  (if (map? coll)
+  (if (php/instanceof coll PersistentMapInterface)
     (let [entries (php/array)]
       (foreach [k v coll]
         (php/apush entries [k v]))
@@ -297,15 +298,17 @@ Returns the new value after the swap."
   coll`. A Clojure pair `binding coll` becomes `binding :in coll`, where a map
   gives its entries."
   [macro-name head]
-  (when-not (coll? head)
+  ;; What `count` takes, so that a macro can pass nil, a PHP array or a transient.
+  (when-not (or (nil? head) (= "" head) (php/is_countable head))
     (throw (loop-head-error macro-name "the bindings must be a vector, got " head)))
   (let [size (count head)]
-    (loop [i      0
-           result []]
+    (loop [i       0
+           result  []
+           strict? (= "doseq" macro-name)]
       (if (>= i size)
-        ;; `for` compiled an unfinished head before `doseq` rejected one, and
+        ;; `for` and `dofor` took an unfinished head without pairs in 1.0, and
         ;; what compiled keeps compiling.
-        (if (and (> i size) (= "doseq" macro-name))
+        (if (and strict? (> i size))
           (throw (loop-head-error macro-name "nothing follows " (aget head (php/- size 1))))
           result)
         (let [el      (aget head i)
@@ -314,20 +317,20 @@ Returns the new value after the swap."
           (cond
             (keyword? el)
             (if (contains? for-modifiers el)
-              (recur (php/+ i 2) (loop-forms result el next-el))
+              (recur (php/+ i 2) (loop-forms result el next-el) strict?)
               (throw (loop-head-error macro-name el " is no modifier. Use :when, :while or :let")))
 
             (or (= 1 left) (contains? for-modifiers next-el))
             (throw (loop-head-error macro-name "nothing to loop over for " el ". Write [" el " coll]"))
 
             (contains? for-verbs next-el)
-            (recur (php/+ i 3) (loop-forms result el next-el (aget head (php/+ i 2))))
+            (recur (php/+ i 3) (loop-forms result el next-el (aget head (php/+ i 2))) strict?)
 
             (and (keyword? next-el) (> left 2))
             (throw (loop-head-error macro-name next-el " is no verb. Write [" el " coll], or use :in, :range, :keys or :pairs"))
 
             :else
-            (recur (php/+ i 2) (loop-forms result el :in `(doseq-iterable ~next-el)))))))))
+            (recur (php/+ i 2) (loop-forms result el :in `(doseq-iterable ~next-el)) true)))))))
 
 (defn- for-builder-options [head i initial-options]
   (if (<= (count head) i)
@@ -383,7 +386,8 @@ Returns the new value after the swap."
   "List comprehension: a vector with the value of `body` for each element.
   The head of the loop is a vector of bindings, modifiers and options. A
   binding is a pair as in Clojure, `(for [x coll] body)`, where `x` can
-  destructure as in `let`. A map gives its entries: `(for [[k v] m] ...)`.
+  destructure as in `let`. A map or a record gives its entries:
+  `(for [[k v] m] ...)`.
   Several bindings nest, the last one runs fastest.
 
   A keyword between the two selects what the loop takes from the collection:
