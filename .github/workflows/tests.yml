@@ -60,9 +60,10 @@ jobs:
   #
   # macOS runs on Intel, and on Apple silicon in the nightly run only: GitHub has
   # too few Apple silicon machines, and 4 of 10 jobs that asked for one from 21 to
-  # 23 December 2026 never started (actions/runner-images#15291).
+  # 23 December 2026 never started (actions/runner-images#15291). An Intel
+  # machine takes twice as long, so two of them share the integration suite.
   compiler-tests:
-    name: Compiler tests on PHP ${{ matrix.php }} (${{ matrix.os }})
+    name: Compiler tests on PHP ${{ matrix.php }} (${{ matrix.os }}${{ matrix.shard && format(', shard {0}', matrix.shard) || '' }})
     runs-on: ${{ matrix.os }}
     # A normal run takes 8 to 12 minutes; a stalled macOS integration run
     # held the job for 49.
@@ -75,6 +76,10 @@ jobs:
         include:
           - os: ${{ github.event_name == 'schedule' && 'macos-latest' || 'macos-26-intel' }}
             php: '8.6'
+            shard: 1/2
+          - os: ${{ github.event_name == 'schedule' && 'macos-latest' || 'macos-26-intel' }}
+            php: '8.6'
+            shard: 2/2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-phel
@@ -82,10 +87,11 @@ jobs:
           php-version: ${{ matrix.php }}
 
       - name: Run unit tests to the compiler itself
+        if: matrix.shard != '2/2'
         run: vendor/bin/phpunit --testsuite unit
 
       - name: Run integration tests to the compiler itself
-        run: composer run-script test-integration
+        run: composer run-script test-integration ${{ matrix.shard && format('-- --shard={0}', matrix.shard) || '' }}
 
       # A test must write only to a temp directory or an ignored path. CI is
       # the clean checkout where a leftover shows.
