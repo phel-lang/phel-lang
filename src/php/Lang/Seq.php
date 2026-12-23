@@ -134,22 +134,23 @@ final class Seq
     }
 
     /**
-     * `implode`, with `$toString` for floats and booleans: PHP writes `1.0` and
-     * `true` as `1`, and `false` as nothing.
+     * `implode`, or null for elements that PHP writes in its own way: `1.0` and
+     * `true` as `1`, and `false` as nothing. A loop, because `phel.string/join`
+     * comes here with every list, and most hold strings only.
+     *
+     * @internal
      *
      * @param array<bool|float|int|string|Stringable|null> $elements
-     * @param callable(bool|float): string                 $toString
      */
-    public static function implode(string $separator, array $elements, callable $toString): string
+    public static function implodeOrNull(string $separator, array $elements): ?string
     {
-        foreach ($elements as $i => $element) {
-            // Most elements are strings or ints, and this runs for each of them.
+        foreach ($elements as $element) {
             if (is_string($element) || is_int($element)) {
                 continue;
             }
 
             if (is_float($element) || is_bool($element)) {
-                $elements[$i] = $toString($element);
+                return null;
             }
         }
 

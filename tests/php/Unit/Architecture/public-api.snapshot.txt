@@ -1348,7 +1348,6 @@ final class Phel\Lang\Seq
   public static function filter(callable $predicate, mixed $iterable): Generator
   public static function first(iterable $coll): mixed
   public static function flatten(mixed $iterable): Generator
-  public static function implode(string $separator, array $elements, callable $toString): string
   public static function infiniteRange(): Generator
   public static function interleave(mixed ...$iterables): Generator
   public static function interpose(mixed $separator, mixed $iterable): Generator

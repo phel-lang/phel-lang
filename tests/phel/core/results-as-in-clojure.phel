@@ -39,19 +39,38 @@
   (is (true? (subset? nil #{1})))
   (is (false? (subset? #{1} nil))))
 
-;; Clojure leaves this undefined. `union` has always taken any collection.
-(deftest test-set-functions-take-any-collection-by-its-elements
-  (is (= #{2} (difference [1 2] '(1))))
-  (is (= #{0 1} (difference #{0 1} [5 6 7])) "0 and 1 are indexes of the vector, not elements")
-  (is (= #{1} (intersection [1 2 2] '(1 3))))
-  (is (true? (subset? [5 5 5] [5 6])))
-  (is (false? (subset? #{0} [5 6]))))
+(deftest test-set-functions-ask-a-map-for-its-keys
+  (let [m {:id 1 :name "x" :age 3}
+        p (pair-of 1 2)]
+    (is (true? (subset? #{:id :name} m)))
+    (is (true? (superset? m #{:id})))
+    (is (= #{:id} (intersection #{:id} m)))
+    (is (= #{:id} (intersection m #{:id})))
+    (is (= #{:c} (difference #{:id :c} m)))
+    (is (true? (subset? #{:left} p)) "a struct")
+    (is (= #{:left} (intersection #{:left :c} p)) "a struct")))
+
+(deftest test-set-functions-ask-a-vector-for-its-indexes
+  (is (true? (subset? #{0} [5 6])))
+  (is (false? (subset? #{5} [5 6])))
+  (is (= #{} (difference #{0 1} [5 6 7])) "two elements against three: asked one by one")
+  (is (= #{1} (difference #{0 1} [0 5])) "as many: taken away one by one"))
+
+;; Clojure throws here: a list cannot say whether it holds something.
+(deftest test-set-functions-take-a-list-by-its-elements
+  (is (= #{2} (difference #{1 2} '(1))))
+  (is (= #{} (difference #{1} '(1 2))))
+  (is (= #{1} (intersection #{1} (map identity [1 2]))))
+  (is (true? (subset? #{5} '(5 6))))
+  (is (false? (subset? #{0} '(5 6)))))
 
 (deftest test-into-a-map-takes-what-conj-takes
   (is (= {:a 1, :b 2} (into {} [{:a 1} {:b 2}])))
   (is (= {:a 1} (into {} [nil [:a 1]])))
   (is (= {1 1, 3 3} (into {} (map #(when (odd? %) [% %]) [1 2 3]))))
   (is (= {:a 1, :b 2} (into (sorted-map) [nil {:b 2} [:a 1]])))
+  (is (= {:left 1, :right 2} (into {} [(pair-of 1 2)])) "a struct")
+  (is (= {:left 1, :right 2} (into (sorted-map) [(pair-of 1 2)])) "a struct into another map")
   (is (thrown? \InvalidArgumentException (into {} [[1 2 3]])))
   (is (thrown? \InvalidArgumentException (into {} [1]))))
 
@@ -60,14 +79,18 @@
   (is (= {:b 1} (rename-keys {:b 2, :a 1} {:a :b})))
   (is (= {:a 2, :b 1} (rename-keys {:a 1, :b 2} {:a :b, :b :a})))
   (is (= {:b 2} (rename-keys {:b 2} {:a :b})))
-  (is (= [:x :c] (keys (rename-keys {:a 1, :c 3} {:a :x}))) "a renamed key keeps its place"))
+  (is (= [:x :c] (keys (rename-keys {:a 1, :c 3} {:a :x}))) "a renamed key keeps its place")
+  (is (= {:c 3, :z 2} (rename-keys {:a 1, :b 2, :c 3} {:a :z, :b :z})) "two names in one: the last")
+  (is (= {:x 1, :c 2} (rename-keys {:left 1, :c 2} (pair-of :x :y))) "a struct holds the names"))
 
 (deftest test-a-map-as-a-function-takes-a-default
   (is (= :none ({:a 1} :b :none)))
   (is (= 1 ({:a 1} :a :none)))
   (is (nil? ({:a nil} :a :none)))
   (is (= :none ((sorted-map :a 1) :b :none)))
-  (is (= [:x 1] (map {:a 1} [:b :a] [:x :y]))))
+  (is (= [:x 1] (map {:a 1} [:b :a] [:x :y])))
+  (is (= :none ((pair-of 1 2) :top :none)) "a struct")
+  (is (= 1 ((pair-of 1 2) :left :none)) "a struct"))
 
 (deftest test-a-keyword-takes-any-default
   (let [f (fn [x] x)]
@@ -129,7 +152,9 @@
   (is (nil? (re-matches #"(?<from>\d+)-(?<to>\d+)" "12-34x")))
   (is (= [["a1" "a" "1"] ["b2" "b" "2"]] (re-seq #"(?<l>\w)(?<n>\d)" "a1 b2")))
   (is (= "<a|1>" (str/replace "a1" #"(?<l>\w)(?<n>\d)" (fn [_ l n] (str "<" l "|" n ">")))))
-  (is (= "a+b" (str/replace-first "a1b" #"(?<n>\d)" (fn [& groups] (if (= 2 (count groups)) "+" "?"))))))
+  (is (= "a+b" (str/replace-first "a1b" #"(?<n>\d)" (fn [& groups] (if (= 2 (count groups)) "+" "?")))))
+  (is (= ["b" nil "b"] (re-find "/(?J)(?<x>a)|(?<x>b)/" "b")) "one name for two groups")
+  (is (= ["b" "b"] (re-find "/(?|(?<x>a)|(?<x>b))/" "b")) "a branch reset"))
 
 (deftest test-a-string-that-is-no-regex-is-rejected
   (is (thrown-with-msg? \InvalidArgumentException "re-find expects a regex such as #\"\\d+\", got \"a\". Use `re-pattern` to make one from a string."
@@ -152,15 +177,26 @@
   (is (= "[true ]" (format "[%-5s]" true)))
   (is (= "b true" (format "%2$s %1$s" true "b")))
   (is (= "1 true" (format "%d %s" true true)))
+  (is (= "sssssss5.0" (format "%'s10s" 5.0)) "an `s` for padding")
+  (is (= "  1.0" (format "%*s" 5 1.0)) "a width from the arguments")
   (is (= "a\nb%n" (format "a%nb%%n")) "%n is a new line, %%n is not"))
 
 (deftest test-an-empty-match-leaves-characters-whole
   (is (= "-ä-ö-" (str/replace "äö" "" "-")))
   (is (= "-äö" (str/replace-first "äö" "" "-")))
-  (is (= "-a-b-" (str/replace "ab" "" "-"))))
+  (is (= "-a-b-" (str/replace "ab" "" "-")))
+  (is (= (str "-" (php/chr 233) "-") (str/replace (php/chr 233) "" "-")) "not UTF-8: between bytes")
+  (is (= (str "-" (php/chr 233)) (str/replace-first (php/chr 233) "" "-"))))
+
+(deftest test-split-rejects-what-is-no-regex
+  (is (thrown-with-msg? \InvalidArgumentException "split expects a regular expression such as #\"\\s+\", got nil"
+                        (str/split "a b" nil)))
+  (is (thrown? \InvalidArgumentException (str/split "a b" nil 2)))
+  (is (thrown? \InvalidArgumentException (str/split "a b" " "))))
 
 (deftest test-trim-never-loses-text-that-is-not-utf-8
   (let [latin-1 (str "caf" (php/chr 233))]
     (is (= latin-1 (str/trim (str " \t" latin-1 "\n"))))
     (is (= latin-1 (str/triml (str "  " latin-1))))
-    (is (= latin-1 (str/trimr (str latin-1 "  "))))))
+    (is (= latin-1 (str/trimr (str latin-1 "  "))))
+    (is (= (str latin-1 (php/chr 0)) (str/trim (str latin-1 (php/chr 0) " "))) "a zero byte is no white space")))

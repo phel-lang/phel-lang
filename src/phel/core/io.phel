@@ -326,13 +326,13 @@
   write as `str` does, each directive converts its own copy of the argument. With
   explicit positions or `*`, every directive is rewritten to an explicit position in
   a fresh argument list for that."
-  [fmt xs]
+  [text xs]
   (let [args   (vec xs)
         ;; `%n` is a new line in Clojure and an error in sprintf. `%%n` is a
         ;; percent sign and an n.
-        fmt    (if (php/str_contains fmt "%n")
-                 (php/preg_replace "/(?<!%)((?:%%)*+)%n/" "$1\n" fmt)
-                 fmt)
+        fmt    (if (php/str_contains text "%n")
+                 (php/preg_replace "/(?<!%)((?:%%)*+)%n/" "$1\n" text)
+                 text)
         unlike (unlike-sprintf args)]
     (cond
       ;; Without `%s` a float and a boolean are what sprintf expects.

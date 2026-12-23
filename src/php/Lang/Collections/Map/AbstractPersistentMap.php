@@ -48,7 +48,11 @@ abstract class AbstractPersistentMap extends AbstractType implements PersistentM
      */
     public function __invoke(mixed $key)
     {
-        return $this->find($key) ?? (func_num_args() < 2 || $this->contains($key) ? null : func_get_arg(1));
+        if (func_num_args() > 1 && !$this->contains($key)) {
+            return func_get_arg(1);
+        }
+
+        return $this->find($key);
     }
 
     /**

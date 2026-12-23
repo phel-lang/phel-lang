@@ -68,10 +68,12 @@ A string counts in characters: `(count "😀")` is `1`, and `subs`, `nth` and
 | `/` | `(/)` is `1`, the multiplicative identity, mirroring `(*)`. Clojure throws on zero args |
 | `numerator`, `denominator` | accept plain integers, treating `n` as `n/1` (matches Basilisp) |
 | `bit-shift-left`, `bit-set`, `bit-test` and the other functions with a bit position | a position of 64 or more is past every bit, so `(bit-shift-left 1 64)` is `0`, and a negative one throws. Java uses the lowest six bits of the position |
-| `range` | a step of `0` gives an empty seq, where Clojure repeats the start forever |
+| `range` | with a step of `0` and a start above the end it is empty: `(range 5 0 0)`. Clojure repeats the start forever, as both do for `(range 0 5 0)` |
 | `str`, `pr-str` | a float is written in plain digits below `1.0E+17` and from `0.0001` on, and a large exponent has a plus sign: `(str 1e7)` is `"10000000.0"`, Clojure gives `"1.0E7"`. A BigInt is written without `N` |
-| `parse-long`, `parse-double` | ignore spaces around the number: `(parse-long " 12 ")` is `12` |
-| `format`, `printf` | take the directives of PHP's `sprintf`, plus `%n`. So `%b` writes binary, `%c` takes a code point, `nil` with `%s` is empty instead of `null`, and `%,d` is not known |
+| `parse-long` | ignores spaces around the number, as `parse-double` does in both: `(parse-long " 12 ")` is `12` |
+| `format`, `printf` | take the directives of PHP's `sprintf`, plus `%n`. So `%b` writes binary, `%c` the byte of a number below 256, `nil` with `%s` is empty instead of `null`, and `%,d` is not known |
+| `rename-keys` | a new name of `nil` leaves the key as it is |
+| `difference`, `intersection`, `subset?` | a list or another seq counts by its elements, where Clojure throws. Both ask a map for its keys and a vector for its indexes |
 
 `even?`, `odd?`, `neg?` and `zero?` do not validate that their argument is an
 integer: floats, infinities and NaN return a boolean. `zero?` returns `false` for

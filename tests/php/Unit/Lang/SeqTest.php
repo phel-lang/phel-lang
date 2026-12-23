@@ -149,13 +149,13 @@ final class SeqTest extends TestCase
         Seq::range(0, 'x', 1);
     }
 
-    public function test_implode_asks_only_for_the_elements_php_writes_differently(): void
+    public function test_implode_or_null_refuses_what_php_writes_in_its_own_way(): void
     {
-        $toString = static fn(bool|float $element): string => '<' . var_export($element, true) . '>';
+        self::assertSame('a,1,,:k', Seq::implodeOrNull(',', ['a', 1, null, Keyword::create('k')]));
+        self::assertSame('', Seq::implodeOrNull(',', []));
 
-        self::assertSame(
-            'a,1,,:k,<1.0>,<true>,<false>',
-            Seq::implode(',', ['a', 1, null, Keyword::create('k'), 1.0, true, false], $toString),
-        );
+        foreach ([1.0, true, false] as $element) {
+            self::assertNull(Seq::implodeOrNull(',', ['a', $element]));
+        }
     }
 }

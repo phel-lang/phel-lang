@@ -2,6 +2,7 @@
   (:use ArrayObject)
   (:use InvalidArgumentException)
   (:use OutOfBoundsException)
+  (:use Phel.Lang.Collections.Vector.PersistentVectorInterface)
   (:use Phel.Lang.RegexDelimiter)
   (:use Phel.Lang.Seq))
 
@@ -47,9 +48,14 @@
 (defn- assert-delimited
   "Rejects a plain string before `preg_split` warns about it."
   [re]
-  (when (or (php/< (php/strlen re) 2)
-            (php/ctype_alnum (php/substr re 0 1)))
-    (split-error re)))
+  (when-not (php/is_string re)
+    (throw (new InvalidArgumentException
+                (str "split expects a regular expression such as #\"\\s+\", got " (pr-str re)))))
+  ;; A regex literal starts with a slash and needs no closer look.
+  (when-not (php/str_starts_with re "/")
+    (when (or (php/< (php/strlen re) 2)
+              (php/ctype_alnum (php/substr re 0 1)))
+      (split-error re))))
 
 (defn- leading-zero-width-match?
   [re s]
@@ -96,7 +102,7 @@
   ;; `preg_split` answers it. Anything else takes the full Java rules below.
   ([s re]
    (assert-string s)
-   (when-not (php/str_starts_with re "/") (assert-delimited re))
+   (assert-delimited re)
    (let [parts (php/preg_split re s -1)]
      (cond
        (php/=== false parts)                                     (split-error re)
@@ -105,7 +111,7 @@
        :else                                                     (Phel/vector parts))))
   ([s re limit]
    (assert-string s)
-   (when-not (php/str_starts_with re "/") (assert-delimited re))
+   (assert-delimited re)
    (split-parts s re (or limit 0))))
 
 (defn chars
@@ -123,7 +129,10 @@ This is a convenience function for converting strings to character sequences. Pr
   {:example "(join \", \" [\"apple\" \"banana\" \"cherry\"]) ; => \"apple, banana, cherry\""}
   ([coll] (join "" coll))
   ([separator coll]
-   (Seq/implode (if (nil? separator) "" separator) (to-array coll) str)))
+   (let [parts (if (php/instanceof coll PersistentVectorInterface) (.toArray coll) (to-array coll))
+         sep   (if (nil? separator) "" separator)]
+     (or (Seq/implodeOrNull sep parts)
+         (php/implode sep (php/array_map str parts))))))
 
 (defn subs
   "Returns the substring of s from start (inclusive) to end (exclusive). Like core `subs`, except that a nil `start` reads as 0 and a nil or false `end` as the end of s."
@@ -158,11 +167,12 @@ This is a convenience function for converting strings to character sequences. Pr
   slashes and an optional trailing `u` as-is. Wraps other strings as
   literal patterns, including `\"//\"` and `\"/usr/local/\"`.
   `\"/local/\"` is still a regex (#4026)."
-  [match]
+  [match s]
   (cond
-    ;; Between bytes, `//` would cut a character in two.
+    ;; Between bytes, `//` would cut a character in two. With `u`, PCRE refuses a
+    ;; text that is not UTF-8.
     (php/=== "" match)
-    "/(?:)/u"
+    (if (php/mb_check_encoding s "UTF-8") "/(?:)/u" "//")
 
     (php/str_starts_with match "/")
     (let [shape (RegexDelimiter/matchWrappedShape match)]
@@ -414,7 +424,7 @@ This is a convenience function for converting strings to character sequences. Pr
   {:example "(replace \"hello world\" \"world\" \"there\") ; => \"hello there\""}
   [s match replacement]
   (assert-string s)
-  (let [pattern  (as-pattern match)
+  (let [pattern  (as-pattern match s)
         literal? (php/!== pattern match)]
     (cond
       (php/is_string replacement) (if (php/=== false (php/strpbrk replacement "\$\\"))
@@ -436,7 +446,7 @@ This is a convenience function for converting strings to character sequences. Pr
   {:example "(replace-first \"hello world world\" \"world\" \"there\") ; => \"hello there world\""}
   [s match replacement]
   (assert-string s)
-  (let [pattern  (as-pattern match)
+  (let [pattern  (as-pattern match s)
         literal? (php/!== pattern match)]
     (cond
       (php/is_string replacement) (if (php/=== false (php/strpbrk replacement "\$\\"))
@@ -484,6 +494,10 @@ This is a convenience function for converting strings to character sequences. Pr
   (assert-string s)
   (php/mb_strtoupper s))
 
+;; What `\s` matches below 128. The default of PHP's `trim` lacks the form feed
+;; and also removes `\0`.
+(def- ascii-space-chars " \t\n\x0B\f\r")
+
 (defn trim
   "Removes whitespace from both ends of string."
   {:example "(trim \"  hello  \") ; => \"hello\""}
@@ -491,21 +505,21 @@ This is a convenience function for converting strings to character sequences. Pr
   (assert-string s)
   (or (php/preg_replace "/^[\s]+|[\s]+$/u" "" s)
       ;; nil for a text that is not UTF-8.
-      (php/trim s)))
+      (php/trim s ascii-space-chars)))
 
 (defn triml
   "Removes whitespace from the left side of string."
   {:example "(triml \"  hello  \") ; => \"hello  \""}
   [s]
   (assert-string s)
-  (or (php/preg_replace "/^[\s]+/u" "" s) (php/ltrim s)))
+  (or (php/preg_replace "/^[\s]+/u" "" s) (php/ltrim s ascii-space-chars)))
 
 (defn trimr
   "Removes whitespace from the right side of string."
   {:example "(trimr \"  hello  \") ; => \"  hello\""}
   [s]
   (assert-string s)
-  (or (php/preg_replace "/[\s]+$/u" "" s) (php/rtrim s)))
+  (or (php/preg_replace "/[\s]+$/u" "" s) (php/rtrim s ascii-space-chars)))
 
 ;; The ASCII members of the whitespace class `blank?` recognises: space, tab,
 ;; newline, vertical tab, form feed, carriage return and the four information

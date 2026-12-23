@@ -140,7 +140,7 @@
   [acc entry]
   (cond
     (and (indexed? entry) (php/== (count entry) 2)) (.put acc (first entry) (second entry))
-    (map? entry)                                    (foreach [k v entry] (.put acc k v))
+    (php/instanceof entry PersistentMapInterface)   (foreach [k v entry] (.put acc k v))
     (not (nil? entry))                              (throw-no-pair)))
 
 (defn- assoc-into-entry
@@ -155,7 +155,10 @@
           acc)
         (assoc acc k v)))
 
-    (map? entry)                                    (for [pair :pairs entry :reduce [acc acc]] (assoc-into-entry acc pair))
+    (php/instanceof entry PersistentMapInterface)
+    (for [pair :pairs entry :reduce [merged acc]]
+      (assoc-into-entry merged pair))
+
     (nil? entry)                                    acc
     :else                                           (throw-no-pair)))
 
@@ -1759,15 +1762,18 @@ An associative PHP array merges by key and keeps its type; an indexed one is app
   [m kmap]
   ;; As `update-keys`: built from empty, because a rename can collapse two keys
   ;; onto one. `.find` on the map itself, past the dispatch of `get`.
-  (let [names (if (php/instanceof kmap PersistentMapInterface) kmap (into {} kmap))
+  (let [names (if (map? kmap) kmap (into {} kmap))
         acc   (transient {})]
     (foreach [k v m]
       (let [new-key (.find names k)]
-        (if (nil? new-key)
-          ;; A renamed key that took this name before wins, as it does after.
-          (when-not (.contains acc k)
-            (.put acc k v))
+        (if (php/=== nil new-key)
+          (.put acc k v)
           (.put acc new-key v))))
+    ;; Two entries fell onto one name: the renamed one wins, in any order.
+    (when (< (count acc) (count m))
+      (foreach [k new-key names]
+        (when (contains? m k)
+          (.put acc new-key (get m k)))))
     (persistent acc)))
 
 (defn invert
