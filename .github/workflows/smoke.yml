@@ -56,12 +56,12 @@ jobs:
   phar-smoke:
     name: PHAR smoke test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    # Up to 4 minutes on Linux, about 10 on an Intel Mac.
+    # Up to 4 minutes on Linux, about 8 on an Intel Mac.
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [ ubuntu-latest, macos-26-intel ]
+        os: [ ubuntu-latest, macos-15-intel ]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

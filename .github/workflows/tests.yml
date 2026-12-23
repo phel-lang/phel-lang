@@ -74,10 +74,10 @@ jobs:
         os: [ ubuntu-latest ]
         php: [ '8.6' ]
         include:
-          - os: ${{ github.event_name == 'schedule' && 'macos-latest' || 'macos-26-intel' }}
+          - os: ${{ github.event_name == 'schedule' && 'macos-latest' || 'macos-15-intel' }}
             php: '8.6'
             shard: 1/2
-          - os: ${{ github.event_name == 'schedule' && 'macos-latest' || 'macos-26-intel' }}
+          - os: ${{ github.event_name == 'schedule' && 'macos-latest' || 'macos-15-intel' }}
             php: '8.6'
             shard: 2/2
     steps:
@@ -115,7 +115,7 @@ jobs:
       matrix:
         os:
           - ubuntu-latest
-          - ${{ github.event_name == 'schedule' && 'macos-latest' || 'macos-26-intel' }}
+          - ${{ github.event_name == 'schedule' && 'macos-latest' || 'macos-15-intel' }}
         php: [ '8.6' ]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
