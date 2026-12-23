@@ -8,9 +8,15 @@ use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
+use Phel\Shared\Munge;
 
+use function array_any;
+use function array_last;
+use function array_slice;
 use function array_values;
 use function count;
+use function explode;
+use function in_array;
 
 /**
  * Reads the first form of a file, which names its namespace and what that
@@ -20,6 +26,8 @@ use function count;
  */
 final readonly class NamespaceFormReader
 {
+    private const array CLAUSES = ['require', 'use', 'refer-clojure', 'require-file'];
+
     /**
      * The name in an `ns` or an `in-ns` form, null for any other one.
      */
@@ -52,6 +60,34 @@ final readonly class NamespaceFormReader
     }
 
     /**
+     * Whether an `ns` form took in the code behind it, because its last bracket is
+     * missing and one of that code is too many.
+     */
+    public function holdsCode(mixed $nsForm): bool
+    {
+        return $nsForm instanceof PersistentListInterface && array_any(
+            array_slice($nsForm->toArray(), 2),
+            static fn(mixed $clause): bool => $clause instanceof PersistentListInterface
+                && count($clause) > 0
+                && !$clause->get(0) instanceof Keyword,
+        );
+    }
+
+    /**
+     * `(:require app.calc)` behind the `ns` form, which ends too early.
+     */
+    public function isLostClause(mixed $form): bool
+    {
+        if (!$form instanceof PersistentListInterface || count($form) === 0) {
+            return false;
+        }
+
+        $head = $form->get(0);
+
+        return $head instanceof Keyword && in_array($head->getName(), self::CLAUSES, true);
+    }
+
+    /**
      * A file that another one takes in with `(load ...)` starts with `in-ns`.
      */
     public function isPart(mixed $form): bool
@@ -66,9 +102,10 @@ final readonly class NamespaceFormReader
     }
 
     /**
-     * The `:as` aliases and `:refer`red names of an `ns` form's `:require`
-     * clauses, in both the `(:require a.b :as b :refer [f])` and the
-     * `(:require [a.b :as b :refer [f]])` spellings.
+     * The aliases and `:refer`red names of an `ns` form's `:require` clauses, in
+     * both the `(:require a.b :as b :refer [f])` and the
+     * `(:require [a.b :as b :refer [f]])` spellings. Without `:as` the last part of
+     * the name is the alias.
      *
      * @return array{aliases: array<string, string>, refers: array<string, string>}
      */
@@ -130,6 +167,7 @@ final readonly class NamespaceFormReader
 
         $namespace = $required->getFullName();
         $count = count($entry);
+        $hasAlias = false;
         for ($i = 1; $i + 1 < $count; $i += 2) {
             $option = $entry[$i];
             $value = $entry[$i + 1];
@@ -139,6 +177,7 @@ final readonly class NamespaceFormReader
 
             if ($option->getName() === 'as' && $value instanceof Symbol) {
                 $requires['aliases'][$value->getFullName()] = $namespace;
+                $hasAlias = true;
             } elseif ($option->getName() === 'refer' && $value instanceof PersistentVectorInterface) {
                 foreach ($value as $referred) {
                     if ($referred instanceof Symbol) {
@@ -146,6 +185,10 @@ final readonly class NamespaceFormReader
                     }
                 }
             }
+        }
+
+        if (!$hasAlias) {
+            $requires['aliases'][array_last(explode('.', Munge::canonicalNs($namespace)))] = $namespace;
         }
 
         return $requires;

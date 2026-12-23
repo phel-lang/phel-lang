@@ -54,7 +54,7 @@ final readonly class FormReader
     public function at(string $source, string $uri, int $line, int $col): ?TypeInterface
     {
         $point = new SourcePoint($line, $col);
-        foreach ($this->compilerFacade->readFormsBestEffort($source, $uri) as $form) {
+        foreach ($this->compilerFacade->readFormsWithGaps($source, $uri) as $form) {
             if (!$form instanceof TypeInterface) {
                 continue;
             }
@@ -94,7 +94,9 @@ final readonly class FormReader
             }
 
             if (isset(self::OPEN[$type])) {
-                if ($open === []) {
+                // Behind a form with a missing bracket, the next one starts there.
+                if ($open === [] || $start->getColumn() === 0) {
+                    $open = [];
                     // The same place as in the source.
                     $parts = [str_repeat("\n", $start->getLine() - 1) . str_repeat(' ', $start->getColumn())];
                 }

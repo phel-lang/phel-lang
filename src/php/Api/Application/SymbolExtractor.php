@@ -15,12 +15,13 @@ use Phel\Shared\Api\Definition;
 use Phel\Shared\Api\Location;
 use Phel\Shared\DeprecationResolver;
 use Phel\Shared\Facade\CompilerFacadeInterface;
-
 use Throwable;
 
 use function count;
 use function in_array;
 use function is_string;
+use function min;
+use function preg_match;
 
 /**
  * Reads a single .phel source string and extracts:
@@ -32,15 +33,27 @@ use function is_string;
  *
  * PARTIAL BY DESIGN. Every result is a lower bound, never a guarantee:
  *
- * - the source is read best-effort (`readFormsBestEffort`), so a buffer that
- *   does not parse yields the forms read up to the failure and nothing after;
- * - a form that raises any `Throwable` is left out, and the others count;
+ * - a form that cannot be read is left out, and the others count: `brokenLine` is
+ *   the line of the first one. `hasAliases` is false when the `ns` form is broken,
+ *   so that nobody knows what `a/total` or a `:refer`red name stands for;
  * - only literal top-level `def*` forms are seen, so definitions produced by a
  *   macro expansion are invisible.
  *
  * Callers must treat "absent" as "not found by this pass", not as "does not
  * exist": this feeds editor tooling (completion, jump-to-def, lint), where a
  * missing entry degrades a feature and a thrown exception would kill the run.
+ *
+ * @phpstan-type Requires array{aliases: array<string, string>, refers: array<string, string>}
+ * @phpstan-type Extraction array{
+ *     namespace: string,
+ *     namespaceLocation: Location|null,
+ *     definitions: list<Definition>,
+ *     references: array<string, list<Location>>,
+ *     requires: Requires,
+ *     brokenLine: int|null,
+ *     hasAliases: bool,
+ *     isNamespaceUnread: bool,
+ * }
  *
  * @internal
  */
@@ -79,13 +92,7 @@ final readonly class SymbolExtractor
      * Never throws and never signals partial success: an unparseable buffer is
      * indistinguishable from a buffer with nothing in it.
      *
-     * @return array{
-     *     namespace: string,
-     *     namespaceLocation: Location|null,
-     *     definitions: list<Definition>,
-     *     references: array<string, list<Location>>,
-     *     requires: array{aliases: array<string, string>, refers: array<string, string>},
-     * } possibly incomplete; see the class docblock. A file that starts with `in-ns` has no namespace location
+     * @return Extraction possibly incomplete; see the class docblock. A file that starts with `in-ns` has no namespace location
      */
     public function extract(string $source, string $uri): array
     {
@@ -94,8 +101,11 @@ final readonly class SymbolExtractor
         $definitions = [];
         $references = new ReferenceCollector($source, $uri);
         $requires = ['aliases' => [], 'refers' => []];
+        $brokenLines = [];
+        $hasAliases = true;
 
-        foreach ($this->compilerFacade->readFormsBestEffort($source, $uri) as $form) {
+        $forms = $this->compilerFacade->readFormsWithGaps($source, $uri);
+        foreach ($forms as $form) {
             try {
                 if ($namespace === '') {
                     $namespaceSymbol = $this->namespaceForm->namespaceIn($form);
@@ -118,8 +128,18 @@ final readonly class SymbolExtractor
                         $requires = $this->namespaceForm->requires($form);
                         $references->enterNamespace($namespace, $requires);
                         $references->collectReferred($form);
+                        if ($this->namespaceForm->holdsCode($form)) {
+                            $brokenLines[] = $this->lineOf($form);
+                            $hasAliases = false;
+                        }
+
                         continue;
                     }
+                }
+
+                if ($this->namespaceForm->isLostClause($form)) {
+                    $brokenLines[] = $this->lineOf($form);
+                    $hasAliases = false;
                 }
 
                 $definition = $this->tryExtractDefinition($form, $namespace, $uri);
@@ -130,8 +150,15 @@ final readonly class SymbolExtractor
                 $references->collect($form);
             } catch (Throwable) {
                 // One form must not hide the others: a rename would miss their uses.
+                $brokenLines[] = $this->lineOf($form);
             }
         }
+
+        if ($forms->getReturn() !== null) {
+            $brokenLines[] = $forms->getReturn();
+        }
+
+        $isNamespaceUnread = $namespace === '' && $brokenLines !== [] && preg_match('/\((?:in-)?ns\s/', $source) === 1;
 
         return [
             'namespace' => $namespace,
@@ -139,6 +166,9 @@ final readonly class SymbolExtractor
             'definitions' => $definitions,
             'references' => $references->references(),
             'requires' => $requires,
+            'brokenLine' => $brokenLines === [] ? null : min($brokenLines),
+            'hasAliases' => $hasAliases && !$isNamespaceUnread,
+            'isNamespaceUnread' => $isNamespaceUnread,
         ];
     }
 
@@ -153,6 +183,11 @@ final readonly class SymbolExtractor
         string $uri,
     ): ?Definition {
         return $this->tryExtractDefinition($form, $namespace, $uri);
+    }
+
+    private function lineOf(mixed $form): int
+    {
+        return $form instanceof TypeInterface ? $form->getStartLocation()?->getLine() ?? 1 : 1;
     }
 
     private function tryExtractDefinition(mixed $form, string $namespace, string $uri): ?Definition

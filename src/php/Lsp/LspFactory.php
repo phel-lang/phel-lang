@@ -30,6 +30,7 @@ use Phel\Lsp\Application\Handler\FormattingHandler;
 use Phel\Lsp\Application\Handler\HoverHandler;
 use Phel\Lsp\Application\Handler\InitializedHandler;
 use Phel\Lsp\Application\Handler\InitializeHandler;
+use Phel\Lsp\Application\Handler\OnFreshIndex;
 use Phel\Lsp\Application\Handler\ReferencesHandler;
 use Phel\Lsp\Application\Handler\RenameHandler;
 use Phel\Lsp\Application\Handler\ShutdownHandler;
@@ -44,6 +45,7 @@ use Phel\Lsp\Application\Rpc\RequestDispatcher;
 use Phel\Lsp\Application\Rpc\ResponseBuilder;
 use Phel\Lsp\Application\Rpc\StreamNotificationSink;
 use Phel\Lsp\Application\Session\Session;
+use Phel\Lsp\Application\Session\WorkspaceIndexer;
 use Phel\Shared\Facade\ApiFacadeInterface;
 use Phel\Shared\Facade\FormatterFacadeInterface;
 use Phel\Shared\Facade\RunFacadeInterface;
@@ -90,6 +92,7 @@ final class LspFactory extends AbstractFactory
         $params = $this->createParamsExtractor();
         $symbols = $this->createSymbolResolver();
         $symbolBuilder = $this->createSymbolInformationBuilder();
+        $indexer = new WorkspaceIndexer($this->getApiFacade(), $uris);
 
         $dispatcher->register(new InitializeHandler($this->getApiFacade(), $uris));
         $dispatcher->register(new InitializedHandler());
@@ -99,16 +102,16 @@ final class LspFactory extends AbstractFactory
         $dispatcher->register(new DidOpenHandler($publisher, $params));
         $dispatcher->register(new DidChangeHandler($publisher, $params, $this->createContentChangeApplier()));
         $dispatcher->register(new DidCloseHandler($params, $publisher));
-        $dispatcher->register(new DidSaveHandler($publisher, $this->getApiFacade(), $uris, $params));
+        $dispatcher->register(new DidSaveHandler($publisher, $indexer, $uris, $params));
 
-        $dispatcher->register(new HoverHandler($this->getApiFacade(), $params, $symbols));
-        $dispatcher->register(new DefinitionHandler($this->getApiFacade(), $locations, $params, $symbols));
-        $dispatcher->register(new ReferencesHandler($this->getApiFacade(), $locations, $params, $symbols));
-        $dispatcher->register(new CompletionHandler($this->getApiFacade(), $completions, $params));
+        $dispatcher->register(new OnFreshIndex(new HoverHandler($this->getApiFacade(), $params, $symbols), $indexer, $params));
+        $dispatcher->register(new OnFreshIndex(new DefinitionHandler($this->getApiFacade(), $locations, $params, $symbols), $indexer, $params));
+        $dispatcher->register(new OnFreshIndex(new ReferencesHandler($this->getApiFacade(), $locations, $params, $symbols), $indexer, $params));
+        $dispatcher->register(new OnFreshIndex(new CompletionHandler($this->getApiFacade(), $completions, $params), $indexer, $params));
         $dispatcher->register(new SignatureHelpHandler($this->getApiFacade(), $params));
-        $dispatcher->register(new DocumentSymbolHandler($this->getApiFacade(), $uris, $symbolBuilder, $params));
-        $dispatcher->register(new WorkspaceSymbolHandler($symbolBuilder));
-        $dispatcher->register(new RenameHandler($this->getApiFacade(), $positions, $uris, $params, $symbols));
+        $dispatcher->register(new DocumentSymbolHandler($this->getApiFacade(), $symbolBuilder, $params));
+        $dispatcher->register(new OnFreshIndex(new WorkspaceSymbolHandler($symbolBuilder), $indexer, $params));
+        $dispatcher->register(new OnFreshIndex(new RenameHandler($this->getApiFacade(), $positions, $uris, $params, $symbols), $indexer, $params));
         $dispatcher->register(new FormattingHandler($this->getFormatterFacade(), $params));
 
         return $dispatcher;
@@ -142,7 +145,8 @@ final class LspFactory extends AbstractFactory
 
     public function createUriConverter(): UriConverter
     {
-        return new UriConverter();
+        // It knows the workspace of the client.
+        return $this->singleton(UriConverter::class, static fn(): UriConverter => new UriConverter());
     }
 
     public function createLocationConverter(): LocationConverter

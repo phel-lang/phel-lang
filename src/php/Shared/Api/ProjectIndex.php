@@ -7,11 +7,13 @@ namespace Phel\Shared\Api;
 use Phel\Shared\Munge;
 
 use function array_filter;
+use function array_find;
 use function array_keys;
 use function array_map;
 use function array_unique;
 use function array_values;
 use function count;
+use function str_ends_with;
 
 /**
  * Immutable symbol table keyed by `namespace/name`.
@@ -30,12 +32,16 @@ final readonly class ProjectIndex
      * @param array<string, list<Location>>                                                       $references         keyed by `namespace/name`
      * @param array<string, Location>                                                             $namespaceLocations `ns` declaration sites, keyed by canonical (dotted) namespace
      * @param array<string, array{aliases: array<string, string>, refers: array<string, string>}> $namespaceRequires  each namespace's `:as` aliases and `:refer` names, mapped to the required namespace; not serialized
+     * @param list<UnreadSource>                                                                  $unread             what a rename has to look at, because a form is broken; not serialized
+     * @param list<string>                                                                        $files              real paths, and the names of the documents without a file; not serialized
      */
     public function __construct(
         public array $definitions,
         public array $references = [],
         public array $namespaceLocations = [],
         public array $namespaceRequires = [],
+        public array $unread = [],
+        public array $files = [],
     ) {}
 
     /**
@@ -67,6 +73,20 @@ final readonly class ProjectIndex
     public function namespaceLocation(string $namespace): ?Location
     {
         return $this->namespaceLocations[Munge::canonicalNs($namespace)] ?? null;
+    }
+
+    /**
+     * A file that may use the definition at a place that is not in `references`,
+     * because one of its forms is broken.
+     */
+    public function unreadUseOf(Definition $definition): ?UnreadSource
+    {
+        $namespace = Munge::canonicalNs($definition->namespace);
+
+        return array_find(
+            $this->unread,
+            fn(UnreadSource $source): bool => $source->mayUse($namespace, $definition->name, $this->placesOf($definition->name, $source->uri)),
+        );
     }
 
     /**
@@ -128,5 +148,26 @@ final readonly class ProjectIndex
             'references' => $references,
             'namespaceLocations' => $namespaceLocations,
         ];
+    }
+
+    /**
+     * @return array<string, true> `line:column` of every use of a name, whatever namespace it is of
+     */
+    private function placesOf(string $name, string $uri): array
+    {
+        $places = [];
+        foreach ($this->references as $key => $locations) {
+            if ($key !== $name && !str_ends_with($key, '/' . $name)) {
+                continue;
+            }
+
+            foreach ($locations as $location) {
+                if ($location->uri === $uri) {
+                    $places[$location->line . ':' . $location->col] = true;
+                }
+            }
+        }
+
+        return $places;
     }
 }

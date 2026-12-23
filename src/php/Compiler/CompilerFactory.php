@@ -18,6 +18,7 @@ use Phel\Compiler\Application\NamespaceEnvironmentSerializer;
 use Phel\Compiler\Application\ParenthesesChecker;
 use Phel\Compiler\Application\Parser;
 use Phel\Compiler\Application\Reader;
+use Phel\Compiler\Application\RecoveringFormReader;
 use Phel\Compiler\Domain\Analyzer\AnalyzerInterface;
 use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
@@ -119,7 +120,7 @@ final class CompilerFactory extends AbstractFactory
         return new Lexer($withLocation);
     }
 
-    public function createReader(bool $readsWithoutEvaluating = false): ReaderInterface
+    public function createReader(bool $readsWithoutEvaluating = false, bool $takesUnknownTags = false): ReaderInterface
     {
         BuiltinTagHandlers::registerAll(TagRegistry::getInstance());
 
@@ -127,6 +128,7 @@ final class CompilerFactory extends AbstractFactory
             new ExpressionReaderFactory(),
             new QuasiquoteTransformer($this->getGlobalEnvironment()),
             new KeywordAliasResolver($this->getGlobalEnvironment(), $readsWithoutEvaluating),
+            $takesUnknownTags,
         );
     }
 
@@ -141,6 +143,15 @@ final class CompilerFactory extends AbstractFactory
             $this->createLexer(),
             $this->createParser(),
             $this->createReader(readsWithoutEvaluating: true),
+        );
+    }
+
+    public function createRecoveringFormReader(): RecoveringFormReader
+    {
+        return new RecoveringFormReader(
+            $this->createLexer(),
+            $this->createParser(),
+            $this->createReader(readsWithoutEvaluating: true, takesUnknownTags: true),
         );
     }
 

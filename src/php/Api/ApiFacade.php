@@ -101,13 +101,14 @@ final class ApiFacade extends AbstractFacade implements ApiFacadeInterface
     /**
      * Build a project-level symbol index from one or more source directories.
      *
-     * @param list<string> $srcDirs
+     * @param list<string>          $srcDirs
+     * @param array<string, string> $openTexts
      */
-    public function indexProject(array $srcDirs): ProjectIndex
+    public function indexProject(array $srcDirs, array $openTexts = []): ProjectIndex
     {
         return $this->getFactory()
             ->createProjectIndexer()
-            ->index($srcDirs);
+            ->index($srcDirs, $openTexts);
     }
 
     /**
