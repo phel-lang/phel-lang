@@ -133,6 +133,20 @@ interface CompilerFacadeInterface
     public function readFormsBestEffort(string $code, string $source = CompilerConstants::DEFAULT_SOURCE): Generator;
 
     /**
+     * Like {@see self::readFormsBestEffort()}, for a source that somebody is
+     * typing: behind a form that cannot be parsed it goes on at the next line
+     * that starts with `(`, so a missing bracket hides one form and not the rest
+     * of the file. A linter would report the uses of the hidden one, so it wants
+     * the other method.
+     *
+     * `Generator::getReturn()` is the line of the first form that could not be
+     * read. Behind it, what looks like a string can be code.
+     *
+     * @return Generator<int, bool|float|int|string|TypeInterface|null, mixed, ?int>
+     */
+    public function readFormsWithGaps(string $code, string $source = CompilerConstants::DEFAULT_SOURCE): Generator;
+
+    /**
      * @throws UnexpectedParserException
      * @throws UnfinishedParserException
      */

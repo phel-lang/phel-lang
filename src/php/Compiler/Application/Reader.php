@@ -49,6 +49,7 @@ final class Reader implements ReaderInterface
         private readonly ExpressionReaderFactoryInterface $readerFactory,
         private readonly QuasiquoteTransformerInterface $quasiquoteTransformer,
         private readonly KeywordAliasResolver $keywordAliases,
+        private readonly bool $takesUnknownTags = false,
     ) {}
 
     /**
@@ -121,7 +122,7 @@ final class Reader implements ReaderInterface
             $node = new TaggedLiteralNode($node->getTag(), $form, $node->getStartLocation(), $node->getEndLocation());
 
             return $this->readerFactory
-                ->createTaggedLiteralReader($this)
+                ->createTaggedLiteralReader($this, $this->takesUnknownTags)
                 ->read($node, $root);
         }
 

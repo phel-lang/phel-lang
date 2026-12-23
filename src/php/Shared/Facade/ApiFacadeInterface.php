@@ -89,9 +89,10 @@ interface ApiFacadeInterface
     /**
      * Build a project-level symbol index from one or more source directories.
      *
-     * @param list<string> $srcDirs
+     * @param list<string>          $srcDirs
+     * @param array<string, string> $openTexts what an editor holds for a file, by its real path; it counts instead of the file
      */
-    public function indexProject(array $srcDirs): ProjectIndex;
+    public function indexProject(array $srcDirs, array $openTexts = []): ProjectIndex;
 
     /**
      * Extract the top-level definitions from a single source buffer. Used for

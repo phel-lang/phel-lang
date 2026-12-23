@@ -30,6 +30,7 @@ All notable changes to this project are documented in this file. Releases before
 - `defrecord` and `deftype` implement PHP interfaces beside protocols: `(defrecord Point [x y] \Stringable (__toString [this] (str x "," y)))`. (#4328)
 - `doall` and `dorun` take a count, as in `(dorun 10 xs)`. `format` and `printf` know `%n`. (#4324)
 - `phel.test/get-slowest-tests` gives a custom reporter the slowest tests of a run. (#4225)
+- For tools that embed Phel: `CompilerFacade::readFormsWithGaps()` reads a source that somebody is typing and goes on behind a broken form. (#4333)
 - `gh attestation verify phel.phar -R phel-lang/phel-lang` proves that a release PHAR was built from its tag. (#3933)
 
 ### Removed
@@ -68,6 +69,7 @@ Tooling:
 - `phel eval`, the REPL and scripts always use their own library, and `phel run <file>` runs the file you name, whatever else the folder holds. In a folder with many projects, `phel eval '(+ 1 2)'` takes 0.2 s instead of 9 s. Two users can work in one project. (#4250 #4251 #4254 #4268 #4269 #4270 #4327)
 - Prompt: after an error you are still in your namespace, and `require` loads the fixed file. `require`, `doc` and `dir` work in every namespace, completion offers its names, and `(in-ns 'my-app.core)` takes the quote. (#4308 #4309 #4310 #4311 #4313)
 - Editor (`phel lsp`): definition, hover, references and rename find what the compiler means, be it a local, a name behind an alias or a function of Phel. Renaming `total` leaves `{:keys [total]}` alone, and a name may hold any letters, as `größe`. (#4240 #4326)
+- Editor: every answer knows the open documents as they are, saved or not. A missing bracket hides one form instead of the rest of the file, and `calc/add` is found when the file requires `app.calc` without `:as`. A rename that could miss a use is refused, with the reason. (#4333)
 - Editor over nREPL: a form runs in the namespace of its buffer, an error names the line in the file, and two sessions no longer move each other. (#4308 #4309)
 - `phel test`: a failed `is` shows the values in the order they were written: `(< 7 3) (which is not truthy)`. With `--parallel`, `--slowest=N` prints its list, and a test namespace can redefine core names such as `get`. (#4225 #4273)
 - `phel watch` loads every change, finds new files and says why a file fails. A required file that did not change keeps its state. (#4243 #4266)

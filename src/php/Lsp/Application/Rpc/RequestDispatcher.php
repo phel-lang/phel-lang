@@ -6,6 +6,7 @@ namespace Phel\Lsp\Application\Rpc;
 
 use Phel\Lsp\Application\HandlerInterface;
 use Phel\Lsp\Application\Session\Session;
+use Phel\Lsp\Domain\RequestFailedException;
 use Throwable;
 
 use function is_array;
@@ -93,7 +94,7 @@ final class RequestDispatcher
 
             return $this->responses->error(
                 $id,
-                ResponseBuilder::INTERNAL_ERROR,
+                $throwable instanceof RequestFailedException ? ResponseBuilder::REQUEST_FAILED : ResponseBuilder::INTERNAL_ERROR,
                 $throwable->getMessage(),
             );
         }

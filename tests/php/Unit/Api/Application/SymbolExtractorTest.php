@@ -77,8 +77,10 @@ final class SymbolExtractorTest extends TestCase
         $form = $this->list([Symbol::create('ns'), $namespace]);
 
         $facade = $this->createStub(CompilerFacadeInterface::class);
-        $facade->method('readFormsBestEffort')->willReturn((static function () use ($form): Generator {
+        $facade->method('readFormsWithGaps')->willReturn((static function () use ($form): Generator {
             yield $form;
+
+            return null;
         })());
 
         $result = new SymbolExtractor($facade)->extract('(ns phel.pprint)', 'pprint.phel');

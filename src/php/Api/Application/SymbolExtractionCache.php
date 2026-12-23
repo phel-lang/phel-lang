@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Phel\Api\Application;
 
-use Phel\Shared\Api\Definition;
-use Phel\Shared\Api\Location;
-
 use function array_keys;
 use function hash;
 use function str_starts_with;
@@ -20,15 +17,17 @@ use const DIRECTORY_SEPARATOR;
  * changed; the rest cost a read and a hash. Extraction reads source only, so
  * the same content always gives the same result.
  *
+ * @phpstan-import-type Extraction from SymbolExtractor
+ *
  * @internal
  */
 final class SymbolExtractionCache
 {
-    /** @var array<string, array{string, array{namespace: string, namespaceLocation: Location|null, definitions: list<Definition>, references: array<string, list<Location>>, requires: array{aliases: array<string, string>, refers: array<string, string>}}}> */
+    /** @var array<string, array{string, Extraction}> */
     private static array $byFile = [];
 
     /**
-     * @return array{namespace: string, namespaceLocation: Location|null, definitions: list<Definition>, references: array<string, list<Location>>, requires: array{aliases: array<string, string>, refers: array<string, string>}}
+     * @return Extraction
      */
     public static function extract(SymbolExtractor $extractor, string $contents, string $file): array
     {

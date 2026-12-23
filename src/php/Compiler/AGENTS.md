@@ -14,6 +14,7 @@ Pipeline: Lexer (`TokenStream`) → Parser (`FileNode`) → Reader (`ReaderResul
 `CompilerFacadeInterface` lists the API. Non-obvious entries:
 
 - `readFormsBestEffort(code, source)`: top-level forms of a buffer mid-edit (`Application/BestEffortFormReader`). Never throws: a parse failure ends the stream, a read failure skips the form. The generator's `getReturn()` is `true` when something was dropped.
+- `readFormsWithGaps(code, source)`: the same for an editor. Behind a form that cannot be parsed it goes on at the next line that starts with `(`, and `Generator::getReturn()` is the line of the first broken form (`Application/RecoveringFormReader`). The linter keeps the other one, or it would report every use of the hidden form. Both read without evaluating, so `::s/key` has the namespace `:s`. Only the reader for editors takes an unknown tag for the form behind it; the linter reports it.
 - `rejectSupersededForms(form)`: for callers that read forms outside `CodeCompiler`/`EvalCompiler` (diagnostics rule).
 - `withoutDeprecations` reads a source without reporting notices; `withoutReferChecks` skips PHEL013 (`ReferCheckScope`) for a scan that reads only `ns` forms; `replayDeprecations` raises a cache hit's recorded notices.
 - `forgetProjectNamespaces(retainedNamespaces)` drops compiler and registry state outside the given stdlib list for saved-source daemon analysis.

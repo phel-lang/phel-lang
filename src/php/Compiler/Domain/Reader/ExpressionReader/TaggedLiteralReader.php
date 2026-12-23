@@ -36,7 +36,14 @@ use function sprintf;
  */
 final readonly class TaggedLiteralReader
 {
-    public function __construct(private ReaderInterface $reader) {}
+    /**
+     * @param bool $takesUnknownTags for an editor, which reads a file whose `(register-tag ...)` nobody evaluated:
+     *                               an unknown tag stands for the form behind it
+     */
+    public function __construct(
+        private ReaderInterface $reader,
+        private bool $takesUnknownTags = false,
+    ) {}
 
     /**
      * @throws ReaderException
@@ -54,6 +61,10 @@ final readonly class TaggedLiteralReader
 
         if ($handler === null) {
             $defaultHandler = $registry->getDefaultHandler();
+            if ($defaultHandler === null && $this->takesUnknownTags) {
+                return $this->reader->readExpression($node->getForm(), $root);
+            }
+
             if ($defaultHandler === null) {
                 throw ReaderException::forNode($node, $root, $this->unknownTagMessage($tag, $registry));
             }

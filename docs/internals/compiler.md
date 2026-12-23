@@ -21,6 +21,7 @@ Paths are relative to `src/php/Compiler/`, except `Shared/Munge.php` (under `src
 - `eval()` / `evalForm()`: compile + execute
 - `lexString()` / `parseAll()` / `parseNext()` / `read()` / `analyze()`: single-stage hooks for LSP, nREPL, linter
 - `readFormsBestEffort()`: lex → parse → read as a `Generator`, never throwing, for tooling over a buffer mid-edit
+- `readFormsWithGaps()`: the same, but goes on behind a form that cannot be parsed, for editors
 
 ## Tracing `(print "hi")`
 
