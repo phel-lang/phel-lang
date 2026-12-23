@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Phel\Formatter\Domain\Rules\Pair;
 
 use Phel\Lang\SourceLocation;
-use Phel\Shared\Parser\Node\CommentNode;
+use Phel\Shared\Parser\Node\CommaNode;
 use Phel\Shared\Parser\Node\NewlineNode;
 use Phel\Shared\Parser\Node\NodeInterface;
 use Phel\Shared\Parser\Node\TriviaNodeInterface;
@@ -170,7 +170,8 @@ final readonly class PairAligner
     {
         for ($k = $keyIdx + 1; $k < $valIdx; ++$k) {
             $node = $children[$k];
-            if ($node instanceof NewlineNode || $node instanceof CommentNode) {
+            // The padding replaces the gap, so nothing else may be in it, such as `#_form`.
+            if (!$node instanceof WhitespaceNode && !$node instanceof CommaNode) {
                 return false;
             }
         }

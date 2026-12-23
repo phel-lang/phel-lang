@@ -6,16 +6,24 @@ namespace Phel\Shared\Parser\Node;
 
 use Phel\Lang\SourceLocation;
 
-final readonly class CommentMacroNode implements TriviaNodeInterface
+final class CommentMacroNode implements TriviaNodeInterface
 {
+    // Older serialized nodes have no trivia field and need this property default.
+    private string $trivia = '';
+
     public function __construct(
-        private NodeInterface $node,
-        private SourceLocation $startLocation,
-    ) {}
+        private readonly NodeInterface $node,
+        private readonly SourceLocation $startLocation,
+        string $trivia = '',
+    ) {
+        if ($trivia !== '') {
+            $this->trivia = $trivia;
+        }
+    }
 
     public function getCode(): string
     {
-        return '#_' . $this->node->getCode();
+        return '#_' . $this->trivia . $this->node->getCode();
     }
 
     public function getStartLocation(): SourceLocation

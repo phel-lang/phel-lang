@@ -22,6 +22,6 @@ scope: src/php/Formatter
 
 ## Key Constraints
 
-- Rule pipeline order is set in `FormatterFactory::createFormatter()`: surrounding whitespace, unindent, consecutive blank lines (2+ to one, cljfmt parity), indent, align pairs, trailing whitespace. A new rule implements `RuleInterface`, transforms via `ParseTreeZipper`, and is wired there in order.
+- Rule pipeline order is set in `FormatterFactory::createFormatter()`: surrounding whitespace, unindent, consecutive blank lines (2+ to one, cljfmt parity), align pairs, indent, trailing whitespace. The column of a value decides the indentation of its inner lines, so the alignment comes first. A new rule implements `RuleInterface`, transforms via `ParseTreeZipper`, and is wired there in order.
 - Indentation is driven by `INNER_INDENT_SYMBOLS` (body 2 spaces under the head) and `BLOCK_INDENT_SYMBOLS` (symbol to leading-arg count before the body) in `FormatterFactory`. Change an indent by editing those constants.
 - `AbstractZipper` holds a location as the parent's whole child list plus an index, so moves are O(1) and a walk over n elements is O(n). The old two-halves representation was O(n^2): a 16 000-element literal took 28 s (#3218). `insertLeft`/`insertRight`/`remove` still copy the sibling list, so a rule editing once per line inside one huge literal is O(elements x lines). Add no per-element edits to a rule walk.

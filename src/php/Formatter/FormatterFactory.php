@@ -80,8 +80,9 @@ final class FormatterFactory extends AbstractFactory
                 $this->createRemoveSurroundingWhitespaceRule(),
                 $this->createUnindentRule(),
                 $this->createRemoveConsecutiveBlankLinesRule(),
-                $this->createIndentRule(),
+                // The indentation of a value depends on the column it is moved to.
                 $this->createAlignPairsRule(),
+                $this->createIndentRule(),
                 $this->createRemoveTrailingWhitespaceRule(),
             ],
         );
