@@ -39,6 +39,7 @@ All notable changes to this project are documented in this file. Releases before
 
 ### Performance
 
+- `+`, `-` and `*` with a float on one side use the PHP operator: a Mandelbrot loop takes half the time. (#4335)
 - `phel build` of 120 namespaces from scratch takes 11 s instead of 21 s, and 220 MB instead of 490 MB. (#4236)
 - `phel test`, `phel bench` and `phel mutate` load only the library modules that a run names. With `phel.phar`, the first `phel test` of a project takes 0.6 s instead of 2.4 s. (#4225)
 - `phel test --parallel` starts the slowest namespaces of the last run first. One suite takes 3.4 s instead of 5.3 s on 4 workers. (#4225)
@@ -50,6 +51,8 @@ Compiler:
 
 - A call among the arguments runs, and it runs once. `(vector? (f))`, `(bit-not (f))`, `(first (str (f)))` and `(< a (f) b)` could call `f` twice or more, `(count [(f)])` did not call it. `(count #{a b})` counts equal values once. (#4330)
 - `(zero? x)` is true for a local that holds `0.0`. It was false when the compiler knew the type, so a loop could run forever. (#4330)
+- A function gets the value that the call passes. The compiler guessed a type from the use of a parameter, so `(defn f [x] (if (php/< x 10) x :big))` gave `1` for `1.5`, and `(* x 0.5)` in a function refused `1/2`. Write `^int x` where you want PHP to check the type. (#4335)
+- `with-redefs`, `mock` and `alter-var-root` can replace a function with one that returns something else, such as `nil` instead of a map. A return type that you wrote, as `^int`, holds unless the function is `^:redef`. (#4335)
 - A local that only the metadata of a literal uses keeps its value: `(let [a 1] (meta ^{:b a} [1]))` is `{:b 1}`. A function that returns `^{:b a} [1]` no longer gives the metadata of its first call. (#4330)
 - Cache: a run always uses the current sources, also after a change in a file that `load` pulls in, after a macro typed at the REPL, and with a CI cache restored in part. (#4248 #4263)
 - `phel build` ships every file that `load` pulls in and nothing of a deleted file, and gives the same output on Linux and macOS. It fails when a namespace is missing or a loaded file stops with an error. (#3933 #4236 #4252 #4258 #4259 #4288 #4299)
@@ -64,7 +67,7 @@ Runtime:
 
 - Protocols: `(extend-type :string shapes/Shape ...)` works in any namespace, as do `extend-protocol`, `defrecord`, `deftype` and `reify`. A method takes its arities in one list, as in Clojure, and passes on every argument, whatever its parameters are called. `defmethod` works for a multimethod that the `ns` form refers. (#4276 #4277 #4328)
 - Collections: `last` of a set, `into` a map from maps, `rename-keys` onto a name in use, and `nil` in `merge-with` and the set functions give the result of Clojure. Any value can be a default, as in `(:format opts str)`, and `({:a 1} :b 0)` takes one. (#4324)
-- Numbers: `<` and `>` with NaN are false for ratios and big numbers, and `(/ php/PHP_INT_MIN -1)` gives a big number. `gcd`, `lcm` and `macroexpand` end when a NaN is involved. (#4324 #4330)
+- Numbers: `<` and `>` with NaN are false for ratios and big numbers, and `(/ php/PHP_INT_MIN -1)` gives a big number. `gcd`, `lcm` and `macroexpand` end when a NaN is involved. `(+ (php/pow 2 62) (php/pow 2 62))` is exact, and `(php/% x 2.0)` keeps all digits of a large `x`. (#4324 #4330 #4334)
 - Strings: `phel.string/join` and `format` write `1.0` and `true` as `str` does, `str` of a var gives `#'my-app.core/f`, and `replace` keeps characters such as `ä` whole. `re-matches` finds a match with a named group. (#4296 #4324)
 
 Tooling:

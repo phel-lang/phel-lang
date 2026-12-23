@@ -104,7 +104,7 @@
       (transient-vector? coll)))
 
 (defn- in-bounds?
-  [index size]
+  [^int index size]
   (and (php/>= index 0) (php/< index size)))
 
 (defn get

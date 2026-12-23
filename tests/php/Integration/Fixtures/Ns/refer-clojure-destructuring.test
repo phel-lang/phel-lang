@@ -38,7 +38,7 @@ $__phel_local_17 = $__phel_local_16;
   new class() extends \Phel\Lang\AbstractFn {
     public const BOUND_TO = "my\\destructure\\f";
 
-    public function __invoke(int $x): int {
+    public function __invoke($x) {
       static $__phel_call_0;
       if ((($x > 0))) {
 
@@ -62,9 +62,7 @@ $__phel_local_17 = $__phel_local_16;
       \Phel::vector([
         (\Phel\Lang\Symbol::create("x"))
       ])
-    ]),
-    \Phel\Lang\Keyword::create("param-tags"), \Phel::vector(["int"]),
-    \Phel\Lang\Keyword::create("tag"), "int"
+    ])
   )
 );
 print((\Phel\Lang\Registry::readRoot("phel.core", "list"))(...\Phel\Lang\Seq::toApplyArguments((\Phel\Lang\Registry::readRoot("phel.core", "concat"))->__invoke(\Phel::list([1]), \Phel::vector([2])))));

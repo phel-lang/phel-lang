@@ -11,12 +11,14 @@ use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpVarNode;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\PhpFunctionReturnTypes;
+use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm\ArithmeticResultType;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\Cache\BooleanExprDetector;
 use Phel\Lang\Keyword;
 use Phel\Shared\TagResolver;
 
 use function array_all;
 use function array_any;
+use function array_map;
 use function array_slice;
 use function count;
 use function in_array;
@@ -341,7 +343,7 @@ final readonly class NumericOperationSpecialization
      *    / a class FQN). The numeric / equality specialiser was built
      *    around this case in PR #2148.
      *  - `CallNode` whose `fn` is a `PhpVarNode` listed in
-     *    {@see PhpFunctionReturnTypes::operandReturnTypeOf()}. The fn name resolves to a
+     *    {@see PhpFunctionReturnTypes::strictReturnTypeOf()}. The fn name resolves to a
      *    PHP scalar function whose return shape is fixed (`php/cos` →
      *    `float`, `php/count` → `int`, etc.), so the call site can be
      *    spliced into a native binary op the same way a tagged local
@@ -370,17 +372,32 @@ final readonly class NumericOperationSpecialization
 
         $fn = $arg->getFn();
         if ($fn instanceof PhpVarNode) {
-            return PhpFunctionReturnTypes::operandReturnTypeOf($fn->getName());
+            return PhpFunctionReturnTypes::strictReturnTypeOf($fn->getName());
         }
 
-        if ($fn instanceof GlobalVarNode) {
+        if ($fn instanceof GlobalVarNode && !$fn->isRebindable()) {
             $tag = TagResolver::fromMeta($fn->getMeta());
             if ($tag !== null) {
                 return $tag;
             }
         }
 
-        return self::numericTypeOfTypedBinaryCall($arg);
+        return self::numericTypeOfArithmeticCall($arg);
+    }
+
+    public static function operandNumericTag(AbstractNode $arg): ?string
+    {
+        if ($arg instanceof LiteralNode) {
+            $value = $arg->getValue();
+            if (is_float($value)) {
+                return 'float';
+            }
+
+            return is_int($value) ? 'int' : null;
+        }
+
+        $tag = TagNormalizer::normalise(self::inferredTypeOfNode($arg));
+        return in_array($tag, self::NUMERIC_PRIMITIVE_TAGS, true) ? $tag : null;
     }
 
     /**
@@ -461,59 +478,11 @@ final readonly class NumericOperationSpecialization
     /**
      * Integer results may promote, so only float arithmetic feeds native outer operators.
      */
-    private static function numericTypeOfTypedBinaryCall(CallNode $node): ?string
+    private static function numericTypeOfArithmeticCall(CallNode $node): ?string
     {
-        $name = PhelCoreCall::nameOf($node);
-        if ($name === null) {
-            return null;
-        }
-
-        if (!in_array($name, self::ARITHMETIC_OPS, true)) {
-            return null;
-        }
-
-        $args = $node->getArguments();
-        if (count($args) < 2) {
-            return null;
-        }
-
-        $variadic = count($args) > 2;
-        if ($variadic && !in_array($name, ['+', '*'], true)) {
-            return null;
-        }
-
-        $anyFloat = false;
-        foreach ($args as $arg) {
-            if ($variadic && $arg instanceof LiteralNode) {
-                return null;
-            }
-
-            $tag = self::operandNumericTag($arg);
-            if ($tag === null) {
-                return null;
-            }
-
-            if ($tag === 'float') {
-                $anyFloat = true;
-            }
-        }
-
-        return $anyFloat ? 'float' : null;
-    }
-
-    private static function operandNumericTag(AbstractNode $arg): ?string
-    {
-        if ($arg instanceof LiteralNode) {
-            $value = $arg->getValue();
-            if (is_float($value)) {
-                return 'float';
-            }
-
-            return is_int($value) ? 'int' : null;
-        }
-
-        $tag = TagNormalizer::normalise(self::inferredTypeOfNode($arg));
-        return in_array($tag, self::NUMERIC_PRIMITIVE_TAGS, true) ? $tag : null;
+        return in_array(PhelCoreCall::nameOf($node), self::ARITHMETIC_OPS, true)
+            ? ArithmeticResultType::ofCoreFunction(array_map(self::operandNumericTag(...), $node->getArguments()))
+            : null;
     }
 
     /**

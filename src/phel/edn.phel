@@ -85,7 +85,7 @@
 
 (defn- invalid-edn-token?
   "True for atoms the Phel reader accepts in source but EDN does not: auto-resolved keywords (`::foo`), symbols with an empty name or namespace (`foo/`, `/foo`) and backslash names (`\\o8`)."
-  [code]
+  [^string code]
   (or (php/str_starts_with code "::")
       (and (php/str_ends_with code "/")
            (not (php/str_ends_with code "//"))

@@ -134,7 +134,7 @@
   (if (php/is_int x) true (php/is_float x)))
 
 (defn- typed-array-with-size
-  [coerce-fn default size init fill?]
+  [coerce-fn default ^int size init fill?]
   (if (php/< size 0)
     (throw (new InvalidArgumentException "Array size must be non-negative"))
     (if (php/=== 0 size)

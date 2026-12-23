@@ -12,6 +12,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\QuoteNode;
 use Phel\Compiler\Domain\Analyzer\Ast\SetNode;
 use Phel\Compiler\Domain\Analyzer\Ast\VectorNode;
 
+use function array_any;
 use function count;
 use function in_array;
 use function is_float;
@@ -41,11 +42,13 @@ use function is_string;
  * - binary `+` `-` `*`: two native ints whose native result is still an int.
  *   PHP answers with a float exactly when int arithmetic overflows, which
  *   the runtime fn promotes to `BigInt` instead, so that case falls back.
+ *   With a float on one side the result is a float for every native number
+ *   on the other side, so an int or a float passes.
  *
  * Operands are read more than once, so the emitter spills any operand that
  * is not a local or a literal into a temporary on its first read. Literals
- * are limited to the types each guard reasons about: numbers for ordering,
- * ints for arithmetic, ints and strings for equality. Quoted forms and
+ * are limited to the types each guard reasons about: numbers for ordering
+ * and arithmetic, ints and strings for equality. Quoted forms and
  * collection literals decline: they can never pass a scalar guard. Unlike a family in {@see CallSpecialization::isSpecialized()},
  * the lowered shape still calls the runtime fn on the fallback path, so the
  * call keeps its `$__phel_call_N` slot.
@@ -162,6 +165,17 @@ final readonly class GuardedCoreCallSpecialization
     }
 
     /**
+     * Whether one operand of an arithmetic call is known to be a float.
+     */
+    public static function isFloatArithmetic(CallNode $node): bool
+    {
+        return array_any(
+            $node->getArguments(),
+            static fn(AbstractNode $arg): bool => NumericOperationSpecialization::operandNumericTag($arg) === 'float',
+        );
+    }
+
+    /**
      * The `is_*` function guarding a non-literal operand of `$name`. For
      * `=` / `not=` it applies when both operands are non-literal; against a
      * literal, {@see self::literalGuard()} decides.
@@ -215,8 +229,7 @@ final readonly class GuardedCoreCallSpecialization
     }
 
     /**
-     * Any operands but a pair of literals, with a literal operand an int: a
-     * float literal makes the native result a float, which never passes.
+     * Any operands but a pair of literals, with a literal operand a number.
      *
      * @param list<AbstractNode> $args
      */
@@ -228,7 +241,7 @@ final readonly class GuardedCoreCallSpecialization
 
         foreach ($args as $arg) {
             if (self::isNonScalarConstant($arg)
-                || ($arg instanceof LiteralNode && !self::isIntLiteral($arg))
+                || ($arg instanceof LiteralNode && !self::isIntLiteral($arg) && !self::isFloatLiteral($arg))
             ) {
                 return false;
             }

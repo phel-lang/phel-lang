@@ -21,7 +21,7 @@ use PhpBench\Benchmark\Metadata\Annotations\Revs;
 /**
  * Analyzer / type-inference body-walk micro-benchmark.
  *
- * `ParamTypeInferrer` and `ReturnTypeInferrer` walk every `defn` body
+ * `BindingTypeInferrer` and `ReturnTypeInferrer` walk every `defn` body
  * during analysis to graft `:tag` metadata onto binding symbols. This
  * bench measures that walk over a deterministic fixture of ~50
  * arithmetic and collection `defn`s.

@@ -56,9 +56,9 @@ final class ChangedCallerCacheTest extends TestCase
             (println (php/gettype (typed-by-its-call (php/intval "5"))))
             PHEL);
 
-        self::assertSame("wuff x true s\nstring\n", $this->runMain(), 'both compiled');
+        self::assertSame("wuff x true s\ninteger\n", $this->runMain(), 'both compiled');
         $this->editMain();
-        self::assertSame("wuff x true s\nstring\n", $this->runMain(), 'only the caller compiled');
+        self::assertSame("wuff x true s\ninteger\n", $this->runMain(), 'only the caller compiled');
     }
 
     public function test_a_literal_of_the_wrong_type_is_reported_on_every_run(): void

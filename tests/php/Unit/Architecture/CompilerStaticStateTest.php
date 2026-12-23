@@ -56,6 +56,7 @@ final class CompilerStaticStateTest extends TestCase
         'Domain/Analyzer/Environment/ClassShadowWarner.php::$instance' => [self::SHARED_INSTANCE, 'no fields'],
         'Domain/Analyzer/Environment/DeprecatedDefinitionWarner.php::$instance' => [self::SHARED_INSTANCE, 'no fields'],
         'Domain/Analyzer/Environment/ReferShadowWarner.php::$instance' => [self::SHARED_INSTANCE, 'no fields'],
+        'Domain/Analyzer/BundledNamespace.php::$known' => [self::MEMO, 'whether the library has a file for a namespace; stale only if one is added mid-process'],
         'Domain/Analyzer/BundledSymbolIndex.php::$cache' => [self::MEMO, 'public names of the bundled stdlib, keyed by its directory; stale only if a stdlib file is edited mid-process, which costs a suggestion'],
         'Domain/Analyzer/TypeAnalyzer/SpecialForm/DefaultLangAliasesRegistrar.php::$cachedPairs' => [self::MEMO, 'symbol pairs built from a constant table; every reader must copy before stamping a location (BareHostClass::fromUseAlias)'],
         'Domain/Emitter/OutputEmitter/FixedAritySlots.php::$declared' => [self::MEMO, 'which invokeArityN a fn class declares; a redefined fn is a new anonymous class with a new name'],

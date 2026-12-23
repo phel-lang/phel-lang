@@ -77,14 +77,11 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
             throw AnalyzerException::withLocation("Second argument of 'fn must be a vector", $list, errorCode: ErrorCode::TYPE_ERROR);
         }
 
-        // Multi-arity defs do not get the deferred-then-grafted single walk
-        // (`DefSymbol::graftInferredParamTags` only runs for single-arity
-        // FnNodes), so each child must keep inferring its return type inline.
         // Children compile to methods of the multi-arity class
         // (`MultiFnAsClassEmitter`), never in the parent's own position, so
         // they are analyzed in expression context rather than inheriting a
         // return context meant for the parent.
-        $childEnv = $env->withReturnInferenceDeferred(false)->withExpressionContext();
+        $childEnv = $env->withExpressionContext();
         // Nested in a def'd fn, this compiles to its own class, so `$this` in
         // its arities is this fn, not the def: a call to the def's name must
         // not resolve as a self-call (#3983).
@@ -262,23 +259,14 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
             }
         }
 
-        // For a `def`-owned single-arity fn the return-type inference is
-        // deferred to `DefSymbol::graftInferredParamTags`, which runs the
-        // single walk after grafting param tags. Skip the inline walk here so
-        // the body is not traversed an extra time; leave the type null for
-        // `DefSymbol` to fill. A declared `:tag` always wins and never defers.
-        if ($declaredReturnType === null && $env->isReturnInferenceDeferred()) {
-            $returnType = null;
-        } else {
-            $returnType = $declaredReturnType
-                ?? $this->returnTypeInferrer->infer(
-                    $body,
-                    $fnSymbolTuple->params(),
-                    $fnSymbolTuple->isVariadic(),
-                    $selfNs,
-                    $selfNameStr,
-                );
-        }
+        $returnType = $declaredReturnType
+            ?? $this->returnTypeInferrer->infer(
+                $body,
+                $fnSymbolTuple->params(),
+                $fnSymbolTuple->isVariadic(),
+                $selfNs,
+                $selfNameStr,
+            );
 
         return new FnNode(
             $env,
@@ -474,10 +462,6 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
 
         $bodyEnv = ($isVoid ? $withLocals->withStatementContext() : $withLocals->withReturnContext())
             ->withAddedRecurFrame($recurFrame)
-            // The deferral applies only to this fn's own return type; nested
-            // fns inside the body have no grafting step, so they must keep
-            // inferring their return type inline.
-            ->withReturnInferenceDeferred(false)
             // A fn body is a PHP frame of its own.
             ->withinTry(false);
 

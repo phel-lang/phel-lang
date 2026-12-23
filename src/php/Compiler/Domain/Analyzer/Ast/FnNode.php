@@ -35,7 +35,7 @@ final class FnNode extends AbstractNode implements FnNodeInterface
         private readonly bool $recurs,
         ?SourceLocation $sourceLocation = null,
         private readonly ?Symbol $name = null,
-        private ?string $returnType = null,
+        private readonly ?string $returnType = null,
         private readonly ?PersistentVectorInterface $sourceParams = null,
     ) {
         parent::__construct($env, $sourceLocation);
@@ -44,21 +44,6 @@ final class FnNode extends AbstractNode implements FnNodeInterface
     public function getReturnType(): ?string
     {
         return $this->returnType;
-    }
-
-    /**
-     * Sets an inferred return type after construction, used by `DefSymbol`
-     * once param-tag grafting has filled the locals the inferrer reads.
-     * No-op if the fn already carries a declared or previously inferred
-     * type so we never weaken an explicit contract.
-     */
-    public function fillInferredReturnType(?string $returnType): self
-    {
-        if ($this->returnType === null && $returnType !== null && $returnType !== '') {
-            $this->returnType = $returnType;
-        }
-
-        return $this;
     }
 
     public function getName(): ?Symbol
@@ -117,16 +102,6 @@ final class FnNode extends AbstractNode implements FnNodeInterface
     public function getSourceParams(): ?PersistentVectorInterface
     {
         return $this->sourceParams;
-    }
-
-    public function replaceParam(Symbol $original, Symbol $replacement): void
-    {
-        foreach ($this->params as $index => $param) {
-            if ($param === $original) {
-                $this->params[$index] = $replacement;
-                return;
-            }
-        }
     }
 
     public function getBody(): AbstractNode
