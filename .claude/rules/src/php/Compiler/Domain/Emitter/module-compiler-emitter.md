@@ -61,6 +61,10 @@ Predicates are disjoint, so order does not matter. A new family needs both halve
   - Quoted forms and collection literals decline.
 - Only eager core fns lower to a native loop. `reduce` (3-arity) qualifies; `map`/`filter` do NOT: they return a `LazySeq` and copy the source's metadata, so a `foreach` would change the return type, break infinite seqs and shift side effects.
 
+`(= x :a)` compares objects, and `unserialize` makes a second object of a keyword. `Keyword::$hasCopies` tells the generated code to ask `equals()`.
+
+Root each class name in generated code (`\Phel\Lang\Keyword`). A compiled file has a namespace and an evaluated form has none, so a name without the backslash fails only from the second run on, when the file comes from the cache.
+
 `IfChainMatchLowerer` shares literal-key eligibility and operand order between `case`/`cond` match lowering and direct `if` tests. Bindable equality targets keep runtime dispatch. Strict comparison runs first; an `EqualsInterface` subject keeps value equality (`BigInt`, noninterned keywords), and a keyword literal on the left keeps its own equality method. Match lowering captures its subject once and uses value equality only after every identity key misses. A bare `cond` rereads its local between fallback comparisons; `case` keeps its captured subject. `BodyConstantScanner` reserves consumed keyword keys by value and reserves no call slots for lowered equality tests.
 
 `PhpObjectCallEmitter` dispatches an unclassified receiver with `is_string($t) ? $t::m(args) : $t->m(args)`. The arguments double per nesting level, so a call whose argument holds a dispatch that itself holds one (including inside fn bodies and metadata) emits `(is_string($t) ? $t::m(...) : $t->m(...))(args) ?? null`. PHP gets one argument list and preserves method resolution, evaluation order, by-reference parameters and `yield`. The coalesce keeps the result a value, as in the ternary. The closure costs more per call, so one nested level keeps the ternary; the code then at most quadruples. Never spill arguments into temporaries: they cannot keep those.

@@ -118,15 +118,16 @@ These Shared and Lang classes are internal despite their namespace:
 - `Phel\Lang\Collections\LazySeq\ArrayBlock`
 - `Phel\Lang\Collections\LazySeq\GeneratorReleaseAnchor`
 
-The same applies to these individual methods on otherwise public classes:
+The same applies to these individual members of otherwise public classes:
 `OptimizationLevel::pin()`, `NoColor::followOutput()`,
 `ExistingPaths::reportMissing()`, `CpuCountDetector::fromEnv()`,
 `PhelProjectDirectory::{cacheDirOverride,dirOverride,isAbsolutePath}()`,
 `ClassNotFoundHint::javaClassHint()`,
 `FrameworkNamespaces::{clojureTarget,isPhel}()`, `IterationHead::forStep()`,
 `ChunkedSeq::__clone()`, `PersistentList::detachRest()`,
-`SortedArrayHelper::lookup()`, `Seq::implodeOrNull()` and
-`Comparison::compareSequentialLast()`.
+`SortedArrayHelper::lookup()`, `Seq::implodeOrNull()`,
+`Comparison::compareSequentialLast()`, `Keyword::{__unserialize,__clone}()` and
+`Keyword::$hasCopies`.
 
 A list whose length is a multiple of 1024 is a `ReleaseAnchorList`, the cell that
 frees a long list without recursion, so `class` and `get_class` name it. Test for

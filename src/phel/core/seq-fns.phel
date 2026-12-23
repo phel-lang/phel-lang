@@ -1777,7 +1777,7 @@ An associative PHP array merges by key and keeps its type; an indexed one is app
       (foreach [k new-key names]
         (when (contains? m k)
           (.put acc new-key (get m k)))))
-    (persistent acc)))
+    (copy-meta m (persistent acc))))
 
 (defn invert
   "Returns a new map where the keys and values are swapped.

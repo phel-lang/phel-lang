@@ -20,6 +20,7 @@ use Phel\Lang\Collections\ReleaseErrors;
 use Phel\Lang\Collections\SortedMap\SortedArrayHelper;
 use Phel\Lang\Collections\SortedSet\PersistentSortedSet;
 use Phel\Lang\Comparison;
+use Phel\Lang\Keyword;
 use Phel\Lang\RegexDelimiter;
 use Phel\Lang\Seq;
 use Phel\Lint\LintFacade;
@@ -289,6 +290,9 @@ final readonly class PublicApiSurface
             IterationHead::class . '::forStep',
             FrameworkNamespaces::class . '::clojureTarget',
             FrameworkNamespaces::class . '::isPhel',
+            Keyword::class . '::hasCopies',
+            Keyword::class . '::__unserialize',
+            Keyword::class . '::__clone',
             LazySeq::class . '::fromCons',
             LazySeq::class . '::realizedCell',
             LazySeq::class . '::realizedValue',

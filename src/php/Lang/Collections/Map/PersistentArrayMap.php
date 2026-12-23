@@ -135,7 +135,7 @@ final class PersistentArrayMap extends AbstractPersistentMap
 
         if ($index === false && $this->count() >= self::MAX_SIZE) {
             /** @var PersistentMapInterface<TKey, TValue> $promoted */
-            $promoted = PersistentHashMap::fromArray($this->hasher, $this->equalizer, $this->array)->put($key, $value);
+            $promoted = PersistentHashMap::fromArray($this->hasher, $this->equalizer, $this->array)->withMeta($this->meta)->put($key, $value);
 
             return $promoted;
         }

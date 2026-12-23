@@ -106,10 +106,11 @@ final readonly class AssocConjCallEmitter implements SpecializedCallEmitterInter
      * expansion these are nested `CallNode`s of the same op rooted at
      * a `LocalVarNode`. The runtime path goes through one persistent
      * `put` / `append` per chain step, each allocating a new persistent
-     * map / vector. The transient path opens one transient at the leaf
-     * target, mutates it once per chain step, and snapshots back to a
-     * persistent at the end — N-1 persistent intermediates collapse to
-     * one.
+     * map / vector. For a vector the transient path opens one transient at
+     * the leaf target, mutates it once per chain step, and snapshots back to
+     * a persistent at the end — N-1 persistent intermediates collapse to
+     * one. A map takes one `put` after the other, because it can be a
+     * struct, which has no transient. That is slower for five and more steps.
      */
     private function tryEmitAssocConjChain(CallNode $node): bool
     {
@@ -119,9 +120,10 @@ final readonly class AssocConjCallEmitter implements SpecializedCallEmitterInter
         }
 
         $loc = $node->getStartSourceLocation();
+        $isTransient = $chain['method'] === 'append';
         $this->outputEmitter->emitStr('((', $loc);
         $this->outputEmitter->emitNode($chain['target']);
-        $this->outputEmitter->emitStr(')->asTransient()', $loc);
+        $this->outputEmitter->emitStr($isTransient ? ')->asTransient()' : ')', $loc);
 
         foreach ($chain['groups'] as $group) {
             $this->outputEmitter->emitStr('->' . $chain['method'] . '(', $loc);
@@ -129,7 +131,7 @@ final readonly class AssocConjCallEmitter implements SpecializedCallEmitterInter
             $this->outputEmitter->emitStr(')', $loc);
         }
 
-        $this->outputEmitter->emitStr('->persistent())', $loc);
+        $this->outputEmitter->emitStr($isTransient ? '->persistent())' : ')', $loc);
         return true;
     }
 

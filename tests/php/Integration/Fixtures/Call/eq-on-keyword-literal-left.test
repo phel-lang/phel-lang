@@ -3,5 +3,5 @@
 --PHP--
 (function($x): bool {
   static $__phel_const_0;
-  return (($__phel_const_0 ??= \Phel\Lang\Keyword::create("foo")) === $x);
+  return ($x === ($__phel_const_0 ??= \Phel\Lang\Keyword::create("foo")) || (\Phel\Lang\Keyword::$hasCopies && ($__phel_const_0 ??= \Phel\Lang\Keyword::create("foo"))->equals($x)));
 });

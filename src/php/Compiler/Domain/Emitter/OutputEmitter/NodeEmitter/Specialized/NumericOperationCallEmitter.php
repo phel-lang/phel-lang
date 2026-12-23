@@ -8,8 +8,10 @@ use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\NumericOperationSpecialization;
 use Phel\Compiler\Domain\Emitter\OutputEmitterInterface;
+use Phel\Lang\Keyword;
 
 use function count;
+use function sprintf;
 
 /**
  * Specialisations gated by {@see NumericOperationSpecialization}: the
@@ -22,6 +24,9 @@ use function count;
  */
 final readonly class NumericOperationCallEmitter implements SpecializedCallEmitterInterface
 {
+    /** Rooted, since a compiled file has a namespace of its own. */
+    private const string HAS_COPIES = '\\' . Keyword::class . '::$hasCopies';
+
     public function __construct(
         private OutputEmitterInterface $outputEmitter,
     ) {}
@@ -113,6 +118,10 @@ final readonly class NumericOperationCallEmitter implements SpecializedCallEmitt
             return false;
         }
 
+        if ($this->tryEmitKeywordComparison($inner, isNegated: true)) {
+            return true;
+        }
+
         $args = $inner->getArguments();
         $loc = $node->getStartSourceLocation();
         $this->outputEmitter->emitStr('(', $loc);
@@ -185,6 +194,10 @@ final readonly class NumericOperationCallEmitter implements SpecializedCallEmitt
             return false;
         }
 
+        if ($this->tryEmitKeywordComparison($node, isNegated: false)) {
+            return true;
+        }
+
         $args = $node->getArguments();
         $loc = $node->getStartSourceLocation();
         $this->outputEmitter->emitStr('(', $loc);
@@ -192,6 +205,36 @@ final readonly class NumericOperationCallEmitter implements SpecializedCallEmitt
         $this->outputEmitter->emitStr(' ' . $op . ' ', $loc);
         $this->outputEmitter->emitNode($args[1]);
         $this->outputEmitter->emitStr(')', $loc);
+        return true;
+    }
+
+    /**
+     * `(= x :a)` compares objects. A keyword out of `unserialize` can be another
+     * object than the literal, so `equals()` decides once there is such a copy:
+     *
+     *     ($x === <:a> || (\Phel\Lang\Keyword::$hasCopies && <:a>->equals($x)))
+     */
+    private function tryEmitKeywordComparison(CallNode $node, bool $isNegated): bool
+    {
+        $value = NumericOperationSpecialization::comparedWithKeyword($node);
+        if (!$value instanceof AbstractNode) {
+            return false;
+        }
+
+        $args = $node->getArguments();
+        $keyword = $this->outputEmitter->captureNodeAsExpression($args[0] === $value ? $args[1] : $args[0]);
+        $repeated = RepeatedArgument::of($value, $this->outputEmitter);
+        $this->outputEmitter->emitStr(
+            sprintf(
+                $isNegated ? '(%1$s !== %2$s && !(%4$s && %2$s->equals(%3$s)))' : '(%1$s === %2$s || (%4$s && %2$s->equals(%3$s)))',
+                $repeated->first,
+                $keyword,
+                $repeated->again,
+                self::HAS_COPIES,
+            ),
+            $node->getStartSourceLocation(),
+        );
+
         return true;
     }
 

@@ -70,7 +70,8 @@ Compiler:
 Runtime:
 
 - Protocols: `(extend-type :string shapes/Shape ...)` works in any namespace, as do `extend-protocol`, `defrecord`, `deftype` and `reify`. A method takes its arities in one list, as in Clojure, and passes on every argument, whatever its parameters are called. `defmethod` works for a multimethod that the `ns` form refers. (#4276 #4277 #4328)
-- Collections: `last` of a set, `into` a map from maps, `rename-keys` onto a name in use, and `nil` in `merge-with` and the set functions give the result of Clojure. Any value can be a default, as in `(:format opts str)`, and `({:a 1} :b 0)` takes one. (#4324)
+- A keyword out of a PHP session or a cache equals its literal: `(= (:role user) :admin)` was false after `unserialize`. (#4339)
+- Collections: `last` of a set, `into` a map from maps, `rename-keys` onto a name in use, and `nil` in `merge-with` and the set functions give the result of Clojure. Any value can be a default, as in `(:format opts str)`, and `({:a 1} :b 0)` takes one. A map keeps its metadata when it grows past four entries, in `update-vals`, `update-keys` and `rename-keys`, and when a struct loses a field. (#4324 #4339)
 - Numbers: `<` and `>` with NaN are false for ratios and big numbers, and `(/ php/PHP_INT_MIN -1)` gives a big number. `gcd`, `lcm` and `macroexpand` end when a NaN is involved. `(+ (php/pow 2 62) (php/pow 2 62))` is exact, and `(php/% x 2.0)` keeps all digits of a large `x`. (#4324 #4330 #4334)
 - Strings: `phel.string/join` and `format` write `1.0` and `true` as `str` does, `str` of a var gives `#'my-app.core/f`, and `replace` keeps characters such as `ä` whole. `re-matches` finds a match with a named group. (#4296 #4324)
 

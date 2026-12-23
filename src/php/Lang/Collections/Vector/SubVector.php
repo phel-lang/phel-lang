@@ -6,7 +6,6 @@ namespace Phel\Lang\Collections\Vector;
 
 use NoDiscard;
 use Phel\Lang\Collections\Exceptions\IndexOutOfBoundsException;
-use Phel\Lang\Collections\Exceptions\MethodNotSupportedException;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\EqualizerInterface;
 use Phel\Lang\HasherInterface;
@@ -150,9 +149,15 @@ final class SubVector extends AbstractPersistentVector
         return new self($this->hasher, $this->equalizer, $this->meta, $this->vector, $this->start, $this->end - 1);
     }
 
-    public function asTransient(): never
+    /**
+     * @return TransientVector<T>
+     */
+    public function asTransient(): TransientVector
     {
-        throw new MethodNotSupportedException('asTransient is not supported on SubVector');
+        /** @var PersistentVector<T> $copy */
+        $copy = PersistentVector::fromArray($this->hasher, $this->equalizer, $this->toArray())->withMeta($this->meta);
+
+        return $copy->asTransient();
     }
 
     /**
