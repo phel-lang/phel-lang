@@ -8,7 +8,9 @@ use Gacela\Framework\Config\AppEnv;
 use Gacela\Framework\Config\Config;
 use Gacela\Framework\Config\MergedConfigCache;
 use Gacela\Framework\Testing\ContainerFixture;
+use Phel\Build\BuildConfig;
 use Phel\Config\PhelConfig;
+use Phel\Filesystem\FilesystemConfig;
 use Phel\Phel;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
@@ -103,6 +105,26 @@ final class MergedConfigCacheInvalidationTest extends TestCase
             touch($configClass, $originalMtime);
             clearstatcache(true, $configClass);
         }
+    }
+
+    public function test_the_merged_cache_holds_no_temp_dir_of_the_user_who_wrote_it(): void
+    {
+        $this->writeConfig(['src']);
+        $this->bootstrapUntilCached();
+
+        self::assertStringNotContainsString(PhelConfig::defaultTempDir(), (string) file_get_contents($this->mergedConfigCache()->filename()));
+        self::assertSame(PhelConfig::defaultTempDir(), new FilesystemConfig()->getTempDir());
+        self::assertSame(PhelConfig::defaultTempDir(), new BuildConfig()->getTempDir(), 'cache:clear deletes there');
+    }
+
+    public function test_a_local_config_can_go_back_to_the_default_temp_dir(): void
+    {
+        file_put_contents($this->projectDir . '/' . Phel::PHEL_CONFIG_FILE_NAME, "<?php\nreturn new \\Phel\\Config\\PhelConfig()->withTempDir('/srv/shared');\n");
+        file_put_contents($this->projectDir . '/phel-config-local.php', "<?php\nreturn new \\Phel\\Config\\PhelConfig();\n");
+        Phel::bootstrap($this->projectDir);
+
+        self::assertSame(PhelConfig::defaultTempDir(), new FilesystemConfig()->getTempDir());
+        self::assertSame(PhelConfig::defaultTempDir(), new BuildConfig()->getTempDir());
     }
 
     public function test_unchanged_config_keeps_returning_values_on_cache_hit(): void

@@ -6,6 +6,7 @@ namespace PhelTest\Unit\Config;
 
 use Phel\Config\PhelConfig;
 use Phel\Config\StrictPhpConfigReader;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -42,6 +43,33 @@ final class StrictPhpConfigReaderTest extends TestCase
         $values = new StrictPhpConfigReader()->read($this->path);
 
         self::assertSame(['app'], $values[PhelConfig::SRC_DIRS]);
+    }
+
+    #[DataProvider('provideConfigsWithTheDefaultTempDir')]
+    public function test_the_temp_dir_that_depends_on_the_user_is_null(string $config): void
+    {
+        file_put_contents($this->path, "<?php\nreturn {$config};\n");
+
+        $values = new StrictPhpConfigReader()->read($this->path);
+
+        self::assertArrayHasKey(PhelConfig::TEMP_DIR, $values, 'it overrides the value of another config file');
+        self::assertNull($values[PhelConfig::TEMP_DIR]);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideConfigsWithTheDefaultTempDir(): iterable
+    {
+        yield 'object' => ['new \\Phel\\Config\\PhelConfig()'];
+        yield 'array' => ['new \\Phel\\Config\\PhelConfig()->jsonSerialize()'];
+    }
+
+    public function test_keeps_the_temp_dir_of_the_project(): void
+    {
+        file_put_contents($this->path, "<?php\nreturn new \\Phel\\Config\\PhelConfig()->withTempDir('/srv/app/tmp');\n");
+
+        self::assertSame('/srv/app/tmp', new StrictPhpConfigReader()->read($this->path)[PhelConfig::TEMP_DIR]);
     }
 
     public function test_rejects_a_null_return_instead_of_coercing_to_empty(): void

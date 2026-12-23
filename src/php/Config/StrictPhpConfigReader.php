@@ -45,17 +45,33 @@ final class StrictPhpConfigReader implements ConfigReaderInterface
         $content = include $absolutePath;
 
         if ($content instanceof JsonSerializable) {
-            /** @var array<string, mixed> $serialized */
-            $serialized = $content->jsonSerialize();
-
-            return $serialized;
+            /** @var array<string, mixed> $content */
+            $content = $content->jsonSerialize();
         }
 
         if (is_array($content)) {
             /** @var array<string, mixed> $content */
-            return $content;
+            return $this->withoutTempDirOfThisUser($content);
         }
 
         throw new RuntimeException('The PHP config file must return an array or a JsonSerializable object!');
+    }
+
+    /**
+     * The merged config is cached, and the default temp dir depends on the user
+     * and on `TMPDIR`. Null stands for the default of whoever runs, and still
+     * overrides the value of another config file.
+     *
+     * @param array<string, mixed> $values
+     *
+     * @return array<string, mixed>
+     */
+    private function withoutTempDirOfThisUser(array $values): array
+    {
+        if (($values[PhelConfig::TEMP_DIR] ?? null) === PhelConfig::defaultTempDir()) {
+            $values[PhelConfig::TEMP_DIR] = null;
+        }
+
+        return $values;
     }
 }

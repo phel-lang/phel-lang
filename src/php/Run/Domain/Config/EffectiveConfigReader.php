@@ -74,6 +74,9 @@ final readonly class EffectiveConfigReader
             $values[$key] = array_key_exists($key, $merged) ? $merged[$key] : $default;
         }
 
+        // A config file that keeps the default says null, see `StrictPhpConfigReader`.
+        $values[PhelConfig::TEMP_DIR] ??= PhelConfig::defaultTempDir();
+
         return $values;
     }
 

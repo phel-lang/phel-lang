@@ -98,7 +98,9 @@ final class BuildConfig extends AbstractConfig implements BuildConfigInterface
 
     public function getTempDir(): string
     {
-        return ScalarCoercion::toString($this->get(PhelConfig::TEMP_DIR, PhelConfig::defaultTempDir()));
+        $default = PhelConfig::defaultTempDir();
+
+        return ScalarCoercion::toString($this->get(PhelConfig::TEMP_DIR, $default), $default);
     }
 
     public function getVendorDir(): string
