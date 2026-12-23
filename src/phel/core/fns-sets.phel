@@ -4,7 +4,10 @@
 ;; three the seq functions use. `LazySeq` in particular has to be the concrete
 ;; class: this file otherwise sees only `LazySeqInterface`, which has no
 ;; `fromGenerator`.
+(use Phel.Lang.Collections.HashSet.PersistentHashSetInterface)
 (use Phel.Lang.Collections.LazySeq.LazySeq)
+(use Phel.Lang.Collections.Map.PersistentMapInterface)
+(use Phel.Lang.Collections.Vector.PersistentVectorInterface)
 (use Phel.Lang.Equalizer)
 (use Phel.Lang.Hasher)
 (use Phel.Lang.Seq)
@@ -55,18 +58,34 @@
        (foreach [v (entries-or-self s)] (.add target v)))
      (persistent target))))
 
+(defn- as-members
+  "`coll` as something to ask with `.contains`. As in Clojure, a set answers for
+  its elements, a map for its keys and a vector for its indexes. Of any other
+  collection, such as a list, the elements count. nil stays nil."
+  [coll]
+  (if (or (php/instanceof coll PersistentHashSetInterface)
+          (nil? coll)
+          (php/instanceof coll PersistentMapInterface)
+          (php/instanceof coll PersistentVectorInterface))
+    coll
+    (set coll)))
+
 (defn- intersection-pair
-  [s1 s2]
-  (if (< (count s2) (count s1))
-    (recur s2 s1)
-    (let [result (transient s1)]
-      (foreach [item s1]
-        (when-not (.contains s2 item)
-          (.remove result item)))
-      (persistent result))))
+  [x y]
+  (let [s1 (as-members x)
+        s2 (as-members y)]
+    (cond
+      (or (nil? s1) (nil? s2))  nil
+      (< (count s2) (count s1)) (recur s2 s1)
+      :else
+      (let [result (transient s1)]
+        (foreach [item s1]
+          (when-not (.contains s2 item)
+            (.remove result item)))
+        (persistent result)))))
 
 (defn intersection
-  "Intersect multiple sets into a new one."
+  "Intersect multiple sets into a new one. nil with anything gives nil."
   {:example "(intersection (hash-set 1 2 3) (hash-set 2 3 4)) ; => #{2 3}"
    :see-also ["union" "difference"]}
   ;; Fixed arities rather than `[set & sets]`, which built a rest argument and
@@ -78,21 +97,27 @@
   ([s1 s2 & sets] (reduce intersection-pair (intersection-pair s1 s2) sets)))
 
 (defn- difference-pair
-  [s1 s2]
-  (if (< (count s1) (count s2))
-    (let [result (transient s1)]
-      (foreach [item s1]
-        (when (.contains s2 item)
-          (.remove result item)))
-      (persistent result))
+  [x y]
+  (let [s1 (as-members x)
+        s2 (as-members y)]
+    (cond
+      (or (nil? s1) (nil? s2))  s1
 
-    (let [result (transient s1)]
-      (foreach [item s2]
-        (.remove result item))
-      (persistent result))))
+      (< (count s1) (count s2))
+      (let [result (transient s1)]
+        (foreach [item s1]
+          (when (.contains s2 item)
+            (.remove result item)))
+        (persistent result))
+
+      :else
+      (let [result (transient s1)]
+        (foreach [item s2]
+          (.remove result item))
+        (persistent result)))))
 
 (defn difference
-  "Difference between multiple sets into a new one."
+  "Difference between multiple sets into a new one. nil counts as an empty set."
   {:example "(difference (hash-set 1 2 3) (hash-set 2)) ; => #{1 3}"
    :see-also ["union" "intersection"]}
   ;; Fixed arities, for the reason given on `intersection` (#2973).
@@ -119,9 +144,10 @@
   "Returns true if `s1` is a subset of `s2`, i.e. every element in `s1` is also in `s2`."
   {:example "(subset? (hash-set 1 2) (hash-set 1 2 3)) ; => true"}
   ^bool [s1 s2]
-  (if (> (count s1) (count s2))
-    false
-    (every? #(.contains s2 %) s1)))
+  (let [whole (as-members s2)]
+    (if (> (count s1) (count whole))
+      false
+      (every? #(.contains whole %) s1))))
 
 (defn superset?
   "Returns true if `s1` is a superset of `s2`, i.e. every element in `s2` is also in `s1`."
@@ -534,10 +560,11 @@ Without arguments, uses a default cache size of 128 entries."
   ;; destructuring was most of the cost. Seeding from `left` is the merge
   ;; itself, not an optimisation, so the metadata question that stopped
   ;; `update-vals` seeding does not arise here.
-  ;;
-  (if (php/is_array left)
-    (merge-with-into-array f left right)
-    (merge-with-into-transient f left right)))
+  (cond
+    (nil? right)        left
+    (nil? left)         right
+    (php/is_array left) (merge-with-into-array f left right)
+    :else               (merge-with-into-transient f left right)))
 
 (defn merge-with
   "Merges multiple maps into one new map. If a key appears in more than one collection, the result of `(f current-val next-val)` is used."

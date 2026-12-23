@@ -15,10 +15,12 @@ use Phel\Lang\Generators\PartitionGenerator;
 use Phel\Lang\Generators\SequenceGenerator;
 use Phel\Lang\Generators\SliceGenerator;
 use Phel\Lang\Generators\TransformGenerator;
+use Stringable;
 use Traversable;
 use TypeError;
 
 use function array_values;
+use function implode;
 use function is_array;
 use function is_bool;
 use function is_float;
@@ -129,6 +131,30 @@ final class Seq
         }
 
         return null;
+    }
+
+    /**
+     * `implode`, or null for elements that PHP writes in its own way: `1.0` and
+     * `true` as `1`, and `false` as nothing. A loop, because `phel.string/join`
+     * comes here with every list, and most hold strings only.
+     *
+     * @internal
+     *
+     * @param array<bool|float|int|string|Stringable|null> $elements
+     */
+    public static function implodeOrNull(string $separator, array $elements): ?string
+    {
+        foreach ($elements as $element) {
+            if (is_string($element) || is_int($element)) {
+                continue;
+            }
+
+            if (is_float($element) || is_bool($element)) {
+                return null;
+            }
+        }
+
+        return implode($separator, $elements);
     }
 
     /**

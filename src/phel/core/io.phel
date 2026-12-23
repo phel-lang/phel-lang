@@ -58,6 +58,18 @@
                 (RegexDelimiter/wrap s)
                 (throw (new InvalidArgumentException (str "re-pattern: " problem))))))))
 
+(def- regex-closing-delimiters {"(" ")" "[" "]" "{" "}" "<" ">"})
+
+(defn- delimited-regex?
+  "Whether PCRE finds a start and an end delimiter in `re`."
+  [re]
+  (let [pattern (php/ltrim re)
+        open    (php/substr pattern 0 1)]
+    (and (php/> (php/strlen pattern) 1)
+         (not (php/ctype_alnum open))
+         (php/!== "\\" open)
+         (php/!== false (php/strpos pattern (get regex-closing-delimiters open open) 1)))))
+
 (defn- check-regex-args
   "Throws unless `re` is a pattern string and `s` a string or Stringable
   object. PHP would read nil or a number as a string and only warn."
@@ -65,9 +77,21 @@
   (when-not (php/is_string re)
     (throw (new InvalidArgumentException
                 (str fn-name " expects a regex pattern string, got " (php/get_debug_type re)))))
+  ;; A regex literal starts with a slash and needs no closer look.
+  (when-not (or (php/str_starts_with re "/") (delimited-regex? re))
+    (throw (new InvalidArgumentException
+                (str fn-name " expects a regex such as #\"\\d+\", got \"" re "\". Use `re-pattern` to make one from a string."))))
   (when-not (or (php/is_string s) (php/instanceof s \Stringable))
     (throw (new InvalidArgumentException
                 (str fn-name " expects a string, got " (php/get_debug_type s))))))
+
+(defn- numbered-groups
+  "The match and its groups as a PHP list. PCRE lists a named group twice, by
+  its name and by its number."
+  [groups]
+  (if (php/array_is_list groups)
+    groups
+    (php/array_values (php/array_filter groups "is_int" php/ARRAY_FILTER_USE_KEY))))
 
 (defn re-seq
   "Returns a sequence of successive matches of pattern in string."
@@ -77,7 +101,7 @@
   (check-regex-args "re-seq" re s)
   (let [matches (php-indexed-array)
         _       (php/preg_match_all re s matches php/PREG_UNMATCHED_AS_NULL) ; fills `matches` by reference
-        matches (php->phel matches)]
+        matches (php->phel (numbered-groups matches))]
     (if (= (count matches) 1)
       (first matches)
       (doall (apply map vector matches)))))
@@ -96,9 +120,7 @@
       ;; match array to read element zero out of it costs more than the match.
       (if (php/=== 1 (php/count matches))
         (aget matches 0)
-        (into [] matches)))))
-
-(def- regex-closing-delimiters {"(" ")" "[" "]" "{" "}" "<" ">"})
+        (into [] (numbered-groups matches))))))
 
 (defn- anchor-whole-subject
   "Wraps the body of a delimited PCRE pattern in `\\A(?:...)\\z`, so the engine
@@ -256,10 +278,13 @@
 (defn- exact-number? [x]
   (or (php/instanceof x Ratio) (php/instanceof x BigInt) (php/instanceof x BigDecimal)))
 
-(defn- format-exact-number
-  "sprintf casts an object to 1 with a warning, so an exact number becomes what its directive consumes."
+(defn- format-value
+  "What sprintf gets for `x`. It casts an object to 1 with a warning, so an exact
+  number becomes what its directive consumes, and it writes `1.0` as `1` and
+  `true` as `1`, so `%s` gets the text of `str`."
   [x conversion]
   (cond
+    (or (php/is_float x) (php/is_bool x))         (if (php/=== "s" conversion) (str x) x)
     (not (exact-number? x))                       x
     (php/str_contains "eEfFgGhH" conversion)      (NumericCoercion/toFloat x)
     (not (php/str_contains "bcdouxX" conversion)) x
@@ -271,14 +296,53 @@
                 (str "format: %" conversion " expects an integer that fits in a PHP int, got " x)))
     :else                                         (.toInt x)))
 
+(defn- unlike-sprintf
+  "What sprintf would write differently than `str`: `:exact` when one of `args` is
+  a ratio, bigint or bigdec, `:scalar` when one is a float or a boolean, else nil."
+  [args]
+  (let [total (count args)]
+    (loop [i     0
+           found nil]
+      (if (php/=== i total)
+        found
+        (let [x (php/aget args i)]
+          (cond
+            (and (php/is_object x) (exact-number? x)) :exact
+            (or (php/is_float x) (php/is_bool x))     (recur (php/+ i 1) :scalar)
+            :else                                     (recur (php/+ i 1) found)))))))
+
+(defn- format-args-in-order
+  "The arguments for a format whose directives take them one after the other."
+  [fmt args]
+  (let [directives (php-indexed-array)]
+    (php/preg_match_all "/%(?:'.|[^a-zA-Z%])*+([a-zA-Z%])/" fmt directives)
+    (php/array_map format-value
+                   (to-array args)
+                   (php/array_slice (php/array_values (php/array_diff (php/aget directives 1) (php-indexed-array "%")))
+                                    0 (count args)))))
+
 (defn- format-args
-  "Returns `[fmt args]` for sprintf. When `xs` holds a ratio, bigint or bigdec, every
-  directive is rewritten to an explicit position in a fresh argument list, so each
-  one converts its own copy of the original argument."
-  [fmt xs]
-  (let [args (vec xs)]
-    (if-not (some exact-number? args)
+  "Returns `[fmt args]` for sprintf. When `xs` holds a value that sprintf would not
+  write as `str` does, each directive converts its own copy of the argument. With
+  explicit positions or `*`, every directive is rewritten to an explicit position in
+  a fresh argument list for that."
+  [text xs]
+  (let [args   (vec xs)
+        ;; `%n` is a new line in Clojure and an error in sprintf. `%%n` is a
+        ;; percent sign and an n.
+        fmt    (if (php/str_contains text "%n")
+                 (php/preg_replace "/(?<!%)((?:%%)*+)%n/" "$1\n" text)
+                 text)
+        unlike (unlike-sprintf args)]
+    (cond
+      ;; Without `%s` a float and a boolean are what sprintf expects.
+      (or (nil? unlike) (and (= :scalar unlike) (not (php/str_contains fmt "s"))))
       [fmt args]
+
+      (and (= :scalar unlike) (not (php/strpbrk fmt "$*")))
+      [fmt (format-args-in-order fmt args)]
+
+      :else
       (let [slots      (atom [])
             next-index (atom 0)
             missing?   (atom false)
@@ -304,14 +368,14 @@
                                                 (= dot "")            ""
                                                 (= precision-star "") (str "." precision)
                                                 :else                 (str ".*" (take-arg precision-position identity) "$"))
-                                    value     (take-arg position #(format-exact-number % conversion))]
+                                    value     (take-arg position #(format-value % conversion))]
                                 (str "%" value "$" flags width precision conversion)))))
                         fmt)]
         ;; A missing argument keeps the original format, so sprintf reports it as usual.
         (if @missing? [fmt args] [rewritten @slots])))))
 
 (defn format
-  "Returns a formatted string. See PHP's [sprintf](https://www.php.net/manual/en/function.sprintf.php) for more information. A ratio, bigint or bigdec is converted first: to a float for `%f`, `%e` and `%g` (a bigdec keeps about 15 significant digits; use `%s` for all of them), and to an int for `%d` and the other integer directives, which throw for a ratio, a bigdec, or a bigint outside the PHP int range. `%s` prints the Phel representation."
+  "Returns a formatted string. See PHP's [sprintf](https://www.php.net/manual/en/function.sprintf.php) for more information. A ratio, bigint or bigdec is converted first: to a float for `%f`, `%e` and `%g` (a bigdec keeps about 15 significant digits; use `%s` for all of them), and to an int for `%d` and the other integer directives, which throw for a ratio, a bigdec, or a bigint outside the PHP int range. `%s` writes a value as `str` does, and `%n` is a new line."
   {:example "(format \"%d-%s\" 1 \"a\") ; => \"1-a\""
    :see-also ["str" "printf"]}
   [fmt & xs]

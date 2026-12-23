@@ -8,6 +8,7 @@ use Generator;
 use InvalidArgumentException;
 use Phel\Lang\BigDecimal;
 use Phel\Lang\BigInt;
+use Phel\Lang\Keyword;
 use Phel\Lang\Ratio;
 use Phel\Lang\Seq;
 use PHPUnit\Framework\TestCase;
@@ -146,5 +147,15 @@ final class SeqTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         Seq::range(0, 'x', 1);
+    }
+
+    public function test_implode_or_null_refuses_what_php_writes_in_its_own_way(): void
+    {
+        self::assertSame('a,1,,:k', Seq::implodeOrNull(',', ['a', 1, null, Keyword::create('k')]));
+        self::assertSame('', Seq::implodeOrNull(',', []));
+
+        foreach ([1.0, true, false] as $element) {
+            self::assertNull(Seq::implodeOrNull(',', ['a', $element]));
+        }
     }
 }

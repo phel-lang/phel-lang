@@ -12,6 +12,7 @@ use Phel\Lang\EqualizerInterface;
 
 use Phel\Lang\HasherInterface;
 
+use function func_num_args;
 use function is_float;
 use function is_nan;
 
@@ -37,12 +38,20 @@ abstract class AbstractPersistentMap extends AbstractType implements PersistentM
     ) {}
 
     /**
+     * Takes a default as second argument, for a key that is not there: a stored
+     * nil is a value. It is not in the signature, because a struct may declare
+     * an `__invoke($x)` of its own, which PHP would then reject.
+     *
      * @param TKey $key
      *
-     * @return ?TValue
+     * @return mixed
      */
     public function __invoke(mixed $key)
     {
+        if (func_num_args() > 1 && !$this->contains($key)) {
+            return func_get_arg(1);
+        }
+
         return $this->find($key);
     }
 

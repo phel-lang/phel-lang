@@ -145,7 +145,7 @@ final class Symbol extends AbstractType implements IdenticalInterface, FnInterfa
      */
     public function __invoke(
         mixed $obj,
-        float|bool|int|string|TypeInterface|null $default = null,
+        mixed $default = null,
     ): mixed {
         if ($obj instanceof ArrayAccess) {
             if ($obj instanceof ContainsInterface) {

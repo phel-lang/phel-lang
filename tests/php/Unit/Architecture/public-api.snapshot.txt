@@ -1158,7 +1158,7 @@ final readonly class Phel\Lang\IteratorUnwrapper
   public static function unwrap(Traversable $traversable): Iterator
 
 final class Phel\Lang\Keyword extends Phel\Lang\AbstractType implements Phel\Lang\FnInterface, Phel\Lang\IdenticalInterface, Phel\Lang\NamedInterface
-  public function __invoke(mixed $obj, Phel\Lang\TypeInterface|bool|float|int|null|string $default = null): mixed
+  public function __invoke(mixed $obj, mixed $default = null): mixed
   public function __toString(): string
   public function compareTo(Phel\Lang\Keyword $other): int
   public function equals(mixed $other): bool
@@ -1451,7 +1451,7 @@ final class Phel\Lang\Symbol extends Phel\Lang\AbstractType implements Phel\Lang
   public const string NAME_VAR = 'var'
   public const string NAME_VECTOR = 'vector'
   public function __construct(?string $namespace, string $name)
-  public function __invoke(mixed $obj, Phel\Lang\TypeInterface|bool|float|int|null|string $default = null): mixed
+  public function __invoke(mixed $obj, mixed $default = null): mixed
   public function __toString(): string
   public function equals(mixed $other): bool
   public function getFullName(): string

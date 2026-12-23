@@ -169,7 +169,7 @@ final class NumericOperations
             }
 
             if ($a % $b === 0) {
-                return intdiv($a, $b);
+                return $b === -1 ? self::negate($a) : intdiv($a, $b);
             }
 
             return Ratio::create($a, $b);
@@ -443,7 +443,7 @@ final class NumericOperations
                 throw new DivisionByZeroError('Division by zero');
             }
 
-            return intdiv($a, $b);
+            return $a === PHP_INT_MIN && $b === -1 ? BigInt::fromInt($a)->negate() : intdiv($a, $b);
         }
 
         NumericCoercion::ensureNumeric($a);

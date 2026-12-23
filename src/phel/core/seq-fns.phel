@@ -127,35 +127,40 @@
     (for [entry :pairs from] entry)
     from))
 
+(defn- throw-no-pair
+  []
+  (throw (new InvalidArgumentException
+              "into expects a collection of [key value] pairs")))
+
 (defn- put-into-entry
   "`assoc-into-entry` for a transient map target, writing with `.put`.
 
   Kept beside it rather than folded in: the generic helper also serves a raw
   PHP array and a persistent `map-into-target?`, neither of which has `.put`."
   [acc entry]
-  (if (not (indexed? entry))
-    (throw (new InvalidArgumentException
-                "into expects a collection of [key value] pairs"))
-    (if (php/!= (count entry) 2)
-      (throw (new InvalidArgumentException
-                  "into expects a collection of [key value] pairs"))
-      (.put acc (first entry) (second entry)))))
+  (cond
+    (and (indexed? entry) (php/== (count entry) 2)) (.put acc (first entry) (second entry))
+    (php/instanceof entry PersistentMapInterface)   (foreach [k v entry] (.put acc k v))
+    (not (nil? entry))                              (throw-no-pair)))
 
 (defn- assoc-into-entry
   [acc entry]
-  (if (not (indexed? entry))
-    (throw (new InvalidArgumentException
-                "into expects a collection of [key value] pairs"))
-    (if (php/!= (count entry) 2)
-      (throw (new InvalidArgumentException
-                  "into expects a collection of [key value] pairs"))
-      (let [k (first entry)
-            v (second entry)]
-        (if (php/is_array acc)
-          (do
-            (aset acc k v)
-            acc)
-          (assoc acc k v))))))
+  (cond
+    (and (indexed? entry) (php/== (count entry) 2))
+    (let [k (first entry)
+          v (second entry)]
+      (if (php/is_array acc)
+        (do
+          (aset acc k v)
+          acc)
+        (assoc acc k v)))
+
+    (php/instanceof entry PersistentMapInterface)
+    (for [pair :pairs entry :reduce [merged acc]]
+      (assoc-into-entry merged pair))
+
+    (nil? entry)                                    acc
+    :else                                           (throw-no-pair)))
 
 (defn- map-into-target?
   [to]
@@ -374,15 +379,21 @@ When `from` is associative, it is treated as a sequence of key-value pairs. Supp
    :see-also ["slice" "take" "drop"]}
   ([v start] (subvec v start (count v)))
   ([v start end]
-   (when-not (php/instanceof v PersistentVectorInterface)
-     (throw (new InvalidArgumentException (str "Cannot subvec on type " (type v)))))
-   (let [cnt  (count v)
-         from (subvec-index start)
-         to   (subvec-index end)]
-     (when (or (< from 0) (> to cnt) (> from to))
-       (throw (new OutOfBoundsException
-                   (str "subvec bounds [" from ", " to ") out of range for vector of count " cnt))))
-     (.slice v from (php/- to from)))))
+   (cond
+     (php/instanceof v PersistentVectorInterface)
+     (let [cnt  (count v)
+           from (subvec-index start)
+           to   (subvec-index end)]
+       (when (or (< from 0) (> to cnt) (> from to))
+         (throw (new OutOfBoundsException
+                     (str "subvec bounds [" from ", " to ") out of range for vector of count " cnt))))
+       (.slice v from (php/- to from)))
+
+     ;; A map entry is a vector that cannot be sliced.
+     (vector? v)
+     (recur (Phel/vector (to-array v)) start end)
+
+     (throw (new InvalidArgumentException (str "Cannot subvec on type " (type v)))))))
 
 (defn- entries-or-self
   "What a `foreach` over `coll` has to walk to see its elements. A map or
@@ -568,10 +579,7 @@ Creates intermediate maps if they don't exist."
    (let [amount (if (php/is_int n) n (seq-count n))]
      (if (nil? coll)
        []
-       (let [limit (if (php/< amount 0) 0 amount)]
-         (if (php/=== limit 0)
-           coll
-           (copy-meta coll (lazy-seq-from-generator (Seq/drop limit coll)))))))))
+       (copy-meta coll (lazy-seq-from-generator (Seq/drop (php/max amount 0) coll)))))))
 
 (defn drop-last
   "Drops the last `n` elements of `coll`. `n` defaults to `1` when omitted, matching Clojure's `(drop-last coll)` single-arity form. Returns an empty sequence when `coll` is `nil`. Works with any seqable collection including lazy sequences and ranges."
@@ -593,7 +601,8 @@ Creates intermediate maps if they don't exist."
                                                      (if (nil? n)
                                                        (first s)
                                                        (recur n))))
-    (php/instanceof coll PersistentMapInterface) (last (seq coll))
+    (or (php/instanceof coll PersistentMapInterface)
+        (set? coll))                             (last (seq coll))
     ;; `peek` on a queue is its front, not its last element.
     (php/instanceof coll PersistentQueue)        (last (seq coll))
     :else                                        (peek coll)))
@@ -653,7 +662,7 @@ Creates intermediate maps if they don't exist."
 (defn- take-last-buffered
   [n coll]
   (let [buffer (php-indexed-array)]
-    (dofor [x :in coll]
+    (dofor [x :in (entries-or-self coll)]
       (php/apush buffer x)
       (when (php/> (php/count buffer) n)
         (php/array_shift buffer)))
@@ -1596,23 +1605,33 @@ Applies `f` to each element in `xs`. `f` is a two-argument function where the fi
                       seqs))]
          (copy-meta (first colls) result))))))
 
-(defn doall
-  "Forces realization of a lazy sequence and returns it as a vector, keeping its metadata."
-  {:example "(doall (map println [1 2 3])) ; => [nil nil nil]"}
-  [coll]
-  (if (seq? coll)
-    (copy-meta coll (Phel/vector (.toArray coll)))
-    coll))
-
 (defn dorun
-  "Forces realization of a lazy sequence for side effects, returns nil."
-  {:example "(dorun (map println [1 2 3])) ; => nil"}
-  [coll]
-  (if (seq? coll)
-    (do
-      (doseq [x :in coll] x)
-      nil)
-    nil))
+  "Forces realization of a lazy sequence for side effects, returns nil. With `n`, stops once the first `n` elements are realized."
+  {:example "(dorun (map println [1 2 3])) ; => nil"
+   :see-also ["doall" "run!"]}
+  ([coll]
+   (if (seq? coll)
+     (do
+       (doseq [x :in coll] x)
+       nil)
+     nil))
+  ([n coll]
+   (loop [left (if (php/is_int n) n (seq-count n))
+          s    (seq coll)]
+     (when (and s (php/> left 0))
+       (recur (php/- left 1) (next s))))))
+
+(defn doall
+  "Forces realization of a lazy sequence and returns it as a vector, keeping its metadata. With `n`, realizes only the first `n` elements and returns `coll` itself."
+  {:example "(doall (map println [1 2 3])) ; => [nil nil nil]"
+   :see-also ["dorun"]}
+  ([coll]
+   (if (seq? coll)
+     (copy-meta coll (Phel/vector (.toArray coll)))
+     coll))
+  ([n coll]
+   (dorun n coll)
+   coll))
 
 (defn realized?
   "Returns true if a lazy sequence, delay, promise, or future has been realized, false otherwise."
@@ -1737,15 +1756,24 @@ An associative PHP array merges by key and keeps its type; an indexed one is app
       (copy-meta m result))))
 
 (defn rename-keys
-  "Returns the map with keys renamed according to kmap. Keys not present in kmap are left unchanged."
+  "Returns the map with keys renamed according to kmap. Keys not present in kmap are left unchanged, except one whose name a renamed key takes."
   {:example "(rename-keys {:a 1 :b 2 :c 3} {:a :x :b :y}) ; => {:x 1, :y 2, :c 3}"
    :see-also ["select-keys" "keys" "vals"]}
   [m kmap]
   ;; As `update-keys`: built from empty, because a rename can collapse two keys
-  ;; onto one.
-  (let [acc (transient {})]
+  ;; onto one. `.find` on the map itself, past the dispatch of `get`.
+  (let [names (if (map? kmap) kmap (into {} kmap))
+        acc   (transient {})]
     (foreach [k v m]
-      (.put acc (get kmap k k) v))
+      (let [new-key (.find names k)]
+        (if (php/=== nil new-key)
+          (.put acc k v)
+          (.put acc new-key v))))
+    ;; Two entries fell onto one name: the renamed one wins, in any order.
+    (when (< (count acc) (count m))
+      (foreach [k new-key names]
+        (when (contains? m k)
+          (.put acc new-key (get m k)))))
     (persistent acc)))
 
 (defn invert

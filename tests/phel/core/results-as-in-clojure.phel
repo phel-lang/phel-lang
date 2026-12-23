@@ -1,0 +1,202 @@
+(ns phel-test.core.results-as-in-clojure
+  (:require phel.string :as str)
+  (:require phel.test :refer [deftest is thrown? thrown-with-msg?]))
+
+;; Calls that crashed here or gave another result than Clojure, found by running
+;; the same expressions in both. Every expected value is what Clojure answers.
+
+(defstruct pair-of [left right])
+
+(deftest test-last-of-a-set
+  (is (= 1 (last #{1})))
+  (is (= 3 (last (sorted-set 3 1 2))))
+  (is (nil? (last #{}))))
+
+(deftest test-take-last-of-a-map-gives-entries
+  (is (= [[:b 2]] (take-last 1 (sorted-map :a 1 :b 2))))
+  (is (= [[:a 1]] (take-last 5 {:a 1})))
+  (is (= [[:right 2]] (take-last 1 (pair-of 1 2)))))
+
+(deftest test-drop-nothing-is-a-seq-like-every-drop
+  (is (= [[:a 1]] (drop 0 {:a 1})))
+  (is (= ["a" "b"] (drop -1 "ab")))
+  (is (= [0 1 2] (conj (drop 0 [1 2]) 0)))
+  (is (= [0 2] (conj (drop 1 [1 2]) 0)))
+  (is (= [[] [[:a 1]]] (split-at 0 {:a 1}))))
+
+(deftest test-merge-with-skips-nil
+  (is (= {:a 1} (merge-with + nil {:a 1})))
+  (is (= {:a 1} (merge-with + {:a 1} nil)))
+  (is (= {:a 3} (merge-with + nil {:a 1} nil {:a 2})))
+  (is (nil? (merge-with + nil nil))))
+
+(deftest test-set-functions-take-nil
+  (is (nil? (difference nil #{1})))
+  (is (= #{1} (difference #{1} nil)))
+  (is (nil? (intersection nil #{1})))
+  (is (nil? (intersection #{1 2} nil)))
+  (is (= #{1} (symmetric-difference #{1} nil)))
+  (is (true? (subset? nil #{1})))
+  (is (false? (subset? #{1} nil))))
+
+(deftest test-set-functions-ask-a-map-for-its-keys
+  (let [m {:id 1 :name "x" :age 3}
+        p (pair-of 1 2)]
+    (is (true? (subset? #{:id :name} m)))
+    (is (true? (superset? m #{:id})))
+    (is (= #{:id} (intersection #{:id} m)))
+    (is (= #{:id} (intersection m #{:id})))
+    (is (= #{:c} (difference #{:id :c} m)))
+    (is (true? (subset? #{:left} p)) "a struct")
+    (is (= #{:left} (intersection #{:left :c} p)) "a struct")))
+
+(deftest test-set-functions-ask-a-vector-for-its-indexes
+  (is (true? (subset? #{0} [5 6])))
+  (is (false? (subset? #{5} [5 6])))
+  (is (= #{} (difference #{0 1} [5 6 7])) "two elements against three: asked one by one")
+  (is (= #{1} (difference #{0 1} [0 5])) "as many: taken away one by one"))
+
+;; Clojure throws here: a list cannot say whether it holds something.
+(deftest test-set-functions-take-a-list-by-its-elements
+  (is (= #{2} (difference #{1 2} '(1))))
+  (is (= #{} (difference #{1} '(1 2))))
+  (is (= #{1} (intersection #{1} (map identity [1 2]))))
+  (is (true? (subset? #{5} '(5 6))))
+  (is (false? (subset? #{0} '(5 6)))))
+
+(deftest test-into-a-map-takes-what-conj-takes
+  (is (= {:a 1, :b 2} (into {} [{:a 1} {:b 2}])))
+  (is (= {:a 1} (into {} [nil [:a 1]])))
+  (is (= {1 1, 3 3} (into {} (map #(when (odd? %) [% %]) [1 2 3]))))
+  (is (= {:a 1, :b 2} (into (sorted-map) [nil {:b 2} [:a 1]])))
+  (is (= {:left 1, :right 2} (into {} [(pair-of 1 2)])) "a struct")
+  (is (= {:left 1, :right 2} (into (sorted-map) [(pair-of 1 2)])) "a struct into another map")
+  (is (thrown? \InvalidArgumentException (into {} [[1 2 3]])))
+  (is (thrown? \InvalidArgumentException (into {} [1]))))
+
+(deftest test-rename-keys-lets-the-renamed-key-win
+  (is (= {:b 1} (rename-keys {:a 1, :b 2} {:a :b})))
+  (is (= {:b 1} (rename-keys {:b 2, :a 1} {:a :b})))
+  (is (= {:a 2, :b 1} (rename-keys {:a 1, :b 2} {:a :b, :b :a})))
+  (is (= {:b 2} (rename-keys {:b 2} {:a :b})))
+  (is (= [:x :c] (keys (rename-keys {:a 1, :c 3} {:a :x}))) "a renamed key keeps its place")
+  (is (= {:c 3, :z 2} (rename-keys {:a 1, :b 2, :c 3} {:a :z, :b :z})) "two names in one: the last")
+  (is (= {:x 1, :c 2} (rename-keys {:left 1, :c 2} (pair-of :x :y))) "a struct holds the names"))
+
+(deftest test-a-map-as-a-function-takes-a-default
+  (is (= :none ({:a 1} :b :none)))
+  (is (= 1 ({:a 1} :a :none)))
+  (is (nil? ({:a nil} :a :none)))
+  (is (= :none ((sorted-map :a 1) :b :none)))
+  (is (= [:x 1] (map {:a 1} [:b :a] [:x :y])))
+  (is (= :none ((pair-of 1 2) :top :none)) "a struct")
+  (is (= 1 ((pair-of 1 2) :left :none)) "a struct"))
+
+(deftest test-a-keyword-takes-any-default
+  (let [f (fn [x] x)]
+    (is (= 3 ((:format {} f) 3))))
+  (is (= 2 (count (:a {} (php-indexed-array 1 2)))))
+  (is (instance? \DateTimeImmutable (:a {} (new \DateTimeImmutable)))))
+
+(deftest test-doall-and-dorun-take-a-count
+  (let [calls (atom 0)
+        coll  (map (fn [x] (swap! calls inc) x) (range 100))]
+    (is (nil? (dorun 2 coll)))
+    (is (<= 2 @calls 99))
+    (is (identical? coll (doall 5 coll)))
+    (is (<= 5 @calls 99)))
+  (is (= [1 2] (doall 9 [1 2])))
+  (is (nil? (dorun 1 nil))))
+
+(deftest test-subvec-of-a-map-entry
+  (is (= [1] (subvec (first {:a 1}) 1))))
+
+(deftest test-get-from-what-is-no-collection
+  (is (nil? (get :key :a)))
+  (is (= :none (get :key :a :none)))
+  (is (= :none (get (new \stdClass) :a :none)))
+  (is (= :none (get (fn [] 1) 0 :none)))
+  (is (= 2 (get (new \ArrayObject (php-indexed-array 1 2)) 1))))
+
+(deftest test-nan-is-never-ordered-before-or-after-a-number
+  (foreach [n [1/2 3N 1.5M 1 1.5]]
+    (is (= [false false false false]
+           [(< n ##NaN) (<= n ##NaN) (> n ##NaN) (>= n ##NaN)]) (str n " against NaN"))
+    (is (= [false false false false]
+           [(< ##NaN n) (<= ##NaN n) (> ##NaN n) (>= ##NaN n)]) (str "NaN against " n)))
+  (is (= [true true false false] [(< 1/2 3N) (<= 1/2 1/2) (> 1/2 3N) (>= 1/2 3N)])))
+
+(deftest test-nan-and-infinite-take-any-number
+  (foreach [n [1/2 3N 1.5M 1 1.5]]
+    (is (false? (NaN? n)) (str n))
+    (is (false? (infinite? n)) (str n)))
+  (is (true? (NaN? ##NaN)))
+  (is (true? (infinite? ##-Inf)))
+  (is (false? (infinite? nil))))
+
+(deftest test-the-smallest-int-divided-by-minus-one-grows
+  (is (= 9223372036854775808N (/ php/PHP_INT_MIN -1)))
+  (is (= 9223372036854775808N (quot php/PHP_INT_MIN -1)))
+  (is (= 0 (rem php/PHP_INT_MIN -1)))
+  (is (= [-7 7 0] [(/ 7 -1) (quot -7 -1) (/ 0 -1)])))
+
+(deftest test-bigint-truncates-ratios-and-decimals
+  (is (= [3 -3 0] (map bigint [7/2 -7/2 1/2])))
+  (is (= [1 -1 2] (map bigint [1.9M -1.9M 2M])))
+  (is (every? bigint? (map bigint [7/2 1.9M]))))
+
+(deftest test-a-named-group-counts-as-its-number
+  (is (= ["ab" "a" "b"] (re-find #"(?<x>a)(b)" "ab")))
+  (is (= ["ab" "a" nil] (re-find #"(?<x>a)b(?<y>c)?" "ab")))
+  (is (= ["12-34" "12" "34"] (re-matches #"(?<from>\d+)-(?<to>\d+)" "12-34")))
+  (is (nil? (re-matches #"(?<from>\d+)-(?<to>\d+)" "12-34x")))
+  (is (= [["a1" "a" "1"] ["b2" "b" "2"]] (re-seq #"(?<l>\w)(?<n>\d)" "a1 b2")))
+  (is (= "<a|1>" (str/replace "a1" #"(?<l>\w)(?<n>\d)" (fn [_ l n] (str "<" l "|" n ">")))))
+  (is (= "a+b" (str/replace-first "a1b" #"(?<n>\d)" (fn [& groups] (if (= 2 (count groups)) "+" "?")))))
+  (is (= ["b" nil "b"] (re-find "/(?J)(?<x>a)|(?<x>b)/" "b")) "one name for two groups")
+  (is (= ["b" "b"] (re-find "/(?|(?<x>a)|(?<x>b))/" "b")) "a branch reset"))
+
+(deftest test-a-string-that-is-no-regex-is-rejected
+  (is (thrown-with-msg? \InvalidArgumentException "re-find expects a regex such as #\"\\d+\", got \"a\". Use `re-pattern` to make one from a string."
+                        (re-find "a" "xa")))
+  (is (thrown? \InvalidArgumentException (re-matches "a" "a")))
+  (is (thrown? \InvalidArgumentException (re-seq "a" "xa")))
+  (is (thrown? \InvalidArgumentException (re-seq "" "xa")))
+  (is (= ["a"] (re-seq "(a)" "xa")) "brackets delimit a pattern too"))
+
+(deftest test-join-writes-each-element-as-str-does
+  (is (= "1.0, 2.5, 1.0E+20, Infinity" (str/join ", " [1.0 2.5 1e20 ##Inf])))
+  (is (= "1,a,,true,false,:k,1/2,[1.0],-0.0" (str/join "," [1 "a" nil true false :k 1/2 [1.0] -0.0])))
+  (is (= "" (str/join "," [])))
+  (is (= "1.0" (str/join "," [1.0]))))
+
+(deftest test-format-writes-booleans-and-floats-as-str-does
+  (is (= "true false" (format "%s %s" true false)))
+  (is (= "1.0 0.1" (format "%s %s" 1.0 0.1)))
+  (is (= "x 1.50 2" (format "%s %.2f %d" "x" 1.5 2.0)))
+  (is (= "[true ]" (format "[%-5s]" true)))
+  (is (= "b true" (format "%2$s %1$s" true "b")))
+  (is (= "1 true" (format "%d %s" true true)))
+  (is (= "sssssss5.0" (format "%'s10s" 5.0)) "an `s` for padding")
+  (is (= "  1.0" (format "%*s" 5 1.0)) "a width from the arguments")
+  (is (= "a\nb%n" (format "a%nb%%n")) "%n is a new line, %%n is not"))
+
+(deftest test-an-empty-match-leaves-characters-whole
+  (is (= "-ä-ö-" (str/replace "äö" "" "-")))
+  (is (= "-äö" (str/replace-first "äö" "" "-")))
+  (is (= "-a-b-" (str/replace "ab" "" "-")))
+  (is (= (str "-" (php/chr 233) "-") (str/replace (php/chr 233) "" "-")) "not UTF-8: between bytes")
+  (is (= (str "-" (php/chr 233)) (str/replace-first (php/chr 233) "" "-"))))
+
+(deftest test-split-rejects-what-is-no-regex
+  (is (thrown-with-msg? \InvalidArgumentException "split expects a regular expression such as #\"\\s+\", got nil"
+                        (str/split "a b" nil)))
+  (is (thrown? \InvalidArgumentException (str/split "a b" nil 2)))
+  (is (thrown? \InvalidArgumentException (str/split "a b" " "))))
+
+(deftest test-trim-never-loses-text-that-is-not-utf-8
+  (let [latin-1 (str "caf" (php/chr 233))]
+    (is (= latin-1 (str/trim (str " \t" latin-1 "\n"))))
+    (is (= latin-1 (str/triml (str "  " latin-1))))
+    (is (= latin-1 (str/trimr (str latin-1 "  "))))
+    (is (= (str latin-1 (php/chr 0)) (str/trim (str latin-1 (php/chr 0) " "))) "a zero byte is no white space")))
