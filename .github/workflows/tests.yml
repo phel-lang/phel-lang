@@ -329,16 +329,37 @@ jobs:
       # 25% still catches the regressions worth blocking a merge for, and a gate
       # that cries wolf is one people learn to ignore, which is how the benchmarks
       # ended up never being compared at all.
+      #
+      # Even so a slow moment of the runner crosses it: a commit that changed only
+      # release notes failed by 25.03%. So what looks slower is measured once more,
+      # base and head, and fails the job only when it is slower again.
       - name: Compare the pull request against the baseline
         if: steps.scope.outputs.affected == 'true'
         run: |
-          git checkout --quiet --force "$HEAD_SHA"
+          set -o pipefail
+          measure=(vendor/bin/phpbench run --iterations=5 --warmup=2 --report=aggregate)
           mapfile -t benchmark_files < "$RUNNER_TEMP/benchmark-files"
-          vendor/bin/phpbench run \
-            --iterations=5 --warmup=2 \
-            --ref=baseline \
-            --report=aggregate \
-            "${benchmark_files[@]}"
+
+          git checkout --quiet --force "$HEAD_SHA"
+          status=0
+          "${measure[@]}" --ref=baseline "${benchmark_files[@]}" 2>&1 | tee "$RUNNER_TEMP/comparison" || status=$?
+
+          # phpbench exits with 2 when a benchmark is slower and with 1 on an error.
+          if [[ "$status" -ne 2 ]]; then
+            exit "$status"
+          fi
+
+          slower=()
+          while IFS= read -r subject; do
+            slower+=("--filter=$subject\$")
+          done < <(grep '✘' "$RUNNER_TEMP/comparison" | grep -oE '[A-Za-z0-9_]+::[A-Za-z0-9_]+' | sort -u)
+          echo "Slower than the baseline, measuring once more: ${slower[*]}"
+
+          git checkout --quiet --force --detach "$BASE_SHA"
+          git checkout --quiet "$HEAD_SHA" -- tests/php/Benchmark phpbench.json
+          "${measure[@]}" --tag=again --store --tolerate-failure "${slower[@]}" "${benchmark_files[@]}"
+          git checkout --quiet --force "$HEAD_SHA"
+          "${measure[@]}" --ref=again "${slower[@]}" "${benchmark_files[@]}"
 
   # Keeps the `Bench tests` check name: it fails unless every shard passed, or
   # every shard was skipped (nightly).
