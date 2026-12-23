@@ -91,7 +91,7 @@ jobs:
         run: vendor/bin/phpunit --testsuite unit
 
       - name: Run integration tests to the compiler itself
-        run: composer run-script test-integration ${{ matrix.shard && format('-- --shard={0}', matrix.shard) || '' }}
+        run: composer run-script test-integration ${{ matrix.shard && format('-- --shard={0} --shard-test-distribution=round-robin', matrix.shard) || '' }}
 
       # A test must write only to a temp directory or an ignored path. CI is
       # the clean checkout where a leftover shows.

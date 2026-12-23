@@ -12,10 +12,17 @@ use PHPUnit\Framework\TestCase;
 use function bin2hex;
 use function copy;
 use function dirname;
+use function file_get_contents;
 use function file_put_contents;
+use function hash;
 use function hash_file;
 use function mkdir;
+use function pack;
 use function random_bytes;
+use function strlen;
+use function strpos;
+use function substr;
+use function substr_replace;
 use function sys_get_temp_dir;
 
 use const PHP_BINARY;
@@ -50,6 +57,8 @@ final class ComparePharsTest extends TestCase
     {
         copy($this->directory . '/released.phar', $this->directory . '/rebuilt.phar');
         $this->change('rebuilt.phar', '$phar->compressFiles(Phar::GZ);');
+        $this->setTimes('released.phar');
+        $this->setTimes('rebuilt.phar');
 
         self::assertNotSame(hash_file('sha256', $this->directory . '/released.phar'), hash_file('sha256', $this->directory . '/rebuilt.phar'));
 
@@ -96,6 +105,23 @@ final class ComparePharsTest extends TestCase
             [PHP_BINARY, dirname(__DIR__, 4) . '/build/compare-phars.php', 'released.phar', $file],
             $this->directory,
         );
+    }
+
+    /**
+     * PHP gives every file it compresses the current time, and has no way to set
+     * it. This writes one time into the manifest and signs the archive again.
+     */
+    private function setTimes(string $file): void
+    {
+        $path = $this->directory . '/' . $file;
+        $archive = (string) file_get_contents($path);
+        foreach (['src/a.php', 'src/b.php'] as $name) {
+            $afterNameAndSize = (int) strpos($archive, $name) + strlen($name) + 4;
+            $archive = substr_replace($archive, pack('V', 1_700_000_000), $afterNameAndSize, 4);
+        }
+
+        $signed = substr($archive, 0, -40);
+        file_put_contents($path, $signed . hash('sha256', $signed, true) . substr($archive, -8));
     }
 
     private function change(string $file, string $code): void
