@@ -132,7 +132,10 @@
      (php/aget ds k)
 
      (php/instanceof ds PersistentVectorInterface)
-     (if (integer? k) (php/aget ds k) nil)
+     (cond
+       (php/is_int k) (php/aget ds k)
+       (integer? k)   (get ds k nil)
+       :else          nil)
 
      ;; Transient maps too. `group-by`, `frequencies`, `into` a map and every
      ;; other `for :reduce` that accumulates into one read a key per element,
@@ -158,14 +161,20 @@
          res))
 
      ;; Vectors second, keeping the non-integer guard that stops `aget` coercing
-     ;; the key and leaking a PHP warning. `integer?` and not `php/is_int`,
-     ;; because a BigInt index is still an index.
+     ;; the key and leaking a PHP warning. A BigInt index is still an index, when
+     ;; it fits into an int.
      (php/instanceof ds PersistentVectorInterface)
-     (if (integer? k)
+     (cond
+       (php/is_int k)
        (let [res (php/aget ds k)]
          (if (nil? res)
            (if (in-bounds? k (php/count ds)) nil opt)
            res))
+
+       (and (integer? k) (.fitsInPhpInt k))
+       (get ds (.toInt k) opt)
+
+       :else
        opt)
 
      ;; Transient maps third. They are not `PersistentMapInterface`, so before
@@ -225,8 +234,9 @@
        (php/mb_substr ds k 1 "UTF-8")
        opt)
 
-     ;; A keyword, a function or any other object that cannot be read by key.
-     (and (php/is_object ds) (not (php/instanceof ds ArrayAccess)))
+     ;; A number, a boolean, a keyword, a function or anything else that cannot
+     ;; be read by key.
+     (and (not (php/is_array ds)) (not (php/instanceof ds ArrayAccess)))
      opt
 
      :else

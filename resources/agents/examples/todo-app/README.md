@@ -35,6 +35,6 @@ tests/store_test.phel
 ## Design notes
 
 - `php -S` runs every request from a fresh state, so an atom would forget todos. The store reads and writes `var/todos.json` (path in `TODO_DB`, set in `public/index.php`; git ignores `var/`).
-- Handlers read `(get request :parsed-body {})`; production would add a JSON-decode middleware.
+- Handlers read `(or (get request :parsed-body) {})`; production would add a JSON-decode middleware.
 - Route tree is data, no macros at call site.
 - Middleware logs method and status per request to stderr, so response bodies stay JSON.
