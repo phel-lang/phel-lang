@@ -1,0 +1,11 @@
+(ns compile-error.unknown-protocol)
+
+(extend-type :string
+  Unknown
+  (area [this] this))
+
+(defmethod corners :square [_] 4)
+
+(defrecord Square [width]
+  Missing
+  (area [this] width))

@@ -49,7 +49,7 @@ final class AnalyzeSymbol
             $owner = TypeFieldLocal::mutableOwner($env->getShadowed($symbol) ?? $symbol);
             if ($owner instanceof Symbol) {
                 return $this->analyzer->analyze(
-                    Phel::list([Symbol::createForNamespace('phel.core', 'get'), $owner, Keyword::create($symbol->getName())])->copyLocationFrom($symbol),
+                    Phel::list([Symbol::create('.find'), $owner, Keyword::create($symbol->getName())])->copyLocationFrom($symbol),
                     $env,
                 );
             }

@@ -315,6 +315,18 @@ final class RunCommandTest extends AbstractTestCommand
         self::assertMatchesRegularExpression('~\.\.\. \d+ internal frames?~', $output);
     }
 
+    public function test_an_error_in_a_protocol_method_points_to_the_method(): void
+    {
+        $output = $this->captureRunOutput(
+            __DIR__ . '/Fixtures/protocol-error-script.phel',
+        );
+
+        self::assertStringContainsString('no area', $output);
+        self::assertMatchesRegularExpression('~at .*protocol-error-script\.phel:9~', $output);
+        self::assertMatchesRegularExpression('~#0 .*protocol-error-script\.phel:8 : \(area 1\)~', $output);
+        self::assertMatchesRegularExpression('~#\d+ .*\.phel:\d+ : \(test\.protocol-error-script/area 1\)~', $output);
+    }
+
     public function test_runtime_lib_error_reports_phel_location_and_trace(): void
     {
         $output = $this->captureRunOutput(

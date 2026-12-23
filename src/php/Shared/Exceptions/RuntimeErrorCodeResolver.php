@@ -7,9 +7,13 @@ namespace Phel\Shared\Exceptions;
 use ArgumentCountError;
 use DivisionByZeroError;
 use Error;
+use InvalidArgumentException;
 use OutOfBoundsException;
 use Throwable;
 use TypeError;
+
+use function preg_match;
+use function str_starts_with;
 
 /**
  * Maps an uncaught runtime failure to its PHEL4xx code, or null when no class
@@ -60,6 +64,11 @@ final readonly class RuntimeErrorCodeResolver
 
         if ($e instanceof OutOfBoundsException) {
             return ErrorCode::INDEX_OUT_OF_BOUNDS;
+        }
+
+        // A function with several arities picks one itself and throws this.
+        if ($e instanceof InvalidArgumentException && str_starts_with($e->getMessage(), 'Wrong number of args (')) {
+            return ErrorCode::RUNTIME_ARITY_ERROR;
         }
 
         if ($e instanceof Error && preg_match(self::NOT_CALLABLE_MESSAGE, $e->getMessage()) === 1) {

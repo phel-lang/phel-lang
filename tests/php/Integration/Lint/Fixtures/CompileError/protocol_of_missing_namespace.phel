@@ -1,0 +1,18 @@
+(ns compile-error.protocol-of-missing-namespace
+  (:require compile-error.not-installed :as shapes))
+
+(defrecord Square [width]
+  shapes/Shape
+  (area [this] width))
+
+(extend-type :string
+  shapes/Shape
+  (area [this] this))
+
+(defmethod shapes/corners :square [_] 4)
+
+(prefer-method shapes/corners :square :circle)
+
+(def square
+  (reify shapes/Shape
+    (area [this] 1)))

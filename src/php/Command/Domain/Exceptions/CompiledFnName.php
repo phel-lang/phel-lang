@@ -30,7 +30,8 @@ final readonly class CompiledFnName
     /**
      * `namespace/name`, or null when the class carries no `BOUND_TO`. The name
      * comes from the registry when it still holds the fn, and is decoded from
-     * `BOUND_TO` otherwise, which reads every `_` as `-`.
+     * `BOUND_TO` otherwise, which reads every `_` as `-`. A name in a top-level
+     * `let` has no namespace.
      *
      * @param class-string $class
      */
@@ -41,7 +42,9 @@ final readonly class CompiledFnName
             return null;
         }
 
-        return $namespace . '/' . ($this->definedName($class) ?? $this->munge->decodeNs($this->compiledName($class)));
+        $name = $this->definedName($class) ?? $this->munge->decodeNs($this->compiledName($class));
+
+        return $namespace === '' ? $name : $namespace . '/' . $name;
     }
 
     /**

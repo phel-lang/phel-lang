@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm;
 
+use Iterator;
 use Phel\Compiler\Domain\Analyzer\AnalyzerInterface;
 use Phel\Compiler\Domain\Analyzer\Ast\DefStructInterface;
 use Phel\Compiler\Domain\Analyzer\Ast\DefStructMethod;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpClassNameNode;
+use Phel\Compiler\Domain\Analyzer\ClojureObject;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
@@ -25,6 +27,7 @@ use function class_exists;
 use function count;
 use function implode;
 use function interface_exists;
+use function is_a;
 use function sprintf;
 use function strtolower;
 
@@ -82,10 +85,19 @@ final readonly class InterfaceImplementationsAnalyzer
 
             $classNode = $this->analyzer->resolve($first, $env);
             if (!$classNode instanceof PhpClassNameNode) {
-                throw AnalyzerException::withLocation('Can not resolve interface ' . $first->getFullName(), $list, errorCode: ErrorCode::INTERFACE_ERROR);
+                throw $this->unknownInterface($first, $list);
             }
 
             $absoluteInterfaceName = $classNode->getAbsolutePhpName();
+            if ($context === 'defstruct' && is_a($absoluteInterfaceName, Iterator::class, true)) {
+                // A struct iterates over its entries, and PHP allows only one of the two.
+                throw AnalyzerException::withLocation(
+                    sprintf('A struct or record is an \IteratorAggregate and cannot implement %s. Write \IteratorAggregate (getIterator [this] ...)', $absoluteInterfaceName),
+                    $list,
+                    errorCode: ErrorCode::INTERFACE_ERROR,
+                );
+            }
+
             $expectedMethodIndex = $this->expectedMethodIndex($classNode, $first, $list);
 
             $methods = [];
@@ -147,6 +159,17 @@ final readonly class InterfaceImplementationsAnalyzer
     }
 
     /**
+     * @param PersistentListInterface<mixed> $list
+     */
+    private function unknownInterface(Symbol $interface, PersistentListInterface $list): AnalyzerException
+    {
+        $name = $interface->getFullName();
+        $advice = $name === ClojureObject::NAME ? '. ' . ClojureObject::ADVICE : '';
+
+        return AnalyzerException::withLocation('Can not resolve interface ' . $name . $advice, $list, errorCode: ErrorCode::INTERFACE_ERROR);
+    }
+
+    /**
      * @param array<string, ?ReflectionMethod> $expectedMethodIndex
      * @param list<DefStructMethod>            $methods
      * @param PersistentListInterface<mixed>   $list
@@ -198,11 +221,7 @@ final readonly class InterfaceImplementationsAnalyzer
                 : $this->analyzer->getInterfaceMethods($namespace, $resolved);
 
             if ($declared === null) {
-                throw AnalyzerException::withLocation(
-                    'Can not resolve interface ' . $interfaceSymbol->getFullName(),
-                    $list,
-                    errorCode: ErrorCode::INTERFACE_ERROR,
-                );
+                throw $this->unknownInterface($interfaceSymbol, $list);
             }
 
             $index = [];

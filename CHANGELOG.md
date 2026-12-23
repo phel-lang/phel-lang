@@ -27,6 +27,8 @@ All notable changes to this project are documented in this file. Releases before
 - `phel.phar self-update` installs the newest release of the same major version, after it has checked the sha256 and started the new file once. `--check` only reports, `--major` accepts a new major version, and `--rollback` goes back. (#4224)
 - `phel src/main.phel a b` runs a file without the `run` command, so `#!/usr/bin/env phel` works. A command of the same name wins; `phel ./doc` runs the file. (#4224)
 - `for` and `dofor` take bindings as Clojure writes them, as `doseq` does: `(for [x xs, [k v] m] ...)`. A verb such as `:in` still works. A wrong head gets an error that names the binding. (#4325)
+- `defrecord` and `deftype` implement PHP interfaces beside protocols: `(defrecord Point [x y] \Stringable (__toString [this] (str x "," y)))`. A `:php` block of plain PHP methods works, too. (#4328)
+- A protocol method takes its arities in one list, as in Clojure: `(area ([this] ...) ([this unit] ...))`, in `extend-type`, `extend-protocol`, `defrecord`, `deftype` and `reify`. (#4328)
 - `phel.test/get-slowest-tests` returns the slowest tests of a run as data, for a custom reporter. (#4225)
 - `doall` and `dorun` take a count first, as in Clojure: `(dorun 10 xs)`. `format` and `printf` know `%n`. (#4324)
 - `gh attestation verify phel.phar -R phel-lang/phel-lang` proves that the PHAR of a release was built from its tag. (#3933)
@@ -60,6 +62,8 @@ Compiler:
 Runtime:
 
 - Protocols: `(extend-type :string shapes/Shape ...)` works in any namespace, as do `extend-protocol`, `defrecord`, `deftype` and `reify`. `extend-protocol` accepts `nil` as a type. (#4276 #4277)
+- A protocol method passes on what it got, also when its signature names a parameter `impl` or `dk`, uses `_` twice, or takes a value apart. `(defmethod area ...)` works for a multimethod that the `ns` form refers. (#4328)
+- Errors name what is wrong: `Wrong number of args (3) passed to my-app.core/area, expected 1 or 2` for a function with several arities, an unknown protocol or multimethod with its place in the code, and the dispatch value, also `nil`. (#4328)
 - `with-redefs` reaches the calls in a file that `load` pulls in. (#4279)
 - Regex: `re-matches` finds a match with a named group. A plain string in place of a regex is an error that names the fix. (#4324)
 - Default values: a keyword takes any value, so `(:format opts str)` works, and a map takes one when it is called: `({:a 1} :b 0)`. (#4324)

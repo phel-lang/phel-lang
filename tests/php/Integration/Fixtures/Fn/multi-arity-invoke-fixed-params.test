@@ -8,7 +8,7 @@ new class() extends \Phel\Lang\AbstractFn {
     return match (\func_num_args()) {
       0 => $this->invokeArity0(),
       1 => $this->invokeArity1($a0),
-      default => \func_num_args() >= 2 ? $this->phelArityVariadic(...\func_get_args()) : throw new \InvalidArgumentException("No matching function arity"),
+      default => \func_num_args() >= 2 ? $this->phelArityVariadic(...\func_get_args()) : throw new \InvalidArgumentException('Wrong number of args (' . \func_num_args() . ') passed to fn, expected at least 0'),
     };
   }
 

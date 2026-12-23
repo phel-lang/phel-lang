@@ -7,6 +7,7 @@ namespace PhelTest\Unit\Shared\Exceptions;
 use ArgumentCountError;
 use DivisionByZeroError;
 use Error;
+use InvalidArgumentException;
 use OutOfBoundsException;
 use Phel\Lang\Collections\Exceptions\IndexOutOfBoundsException;
 use Phel\Shared\Exceptions\ErrorCode;
@@ -27,6 +28,16 @@ final class RuntimeErrorCodeResolverTest extends TestCase
         yield 'a missing argument is an arity error, not a type error' => [
             new ArgumentCountError('Too few arguments to function foo(), 1 passed and exactly 2 expected'),
             ErrorCode::RUNTIME_ARITY_ERROR,
+        ];
+
+        yield 'a function with several arities' => [
+            new InvalidArgumentException('Wrong number of args (3) passed to app.main/many, expected 1 or 2'),
+            ErrorCode::RUNTIME_ARITY_ERROR,
+        ];
+
+        yield 'any other invalid argument' => [
+            new InvalidArgumentException('No implementation of draw'),
+            null,
         ];
 
         yield 'an interop type error' => [

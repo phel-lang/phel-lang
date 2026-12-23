@@ -5,6 +5,7 @@
 (use Phel)
 (use Phel.Shared.Munge)
 (use Phel.Compiler.CompilerFacade)
+(use Phel.Compiler.Domain.Analyzer.Ast.PhpClassNameNode)
 (use Phel.Compiler.Domain.Analyzer.Environment.NodeEnvironment)
 (use Phel.Compiler.Infrastructure.GlobalEnvironmentSingleton)
 (use Phel.Lang.Symbol)
@@ -24,6 +25,27 @@
 ;; Interfaces
 ;; ----------
 
+(defn- passable-params
+  "The parameters of a signature, for a function that passes them on. A name
+  that comes twice, as `_` does, would pass the last value twice, and a pattern
+  is no name at all, so those become `arg2` or the like."
+  [params]
+  (let [written (set (for [p :in params :when (php/instanceof p Symbol)] (.getName p)))
+        unused  (fn [position]
+                  (loop [name (php/. "arg" position)]
+                    (if (contains? written name) (recur (php/. name "_")) (Symbol/create name))))]
+    (loop [remaining params
+           position  1
+           seen      #{}
+           result    []]
+      (if (empty? remaining)
+        (.copyLocationFrom (with-meta result (meta params)) params)
+        (let [param  (first remaining)
+              name   (when (php/instanceof param Symbol) (.getName param))
+              named? (and name (not (contains? seen name)))]
+          (recur (rest remaining) (inc position) (conj seen name)
+                 (conj result (if named? param (unused position)))))))))
+
 (defmacro definterface
   "An interface in Phel defines an abstract set of functions. It is directly mapped to a PHP interface. An interface can be defined by using the definterface macro."
   {:example "(definterface name & fns)"}
@@ -35,8 +57,9 @@
         ;; Only method forms get a Phel wrapper fn; a trailing `:php/const`
         ;; block (and its const forms) is passed through to `definterface*` only.
           method-forms   (take-while #(not= % :php/const) fns)
-          defs           (for [[fn-name args doc] :in method-forms
-                               :let [fn-name-str (.getName fn-name)
+          defs           (for [[fn-name params doc] :in method-forms
+                               :let [args (passable-params params)
+                                     fn-name-str (.getName fn-name)
                                      munged-fn-name (.encode munge fn-name-str)
                                      dot-call-symbol (Symbol/create (str "." munged-fn-name))]]
                            `(defn ~fn-name ~(if doc {:doc doc} {}) ~args
@@ -533,13 +556,20 @@ When x is an object with no implementation for its exact type, dispatch looks fo
     (let [[doc opts method-specs] (protocol-options opts+sigs)
           via-meta?               (get opts :extend-via-metadata)]
       (loop [specs method-specs, seen #{}]
-        (when specs
+        (when (seq specs)
           (let [spec  (first specs)
-                mname (first spec)]
+                mname (when (coll? spec) (first spec))]
+            (when-not (and (php/instanceof mname Symbol) (some vector? (rest spec)))
+              (throw (new InvalidArgumentException
+                          (str "defprotocol " protocol-name ": a method is written as (name [this]), got " spec))))
             (when (contains? seen mname)
               (throw (new InvalidArgumentException
                           (str "Function " mname " in protocol " protocol-name
                                " was redefined. Specify all arities in single definition."))))
+            (when (some #(and (vector? %) (some (fn [param] (= '& param)) %)) (rest spec))
+              (throw (new InvalidArgumentException
+                          (str "defprotocol: " mname " cannot have a rest parameter. List each arity: ("
+                               mname " [this] [this x])"))))
             (recur (next specs) (conj seen mname)))))
       (let [pname-str (.getName protocol-name)
         ;; `arglists` holds every declared arity vector, so a multi-arity
@@ -547,7 +577,7 @@ When x is an object with no implementation for its exact type, dispatch looks fo
             methods   (for [spec :in method-specs
                             :let [mname (first spec)
                                   mname-str (.getName mname)
-                                  arglists (filter vector? (rest spec))
+                                  arglists (map passable-params (filter vector? (rest spec)))
                                   mdoc (first (filter php/is_string (rest spec)))
                                   dsym (Symbol/create (php/. pname-str "--" mname-str "--dispatch"))]]
                         [mname mname-str arglists dsym mdoc])]
@@ -563,23 +593,25 @@ When x is an object with no implementation for its exact type, dispatch looks fo
                `(defn ~mname
                   ~@(if mdoc [mdoc] [])
                   ~@(for [margs :in arglists]
+                      ;; Every name here is generated: a method may have a
+                      ;; parameter called `impl`.
                       (let [target  (first margs)
-                            by-type `(let [dk             (protocol-type-key ~target)
-                                           dispatch-table (deref ~dsym)
-                                           impl           (get dispatch-table dk)]
-                                       (if impl
-                                         (impl ~@margs)
-                                         (let [fallback-impl (protocol-fallback-impl dispatch-table ~target)]
-                                           (if fallback-impl
-                                             (fallback-impl ~@margs)
+                            by-type `(let [key#   (protocol-type-key ~target)
+                                           table# (deref ~dsym)
+                                           impl#  (get table# key#)]
+                                       (if impl#
+                                         (impl# ~@margs)
+                                         (let [fallback# (protocol-fallback-impl table# ~target)]
+                                           (if fallback#
+                                             (fallback# ~@margs)
                                              (throw (new InvalidArgumentException
                                                          (str "No implementation of '" ~mname-str
-                                                              "' for type: " dk)))))))]
+                                                              "' for type: " key#)))))))]
                         `(~margs
                           ~(if via-meta?
-                             `(let [meta-impl (get (meta ~target) '~(Symbol/createForNamespace *ns* mname-str))]
-                                (if meta-impl
-                                  (meta-impl ~@margs)
+                             `(let [impl# (get (meta ~target) '~(Symbol/createForNamespace *ns* mname-str))]
+                                (if impl#
+                                  (impl# ~@margs)
                                   ~by-type))
                              by-type)))))))))
     `(def ~protocol-name nil)))
@@ -598,12 +630,47 @@ When x is an object with no implementation for its exact type, dispatch looks fo
           []
           specs))
 
+(defn- split-arities
+  "The method forms in `specs` with one arity each: `(m ([x] 1) ([x y] 2))`, as
+  Clojure writes several, becomes `(m [x] 1)` and `(m [x y] 2)`."
+  [specs]
+  (mapcat (fn [spec]
+            (if (and (list? spec) (list? (second spec)))
+              (for [arity :in (rest spec)]
+                (.copyLocationFrom (apply list (first spec) arity) arity))
+              [spec]))
+          specs))
+
+(defn- resolve-definition
+  "The full name of the definition that `sym` stands for, or nil."
+  [sym]
+  (.resolveAsSymbol (GlobalEnvironmentSingleton/getInstance) sym (NodeEnvironment/empty)))
+
+(defn- written-as
+  "`sym`, a name that a macro built, for the name `source` in the code. An error
+  about `sym` shows `source`."
+  [sym source]
+  (with-meta sym {:phel/written-as source}))
+
+(defn- php-class-node
+  "What `sym` resolves to when it stands for a PHP class or interface: one of
+  `definterface`, one that exists, or a name with a leading `\\`. Otherwise nil,
+  because any capitalised name could be a class."
+  [sym]
+  (let [node (.resolve (GlobalEnvironmentSingleton/getInstance) sym (NodeEnvironment/empty))]
+    (when (php/instanceof node PhpClassNameNode)
+      (let [class (.getAbsolutePhpName node)]
+        (when (or (php/str_starts_with (.getName sym) "\\")
+                  (.getNamespace (.getName node))
+                  (php/interface_exists class)
+                  (php/class_exists class))
+          node)))))
+
 (defn- protocol-symbol
   "The protocol `header` names, with the namespace that defines it: `s/Shape`
   is `app.shapes/Shape`. Returns `header` when the name is unknown."
   [header]
-  (or (.resolveAsSymbol (GlobalEnvironmentSingleton/getInstance) header (NodeEnvironment/empty))
-      header))
+  (or (resolve-definition header) header))
 
 (defn- protocol-tag
   "The string that stands for `protocol`, a result of `protocol-symbol`, in the hierarchy."
@@ -621,6 +688,10 @@ When x is an object with no implementation for its exact type, dispatch looks fo
   does not declare one of `methods`. A definition that did not run, as in
   `phel lint`, is taken for a protocol that has them."
   [macro-name header methods]
+  (when (and (seq methods) (nil? (resolve-definition header)) (php-class-node header))
+    (throw (new InvalidArgumentException
+                (str macro-name ": " header
+                     " is a PHP interface. A record, a type, a struct or reify can implement one"))))
   (let [protocol (protocol-symbol header)]
     (when (.getNamespace protocol)
       (let [registry-ns (.encodeRegistryKey (new Munge) (.getNamespace protocol))
@@ -690,7 +761,7 @@ When x is an object with no implementation for its exact type, dispatch looks fo
                    (keyword? type-spec)              type-spec
                    (php/is_string type-spec)         (canonical-class-key type-spec)
                    (php/instanceof type-spec Symbol) (protocol-symbol-type-key type-spec))
-        groups   (group-protocol-specs specs #(php/instanceof % Symbol))
+        groups   (group-protocol-specs (split-arities specs) #(php/instanceof % Symbol))
         swaps    (reduce
                   (fn [acc group]
                     (let [proto-name (first group)
@@ -704,10 +775,14 @@ When x is an object with no implementation for its exact type, dispatch looks fo
                        (conj acc
                              `(register-protocol-implementor! ~type-key ~proto-name ~(protocol-tag protocol)))
                        (for [[mname-str method-group] :pairs (group-by (fn [m] (.getName (first m))) methods)]
-                         (let [dsym (protocol-dispatch-symbol protocol mname-str)]
-                           `(swap! ~dsym assoc ~type-key
-                                   (fn ~@(for [arity :in method-group]
-                                           `(~(second arity) ~@(next (next arity)))))))))))
+                         (let [dsym    (written-as (protocol-dispatch-symbol protocol mname-str) proto-name)
+                               ;; Bound to a name first, so an error can tell which method it was.
+                               place   (first method-group)
+                               impl    (.copyLocationFrom (Symbol/create mname-str) place)
+                               arities (for [arity :in method-group]
+                                         (.copyLocationFrom (apply list (next arity)) arity))]
+                           `(let [~impl ~(.copyLocationFrom (apply list 'fn arities) place)]
+                              (swap! ~dsym assoc ~type-key ~impl)))))))
                   []
                   groups)]
     `(do ~@swaps)))
@@ -774,18 +849,19 @@ Equivalent to multiple `extend-type` calls."
                        `(extend-type ~type-spec ~protocol-name ~@methods))]
     `(do ~@extend-calls)))
 
-(defn- reify-protocol-header?
-  "Whether a `reify` header names a Phel protocol. A header that resolves to
-  no Phel definition is handed to `reify*` as a PHP interface, which reports
-  a name that is neither."
-  [header]
-  (let [resolved (.resolveAsSymbol (GlobalEnvironmentSingleton/getInstance) header (NodeEnvironment/empty))]
-    (when resolved
+(defn- protocol-header?
+  "Whether a header in the tail of `macro-name` names a Phel protocol. One that
+  resolves to no Phel definition goes to `reify*` or `defstruct` as a PHP
+  interface, which reports a name that is neither."
+  [macro-name header]
+  (let [resolved (when (php/instanceof header Symbol) (resolve-definition header))]
+    (if (nil? resolved)
+      false
       (let [value (Phel/getDefinition (.encodeRegistryKey (new Munge) (.getNamespace resolved))
                                       (.getName resolved))]
         (when-not (or (nil? value) (and (map? value) (contains? value :dispatch)))
           (throw (new InvalidArgumentException
-                      (str "reify: " header " is neither a protocol nor a PHP interface"))))
+                      (str macro-name ": " header " is neither a protocol nor a PHP interface"))))
         true))))
 
 (defmacro reify
@@ -811,8 +887,13 @@ Equivalent to multiple `extend-type` calls."
         ;; Group specs into [[HeaderSym [method1 method2 ...]] ...]
         ;; Same parsing pattern as extend-type: symbols start a new group,
         ;; lists are methods belonging to the current header.
-        groups                 (group-protocol-specs specs #(php/instanceof % Symbol))
-        by-kind                (group-by #(if (reify-protocol-header? (first %)) :protocol :interface) groups)
+        groups                 (group-protocol-specs (split-arities specs) #(php/instanceof % Symbol))
+        ;; A name behind an alias that did not load, as in `phel lint`, is
+        ;; taken for a protocol.
+        protocol?              (fn [header]
+                                 (or (protocol-header? "reify" header)
+                                     (and (.getNamespace header) (nil? (php-class-node header)))))
+        by-kind                (group-by #(if (protocol? (first %)) :protocol :interface) groups)
         proto-groups           (get by-kind :protocol [])
         interface-groups       (get by-kind :interface [])
         _                      (foreach [group proto-groups]
@@ -846,7 +927,7 @@ Equivalent to multiple `extend-type` calls."
         (for [group :in proto-arity-groups
               :let [protocol (protocol-symbol (first group))]
               [mname-str arities] :in (second group)
-              :let [dispatch-var (protocol-dispatch-symbol protocol mname-str)]]
+              :let [dispatch-var (written-as (protocol-dispatch-symbol protocol mname-str) (first group))]]
           `(swap! ~dispatch-var assoc ~class-name-sym
                   (fn ~@(map reify-call arities))))
         marker-registrations   (for [group :in proto-groups
@@ -890,24 +971,30 @@ Equivalent to multiple `extend-type` calls."
         marked   (with-meta field (assoc (or (meta field) {})
                                          :phel/field-of this-sym
                                          :phel/field-mutable mutable?))]
-    [marked (if mutable? nil `(get ~this-sym ~(keyword (.getName field))))]))
+    ;; `.find` and not `get`: a type can have an `offsetGet` of its own.
+    [marked (if mutable? nil `(.find ~this-sym ~(keyword (.getName field))))]))
+
+(defn- used-fields
+  "The fields that `body` names and `params` do not hide."
+  [fields params body]
+  (let [body-names  (form-symbol-names body #{})
+        param-names (form-symbol-names params #{})]
+    (filter (fn [field]
+              (let [name-str (.getName field)]
+                (and (contains? body-names name-str) (not (contains? param-names name-str)))))
+            fields)))
 
 (defn- type-method-with-fields
   "Rewrites the inline method `(name [this & args] & body)` so `body` sees each
   field it names, unless an arg shadows it, and so its `recur` skips `this`."
   [fields method]
-  (let [mname       (first method)
-        params      (second method)
-        body        (next (next method))
-        body-names  (form-symbol-names body #{})
-        arg-params  (vec (rest params))
-        param-names (form-symbol-names params #{})
-        used-fields (filter (fn [f]
-                              (let [n (.getName f)]
-                                (and (contains? body-names n) (not (contains? param-names n)))))
-                            fields)
-        recur?      (contains? body-names "recur")]
-    (if (and (empty? used-fields) (not recur?))
+  (let [mname      (first method)
+        params     (second method)
+        body       (next (next method))
+        arg-params (vec (rest params))
+        used       (used-fields fields params body)
+        recur?     (contains? (form-symbol-names body #{}) "recur")]
+    (if (and (empty? used) (not recur?))
       method
       (let [this-param  (first params)
             this-sym    (gensym "this__")
@@ -918,18 +1005,48 @@ Equivalent to multiple `extend-type` calls."
                                       :else                     (gensym "arg__")))
                                   arg-params))
             this-bind   (if (or (nil? this-param) (= this-param '_)) [] [this-param this-sym])
-            field-binds (mapcat (fn [f] (type-field-binding this-sym f)) used-fields)
+            field-binds (mapcat (fn [f] (type-field-binding this-sym f)) used)
             arg-binds   (mapcat (fn [p s] (if (= p '&) [] [p s])) arg-params arg-syms)]
         `(~mname [~this-sym ~@arg-syms]
                  (let [~@this-bind ~@field-binds]
                    (~(if recur? 'loop 'let) [~@arg-binds]
                                             ~@body)))))))
 
-(defn- type-impls-with-fields
-  "Applies `type-method-with-fields` to every method form of an inline
-  deftype/defrecord protocol tail, leaving the protocol names alone."
-  [fields impls]
-  (map (fn [impl] (if (list? impl) (type-method-with-fields fields impl) impl)) impls))
+(defn- interface-method-with-fields
+  "A method of a PHP interface has the fields from `defstruct`, but cannot write
+  one. Gives it the mutable fields it names, and keeps its signature."
+  [mutable-fields method]
+  (let [params (second method)
+        body   (next (next method))
+        used   (used-fields mutable-fields params body)]
+    (if (empty? used)
+      method
+      (let [this-sym  (gensym "this__")
+            this-bind (if (= '_ (first params)) [] [(first params) this-sym])
+            signature (with-meta (vec (cons this-sym (rest params))) (meta params))]
+        `(~(first method) ~signature
+                          (let [~@this-bind ~@(mapcat #(type-field-binding this-sym %) used)]
+                            ~@body))))))
+
+(defn- type-tail
+  "The inline tail of `defrecord` or `deftype` in two parts: the protocols with
+  their methods for `extend-type`, and the PHP interfaces and `:php` methods for
+  `defstruct`. A header without methods is a marker for `satisfies?`, whatever
+  it names."
+  [macro-name fields impls]
+  (let [groups  (group-protocol-specs (split-arities impls) #(or (php/instanceof % Symbol) (= :php %)))
+        by-kind (group-by (fn [[header methods]]
+                            (or (= :php header)
+                                (and (not (protocol-header? macro-name header))
+                                     (some? (seq methods))
+                                     (some? (php-class-node header)))))
+                          groups)
+        mutable (filter mutable-field? fields)
+        tail    (fn [php? rewrite]
+                  (mapcat (fn [[header methods]] (cons header (map rewrite methods)))
+                          (get by-kind php? [])))]
+    [(tail false #(if (list? %) (type-method-with-fields fields %) %))
+     (tail true #(interface-method-with-fields mutable %))]))
 
 (defmacro defrecord
   "Defines a record type with the given fields, matching Clojure's `defrecord`.
@@ -941,29 +1058,29 @@ Equivalent to multiple `extend-type` calls."
   - `map->Name` — map factory that takes `{:field value ...}`; a key that is
     not a field is ignored, since a record cannot hold extra keys
 
-  An optional tail of protocol/method forms is spliced into an `extend-type`
-  call. As in Clojure, method bodies see the fields as locals and `recur`
-  rebinds the args after `this`. Only Phel protocols are supported in the
-  inline tail; PHP interface implementations remain on `defstruct`.
+  An optional tail names protocols and PHP interfaces, each followed by its
+  methods. As in Clojure, method bodies see the fields as locals and `recur`
+  rebinds the args after `this`.
 
   The name is the constructor fn, and reads as the class in `new` and
   `instance?`."
-  {:example "(defrecord Point [x y] Drawable (draw [this canvas] ...))"
+  {:example "(defrecord Point [x y]\n  Drawable (draw [this canvas] ...)\n  \\Stringable (__toString [this] (str x \",\" y)))"
    :see-also ["deftype" "defstruct" "defprotocol" "extend-type"]}
   [name fields & impls]
   (if (php/instanceof name Symbol)
-    (let [name-str   (.getName name)
-          arrow-ctor (Symbol/create (php/. "->" name-str))
-          map-ctor   (Symbol/create (php/. "map->" name-str))
-          m-sym      (gensym "map__")
-          get-calls  (for [f :in fields]
-                       `(get ~m-sym ~(keyword (.getName f))))
-          forms      [`(defstruct ~name ~fields)
-                      `(defn ~arrow-ctor ~(php/. "Positional factory function for " name-str ".") ~fields (~name ~@fields))
-                      `(defn ~map-ctor ~(php/. "Map factory function for " name-str ".") [~m-sym] (~name ~@get-calls))]
-          all-forms  (if (seq impls)
-                       (conj forms `(extend-type ~name ~@(type-impls-with-fields fields impls)))
-                       forms)]
+    (let [name-str               (.getName name)
+          arrow-ctor             (Symbol/create (php/. "->" name-str))
+          map-ctor               (Symbol/create (php/. "map->" name-str))
+          m-sym                  (gensym "map__")
+          get-calls              (for [f :in fields]
+                                   `(get ~m-sym ~(keyword (.getName f))))
+          [protocols interfaces] (type-tail "defrecord" fields impls)
+          forms                  [`(defstruct ~name ~fields ~@interfaces)
+                                  `(defn ~arrow-ctor ~(php/. "Positional factory function for " name-str ".") ~fields (~name ~@fields))
+                                  `(defn ~map-ctor ~(php/. "Map factory function for " name-str ".") [~m-sym] (~name ~@get-calls))]
+          all-forms              (if (seq protocols)
+                                   (conj forms `(extend-type ~name ~@protocols))
+                                   forms)]
       `(do ~@all-forms))
     `(defstruct* ~name ~fields ~@impls)))
 
@@ -977,11 +1094,10 @@ Equivalent to multiple `extend-type` calls."
 
   Unlike `defrecord`, no `map->Name` factory is generated.
 
-  An optional tail of protocol/method forms is spliced into an `extend-type`
-  call. As in Clojure, method bodies see the fields as locals and `recur`
-  rebinds the args after `this`. Only Phel protocols are supported in the
-  inline tail. The name is the constructor fn, and reads as the class in
-  `new` and `instance?`; `(.-x p)` reads a field. A field marked
+  An optional tail names protocols and PHP interfaces, each followed by its
+  methods. As in Clojure, method bodies see the fields as locals and `recur`
+  rebinds the args after `this`. The name is the constructor fn, and reads as
+  the class in `new` and `instance?`; `(.-x p)` reads a field. A field marked
   `^:volatile-mutable` or `^:unsynchronized-mutable` can be written with
   `(set! x v)` inside the type's methods; other fields are immutable.
 
@@ -993,19 +1109,28 @@ Equivalent to multiple `extend-type` calls."
    :see-also ["defrecord" "defstruct" "defprotocol" "extend-type"]}
   [name fields & impls]
   (if (php/instanceof name Symbol)
-    (let [name-str   (.getName name)
-          arrow-ctor (Symbol/create (php/. "->" name-str))
-          forms      [`(defstruct ~name ~fields)
-                      `(defn ~arrow-ctor ~(php/. "Positional factory function for " name-str ".") ~fields (~name ~@fields))]
-          all-forms  (if (seq impls)
-                       (conj forms `(extend-type ~name ~@(type-impls-with-fields fields impls)))
-                       forms)]
+    (let [name-str               (.getName name)
+          arrow-ctor             (Symbol/create (php/. "->" name-str))
+          [protocols interfaces] (type-tail "deftype" fields impls)
+          forms                  [`(defstruct ~name ~fields ~@interfaces)
+                                  `(defn ~arrow-ctor ~(php/. "Positional factory function for " name-str ".") ~fields (~name ~@fields))]
+          all-forms              (if (seq protocols)
+                                   (conj forms `(extend-type ~name ~@protocols))
+                                   forms)]
       `(do ~@all-forms))
     `(defstruct* ~name ~fields ~@impls)))
 
 ;; ------------
 ;; Multimethods
 ;; ------------
+
+(defn- multimethod-table
+  "The table that `defmulti` defines beside `multi-name`, in the namespace that
+  the name comes from: `suffix` is `-methods` or `-prefers`."
+  [multi-name suffix]
+  (let [home (or (resolve-definition multi-name) multi-name)]
+    (written-as (Symbol/createForNamespace (.getNamespace home) (php/. (.getName multi-name) suffix))
+                multi-name)))
 
 (defmacro defmulti
   "Defines a multimethod. `dispatch-fn` is called on the arguments to
@@ -1085,7 +1210,8 @@ Equivalent to multiple `extend-type` calls."
                                     (if default-method#
                                       (apply default-method# ~args-sym)
                                       (throw (new InvalidArgumentException
-                                                  (str "No method for dispatch value: " dispatch-val#)))))))))]
+                                                  (str "No method in multimethod '" ~name-str
+                                                       "' for dispatch value: " (pr-str dispatch-val#))))))))))]
       `(do
          ;; Both tables stay public: `defmethod` and `prefer-method` resolve them
          ;; in the multimethod's home namespace, so extending from another
@@ -1125,18 +1251,19 @@ Equivalent to multiple `extend-type` calls."
 (defmacro defmethod
   "Registers a method implementation for a multimethod.
 
-  `multi-name` is the name of the multimethod defined by `defmulti`.
-  When extending a multimethod from a different namespace, fully qualify
-  the multi-name (e.g. `phel.test/assert-expr`) so the methods table is
-  resolved in the multimethod's home namespace.
+  `multi-name` is the name of the multimethod defined by `defmulti`. It can be
+  one of another namespace: `phel.test/assert-expr`, a name behind an alias, or
+  one that the `ns` form refers.
   `dispatch-val` is the value that triggers this method.
   `args` and `body` define the function implementation."
   {:example "(defmethod area :circle [{:radius r}] (* 3.14159 r r))"}
   [multi-name dispatch-val & fn-tail]
-  (let [multi-ns     (.getNamespace multi-name)
-        methods-name (Symbol/createForNamespace
-                      multi-ns
-                      (php/. (.getName multi-name) "-methods"))]
+  (let [methods-name (multimethod-table multi-name "-methods")
+        params       (first fn-tail)]
+    (when (or (nil? params) (php/is_string params) (and (list? params) (not (vector? (first params)))))
+      (throw (new InvalidArgumentException
+                  (str "defmethod " multi-name ": the parameters come after the dispatch value, as in (defmethod "
+                       multi-name " " dispatch-val " [x] ...)"))))
     `(do (swap! ~methods-name assoc ~dispatch-val (fn ~@fn-tail))
          ~multi-name)))
 
@@ -1150,11 +1277,8 @@ Equivalent to multiple `extend-type` calls."
   {:example "(prefer-method draw :drawable :shape)"
    :see-also ["defmulti" "defmethod" "prefers"]}
   [multi-name dispatch-val-x dispatch-val-y]
-  (let [multi-ns     (.getNamespace multi-name)
-        multi-str    (.getName multi-name)
-        prefers-name (Symbol/createForNamespace
-                      multi-ns
-                      (php/. multi-str "-prefers"))]
+  (let [multi-str    (.getName multi-name)
+        prefers-name (multimethod-table multi-name "-prefers")]
     `(let [x#    ~dispatch-val-x
            y#    ~dispatch-val-y
            pmap# (deref ~prefers-name)]
@@ -1174,11 +1298,7 @@ Equivalent to multiple `extend-type` calls."
   {:example "(prefers draw)"
    :see-also ["prefer-method" "defmulti"]}
   [multi-name]
-  (let [multi-ns     (.getNamespace multi-name)
-        prefers-name (Symbol/createForNamespace
-                      multi-ns
-                      (php/. (.getName multi-name) "-prefers"))]
-    `(deref ~prefers-name)))
+  `(deref ~(multimethod-table multi-name "-prefers")))
 
 (defmacro if-let
   "If test is true, evaluates then with binding-form bound to the value of test, if not, yields else"

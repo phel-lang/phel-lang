@@ -1,5 +1,5 @@
 (ns phel-test.core.protocol-of-another-namespace
-  (:require phel-test.fixtures.shapes :as shapes :refer [Shape area])
+  (:require phel-test.fixtures.shapes :as shapes :refer [Shape area corners])
   (:require phel.test :refer [deftest is]))
 
 (extend-type :int
@@ -61,3 +61,30 @@
   (is (not (satisfies? shapes/Solid "abcd")))
   (is (contains? (ancestors Square) Shape))
   (is (contains? (ancestors Square) "phel-test.fixtures.shapes\\Shape")))
+
+(defrecord Poster [text]
+  shapes/Shape
+  (area [this] (count text))
+  \Countable
+  (count [this] (* 2 (count text)))
+  Shape
+  (scale ([this factor] [text factor]) ([this x y] [text x y])))
+
+(deftest test-protocols-and-php-interfaces-in-one-record
+  (let [poster (->Poster "abc")]
+    (is (= [3 6] [(area poster) (php/count poster)]))
+    (is (= [["abc" 2] ["abc" 2 3]] [(shapes/scale poster 2) (shapes/scale poster 2 3)]))
+    (is (= poster (->Poster "abc")))
+    (is (= 8 (php/count (assoc poster :text "abcd"))) "the changed record has the methods, too")
+    (is (= [{:a 1} 6] (let [p (with-meta poster {:a 1})] [(meta p) (php/count p)])))))
+
+(defmethod corners :triangle [_] 3)
+(defmethod shapes/corners :circle [_] 0)
+(derive ::cube :shape/square)
+(derive ::cube :shape/rectangle)
+(prefer-method corners :shape/square :shape/rectangle)
+
+(deftest test-a-multimethod-of-another-namespace
+  (is (= [3 0 4] (map corners [{:kind :triangle} {:kind :circle} {:kind :shape/square}])) "referred, or behind an alias")
+  (is (= 4 (corners {:kind ::cube})))
+  (is (= {:shape/square #{:shape/rectangle}} (prefers corners))))

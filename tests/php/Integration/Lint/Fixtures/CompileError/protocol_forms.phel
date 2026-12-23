@@ -1,0 +1,29 @@
+(ns compile-error.protocol-forms)
+
+(defprotocol Shape
+  (area [this] [this unit])
+  (move [_ _ _]))
+
+(definterface Titled
+  (title [this]))
+
+(defmulti corners :kind)
+
+(defrecord Square [width]
+  Shape
+  (area ([this] (* width width)) ([this unit] [width unit]))
+  (move [_ dx _] (+ width dx))
+  Titled
+  (title [this] (str width))
+  \Countable
+  (count [this] width))
+
+(extend-type :string
+  Shape
+  (area ([this] this) ([this unit] [this unit])))
+
+(defmethod corners :square [_] 4)
+
+(def square
+  (reify Shape
+    (area ([this] 1) ([this unit] unit))))

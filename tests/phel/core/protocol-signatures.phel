@@ -1,0 +1,160 @@
+(ns phel-test.core.protocol-signatures
+  (:require phel.test :refer [deftest is thrown-with-msg?]))
+
+(defprotocol Named
+  (clashing [this impl dk dispatch-table])
+  (nameless [_ _ x _])
+  (patterned [this {:keys [k]} [a b]])
+  (arities [this] [this x]))
+
+(extend-type :string Named
+             (clashing [this impl dk dispatch-table] [this impl dk dispatch-table])
+             (nameless [a b c d] [a b c d])
+             (patterned [this m v] [this m v])
+             (arities ([this] [this]) ([this x] [this x])))
+
+(deftest test-a-parameter-reaches-the-implementation-under-any-name
+  (is (= ["s" 1 2 3] (clashing "s" 1 2 3)) "names that defprotocol used itself"))
+
+(deftest test-every-nameless-parameter-keeps-its-value
+  (is (= ["s" 1 2 3] (nameless "s" 1 2 3))))
+
+(deftest test-a-pattern-in-a-signature-passes-the-value
+  (is (= ["s" {:k 1} [2 3]] (patterned "s" {:k 1} [2 3]))))
+
+(deftest test-several-arities-in-one-list
+  (is (= [["s"] ["s" 1]] [(arities "s") (arities "s" 1)]) "extend-type"))
+
+(extend-protocol Named
+  :int (arities ([this] (inc this)) ([this x] (+ this x)))
+  nil (arities [_] :nil))
+
+(defrecord Point [x y]
+  Named
+  (arities ([this] [x y]) ([this z] [x y z])))
+
+(deftype Pair [a b]
+         Named
+         (arities ([this] a) ([this other] [a b other])))
+
+(deftest test-several-arities-in-every-defining-form
+  (is (= [2 3 :nil] [(arities 1) (arities 1 2) (arities nil)]) "extend-protocol")
+  (is (= [[1 2] [1 2 3]] [(arities (->Point 1 2)) (arities (->Point 1 2) 3)]) "defrecord, with its fields")
+  (is (= [1 [1 2 3]] [(arities (->Pair 1 2)) (arities (->Pair 1 2) 3)]) "deftype")
+  (let [r (reify Named (arities ([this] :one) ([this x] [:two x])))]
+    (is (= [:one [:two 2]] [(arities r) (arities r 2)]) "reify")))
+
+(defprotocol Marker)
+(defprotocol Down (down [this x]))
+(defrecord Marked [] Marker Down (down [this x] (if (> x 0) (recur (dec x)) x)))
+
+(deftest test-a-record-without-fields
+  (is (satisfies? Marker (->Marked)) "a protocol without methods")
+  (is (= 0 (down (->Marked) 3)) "recur binds the arguments after this"))
+
+(def shadowed :global)
+
+(defmacro record-with-built-method
+  [name fields & body]
+  `(defrecord ~name ~fields Down ~(concat (list 'down '[this x]) body)))
+
+(record-with-built-method Built [shadowed] shadowed)
+
+(deftest test-a-method-that-a-macro-built-as-a-sequence-does-not-see-the-fields
+  (is (= :global (down (->Built 1) 3)) "as in 1.0"))
+
+;; --- PHP interfaces in a record
+
+(defrecord Basket [items]
+  Named
+  (arities [this] (php/count this))
+  \Stringable
+  (__toString [this] (str "basket of " (count items)))
+  \JsonSerializable
+  (jsonSerialize [this] (to-php-array items)))
+
+(defrecord Doubling [factor]
+  Named
+  (arities [_] factor)
+  \ArrayAccess
+  (offsetGet [_ k] (* factor k))
+  (offsetSet [_ k v] nil)
+  (offsetExists [_ k] true)
+  (offsetUnset [_ k] nil))
+
+(deftype Counter [^:volatile-mutable n step]
+         \Countable
+         (count [this] (set! n (+ n step)) n)
+         :php
+         (add [this times] (if (> times 0) (do (set! n (+ n step)) (recur (dec times))) n)))
+
+(deftest test-a-record-implements-php-interfaces
+  (let [basket (->Basket [:a :b])]
+    (is (php/instanceof basket \Stringable))
+    (is (= "basket of 2" (php/strval basket)))
+    (is (= "[1,2]" (php/json_encode (->Basket [1 2]))))
+    (is (= 1 (arities basket)) "beside a protocol")
+    (is (= basket (map->Basket {:items [:a :b]}))))
+  (let [doubling (->Doubling 2)]
+    (is (= 6 (php/aget doubling 3)))
+    (is (= 2 (arities doubling)) "a field, whatever offsetGet gives")))
+
+(definterface Tag)
+(defrecord Tagged [a] Tag \Countable Tag)
+
+(deftest test-a-header-without-methods
+  (is (= 1 (php/count (->Tagged 1))) "a record has the methods of this one")
+  (is (not (php/instanceof (->Tagged 1) Tag)) "a marker only, as in 1.0"))
+
+(deftype Cell [^:volatile-mutable value]
+         \ArrayAccess
+         (offsetGet [_ k] [k value])
+         (offsetSet [_ k v] (set! value v))
+         (offsetExists [_ k] true)
+         (offsetUnset [_ k] nil)
+         :php
+         (swap ^string [this ^string text] (set! value text) value))
+
+(deftest test-a-mutable-field-beside-an-own-offset-get
+  (let [cell (->Cell 1)]
+    (is (= [:b 1] (php/aget cell :b)))
+    (is (= "x" (.swap cell "x")))
+    (is (= [:b "x"] (php/aget cell :b))))
+  (let [method (new \ReflectionMethod (->Cell 1) "swap")]
+    (is (= ["string" "text"]
+           [(str (.getReturnType method)) (.getName (php/aget (.getParameters method) 0))])
+        "the method keeps its signature")))
+
+(deftest test-a-type-implements-php-interfaces
+  (let [counter (->Counter 0 2)]
+    (is (= [2 4] [(php/count counter) (php/count counter)]) "a mutable field can change there")
+    (is (= 10 (.add counter 3)) "also in a :php method, with recur")))
+
+(deftest test-a-signature-keeps-its-metadata
+  (let [params   (with-meta ['this '_ '_] {:tag "string"})
+        expanded (macroexpand-1 (list 'defprotocol 'Hinted (list 'hinted params)))]
+    (is (= {:tag "string"} (meta (first (nth (last expanded) 2)))))))
+
+;; --- What a wrong form says
+
+(defmulti area :shape)
+
+(deftest test-errors-name-what-is-missing
+  (is (thrown-with-msg? \InvalidArgumentException "defprotocol: many cannot have a rest parameter. List each arity: (many [this] [this x])"
+                        (macroexpand-1 '(defprotocol Bad (many [this & more])))))
+  (is (thrown-with-msg? \InvalidArgumentException "defprotocol Bad: a method is written as (name [this]), got (many)"
+                        (macroexpand-1 '(defprotocol Bad (many)))))
+  (is (thrown-with-msg? \InvalidArgumentException "defprotocol Bad: a method is written as (name [this]), got many"
+                        (macroexpand-1 '(defprotocol Bad many))))
+  (is (thrown-with-msg? \InvalidArgumentException "extend-type: \\Countable is a PHP interface. A record, a type, a struct or reify can implement one"
+                        (macroexpand-1 '(extend-type :string \Countable (count [this] 1)))))
+  (is (thrown-with-msg? \InvalidArgumentException "defmethod phel.test/assert-expr: the parameters come after the dispatch value, as in (defmethod phel.test/assert-expr :square [x] ...)"
+                        (macroexpand-1 '(defmethod phel.test/assert-expr :square (println "x"))))))
+
+(deftest test-a-missing-method-names-the-multimethod
+  (is (thrown-with-msg? \InvalidArgumentException "No method in multimethod 'area' for dispatch value: :blob"
+                        (area {:shape :blob})))
+  (is (thrown-with-msg? \InvalidArgumentException "No method in multimethod 'area' for dispatch value: nil"
+                        (area {})))
+  (is (thrown-with-msg? \InvalidArgumentException "No method in multimethod 'area' for dispatch value: \"a\""
+                        (area {:shape "a"}))))

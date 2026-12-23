@@ -83,6 +83,10 @@ final readonly class RuntimeArityMessage
             return self::ANONYMOUS_FN;
         }
 
+        if ($namespace === '') {
+            return $this->fnName->displayName($class);
+        }
+
         $definedName = $this->fnName->definedName($class);
         if ($definedName !== null) {
             return $namespace . '/' . $definedName;

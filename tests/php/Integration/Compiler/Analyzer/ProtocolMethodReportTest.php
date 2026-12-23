@@ -39,6 +39,41 @@ final class ProtocolMethodReportTest extends AbstractCompilerRuntimeTestCase
         );
     }
 
+    public function test_an_unknown_protocol_is_named_at_its_place(): void
+    {
+        $expected = <<<'REPORT'
+            [PHEL001] Cannot resolve symbol 'Shap'. Did you mean 'Shape', 'char', or 'map'?
+            in protocol-method.phel:4
+
+            3| (extend-type :string
+            4|   Shap
+                 ^^^^
+            5|   (area [this] 1))
+
+            REPORT;
+
+        self::assertStringStartsWith(
+            $expected,
+            $this->report("(ns protocol-method.c)\n(defprotocol Shape (area [this]))\n(extend-type :string\n  Shap\n  (area [this] 1))"),
+        );
+    }
+
+    public function test_an_unknown_multimethod_is_named_at_its_place(): void
+    {
+        self::assertStringStartsWith(
+            "[PHEL001] Cannot resolve symbol 'corner'. Did you mean 'corners'",
+            $this->report("(ns protocol-method.d)\n(defmulti corners :kind)\n(defmethod corner :square [_] 4)"),
+        );
+    }
+
+    public function test_a_php_interface_cannot_be_added_to_a_type(): void
+    {
+        self::assertStringContainsString(
+            'Cause: extend-type: \Countable is a PHP interface. A record, a type, a struct or reify can implement one',
+            $this->report("(ns protocol-method.e)\n(extend-type :string \\Countable (count [this] 1))"),
+        );
+    }
+
     private function report(string $phelCode): string
     {
         try {

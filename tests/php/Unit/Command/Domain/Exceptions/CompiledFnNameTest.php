@@ -78,6 +78,20 @@ final class CompiledFnNameTest extends TestCase
         self::assertSame('app.main/add-it', $this->fnName()->displayName($fn::class));
     }
 
+    public function test_a_name_in_a_top_level_let_has_no_namespace(): void
+    {
+        $fn = new class() extends AbstractFn {
+            public const BOUND_TO = '\\next_step';
+
+            public function __invoke(): mixed
+            {
+                return null;
+            }
+        };
+
+        self::assertSame('next-step', $this->fnName()->displayName($fn::class));
+    }
+
     public function test_a_class_without_bound_to_has_no_name(): void
     {
         $fn = new class() extends AbstractFn {
