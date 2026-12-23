@@ -20,7 +20,6 @@ use Phel\Shared\Munge;
 
 use function array_slice;
 use function count;
-use function in_array;
 use function preg_match;
 
 /**
@@ -35,9 +34,6 @@ final class FnSymbolTuple
     private const string STATE_DONE = 'done';
 
     private const int PARENT_TUPLE_BODY_OFFSET = 2;
-
-    /** PHP refuses these as parameter names: `Cannot re-assign auto-global variable`. */
-    private const array SUPERGLOBALS = ['GLOBALS', '_SERVER', '_GET', '_POST', '_FILES', '_COOKIE', '_SESSION', '_REQUEST', '_ENV'];
 
     /** @var list<Symbol> */
     private array $params = [];
@@ -147,6 +143,7 @@ final class FnSymbolTuple
 
     private function checkAllVariablesStartWithALetterOrUnderscore(): void
     {
+        $munge = new Munge();
         foreach ($this->params as $param) {
             // A qualified param would bind a local that no reference can read
             // back: a namespaced symbol resolves to the global definition.
@@ -159,9 +156,10 @@ final class FnSymbolTuple
                 );
             }
 
-            $matchesPattern = preg_match("/^(?:&[a-zA-Z_]|[a-zA-Z_\x80-\xff]).*$/", $param->getName());
-
-            if ($matchesPattern === 0 || $matchesPattern === false) {
+            // `*opts*` and `-x` are names in PHP once they are encoded. A `&` that
+            // no letter follows is a rest mark without its space.
+            $isRestMark = preg_match('/^&(?![a-zA-Z_])/', $param->getName()) === 1;
+            if ($isRestMark || preg_match('/^[a-zA-Z_\x80-\xff][a-zA-Z0-9_\x80-\xff]*$/', $munge->encode($param->getName())) !== 1) {
                 throw AnalyzerException::withLocation(
                     'Variable names must start with a letter or underscore: ' . $param->getName(),
                     $this->parentList,
@@ -203,7 +201,7 @@ final class FnSymbolTuple
         $restIndex = $this->isVariadic ? count($this->params) - 1 : null;
         foreach ($this->params as $i => $param) {
             $phpName = $munge->encode($param->getName());
-            if (isset($taken[$phpName]) || in_array($phpName, self::SUPERGLOBALS, true) || LocalBindingName::isReserved($param, $phpName)) {
+            if (isset($taken[$phpName]) || LocalBindingName::isSuperglobal($phpName) || LocalBindingName::isReserved($param, $phpName)) {
                 $fresh = Symbol::gen()->copyLocationFrom($param)->withMeta($param->getMeta());
                 $this->params[$i] = $fresh;
                 if ($param->isGenerated()) {
