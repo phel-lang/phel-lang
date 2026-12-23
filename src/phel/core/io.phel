@@ -545,9 +545,9 @@ See PHP's [file_put_contents](https://www.php.net/manual/en/function.file-put-co
   ([filename]
    (csv-seq filename {}))
   ([filename options]
-   (let [separator (get options :separator ",")
-         enclosure (get options :enclosure "\"")
-         escape    (get options :escape "\\")
+   (let [separator (or (get options :separator) ",")
+         enclosure (or (get options :enclosure) "\"")
+         escape    (or (get options :escape) "\\")
          result    (lazy-seq-from-generator
                     (php/call_user_func_array
                      (php-indexed-array "\\Phel\\Lang\\Seq" "csvLines")

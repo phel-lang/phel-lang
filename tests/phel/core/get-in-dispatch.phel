@@ -36,5 +36,4 @@
   (is (= 42 (get-in {:a {:b 42}} (php-indexed-array :a :b))) "a php array works as a path"))
 
 (deftest test-get-in-stored-nil
-  (is (= :fallback (get-in {:a nil} [:a] :fallback))
-      "a stored nil at the leaf is indistinguishable from a miss"))
+  (is (nil? (get-in {:a nil} [:a] :fallback)) "a stored nil at the leaf is a value"))

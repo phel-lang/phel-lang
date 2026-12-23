@@ -5,6 +5,6 @@
 (function(array $a) {
   return ($a["k"] ?? null);
 });(function(array $a) {
-  static $__phel_const_0;
-  return ($a["k"] ?? ($__phel_const_0 ??= \Phel\Lang\Keyword::create("missing")));
+  static $__phel_const_0, $__phel_call_0;
+  return ($__phel_call_0 ??= \Phel::fnSlot("phel.core", "get"))->invokeArity3($a, "k", ($__phel_const_0 ??= \Phel\Lang\Keyword::create("missing")));
 });

@@ -108,8 +108,10 @@
   (and (php/>= index 0) (php/< index size)))
 
 (defn get
-  "Gets the value at key in a collection. Returns default if not found."
-  {:example "(get {:a 1} :a) ; => 1"}
+  "Gets the value at key in a collection. Returns default if the key is missing;
+  a stored `nil` is a value and comes back as `nil`."
+  {:example "(get {:a 1} :a) ; => 1\n(get {:a nil} :a :none) ; => nil\n(get {} :a :none) ; => :none"
+   :see-also ["get-in" "nth" "contains?"]}
   ;; Fixed arities rather than `& [opt]`: the two-argument call is nearly every
   ;; call, and the variadic form made each one allocate and destructure a rest
   ;; argument before the dispatch below even started.
@@ -147,11 +149,12 @@
      ;; `indexed?`, `set?`, `seq?` and `indexed-vector?`, five helper calls to
      ;; land on the most common target. `indexed?` excludes maps and a struct is
      ;; a PersistentMapInterface, so both arrive here with the same answer the
-     ;; `:else` branch gave them, from the same `aget`.
+     ;; `:else` branch gave them, from the same `aget`. Only a nil needs the
+     ;; second question, whether the key is there; a hit pays nothing for it.
      (php/instanceof ds PersistentMapInterface)
      (let [res (php/aget ds k)]
        (if (nil? res)
-         opt
+         (if (.offsetExists ds k) nil opt)
          res))
 
      ;; Vectors second, keeping the non-integer guard that stops `aget` coercing
@@ -161,7 +164,7 @@
      (if (integer? k)
        (let [res (php/aget ds k)]
          (if (nil? res)
-           opt
+           (if (in-bounds? k (php/count ds)) nil opt)
            res))
        opt)
 
@@ -173,7 +176,7 @@
      (php/instanceof ds TransientMapInterface)
      (let [res (php/aget ds k)]
        (if (nil? res)
-         opt
+         (if (.offsetExists ds k) nil opt)
          res))
 
      (nil? ds)                                                                                                                   opt
@@ -199,10 +202,7 @@
          (if (or (nil? s) (php/< i 0))
            opt
            (if (php/=== i 0)
-             (let [res (first s)]
-               (if (nil? res)
-                 opt
-                 res))
+             (if (nil? (seq s)) opt (first s))
              (recur (php/- i 1) (next s)))))
        opt)
 
@@ -231,9 +231,11 @@
 
      :else
      (let [res (php/aget ds k)]
-       (if (nil? res)
-         opt
-         res)))))
+       (cond
+         (not (nil? res))     res
+         (php/is_array ds)    (if (php/array_key_exists (if (nil? k) "" k) ds) nil opt)
+         (.offsetExists ds k) nil
+         :else                opt)))))
 
 (defn nth
   "Returns the value at `index` in `coll`. Throws an

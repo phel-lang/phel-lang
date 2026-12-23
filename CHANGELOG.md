@@ -20,6 +20,7 @@ All notable changes to this project are documented in this file. Releases before
 - `load-file` at a prompt keeps you in your namespace. Use `(in-ns other.file)` to go to the one of the file. (#4297)
 - Without a `phel-config.php`, a file replaces a library namespace only at its path, such as `src/phel/walk.phel` for `phel.walk`. (#4269)
 - `re-find`, `re-matches`, `re-seq` and replacement functions give a named group once, by its number: `(re-find #"(?<n>\d+)" "a12")` is `["12" "12"]`. Change code that reads the group by its name. (#4324)
+- `get` and `get-in` give a stored `nil` back, as Clojure does: `(get {:a nil} :a :none)` is `nil`, it was `:none`. The default is for a missing key only. Write `(or (get m :a) :none)` where `nil` should take the default, too. (#4340)
 - `doseq` over a record or struct gives its entries, as `map` does. Use `(doseq [v :in point] ...)` for the values. (#4325)
 
 ### Added
