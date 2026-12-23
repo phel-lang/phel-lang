@@ -1,11 +1,11 @@
 --PHEL--
-(defstruct* point [x y])
-(def point (fn [x y] :ctor))
-(new point 1 2)
-(php/instanceof 1 point)
+(defstruct* pair-of-new [x y])
+(def pair-of-new (fn [x y] :ctor))
+(new pair-of-new 1 2)
+(php/instanceof 1 pair-of-new)
 --PHP--
-if (!class_exists('user\point')) {
-final class point extends \Phel\Lang\Collections\Struct\AbstractPersistentStruct {
+if (!class_exists('user\pair_of_new')) {
+final class pair_of_new extends \Phel\Lang\Collections\Struct\AbstractPersistentStruct {
 
   protected const array ALLOWED_KEYS = ['x', 'y'];
 
@@ -22,9 +22,9 @@ final class point extends \Phel\Lang\Collections\Struct\AbstractPersistentStruct
 }
 \Phel::addDefinition(
   "user",
-  "point",
+  "pair-of-new",
   new class() extends \Phel\Lang\AbstractFn {
-    public const BOUND_TO = "user\\point";
+    public const BOUND_TO = "user\\pair_of_new";
 
     public function __invoke($x, $y) {
       static $__phel_const_0;
@@ -33,7 +33,7 @@ final class point extends \Phel\Lang\Collections\Struct\AbstractPersistentStruct
   },
   static fn() => \Phel::locationMeta(
     \Phel::location("New/new-struct-name.test", 2, 0),
-    \Phel::location("New/new-struct-name.test", 2, 28),
+    \Phel::location("New/new-struct-name.test", 2, 34),
     "min-arity", 2,
     "is-variadic", false,
     \Phel\Lang\Keyword::create("arglists"), \Phel::list([
@@ -44,4 +44,4 @@ final class point extends \Phel\Lang\Collections\Struct\AbstractPersistentStruct
     ])
   )
 );
-(new \user\point(1, 2));(1 instanceof \user\point);
+(new \user\pair_of_new(1, 2));(1 instanceof \user\pair_of_new);

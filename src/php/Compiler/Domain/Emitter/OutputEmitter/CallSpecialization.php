@@ -8,6 +8,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
+use Phel\Compiler\Domain\Emitter\OutputEmitter\Cache\PureLiteralDetector;
 use Phel\Lang\AbstractFn;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\FnInterface;
@@ -197,6 +198,12 @@ final readonly class CallSpecialization
             return false;
         }
 
+        // `??` skips the default of a key that exists, so it must be a value.
+        $default = $args[2] ?? null;
+        if ($default instanceof AbstractNode && !$default instanceof LocalVarNode && !PureLiteralDetector::isPure($default)) {
+            return false;
+        }
+
         // `ofNode`: the php-array get and count lowerings each emit the
         // target once.
         return TagNormalizer::ofNode($args[0]) === 'array';
@@ -287,7 +294,7 @@ final readonly class CallSpecialization
             return false;
         }
 
-        // `ofNode`: the typed-string lowering emits the target once.
+        // `ofNode`: the typed-string lowerings evaluate the target once.
         return TagNormalizer::ofNode($args[0]) === 'string';
     }
 

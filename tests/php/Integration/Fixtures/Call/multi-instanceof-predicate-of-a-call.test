@@ -1,0 +1,15 @@
+--PHEL--
+(fn [f] (map? (f 1)))
+(fn [f] (vector? (f 1)))
+(fn [f] (seq? (f 1)))
+(fn [f] (vector? (if (vector? (f 1)) 1 2)))
+--PHP--
+(function($f): bool {
+  return ((($__phel_subject = ($f)(1)) instanceof \Phel\Lang\Collections\Map\PersistentMapInterface) && !($__phel_subject instanceof \Phel\Lang\Collections\Struct\AbstractPersistentStruct));
+});(function($f): bool {
+  return ((($__phel_subject = ($f)(1)) instanceof \Phel\Lang\Collections\Vector\PersistentVectorInterface) || ($__phel_subject instanceof \Phel\Lang\Collections\Map\MapEntry));
+});(function($f): bool {
+  return ((($__phel_subject = ($f)(1)) instanceof \Phel\Lang\Collections\LazySeq\LazySeqInterface) || ($__phel_subject instanceof \Phel\Lang\Collections\LazySeq\Cons) || ($__phel_subject instanceof \Phel\Lang\Collections\LinkedList\PersistentListInterface));
+});(function($f): bool {
+  return ((($__phel_subject = ((((($__phel_subject = ($f)(1)) instanceof \Phel\Lang\Collections\Vector\PersistentVectorInterface) || ($__phel_subject instanceof \Phel\Lang\Collections\Map\MapEntry))) ? 1 : 2)) instanceof \Phel\Lang\Collections\Vector\PersistentVectorInterface) || ($__phel_subject instanceof \Phel\Lang\Collections\Map\MapEntry));
+});

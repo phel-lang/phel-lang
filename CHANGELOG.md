@@ -48,6 +48,9 @@ All notable changes to this project are documented in this file. Releases before
 
 Compiler:
 
+- A call among the arguments runs, and it runs once. `(vector? (f))`, `(bit-not (f))`, `(first (str (f)))` and `(< a (f) b)` could call `f` twice or more, `(count [(f)])` did not call it. `(count #{a b})` counts equal values once. (#4330)
+- `(zero? x)` is true for a local that holds `0.0`. It was false when the compiler knew the type, so a loop could run forever. (#4330)
+- A local that only the metadata of a literal uses keeps its value: `(let [a 1] (meta ^{:b a} [1]))` is `{:b 1}`. A function that returns `^{:b a} [1]` no longer gives the metadata of its first call. (#4330)
 - Cache: a run always uses the current sources, also after a change in a file that `load` pulls in, after a macro typed at the REPL, and with a CI cache restored in part. (#4248 #4263)
 - `phel build` ships every file that `load` pulls in and nothing of a deleted file, and gives the same output on Linux and macOS. It fails when a namespace is missing or a loaded file stops with an error. (#3933 #4236 #4252 #4258 #4259 #4288 #4299)
 - `(load ...)` takes the file beside its namespace first, and `with-redefs` reaches the calls in it. Required namespaces load in the order they are listed. (#4259 #4261 #4279 #4283)
@@ -60,7 +63,7 @@ Runtime:
 
 - Protocols: `(extend-type :string shapes/Shape ...)` works in any namespace, as do `extend-protocol`, `defrecord`, `deftype` and `reify`. A method takes its arities in one list, as in Clojure, and passes on every argument, whatever its parameters are called. `defmethod` works for a multimethod that the `ns` form refers. (#4276 #4277 #4328)
 - Collections: `last` of a set, `into` a map from maps, `rename-keys` onto a name in use, and `nil` in `merge-with` and the set functions give the result of Clojure. Any value can be a default, as in `(:format opts str)`, and `({:a 1} :b 0)` takes one. (#4324)
-- Numbers: `<` and `>` with NaN are false for ratios and big numbers, and `(/ php/PHP_INT_MIN -1)` gives a big number. (#4324)
+- Numbers: `<` and `>` with NaN are false for ratios and big numbers, and `(/ php/PHP_INT_MIN -1)` gives a big number. `gcd`, `lcm` and `macroexpand` end when a NaN is involved. (#4324 #4330)
 - Strings: `phel.string/join` and `format` write `1.0` and `true` as `str` does, `str` of a var gives `#'my-app.core/f`, and `replace` keeps characters such as `ä` whole. `re-matches` finds a match with a named group. (#4296 #4324)
 
 Tooling:

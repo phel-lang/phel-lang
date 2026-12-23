@@ -23,7 +23,10 @@ use Phel\Compiler\Domain\Analyzer\Ast\PhpVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\QuoteNode;
 use Phel\Compiler\Domain\Analyzer\Ast\SetNode;
 use Phel\Compiler\Domain\Analyzer\Ast\VectorNode;
+use Phel\Compiler\Domain\Emitter\OutputEmitter\AtomMethodSpecialization;
+use Phel\Compiler\Domain\Emitter\OutputEmitter\GuardedCoreCallSpecialization;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\NilAndBooleanCheckSpecialization;
+use Phel\Compiler\Domain\Emitter\OutputEmitter\TypePredicateSpecialization;
 use Phel\Lang\Keyword;
 use ReflectionException;
 use ReflectionFunction;
@@ -116,13 +119,19 @@ final readonly class SpliceableBody
     }
 
     /**
-     * `(truthy? x)` is emitted inline and stores `x` in `$__truthy` as an
-     * `if` test does, so its argument takes the same check.
+     * A call that is emitted inline, such as `(truthy? x)`, `(vector? x)`,
+     * `(= x y)` and `(deref x)`, can store an argument in a variable as an `if`
+     * test does, so its arguments take the same check.
      */
     private function storesAFreshObject(CallNode $node): bool
     {
-        return NilAndBooleanCheckSpecialization::isTruthyCheck($node)
-            && $this->any($node->getArguments());
+        $isInline = NilAndBooleanCheckSpecialization::isTruthyCheck($node)
+            || NilAndBooleanCheckSpecialization::isFalsyCheck($node)
+            || TypePredicateSpecialization::storesItsArgument($node)
+            || AtomMethodSpecialization::isAtomMethodCall($node)
+            || GuardedCoreCallSpecialization::nameOf($node) !== null;
+
+        return $isInline && $this->any($node->getArguments());
     }
 
     /**
@@ -130,9 +139,10 @@ final readonly class SpliceableBody
      * outside it holds, which a variable of the body keeps alive.
      *
      * The closure released its locals when it returned, before `assoc` ran.
-     * Spliced, a `let` binding and the variable an `if` test or an inline
-     * `truthy?` is stored in (`$__truthy`, `$__or` for `and` and `or`) live
-     * in the caller's frame until it returns, after `assoc`: a destructor
+     * Spliced, a `let` binding and the variable an `if` test, an inline
+     * `truthy?` or an inline `vector?` is stored in (`$__truthy`,
+     * `$__phel_subject`, `$__or` for `and` and `or`) live in the caller's
+     * frame until it returns, after `assoc`: a destructor
      * would run later, and a target's `assoc` could see the object alive
      * through a destructor or a `WeakReference`. A Phel fn or keyword call
      * counts as one unless the fn declares a scalar return type, and so does
