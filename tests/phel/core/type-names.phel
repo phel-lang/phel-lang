@@ -1,0 +1,71 @@
+(ns phel-test.core.type-names
+  (:use phel-test.fixtures.shapes.Point)
+  (:use phel-test.fixtures.shapes.big-box :as Box)
+  (:require phel-test.fixtures.shapes :as shapes :refer [NoShape Suit Titled])
+  (:require phel.test :refer [deftest is thrown? thrown-with-msg?]))
+
+;; The name of a record or an exception is a constructor function. Where a class
+;; is expected it is the class.
+
+(defexception Broken)
+(defexception BrokenPipe Broken)
+(defrecord Local [x])
+
+(deftest test-an-exception-as-a-class
+  (is (instance? Broken (Broken "a")))
+  (is (instance? Broken (new Broken "a")))
+  (is (= "a" (try (throw (new Broken "a")) (catch Broken e (ex-message e)))))
+  (is (not (instance? Broken 1)))
+  (is (= [true false] (vec (map (fn [x] (instance? Broken x)) [(Broken. "a") (NoShape. "b")])))))
+
+(deftest test-an-exception-as-the-parent-of-another
+  (is (= [true true true] [(BrokenPipe? (BrokenPipe "a")) (Broken? (BrokenPipe "a")) (instance? Broken (BrokenPipe "a"))]))
+  (is (= :caught (try (throw (BrokenPipe "a")) (catch Broken _ :caught)))))
+
+(deftest test-the-parent-of-an-exception-is-one
+  (is (thrown-with-msg? \Throwable #"must name an exception class, but 'phel-test.fixtures.shapes/Point' is none"
+                        (eval '(defexception Odd phel-test.fixtures.shapes/Point)))))
+
+(deftest test-an-exception-of-another-namespace
+  (is (= [true true] [(instance? NoShape (NoShape "a")) (instance? shapes/NoShape (new shapes/NoShape "a"))]))
+  (is (= [:one :two] [(try (throw (NoShape. "a")) (catch shapes/NoShape _ :one))
+                      (try (throw (shapes/NoShape. "a")) (catch NoShape _ :two))])))
+
+(defn- by-refer [^Suit suit ^?NoShape e] [suit e])
+(defn- by-alias [^shapes/Point p ^?shapes/big-box box] [(:x p) (:width box)])
+(defn- by-import [^Point p ^Box box] [(:x p) (:width box)])
+(defn- by-class-name [^phel-test.fixtures.shapes.Point p ^?phel-test.fixtures.shapes.big-box box] [(:x p) (:width box)])
+(defn- by-string [^"?Point" p ^"Suit|null" suit] [(:x p) suit])
+
+(deftest test-a-type-of-another-namespace-as-a-tag
+  (let [p   (shapes/->Point 1 2)
+        box (shapes/big-box 3)]
+    (is (= [Suit/hearts nil] (by-refer Suit/hearts nil)))
+    (is (= [1 nil] (by-alias p nil)))
+    (is (= [1 3] (by-alias p box)))
+    (is (= [1 3] (by-import p box)))
+    (is (= [1 nil] (by-class-name p nil)))
+    (is (= [1 Suit/spades] (by-string p Suit/spades)))
+    (is (thrown? \TypeError (by-alias box nil)))
+    (is (thrown? \TypeError (by-refer 1 nil)))
+    (is (= 1 (let [^shapes/Point q p] (:x q))))
+    (is (= 5 (:x ((fn ^shapes/Point [] (shapes/->Point 5 6))))))))
+
+(defprotocol Described (describe [this]))
+(extend-type shapes/Point Described (describe [p] (str "point " (:x p))))
+(extend-type phel-test.fixtures.shapes.big-box Described (describe [b] (str "box " (:width b))))
+(extend-protocol Described
+  Suit (describe [_] "suit")
+  NoShape (describe [e] (str "no shape: " (ex-message e))))
+
+(deftest test-a-protocol-for-types-of-another-namespace
+  (is (= ["point 1" "box 3" "suit" "no shape: a"]
+         (vec (map describe [(shapes/->Point 1 2) (shapes/big-box 3) Suit/hearts (NoShape "a")])))))
+
+(deftest test-a-type-by-its-class-name
+  (let [p (shapes/->Point 1 2)]
+    (is (= p (Point. 1 2) (new Point 1 2) (phel-test.fixtures.shapes.Point. 1 2) (new phel_test.fixtures.shapes.Point 1 2)))
+    (is (= [true true true] [(instance? Point p) (instance? phel-test.fixtures.shapes.Point p) (instance? phel_test.fixtures.shapes.Point p)]))
+    (is (= 3 (:width (Box. 3))))
+    (is (instance? Box (shapes/big-box 3)))
+    (is (= [false false] [(instance? Point (->Local 1)) (instance? Titled p)]))))

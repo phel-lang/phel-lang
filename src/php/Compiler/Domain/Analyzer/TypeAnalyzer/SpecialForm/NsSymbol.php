@@ -100,10 +100,9 @@ TXT;
 
         $this->aliasesInForm = [];
         $this->refersInForm = [];
-
         $requireNs = [];
         $requireFiles = [];
-        $useAliasesInForm = [];
+        $imports = [];
         for ($forms = $this->skipDocstringAndAttrMap($list->rest()->cdr()); $forms !== null; $forms = $forms->cdr()) {
             $import = $forms->first();
 
@@ -115,7 +114,7 @@ TXT;
 
             /** @var PersistentListInterface<mixed> $import */
             if ($this->isKeywordWithName($value, 'use')) {
-                new UseAliasRegistrar($this->analyzer)->register($ns, $import, aliasesInForm: $useAliasesInForm);
+                $imports[] = $import;
             } elseif ($this->isKeywordWithName($value, 'require')) {
                 $requireNs = [...$requireNs, ...$this->analyzeRequire($ns, $import)];
             } elseif ($this->isKeywordWithName($value, 'require-file')) {
@@ -130,6 +129,7 @@ TXT;
             }
         }
 
+        new UseAliasRegistrar($this->analyzer, $requireNs)->registerClauses($ns, $imports);
         ReplAliasRegistrar::register($this->analyzer, $ns);
 
         return new NsNode($ns, $requireNs, $requireFiles, $list->getStartLocation());

@@ -17,10 +17,10 @@ use Phel\Compiler\Domain\Analyzer\Ast\QuoteNode;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
 use Phel\Compiler\Domain\Analyzer\Exceptions\UnevaluatedDefinitionException;
-use Phel\Compiler\Domain\Analyzer\StructClass;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\ConstantFolder;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\CallInliner;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\UpdateLiteralFnLowering;
+use Phel\Compiler\Domain\Analyzer\TypeClass;
 use Phel\Lang\AbstractFn;
 use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
@@ -98,7 +98,7 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
         $args = $this->arguments($rest, $env);
         MacroArgumentWarner::warnForCall($f, $args);
         if ($f instanceof PhpVarNode && $f->getName() === 'instanceof' && count($args) === 2) {
-            $args[1] = StructClass::reread($args[1], $args[1]->getEnv()) ?? $args[1];
+            $args[1] = TypeClass::reread($args[1], $args[1]->getEnv()) ?? $args[1];
         }
 
         if ($f instanceof GlobalVarNode) {

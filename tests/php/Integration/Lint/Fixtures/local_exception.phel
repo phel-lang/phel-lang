@@ -1,0 +1,8 @@
+(ns fixtures.local-exception)
+
+(defexception Broken)
+
+(defexception BrokenPipe Broken)
+
+(defn pipe? [e]
+  (or (BrokenPipe? e) (instance? Broken e)))

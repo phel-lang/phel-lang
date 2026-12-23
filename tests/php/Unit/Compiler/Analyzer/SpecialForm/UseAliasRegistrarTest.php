@@ -60,6 +60,31 @@ final class UseAliasRegistrarTest extends TestCase
         yield 'forged default origin' => ['DateTime', 'd'];
     }
 
+    public function test_a_type_of_a_required_namespace_that_is_not_loaded_yet(): void
+    {
+        $globalEnv = new GlobalEnvironment();
+        $registrar = new UseAliasRegistrar(new Analyzer($globalEnv), [Symbol::create('my-app.shapes')]);
+
+        $registrar->registerClauses('app.core', [
+            Phel::list([Keyword::create('use'), Symbol::create('my-app.shapes.big-box'), Symbol::create('my_app.shapes.Point'), Keyword::create('as'), Symbol::create('P')]),
+        ]);
+
+        $aliases = $globalEnv->getUseAliases('app.core');
+        self::assertSame('\my_app\shapes\big_box', $aliases['big-box']->getName());
+        self::assertSame('\my_app\shapes\Point', $aliases['P']->getName());
+    }
+
+    public function test_an_unknown_type_of_a_loaded_namespace_is_an_error(): void
+    {
+        Phel::addDefinition('loaded.shapes', 'area', 1);
+        $registrar = new UseAliasRegistrar(new Analyzer(new GlobalEnvironment()), [Symbol::create('loaded.shapes')]);
+
+        $this->expectException(AnalyzerException::class);
+        $this->expectExceptionMessage('Cannot import unknown PHP symbol \loaded\shapes\Pont.');
+
+        $registrar->registerClauses('app.core', [Phel::list([Keyword::create('use'), Symbol::create('loaded.shapes.Pont')])]);
+    }
+
     public function test_an_explicit_import_of_a_default_target_cannot_be_replaced(): void
     {
         $registrar = new UseAliasRegistrar(new Analyzer(new GlobalEnvironment()));

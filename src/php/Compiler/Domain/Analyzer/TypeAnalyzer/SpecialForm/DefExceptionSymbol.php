@@ -9,11 +9,14 @@ use Phel\Compiler\Domain\Analyzer\Ast\PhpClassNameNode;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\WithAnalyzerTrait;
+use Phel\Compiler\Domain\Analyzer\TypeClass;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
+use Phel\Lang\Collections\Struct\AbstractPersistentStruct;
 use Phel\Lang\Symbol;
 use Phel\Shared\Exceptions\ErrorCode;
 
 use function count;
+use function is_subclass_of;
 use function sprintf;
 
 /**
@@ -87,14 +90,11 @@ final class DefExceptionSymbol implements SpecialFormAnalyzerInterface
         PersistentListInterface $list,
     ): PhpClassNameNode {
         $parent = $this->analyzer->analyze($parentSymbol, $env);
+        $parent = TypeClass::rereadUnrun($parent, $env, $this->analyzer) ?? $parent;
 
-        if (!$parent instanceof PhpClassNameNode) {
+        if (!$parent instanceof PhpClassNameNode || is_subclass_of($parent->getAbsolutePhpName(), AbstractPersistentStruct::class)) {
             throw AnalyzerException::withLocation(
-                sprintf(
-                    "Second argument of 'defexception must name a PHP class, but '%s' resolves to %s",
-                    $parentSymbol->getFullName(),
-                    $parent::class,
-                ),
+                sprintf("Second argument of 'defexception must name an exception class, but '%s' is none", $parentSymbol->getFullName()),
                 $list,
                 errorCode: ErrorCode::TYPE_ERROR,
             );

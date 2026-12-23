@@ -61,6 +61,7 @@ Compiler:
 - `(load ...)` takes the file beside its namespace first, and `with-redefs` reaches the calls in it. Required namespaces load in the order they are listed. (#4259 #4261 #4279 #4283)
 - A built app and `phel.phar` convert PHP arguments as `phel run` does: `(php/str_repeat 5 3)` is `"555"`. A literal of the wrong type is always reported (`PHEL003`). (#4244 #4260 #4262 #4275)
 - `def` and `defonce` work inside any form, such as `[(def x 1)]`, and at the REPL. (#4239 #4242 #4247)
+- The name of a type is its class wherever one is expected. `(new Oops "x")` and `(instance? Oops e)` work for a `defexception`, which can have another one as its parent. Types of another namespace work as `^shapes/Point`, `(:use app.shapes.Point)` and `(extend-type shapes/Point ...)`. (#4336)
 - A macro in the place of a function gives a warning. `(apply or xs)` and `(reduce and xs)` ran and gave a wrong result; use `(some identity xs)` and `(every? identity xs)`. (#4337)
 - `^:by-ref` parameters keep their writes in a function with several arities and under `phel profile`. (#4271 #4272)
 - Names: a function can have a `$` in its name, a parameter can start with a sign, as `*opts*` and `-x`, and a field can be called `_GET`. (#4332)

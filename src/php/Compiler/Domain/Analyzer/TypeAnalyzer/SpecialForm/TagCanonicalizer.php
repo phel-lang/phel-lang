@@ -6,7 +6,10 @@ namespace Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm;
 
 use Phel;
 use Phel\Compiler\Domain\Analyzer\AnalyzerInterface;
+use Phel\Compiler\Domain\Analyzer\Ast\PhpClassNameNode;
+use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Analyzer\PhpClassLike;
+use Phel\Compiler\Domain\Analyzer\TypeClass;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
@@ -15,20 +18,23 @@ use Phel\Lang\Symbol;
 use Phel\Shared\Munge;
 use Phel\Shared\TagResolver;
 
+use function array_find;
 use function count;
 use function in_array;
 use function is_string;
 use function ltrim;
 use function preg_split;
 use function str_contains;
+use function str_starts_with;
 use function trim;
 
 /**
  * Rewrites a declared `:tag` so a bare name the current namespace imported
  * with `:use` becomes the rooted class it names (`^Moment` under
  * `(:use DateTimeImmutable :as Moment)` becomes `\DateTimeImmutable`), and so
- * does a type the namespace declares (`^point` in `app` becomes `\app\point`):
- * an evaluated form has no `namespace` line to resolve a bare name against.
+ * does a type the namespace declares or refers (`^point` in `app` becomes
+ * `\app\point`) and one behind an alias (`^shapes/point`): an evaluated form
+ * has no `namespace` line to resolve a bare name against.
  *
  * It runs where a tag is declared (fn params and return tag, `let`/`loop`
  * bindings, `def` meta, `foreach`, `defstruct` fields, `definterface`
@@ -116,6 +122,11 @@ final class TagCanonicalizer
             return self::intersectionTag($tag, $analyzer);
         }
 
+        $qualified = $tag instanceof Symbol ? self::qualifiedTag($tag, $analyzer) : null;
+        if ($qualified instanceof Symbol) {
+            return $qualified;
+        }
+
         $name = $tag instanceof Symbol ? $tag->getName() : $tag;
         if (!is_string($name) || $name === '') {
             return $tag;
@@ -129,6 +140,25 @@ final class TagCanonicalizer
         return $tag instanceof Symbol
             ? Symbol::create($expanded)->copyLocationFrom($tag)
             : $expanded;
+    }
+
+    /**
+     * `^shapes/point`, and `^my-app.shapes.point` with a dash, which no PHP name has.
+     */
+    private static function qualifiedTag(Symbol $tag, AnalyzerInterface $analyzer): ?Symbol
+    {
+        $fullName = ltrim($tag->getFullName(), '?');
+        if ($tag->getNamespace() === null && !str_contains($fullName, '-')) {
+            return null;
+        }
+
+        $env = NodeEnvironment::empty();
+        $resolved = $analyzer->resolve(Symbol::create($fullName)->copyLocationFrom($tag), $env);
+        $class = TypeClass::reread($resolved, $env) ?? $resolved;
+
+        return $class instanceof PhpClassNameNode
+            ? Symbol::create((str_starts_with($tag->getFullName(), '?') ? '?' : '') . $class->getAbsolutePhpName())->copyLocationFrom($tag)
+            : null;
     }
 
     /**
@@ -198,7 +228,11 @@ final class TagCanonicalizer
     {
         $namespace = $analyzer->getNamespace();
         $munge = new Munge();
+        $refers = $analyzer->getRefers($namespace);
         $ownClass = static fn(string $type): string => $munge->encodePhpNs($namespace) . '\\' . $munge->encode($type);
+        $referredClass = static fn(string $type): ?string => isset($refers[$type])
+            ? $munge->encodePhpNs($refers[$type]->getName()) . '\\' . $munge->encode($type)
+            : null;
 
         $imports = [];
         foreach ($analyzer->getPhpClasses($namespace) as $type) {
@@ -207,8 +241,17 @@ final class TagCanonicalizer
 
         foreach (preg_split('/[|&]/', $tag) ?: [] as $part) {
             $type = ltrim(trim($part, " ()\t"), '?');
-            if (self::mayNameOwnClass($type) && !isset($imports[$type]) && PhpClassLike::exists($ownClass($type))) {
-                $imports[$type] = $ownClass($type);
+            if (!self::mayNameOwnClass($type)) {
+                continue;
+            }
+
+            if (isset($imports[$type])) {
+                continue;
+            }
+
+            $class = array_find([$ownClass($type), $referredClass($type)], static fn(?string $it): bool => $it !== null && PhpClassLike::exists($it));
+            if ($class !== null) {
+                $imports[$type] = $class;
             }
         }
 

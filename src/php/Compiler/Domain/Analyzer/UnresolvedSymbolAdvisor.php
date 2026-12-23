@@ -11,6 +11,7 @@ use Phel\Lang\Symbol;
 use function array_map;
 use function array_unique;
 use function array_values;
+use function explode;
 use function implode;
 use function preg_match;
 use function sprintf;
@@ -95,6 +96,13 @@ final readonly class UnresolvedSymbolAdvisor
 
         $canonicalAlias = str_replace('\\', '.', $alias);
         $namespace = $this->analyzer->resolveRequireAlias($canonicalAlias) ?? $canonicalAlias;
+        [$type, $member] = [...explode('/', $symbol->getName(), 2), null];
+        if ($member !== null) {
+            $advice = sprintf('A member needs the name of its type alone: (:require %s :refer [%s]), then %s', $namespace, $type, $symbol->getName());
+
+            return AnalyzerException::cannotResolveSymbol($symbol->getFullName(), $symbol, advice: $advice);
+        }
+
         $names = array_values(array_unique([
             ...$this->analyzer->getPublicDefinitionNames($namespace),
             ...$this->bundledSymbols->namesIn($namespace),
