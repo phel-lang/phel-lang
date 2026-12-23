@@ -162,6 +162,7 @@ final class AtomParserTest extends TestCase
                 $start,
                 $end,
                 Keyword::create('foo', 'foobar'),
+                'bar',
             ),
             $parser->parse(
                 new Token(Token::T_ATOM, '::bar/foo', $start, $end),
@@ -183,6 +184,7 @@ final class AtomParserTest extends TestCase
                 $start,
                 $end,
                 Keyword::create('foo', 'user'),
+                '',
             ),
             $parser->parse(
                 new Token(Token::T_ATOM, '::foo', $start, $end),
@@ -265,20 +267,46 @@ final class AtomParserTest extends TestCase
         yield 'alias without name' => ['::a/'];
     }
 
-    public function test_parse_keyword_with_unknown_alias_throws(): void
+    public function test_parse_keyword_with_unknown_alias_keeps_the_alias(): void
     {
-        $this->expectException(KeywordParserException::class);
-        $this->expectExceptionMessage("Can not resolve alias 'missing' in keyword: ::missing/foo");
-
         $env = new GlobalEnvironment();
         $env->setNs('user');
+        $token = new Token(Token::T_ATOM, '::missing/foo', new SourceLocation('string', 0, 0), new SourceLocation('string', 0, 14));
 
-        $parser = new AtomParser($env);
-        $start = new SourceLocation('string', 0, 0);
-        $end = new SourceLocation('string', 0, 14);
-        $parser->parse(
-            new Token(Token::T_ATOM, '::missing/foo', $start, $end),
-        );
+        $node = new AtomParser($env)->parse($token);
+
+        self::assertInstanceOf(KeywordNode::class, $node);
+        self::assertSame('missing', $node->getAlias());
+        self::assertSame('missing', $node->getValue()->getNamespace());
+        self::assertSame('foo', $node->getValue()->getName());
+    }
+
+    #[DataProvider('provideKeywords')]
+    public function test_the_alias_of_a_keyword(string $code, ?string $alias): void
+    {
+        $env = new GlobalEnvironment();
+        $env->setNs('user');
+        $token = new Token(Token::T_ATOM, $code, new SourceLocation('string', 0, 0), new SourceLocation('string', 0, 9));
+
+        $node = new AtomParser($env)->parse($token);
+
+        self::assertInstanceOf(KeywordNode::class, $node);
+        self::assertSame($alias, $node->getAlias());
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string}>
+     */
+    public static function provideKeywords(): iterable
+    {
+        yield 'plain' => [':name', null];
+        yield 'with a namespace' => [':a/name', null];
+        yield 'of the current namespace' => ['::name', ''];
+        yield 'behind an alias' => ['::a/name', 'a'];
+        yield 'with a slash in the name' => ['::a/b/c', 'a'];
+        yield 'with two slashes' => ['::a//b', ''];
+        yield 'with a slash in front' => ['::/name', null];
+        yield 'division' => [':/', null];
     }
 
     public function test_parse_binary_number(): void

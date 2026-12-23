@@ -49,6 +49,15 @@ final class FormatterFacadeTest extends TestCase
         self::assertSame($formatted, $formatter->format($formatted));
     }
 
+    public function test_a_keyword_behind_an_alias_does_not_stop_the_formatter(): void
+    {
+        $formatted = $this->formatterFactory
+            ->createFormatter()
+            ->format("(ns app.main\n  (:require phel.string :as s))\n\n(defn f []\n::s/key)\n");
+
+        self::assertSame("(ns app.main\n  (:require phel.string :as s))\n\n(defn f []\n  ::s/key)\n", $formatted);
+    }
+
     public function test_shebang_and_quoted_shebang_text_are_preserved_idempotently(): void
     {
         $source = "#!/usr/bin/env phel\n(ns shebang-script)\n(println \"#! is text\")\n";

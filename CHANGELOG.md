@@ -70,7 +70,8 @@ Tooling:
 - Editor over nREPL: a form runs in the namespace of its buffer, an error names the line in the file, and two sessions no longer move each other. (#4308 #4309)
 - `phel test`: a failed `is` shows the values in the order they were written: `(< 7 3) (which is not truthy)`. With `--parallel`, `--slowest=N` prints its list, and a test namespace can redefine core names such as `get`. (#4225 #4273)
 - `phel watch` loads every change, finds new files and says why a file fails. A required file that did not change keeps its state. (#4243 #4266)
-- `phel lint` counts a use in a set, such as `#{lock}`, and checks the names that `doseq` binds. (#4274 #4325)
+- `phel lint` counts a use in a set, such as `#{lock}`, and in metadata, such as `^{:check s/blank?}`. It checks the names that `doseq` binds. (#4274 #4325 #4329)
+- `phel format`, `lint`, `analyze`, `mutate` and the editor read a file with a keyword behind an alias, such as `::s/key`. (#4329)
 - Windows: `phel test --parallel` and `phel mutate --parallel` work, an app built with `phel.phar` starts, and `ignore-when-building` and `:exclude` find their files. (#4224 #4235)
 
 ## [1.0.0](https://github.com/phel-lang/phel-lang/compare/v0.54.0...v1.0.0) - 2026-12-19

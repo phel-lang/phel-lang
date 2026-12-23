@@ -7,13 +7,16 @@ namespace Phel\Compiler\Application;
 use Phel\Compiler\Domain\Reader\Exceptions\NotValidQuoteNodeException;
 use Phel\Compiler\Domain\Reader\Exceptions\ReaderException;
 use Phel\Compiler\Domain\Reader\ExpressionReaderFactoryInterface;
+use Phel\Compiler\Domain\Reader\KeywordAliasResolver;
 use Phel\Compiler\Domain\Reader\QuasiquoteTransformerInterface;
 use Phel\Compiler\Domain\Reader\ReaderInterface;
+use Phel\Lang\Keyword;
 use Phel\Lang\MetaInterface;
 use Phel\Lang\Symbol;
 use Phel\Lang\TypeInterface;
 use Phel\Shared\Exceptions\ErrorCode;
 use Phel\Shared\Parser\Node\AbstractAtomNode;
+use Phel\Shared\Parser\Node\KeywordNode;
 use Phel\Shared\Parser\Node\ListNode;
 use Phel\Shared\Parser\Node\MetaNode;
 use Phel\Shared\Parser\Node\NodeInterface;
@@ -27,6 +30,8 @@ use Phel\Shared\Parser\Node\TriviaNodeInterface;
 use Phel\Shared\Parser\ReadModel\CodeSnippet;
 use Phel\Shared\ReaderResult;
 use RuntimeException;
+
+use function sprintf;
 
 /**
  * @internal
@@ -43,6 +48,7 @@ final class Reader implements ReaderInterface
     public function __construct(
         private readonly ExpressionReaderFactoryInterface $readerFactory,
         private readonly QuasiquoteTransformerInterface $quasiquoteTransformer,
+        private readonly KeywordAliasResolver $keywordAliases,
     ) {}
 
     /**
@@ -79,6 +85,11 @@ final class Reader implements ReaderInterface
 
         if ($node instanceof SymbolNode) {
             return $this->readSymbolNode($node);
+        }
+
+        $alias = $node instanceof KeywordNode ? $node->getAlias() : null;
+        if ($node instanceof KeywordNode && $alias !== null) {
+            return $this->readKeywordWithTwoColons($node, $alias, $root);
         }
 
         if ($node instanceof AbstractAtomNode) {
@@ -122,6 +133,24 @@ final class Reader implements ReaderInterface
         return $this->readerFactory
             ->createSymbolReader()
             ->read($node, $this->fnArgs, $this->fnPlaceholderPrefix ?? '$');
+    }
+
+    /**
+     * @throws ReaderException when no namespace has the alias
+     */
+    private function readKeywordWithTwoColons(KeywordNode $node, string $alias, NodeInterface $root): Keyword
+    {
+        $namespace = $this->keywordAliases->resolve($alias);
+        if ($namespace === null) {
+            throw ReaderException::forNode(
+                $node,
+                $root,
+                sprintf("Can not resolve alias '%s' in keyword: %s", $alias, $node->getCode()),
+                errorCode: ErrorCode::PARSER_ERROR,
+            );
+        }
+
+        return Keyword::create($node->getValue()->getName(), $namespace);
     }
 
     /**

@@ -8,6 +8,7 @@ use Gacela\Framework\Attribute\CacheableConfig;
 use Gacela\Framework\Gacela;
 use Phel\Compiler\CompilerFacade;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
+use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
 use PHPUnit\Framework\TestCase;
 
@@ -78,6 +79,15 @@ final class BestEffortFormReaderTest extends TestCase
         self::assertCount(1, $forms);
         self::assertCount(1, $forms[0]->get(1));
         self::assertSame($forms[0]->get(1)->get(0)->getName(), $forms[0]->get(2)->get(1)->getName());
+    }
+
+    public function test_it_reads_a_keyword_behind_an_alias_of_the_file(): void
+    {
+        $forms = $this->read('(ns app.main (:require phel.string :as s)) (def a ::s/key) (def b {::s/key 1 :s/key 2 ::key 3 :key 4})');
+
+        self::assertCount(3, $forms);
+        self::assertEquals(Keyword::create('key', ':s'), $forms[1]->get(2));
+        self::assertCount(4, $forms[2]->get(2));
     }
 
     public function test_it_is_lazy_so_a_broken_tail_costs_nothing_when_unread(): void
