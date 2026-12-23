@@ -15,10 +15,12 @@ use Phel\Lang\Generators\PartitionGenerator;
 use Phel\Lang\Generators\SequenceGenerator;
 use Phel\Lang\Generators\SliceGenerator;
 use Phel\Lang\Generators\TransformGenerator;
+use Stringable;
 use Traversable;
 use TypeError;
 
 use function array_values;
+use function implode;
 use function is_array;
 use function is_bool;
 use function is_float;
@@ -129,6 +131,29 @@ final class Seq
         }
 
         return null;
+    }
+
+    /**
+     * `implode`, with `$toString` for floats and booleans: PHP writes `1.0` and
+     * `true` as `1`, and `false` as nothing.
+     *
+     * @param array<bool|float|int|string|Stringable|null> $elements
+     * @param callable(bool|float): string                 $toString
+     */
+    public static function implode(string $separator, array $elements, callable $toString): string
+    {
+        foreach ($elements as $i => $element) {
+            // Most elements are strings or ints, and this runs for each of them.
+            if (is_string($element) || is_int($element)) {
+                continue;
+            }
+
+            if (is_float($element) || is_bool($element)) {
+                $elements[$i] = $toString($element);
+            }
+        }
+
+        return implode($separator, $elements);
     }
 
     /**

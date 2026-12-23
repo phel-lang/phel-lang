@@ -1,5 +1,6 @@
 (in-ns phel.core)
 
+(use ArrayAccess)
 (use InvalidArgumentException)
 (use OutOfBoundsException)
 (use Phel.Lang.Collections.HashSet.PersistentHashSetInterface)
@@ -223,6 +224,10 @@
      (if (and (php/is_int k) (in-bounds? k (php/mb_strlen ds "UTF-8")))
        (php/mb_substr ds k 1 "UTF-8")
        opt)
+
+     ;; A keyword, a function or any other object that cannot be read by key.
+     (and (php/is_object ds) (not (php/instanceof ds ArrayAccess)))
+     opt
 
      :else
      (let [res (php/aget ds k)]

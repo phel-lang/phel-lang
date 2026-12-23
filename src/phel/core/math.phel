@@ -4,6 +4,7 @@
 (use Phel)
 (use Phel.Lang.BigDecimal)
 (use Phel.Lang.BigInt)
+(use Phel.Lang.NumericCoercion)
 (use Phel.Lang.NumericOperations)
 (use Phel.Lang.Ratio)
 
@@ -496,9 +497,10 @@ returns 1. If `xs` has one value, returns the reciprocal of x.
   {:example "(nan? ##NaN) ; => true"
    :see-also ["NaN?" "inf?"]}
   ^bool [x]
-  (if (nil? x)
-    false
-    (php/is_nan x)))
+  (cond
+    (php/is_float x)                  (php/is_nan x)
+    (or (nil? x) (numeric-object? x)) false
+    :else                             (php/is_nan x)))
 
 (defn NaN?
   "Checks if `x` is not a number. Alias for `nan?`, matching Clojure's `NaN?`."
@@ -512,7 +514,10 @@ returns 1. If `xs` has one value, returns the reciprocal of x.
   {:example "(inf? php/INF) ; => true"
    :see-also ["nan?" "infinite?"]}
   [x]
-  (php/is_infinite x))
+  (cond
+    (php/is_float x)                  (php/is_infinite x)
+    (or (nil? x) (numeric-object? x)) false
+    :else                             (php/is_infinite x)))
 
 (defn infinite?
   "Checks if `x` is positive or negative infinity. Alias for `inf?`, matching Clojure's `infinite?` naming."
@@ -1003,9 +1008,9 @@ returns 1. If `xs` has one value, returns the reciprocal of x.
                 (str "rationalize expects a number, got " (type x))))))
 
 (defn bigint
-  "Coerces `x` to a `Phel\\Lang\\BigInt`. Accepts ints, floats
-  (truncated toward zero, rejecting `NaN`/`Inf`), numeric strings, and
-  `BigInt` values."
+  "Coerces `x` to a `Phel\\Lang\\BigInt`. Accepts any number and numeric
+  strings. Floats, ratios and decimals truncate toward zero, and `NaN` and
+  `Inf` are rejected."
   {:example "(bigint 42) ; => 42\n(bigint 1.9) ; => 1\n(bigint \"123\") ; => 123"
    :see-also ["bigint?" "int" "rationalize"]}
   [x]
@@ -1014,9 +1019,11 @@ returns 1. If `xs` has one value, returns the reciprocal of x.
     (php/is_int x)            (BigInt/fromInt x)
     (php/is_float x)          (BigInt/fromFloat x)
     (string? x)               (BigInt/fromString x)
+    (ratio? x)                (bigint (NumericCoercion/truncateToInt x))
+    (bigdec? x)               (bigint (rationalize x))
     :else
     (throw (new InvalidArgumentException
-                (str "bigint expects an int, float, numeric string, or BigInt, got " (type x))))))
+                (str "bigint expects a number or a numeric string, got " (type x))))))
 
 (defn biginteger
   "Alias for `bigint`. Coerces `x` to a `Phel\\Lang\\BigInt`."

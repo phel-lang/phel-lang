@@ -2,7 +2,8 @@
   (:use ArrayObject)
   (:use InvalidArgumentException)
   (:use OutOfBoundsException)
-  (:use Phel.Lang.RegexDelimiter))
+  (:use Phel.Lang.RegexDelimiter)
+  (:use Phel.Lang.Seq))
 
 (defn- string-expected
   "The throwing half of `assert-string`, kept out of line so the guard itself
@@ -42,6 +43,13 @@
                      "expression, while `replace` also accepts a plain literal string.")
 
                 :else (str "Invalid regular expression " (pr-str re) ": " (php/preg_last_error_msg))))))
+
+(defn- assert-delimited
+  "Rejects a plain string before `preg_split` warns about it."
+  [re]
+  (when (or (php/< (php/strlen re) 2)
+            (php/ctype_alnum (php/substr re 0 1)))
+    (split-error re)))
 
 (defn- leading-zero-width-match?
   [re s]
@@ -88,6 +96,7 @@
   ;; `preg_split` answers it. Anything else takes the full Java rules below.
   ([s re]
    (assert-string s)
+   (when-not (php/str_starts_with re "/") (assert-delimited re))
    (let [parts (php/preg_split re s -1)]
      (cond
        (php/=== false parts)                                     (split-error re)
@@ -96,6 +105,7 @@
        :else                                                     (Phel/vector parts))))
   ([s re limit]
    (assert-string s)
+   (when-not (php/str_starts_with re "/") (assert-delimited re))
    (split-parts s re (or limit 0))))
 
 (defn chars
@@ -109,14 +119,11 @@ This is a convenience function for converting strings to character sequences. Pr
   (Phel/vector (php/mb_str_split s)))
 
 (defn join
-  "Joins the elements of coll with an optional separator. Booleans print as true and false, and nil contributes an empty string."
+  "Joins the elements of coll with an optional separator. Each element is written as `str` writes it, so nil contributes an empty string."
   {:example "(join \", \" [\"apple\" \"banana\" \"cherry\"]) ; => \"apple, banana, cherry\""}
   ([coll] (join "" coll))
   ([separator coll]
-   (let [parts (to-array coll)]
-     (if (or (php/in_array true parts true) (php/in_array false parts true))
-       (php/implode separator (php/array_map (fn [x] (if (boolean? x) (str x) x)) parts))
-       (php/implode separator parts)))))
+   (Seq/implode (if (nil? separator) "" separator) (to-array coll) str)))
 
 (defn subs
   "Returns the substring of s from start (inclusive) to end (exclusive). Like core `subs`, except that a nil `start` reads as 0 and a nil or false `end` as the end of s."
@@ -152,7 +159,12 @@ This is a convenience function for converting strings to character sequences. Pr
   literal patterns, including `\"//\"` and `\"/usr/local/\"`.
   `\"/local/\"` is still a regex (#4026)."
   [match]
-  (if (php/str_starts_with match "/")
+  (cond
+    ;; Between bytes, `//` would cut a character in two.
+    (php/=== "" match)
+    "/(?:)/u"
+
+    (php/str_starts_with match "/")
     (let [shape (RegexDelimiter/matchWrappedShape match)]
       (cond
         (php/=== 1 shape)     match
@@ -160,7 +172,17 @@ This is a convenience function for converting strings to character sequences. Pr
                                           (str "replace: cannot tell whether the match is a regex: "
                                                (php/preg_last_error_msg))))
         :else                 (format "/%s/" (php/preg_quote match "/"))))
+
+    :else
     (format "/%s/" (php/preg_quote match "/"))))
+
+(defn- numbered-groups
+  "The match and its groups as a PHP list. PCRE lists a named group twice, by
+  its name and by its number."
+  [groups]
+  (if (php/array_is_list groups)
+    groups
+    (php/array_values (php/array_filter groups "is_int" php/ARRAY_FILTER_USE_KEY))))
 
 (defn- replace-by-lookup
   "Replaces up to `limit` matches of `pattern` in `s` with `(f k)`, where `f` is a
@@ -175,7 +197,7 @@ This is a convenience function for converting strings to character sequences. Pr
      (fn [groups]
        (let [k (if (php/=== 1 (php/count groups))
                  (php/aget groups 0)
-                 (Phel/vector (php/array_values (php/array_filter groups "is_int" php/ARRAY_FILTER_USE_KEY))))
+                 (Phel/vector (numbered-groups groups)))
              v (if (indexed? f)
                  (throw (\InvalidArgumentException.
                          (php/sprintf "replace: a vector or list replacement cannot look up the match %s"
@@ -399,7 +421,7 @@ This is a convenience function for converting strings to character sequences. Pr
                                     (php/preg_replace pattern replacement s -1)
                                     (string-replace literal? pattern replacement s -1))
       (fn? replacement)           (php/preg_replace_callback pattern (fn [groups]
-                                                                       (apply replacement (vals (php-array-to-map groups))))
+                                                                       (apply replacement (numbered-groups groups)))
                                                              s)
       (ifn? replacement)          (replace-by-lookup pattern replacement s -1)
       :else                       (php/preg_replace pattern replacement s))))
@@ -421,7 +443,7 @@ This is a convenience function for converting strings to character sequences. Pr
                                     (php/preg_replace pattern replacement s 1)
                                     (string-replace literal? pattern replacement s 1))
       (fn? replacement)           (php/preg_replace_callback pattern (fn [groups]
-                                                                       (apply replacement (vals (php-array-to-map groups))))
+                                                                       (apply replacement (numbered-groups groups)))
                                                              s 1)
       (ifn? replacement)          (replace-by-lookup pattern replacement s 1)
       :else                       (php/preg_replace pattern replacement s 1))))
@@ -467,21 +489,23 @@ This is a convenience function for converting strings to character sequences. Pr
   {:example "(trim \"  hello  \") ; => \"hello\""}
   [s]
   (assert-string s)
-  (php/preg_replace "/^[\s]+|[\s]+$/u" "" s))
+  (or (php/preg_replace "/^[\s]+|[\s]+$/u" "" s)
+      ;; nil for a text that is not UTF-8.
+      (php/trim s)))
 
 (defn triml
   "Removes whitespace from the left side of string."
   {:example "(triml \"  hello  \") ; => \"hello  \""}
   [s]
   (assert-string s)
-  (php/preg_replace "/^[\s]+/u" "" s))
+  (or (php/preg_replace "/^[\s]+/u" "" s) (php/ltrim s)))
 
 (defn trimr
   "Removes whitespace from the right side of string."
   {:example "(trimr \"  hello  \") ; => \"  hello\""}
   [s]
   (assert-string s)
-  (php/preg_replace "/[\s]+$/u" "" s))
+  (or (php/preg_replace "/[\s]+$/u" "" s) (php/rtrim s)))
 
 ;; The ASCII members of the whitespace class `blank?` recognises: space, tab,
 ;; newline, vertical tab, form feed, carriage return and the four information

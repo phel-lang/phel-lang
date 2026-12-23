@@ -255,7 +255,8 @@
     (do
       (assert-non-nil-pair a b)
       (if (or (numeric-object? a) (numeric-object? b))
-        (php/> (NumericOperations/compare a b) 0)
+        ;; Operands swapped: `compare` answers 1 for NaN, which is not greater.
+        (php/< (NumericOperations/compare b a) 0)
         (php/> a b)))))
 
 (defn- gte2 [a b]
@@ -264,7 +265,7 @@
     (do
       (assert-non-nil-pair a b)
       (if (or (numeric-object? a) (numeric-object? b))
-        (php/>= (NumericOperations/compare a b) 0)
+        (php/<= (NumericOperations/compare b a) 0)
         (php/>= a b)))))
 
 (defn <

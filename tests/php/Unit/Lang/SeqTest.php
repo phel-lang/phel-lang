@@ -8,6 +8,7 @@ use Generator;
 use InvalidArgumentException;
 use Phel\Lang\BigDecimal;
 use Phel\Lang\BigInt;
+use Phel\Lang\Keyword;
 use Phel\Lang\Ratio;
 use Phel\Lang\Seq;
 use PHPUnit\Framework\TestCase;
@@ -146,5 +147,15 @@ final class SeqTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         Seq::range(0, 'x', 1);
+    }
+
+    public function test_implode_asks_only_for_the_elements_php_writes_differently(): void
+    {
+        $toString = static fn(bool|float $element): string => '<' . var_export($element, true) . '>';
+
+        self::assertSame(
+            'a,1,,:k,<1.0>,<true>,<false>',
+            Seq::implode(',', ['a', 1, null, Keyword::create('k'), 1.0, true, false], $toString),
+        );
     }
 }

@@ -25,6 +25,7 @@ All notable changes to this project are documented in this file. Releases before
 - `phel.phar self-update` installs the newest release of the same major version, after it has checked the sha256 and started the new file once. `--check` only reports, `--major` accepts a new major version, and `--rollback` goes back. (#4224)
 - `phel src/main.phel a b` runs a file without the `run` command, so `#!/usr/bin/env phel` works. A command of the same name wins; `phel ./doc` runs the file. (#4224)
 - `phel.test/get-slowest-tests` returns the slowest tests of a run as data, for a custom reporter. (#4225)
+- `doall` and `dorun` take a count first, as in Clojure: `(dorun 10 xs)`. `format` and `printf` know `%n`. (#4324)
 - `gh attestation verify phel.phar -R phel-lang/phel-lang` proves that the PHAR of a release was built from its tag. (#3933)
 
 ### Removed
@@ -56,6 +57,11 @@ Runtime:
 
 - Protocols: `(extend-type :string shapes/Shape ...)` works in any namespace, as do `extend-protocol`, `defrecord`, `deftype` and `reify`. `extend-protocol` accepts `nil` as a type. (#4276 #4277)
 - `with-redefs` reaches the calls in a file that `load` pulls in. (#4279)
+- Regex: a named group counts once, by its number. `(re-matches #"(?<n>\d+)" "12")` is `["12" "12"]`, and `re-find`, `re-seq` and `replace` with a function agree. A plain string in place of a regex is an error that names the fix. (#4324)
+- Default values: a keyword takes any value, so `(:format opts str)` works, and a map takes one when it is called: `({:a 1} :b 0)`. (#4324)
+- Collections give the result of Clojure: `last` of a set, `take-last` of a map, `drop` of nothing, `into` a map from maps or with `nil` in between, `merge-with` and the set functions with `nil`, and `rename-keys` onto a name that is in use. (#4324)
+- Numbers: NaN is neither greater nor smaller than a ratio or a big number. `NaN?`, `infinite?` and `bigint` take a ratio, and `(/ php/PHP_INT_MIN -1)` grows to a big number. (#4324)
+- Strings: `phel.string/join` and `%s` in `format` write `1.0` and `true` as `str` does. `replace` of an empty match keeps characters such as `ä` whole, and `trim` keeps a text that is not UTF-8. (#4324)
 - `str` and `format` of a var give `#'my-app.core/f`, and `pr-str` shows the namespace as it is written, with its dashes. (#4296)
 
 Tooling:

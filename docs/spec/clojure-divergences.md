@@ -45,6 +45,10 @@ ClojureCLR already are; the catalogue notes it when so.
 | `char?` | `true` for any one-character string: `(char? "0")` |
 | `pr-str`, `prn-str` | print `"A"`, not `\A` (matches ClojureScript and Basilisp) |
 | `string/blank?` | `(blank? \space)` is `true`: it really is whitespace |
+| `int` | `(int \a)` is `0`, because `int` reads a number from a string and `"a"` holds none (matches ClojureScript). `(php/mb_ord \a)` gives the code point |
+
+A string counts in characters: `(count "😀")` is `1`, and `subs`, `nth` and
+`string/index-of` use the same positions. Clojure counts UTF-16 units and says `2`.
 
 ## 2. Numbers
 
@@ -63,6 +67,11 @@ ClojureCLR already are; the catalogue notes it when so.
 | `repeat` | a fractional count rounds up: `(repeat 3.14 :a)` has four elements (matches ClojureScript) |
 | `/` | `(/)` is `1`, the multiplicative identity, mirroring `(*)`. Clojure throws on zero args |
 | `numerator`, `denominator` | accept plain integers, treating `n` as `n/1` (matches Basilisp) |
+| `bit-shift-left`, `bit-set`, `bit-test` and the other functions with a bit position | a position of 64 or more is past every bit, so `(bit-shift-left 1 64)` is `0`, and a negative one throws. Java uses the lowest six bits of the position |
+| `range` | a step of `0` gives an empty seq, where Clojure repeats the start forever |
+| `str`, `pr-str` | a float is written in plain digits below `1.0E+17` and from `0.0001` on, and a large exponent has a plus sign: `(str 1e7)` is `"10000000.0"`, Clojure gives `"1.0E7"`. A BigInt is written without `N` |
+| `parse-long`, `parse-double` | ignore spaces around the number: `(parse-long " 12 ")` is `12` |
+| `format`, `printf` | take the directives of PHP's `sprintf`, plus `%n`. So `%b` writes binary, `%c` takes a code point, `nil` with `%s` is empty instead of `null`, and `%,d` is not known |
 
 `even?`, `odd?`, `neg?` and `zero?` do not validate that their argument is an
 integer: floats, infinities and NaN return a boolean. `zero?` returns `false` for
@@ -95,6 +104,8 @@ These return `nil` or a benign value where Clojure throws.
 | `last` | `(last 0)` is `nil`. Other scalars, such as `5`, `1.5`, `true` or a keyword, throw |
 | `nth` | `(nth nil _)` is `nil` for any index. A map or set is walked in its seq order, so `(nth {:a 1} 0)` is `[:a 1]` where Clojure throws. Out of bounds, an empty list included, still throws |
 | `get`, `get-in` | a list or any seq is read by index: `(get '(1 2 3) 1)` is `2` and `(get-in [(map inc [1 2])] [0 1])` is `3`, where Clojure returns `nil` or the not-found value |
+| `get`, `get-in` with a default | a stored `nil` counts as missing: `(get {:a nil} :a :none)` is `:none`, where Clojure gives `nil`. A keyword or a map in call position keeps the two apart as Clojure does, so `(:a {:a nil} :none)` is `nil`, and so do `find`, `contains?` and `:or` |
+| `ifn?`, `indexed?` | `true` for a list, which can be called with an index: `('(1 2) 1)` is `2` |
 | `reduce-kv` | a set, list, string or lazy seq is reduced with ordinal keys: `(reduce-kv f [] #{:x})` calls `(f [] 0 :x)` where Clojure throws |
 | `key` | `nil` for empty or non-pair collections; the first element for sequential pairs |
 | `val` | calls `next` and returns the second element; only a non-seqable scalar like `0` throws |
@@ -140,11 +151,15 @@ and `if-let` without a guard. Clojure throws on a non-string.
 
 ## 5. Stricter than Clojure
 
-The one place Phel is *less* permissive. `phel.string` functions require a
-string: `capitalize`, `lower-case`, `upper-case`, `starts-with?`, `ends-with?`,
-`replace` and `replace-first` throw on a non-string rather than coercing through `str`. This matches
-ClojureScript, Basilisp and ClojureCLR; the JVM's coercing `:default` branch is
-the outlier.
+Where Phel is *less* permissive:
+
+- `phel.string` functions require a string: `capitalize`, `lower-case`,
+  `upper-case`, `starts-with?`, `ends-with?`, `includes?`, `index-of`, `replace`
+  and `replace-first` throw on a non-string rather than coercing through `str`.
+  This matches ClojureScript, Basilisp and ClojureCLR; the JVM's coercing
+  `:default` branch is the outlier.
+- `partition`, `partition-all` and their vector variants throw for a size or a
+  step below 1, where Clojure returns an empty or an endless seq.
 
 ## 6. User functions can run fewer times
 
@@ -197,6 +212,24 @@ number of times should use `doseq`, `run!` or `dotimes` instead of a lazy seq.
 ### A generator-backed seq that threw does not call its function again
 
 Clojure builds `map` and `filter` on `lazy-seq`, whose body runs again on the next read after it threw, so reading the seq again calls the function again. Phel's `map`, `filter`, `concat`, `keep`, `partition` and the other seqs built on a PHP generator cannot: the generator is closed after a throw. The first read throws the error. Every later read throws a `RuntimeException` whose message names that error's class and message, without calling the function. So a function that fails once gives values on the second read in Clojure and an error on every read in Phel. The later reads do not carry the original error: keeping it would tie the seq to the error's stack trace, which leaks the seq and crashed PHP when a long one was freed. A `lazy-seq` body that threw runs again on the next read, as in Clojure ([#4057](https://github.com/phel-lang/phel-lang/issues/4057)). `lazy-cat` wraps each argument in `lazy-seq`, but the `concat` around them is generator-backed, so an argument that threw is not run again: the seq throws on every later read ([#4058](https://github.com/phel-lang/phel-lang/issues/4058)).
+
+### Many functions return a vector instead of a seq
+
+A function that has to realize its whole result returns it as a vector:
+`sort`, `sort-by`, `reverse`, `keys`, `vals`, `take-last`, `re-seq`, `tree-seq`,
+`doall`, `sequence`, and `repeat` with a count. So do `rest`, `next`, `nnext`,
+`nthrest` and `cons` on a vector, and the parts that `partition`,
+`partition-all` and `partition-by` give. A vector equals the seq Clojure
+returns, `(= '(1 2) (sort [2 1]))` is `true`, but it differs in three ways:
+
+- `conj` adds at the end: `(conj (sort [2 1]) 3)` is `[1 2 3]`, where Clojure
+  gives `(3 1 2)`. Use `cons` to add at the front in both.
+- `vector?` is `true` and `seq?` is `false`.
+- It prints with square brackets.
+
+`re-seq` without a match gives the empty vector, where Clojure gives `nil`. So
+`(if (re-seq re s) ...)` always takes the true branch; write
+`(if (seq (re-seq re s)) ...)`, which is right in both.
 
 ## 7. Metadata on results
 
@@ -395,6 +428,13 @@ every PHP build, where Clojure follows it until the path gets too long. The
 listing leaves out the starting directory itself, which Clojure includes.
 Pinned by `tests/php/Unit/Lang/Generators/FileGeneratorTest.php`
 ([#3537](https://github.com/phel-lang/phel-lang/issues/3537)).
+
+### A negative index counts back from the end of a string
+
+`phel.string/index-of` and `last-index-of` read a negative `from-index` as PHP
+does: `(last-index-of "abcabc" "b" -1)` is `4`, where Clojure gives `nil`.
+`trim`, `triml` and `trimr` also take away non-breaking spaces, which Clojure
+keeps.
 
 ### Regex replacement strings follow PHP
 
