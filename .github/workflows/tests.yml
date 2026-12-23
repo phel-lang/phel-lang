@@ -57,6 +57,10 @@ jobs:
   # blocks a release. Every PHP minor runs on Linux; macOS runs the minimum only,
   # because what it is guarding is the platform (paths, tempdirs, ext availability)
   # rather than the language version.
+  #
+  # macOS runs on Intel, and on Apple silicon in the nightly run only: GitHub has
+  # too few Apple silicon machines, and 4 of 10 jobs that asked for one from 21 to
+  # 23 December 2026 never started (actions/runner-images#15291).
   compiler-tests:
     name: Compiler tests on PHP ${{ matrix.php }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -69,7 +73,7 @@ jobs:
         os: [ ubuntu-latest ]
         php: [ '8.6' ]
         include:
-          - os: macos-latest
+          - os: ${{ github.event_name == 'schedule' && 'macos-latest' || 'macos-26-intel' }}
             php: '8.6'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -103,7 +107,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ ubuntu-latest, macos-latest ]
+        os:
+          - ubuntu-latest
+          - ${{ github.event_name == 'schedule' && 'macos-latest' || 'macos-26-intel' }}
         php: [ '8.6' ]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
