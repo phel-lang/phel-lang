@@ -16,9 +16,10 @@ on:
 
 permissions: read-all
 
+# One after the other: each run publishes the result of the whole repository.
 concurrency:
-  group: scorecard-${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
-  cancel-in-progress: true
+  group: scorecard-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   analysis:

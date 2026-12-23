@@ -66,6 +66,15 @@ final class ComparePharsTest extends TestCase
         self::assertSame([0, "Same content: 2 files\n"], [$result->exitCode, $result->stdout], $result->stderr);
     }
 
+    public function test_other_file_times_are_a_difference(): void
+    {
+        copy($this->directory . '/released.phar', $this->directory . '/rebuilt.phar');
+        $this->setTimes('rebuilt.phar');
+
+        $result = $this->compare('rebuilt.phar');
+        self::assertSame([1, "Different: 2\n  /src/a.php\n  /src/b.php\n"], [$result->exitCode, $result->stdout], $result->stderr);
+    }
+
     #[DataProvider('differences')]
     public function test_a_difference_is_named(string $change, string $named): void
     {
