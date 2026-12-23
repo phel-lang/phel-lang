@@ -1,6 +1,6 @@
 (ns phel-test.core.for-loop
   (:require phel.string :as s)
-  (:require phel.test :refer [deftest is]))
+  (:require phel.test :refer [deftest is thrown-with-msg?]))
 
 (deftest test-range
   (is (= [0 1 2 3 4] (take 5 (range))) "(range) infinite")
@@ -82,10 +82,47 @@
   (is (= 6 (for [x :in [1 2 3] :reduce [acc 0]] (+ acc x))) "for loop reduce sum")
   (is (= "123" (for [x :in [1 2 3] :reduce [acc ""]] (str acc x))) "for loop reduce str"))
 
-(deftest test-clojure-pair-binding-form-is-rejected
-  ;; Divergence: `for` takes `binding :verb expr` triples, not Clojure pairs.
-  (let [err (try
-              (eval '(for [x [1 2 3]] x))
-              nil
-              (catch Throwable e (.getMessage e)))]
-    (is (s/contains? err "Error in expanding macro \"phel.core/for\""))))
+(deftest test-for-with-pairs
+  (is (= [2 4 6] (for [x [1 2 3]] (* x 2))) "one binding")
+  (is (= [[1 :a] [1 :b] [2 :a] [2 :b]] (for [x [1 2] y [:a :b]] [x y])) "the last binding runs fastest")
+  (is (= [[1 0] [2 0] [2 1]] (for [x [0 1 2] y (range x)] [x y])) "a later collection sees the earlier binding")
+  (is (= [1 3] (for [x (range 5) :when (odd? x)] x)) ":when")
+  (is (= [0 1] (for [x (range) :while (< x 2)] x)) ":while ends an endless seq")
+  (is (= [[1 2] [2 3]] (for [x [1 2] :let [y (inc x)]] [x y])) ":let")
+  (is (= 6 (for [x [1 2 3] :reduce [acc 0]] (+ acc x))) ":reduce")
+  (is (= [] (for [x nil] x)) "nil")
+  (is (= ["a" "ü"] (for [c "aü"] c)) "a string gives its characters")
+  (is (vector? (for [x '(1 2)] x)) "the result is a vector"))
+
+(deftest test-for-pairs-give-the-entries-of-a-map
+  (is (= [[:a 1] [:b 2]] (for [entry {:a 1 :b 2}] entry)))
+  (is (= [[1 :a] [2 :b]] (for [[k v] {:a 1 :b 2}] [v k])))
+  (is (= [1 2] (for [x :in {:a 1 :b 2}] x)) "with `:in`, the values only"))
+
+(deftest test-for-pairs-and-triples-mix
+  (is (= [[:a 0] [:a 1]] (for [x [:a] y :range [0 2]] [x y])))
+  (is (= [[0 :a] [1 :a]] (for [x :range [0 2] y [:a]] [x y]))))
+
+(deftest test-for-pairs-destructure
+  (is (= [3 7] (for [[a b] [[1 2] [3 4]]] (+ a b))))
+  (is (= [1 2] (for [{:keys [id]} [{:id 1} {:id 2}]] id))))
+
+(deftest test-dofor-with-pairs
+  (let [seen (atom [])]
+    (is (nil? (dofor [x [1 2] y [:a]] (swap! seen conj [x y]))))
+    (is (= [[1 :a] [2 :a]] @seen))))
+
+(deftest test-a-wrong-head-says-what-is-wrong
+  (is (thrown-with-msg? InvalidArgumentException "for: nothing to loop over for x. Write [x coll]"
+                        (macroexpand-1 '(for [x] x))))
+  (is (thrown-with-msg? InvalidArgumentException "for: nothing to loop over for x. Write [x coll]"
+                        (macroexpand-1 '(for [x :when (odd? x)] x))))
+  (is (thrown-with-msg? InvalidArgumentException "for: :on is no verb. Write [x coll], or use :in, :range, :keys or :pairs"
+                        (macroexpand-1 '(for [x :on [1 2]] x))))
+  (is (thrown-with-msg? InvalidArgumentException "dofor: :until is no modifier. Use :when, :while or :let"
+                        (macroexpand-1 '(dofor [x [1 2] :until (= x 2)] x))))
+  (is (thrown-with-msg? InvalidArgumentException "for: the bindings must be a vector, got x"
+                        (macroexpand-1 '(for x x)))))
+
+(deftest test-an-unfinished-for-still-compiles
+  (is (= [] (eval '(for [x :in] x))) "as in 1.0"))

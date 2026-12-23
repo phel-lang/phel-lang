@@ -182,4 +182,16 @@ final class UnusedBindingRuleTest extends RuleTestCase
         self::assertCount(1, $diagnostics);
         self::assertStringContainsString("'k'", $diagnostics[0]->message);
     }
+
+    public function test_it_understands_clojure_pairs_in_every_loop_head(): void
+    {
+        $rule = new UnusedBindingRule();
+
+        foreach (['for', 'dofor', 'doseq'] as $form) {
+            $result = $rule->apply($this->buildAnalysis("({$form} [x xs :let [y (inc x)] unused ys] y)\n"));
+
+            self::assertCount(1, $result, $form);
+            self::assertSame("Unused binding: 'unused'.", $result[0]->message);
+        }
+    }
 }

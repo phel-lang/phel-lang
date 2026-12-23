@@ -29,6 +29,7 @@ use Phel\Mutate\MutateFacade;
 use Phel\Nrepl\NreplFacade;
 use Phel\Profile\ProfileFacade;
 use Phel\Run\RunFacade;
+use Phel\Shared\Binding\IterationHead;
 use Phel\Shared\EnvVar;
 use Phel\Shared\Exceptions\Hint\ClassNotFoundHint;
 use Phel\Shared\Exceptions\SourceMappedErrorHandler;
@@ -285,6 +286,7 @@ final readonly class PublicApiSurface
             ExistingPaths::class . '::reportMissing',
             CpuCountDetector::class . '::fromEnv',
             ClassNotFoundHint::class . '::javaClassHint',
+            IterationHead::class . '::forStep',
             FrameworkNamespaces::class . '::clojureTarget',
             FrameworkNamespaces::class . '::isPhel',
             LazySeq::class . '::fromCons',

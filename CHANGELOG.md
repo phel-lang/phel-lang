@@ -25,6 +25,7 @@ All notable changes to this project are documented in this file. Releases before
 
 - `phel.phar self-update` installs the newest release of the same major version, after it has checked the sha256 and started the new file once. `--check` only reports, `--major` accepts a new major version, and `--rollback` goes back. (#4224)
 - `phel src/main.phel a b` runs a file without the `run` command, so `#!/usr/bin/env phel` works. A command of the same name wins; `phel ./doc` runs the file. (#4224)
+- `for` and `dofor` take bindings as Clojure writes them, as `doseq` does: `(for [x xs, [k v] m] ...)`. A verb such as `:in` still works. A wrong head gets an error that names the binding. (#4325)
 - `phel.test/get-slowest-tests` returns the slowest tests of a run as data, for a custom reporter. (#4225)
 - `doall` and `dorun` take a count first, as in Clojure: `(dorun 10 xs)`. `format` and `printf` know `%n`. (#4324)
 - `gh attestation verify phel.phar -R phel-lang/phel-lang` proves that the PHAR of a release was built from its tag. (#3933)
@@ -74,7 +75,7 @@ Tooling:
 - `phel test`: a failed `is` shows the values of a comparison in the order they were written, `(< 7 3) (which is not truthy)`, and the TAP reporter prints values. With `--parallel`, `--slowest=N` prints its list, and a test namespace can exclude or redefine core names such as `get`. (#4225 #4273)
 - After an error at the terminal prompt you are still in your namespace, also when a required file stopped. `require` then loads the fixed file, not the half of it that ran before. (#4313)
 - `phel watch` loads every change of a file, says why a file fails, and finds new files, as does the REPL. A required file that did not change keeps its state. (#4243 #4266)
-- `phel lint` looks into sets, so a local that is used only in `#{lock}` counts as used. (#4274)
+- `phel lint` looks into sets, so a local that is used only in `#{lock}` counts as used. It checks the names that `doseq` binds, and completion offers them. (#4274 #4325)
 - Editors over nREPL: a form runs in the namespace of its buffer. "Go to definition", documentation and completion work for code that the editor sent and for a name behind an alias, such as `str/join`, and an error names the line in the file. Two sessions no longer move each other with `reload` or `run-tests`. (#4308 #4309)
 - A file means the same at a prompt as in a program: with its own `source`, `doc` or `use`, or its own alias `repl`, it loads there without a warning. `require`, `doc`, `dir` and the others work in each namespace, also over nREPL. (#4310)
 - Completion at any prompt offers the names that the current namespace defines, and the documentation on Tab knows its aliases. (#4308 #4309)

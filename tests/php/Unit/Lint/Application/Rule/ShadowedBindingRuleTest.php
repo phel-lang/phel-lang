@@ -198,4 +198,15 @@ final class ShadowedBindingRuleTest extends RuleTestCase
         self::assertCount(1, $diagnostics);
         self::assertStringContainsString("'x'", $diagnostics[0]->message);
     }
+
+    public function test_it_understands_clojure_pairs_in_a_loop_head(): void
+    {
+        $rule = new ShadowedBindingRule();
+
+        $clean = $this->buildAnalysis("(let [coll [1 2]] (doseq [x coll] (println x)))\n");
+        $shadowed = $this->buildAnalysis("(let [x 1] (for [x [1 2]] x))\n");
+
+        self::assertSame([], $rule->apply($clean));
+        self::assertCount(1, $rule->apply($shadowed));
+    }
 }

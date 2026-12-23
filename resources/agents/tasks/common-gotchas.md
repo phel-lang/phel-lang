@@ -28,12 +28,14 @@ Full CLI: `tasks/cli-tool.md`.
 
 ## 3. `for` vs `doseq`
 
-`for` builds a lazy sequence; `doseq` runs for side effects.
+`for` builds a vector at once; `doseq` runs for side effects. Both take bindings as Clojure does.
 
 ```phel
-(doseq [t :in todos] (println t))            ; side effects
-(for   [x :in xs :when (odd? x)] (* x x))    ; build a collection
+(doseq [t todos] (println t))            ; side effects
+(for   [x xs :when (odd? x)] (* x x))    ; build a collection
 ```
+
+Not lazy: over an endless seq, end `for` with `:while`, or use `map` and `take`.
 
 ## 4. Top-level side effects break `phel build`
 

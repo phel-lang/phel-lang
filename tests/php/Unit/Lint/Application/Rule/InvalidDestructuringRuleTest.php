@@ -88,4 +88,25 @@ final class InvalidDestructuringRuleTest extends RuleTestCase
 
         self::assertCount(1, $rule->apply($analysis));
     }
+
+    public function test_it_accepts_a_head_with_clojure_pairs(): void
+    {
+        $rule = new InvalidDestructuringRule();
+
+        foreach (['for', 'dofor', 'doseq'] as $form) {
+            $analysis = $this->buildAnalysis("({$form} [x xs :when x [a b] ys z :range [0 3]] [x a b z])\n");
+
+            self::assertSame([], $rule->apply($analysis), $form);
+        }
+    }
+
+    public function test_it_flags_a_binding_without_a_collection(): void
+    {
+        $rule = new InvalidDestructuringRule();
+
+        $result = $rule->apply($this->buildAnalysis("(doseq [x xs y] x)\n"));
+
+        self::assertCount(1, $result);
+        self::assertSame('Incomplete `doseq` head: a binding needs a collection.', $result[0]->message);
+    }
 }
