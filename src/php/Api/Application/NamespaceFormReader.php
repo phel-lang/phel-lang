@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Api\Application;
 
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
+use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
@@ -12,11 +13,13 @@ use Phel\Shared\Munge;
 
 use function array_any;
 use function array_last;
+use function array_shift;
 use function array_slice;
 use function array_values;
 use function count;
 use function explode;
 use function in_array;
+use function is_string;
 
 /**
  * Reads the first form of a file, which names its namespace and what that
@@ -60,16 +63,26 @@ final readonly class NamespaceFormReader
     }
 
     /**
-     * Whether an `ns` form took in the code behind it, because its last bracket is
-     * missing and one of that code is too many.
+     * Whether an `ns` form holds what the compiler does not take or passes over:
+     * with a bracket at the wrong place it takes in the code behind it, or an
+     * alias stands outside of its clause.
      */
-    public function holdsCode(mixed $nsForm): bool
+    public function hasStrayParts(mixed $nsForm): bool
     {
-        return $nsForm instanceof PersistentListInterface && array_any(
-            array_slice($nsForm->toArray(), 2),
-            static fn(mixed $clause): bool => $clause instanceof PersistentListInterface
-                && count($clause) > 0
-                && !$clause->get(0) instanceof Keyword,
+        $clauses = $nsForm instanceof PersistentListInterface ? array_slice($nsForm->toArray(), 2) : [];
+        if (is_string($clauses[0] ?? null)) {
+            array_shift($clauses);
+        }
+
+        if (($clauses[0] ?? null) instanceof PersistentMapInterface) {
+            array_shift($clauses);
+        }
+
+        return array_any(
+            $clauses,
+            fn(mixed $clause): bool => !$clause instanceof PersistentListInterface
+                || $this->clauseName($clause) === null
+                || array_any($clause->toArray(), fn(mixed $part): bool => $this->clauseName($part) !== null),
         );
     }
 
@@ -78,13 +91,7 @@ final readonly class NamespaceFormReader
      */
     public function isLostClause(mixed $form): bool
     {
-        if (!$form instanceof PersistentListInterface || count($form) === 0) {
-            return false;
-        }
-
-        $head = $form->get(0);
-
-        return $head instanceof Keyword && in_array($head->getName(), self::CLAUSES, true);
+        return in_array($this->clauseName($form), self::CLAUSES, true);
     }
 
     /**
@@ -149,6 +156,16 @@ final readonly class NamespaceFormReader
         }
 
         return $requires;
+    }
+
+    /**
+     * `require` for `(:require app.calc)`.
+     */
+    private function clauseName(mixed $form): ?string
+    {
+        $head = $form instanceof PersistentListInterface && count($form) > 0 ? $form->get(0) : null;
+
+        return $head instanceof Keyword ? $head->getName() : null;
     }
 
     /**

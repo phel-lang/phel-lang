@@ -158,6 +158,10 @@ final class OpenDocumentsTest extends TestCase
     #[TestWith(["(ns app.other)\n  (:require app.main :as m)\n(m/total 2)\n", 2])]
     #[TestWith(["(ns app.other)\n  (:require app.main :refer [total])\n(total 2)\n", 2])]
     #[TestWith(["(ns app.other\n  (:require app.main :as m)\n(def x (m/total 2)))\n", 1])]
+    #[TestWith(["(ns app.other\n  (:require app.main) :as m))\n(m/total 2)\n", 1])]
+    #[TestWith(["(ns app.other\n  (:require app.main) :as m)\n(m/total 2)\n", 1])]
+    #[TestWith(["(ns app.other\n  (:require phel.string :as s\n  (:require app.main :as m)))\n(m/total 2)\n", 1])]
+    #[TestWith(["(ns app.other\n  (:require app.main :as m)\n[(m/total 2)])\n", 1])]
     public function test_a_namespace_form_with_a_bracket_at_the_wrong_place_is_broken(string $other, int $line): void
     {
         $main = $this->open($this->dir . '/project', self::SAVED);
@@ -285,6 +289,7 @@ final class OpenDocumentsTest extends TestCase
         $second = $this->openFile('/second/main.phel', self::SAVED);
 
         $this->assertRefused('/second/main.phel is not part of the project, so its uses are unknown.', $this->rename($second, 2, 6));
+        self::assertSame($second, $this->request('definition', $this->position($second, 3, 2))['result']['uri']);
     }
 
     public function test_a_document_outside_of_the_project_is_not_renamed(): void

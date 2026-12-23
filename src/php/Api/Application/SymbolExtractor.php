@@ -128,7 +128,7 @@ final readonly class SymbolExtractor
                         $requires = $this->namespaceForm->requires($form);
                         $references->enterNamespace($namespace, $requires);
                         $references->collectReferred($form);
-                        if ($this->namespaceForm->holdsCode($form)) {
+                        if ($this->namespaceForm->hasStrayParts($form)) {
                             $brokenLines[] = $this->lineOf($form);
                             $hasAliases = false;
                         }
