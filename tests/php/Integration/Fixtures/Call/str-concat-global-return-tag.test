@@ -45,7 +45,6 @@
       \Phel::vector([
         (\Phel\Lang\Symbol::create("s"))
       ])
-    ]),
-    \Phel\Lang\Keyword::create("tag"), "string"
+    ])
   )
 );

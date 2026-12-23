@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Command\Domain\Exceptions;
 
+use Phel\Lang\Keyword;
 use Phel\Lang\Registry;
 use Phel\Shared\MungeInterface;
 use ReflectionClass;
@@ -107,6 +108,25 @@ final readonly class CompiledFnName
         }
 
         return null;
+    }
+
+    /**
+     * Whether the class is the function behind a macro, which writes the code of
+     * a call and takes `&form` and `&env` in front.
+     *
+     * @param class-string $class
+     */
+    public function isMacro(string $class): bool
+    {
+        $name = $this->definedName($class);
+        $namespace = $name === null ? null : $this->namespaceOf($class);
+        if ($name === null || $namespace === null) {
+            return false;
+        }
+
+        $meta = Registry::getInstance()->getDefinitionMetaData($this->munge->encodeRegistryKey($namespace), $name);
+
+        return $meta?->find(Keyword::create('macro')) === true;
     }
 
     /**

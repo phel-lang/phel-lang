@@ -1,0 +1,147 @@
+--PHEL--
+(defn add1 [x] (php/+ x 1))
+(defn greet [x] (php/. "hi " x))
+(defn at-least-half? [x] (>= x 0.5))
+(defn scaled [x] (+ (* x 1.5) 0.5))
+(defn ^int sum [^int a ^int b] (php/+ a b))
+(defn add-pair [x y] (sum x y))
+--PHP--
+\Phel::addDefinition(
+  "user",
+  "add1",
+  new class() extends \Phel\Lang\AbstractFn {
+    public const BOUND_TO = "user\\add1";
+
+    public function __invoke($x) {
+      return ($x + 1);
+    }
+  },
+  static fn() => \Phel::locationMeta(
+    \Phel::location("Fn/a-parameter-gets-no-type-from-its-use.test", 1, 0),
+    \Phel::location("Fn/a-parameter-gets-no-type-from-its-use.test", 1, 27),
+    "min-arity", 1,
+    "is-variadic", false,
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("x"))
+      ])
+    ])
+  )
+);
+\Phel::addDefinition(
+  "user",
+  "greet",
+  new class() extends \Phel\Lang\AbstractFn {
+    public const BOUND_TO = "user\\greet";
+
+    public function __invoke($x): string {
+      return ("hi " . $x);
+    }
+  },
+  static fn() => \Phel::locationMeta(
+    \Phel::location("Fn/a-parameter-gets-no-type-from-its-use.test", 2, 0),
+    \Phel::location("Fn/a-parameter-gets-no-type-from-its-use.test", 2, 32),
+    "min-arity", 1,
+    "is-variadic", false,
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("x"))
+      ])
+    ])
+  )
+);
+\Phel::addDefinition(
+  "user",
+  "at-least-half?",
+  new class() extends \Phel\Lang\AbstractFn {
+    public const BOUND_TO = "user\\at_least_half?";
+
+    public function __invoke($x): bool {
+      static $__phel_call_0;
+      return (\is_scalar($x) ? ($x >= 0.5) : ($__phel_call_0 ??= \Phel::fnSlot("phel.core", ">="))->invokeArity2($x, 0.5));
+    }
+  },
+  static fn() => \Phel::locationMeta(
+    \Phel::location("Fn/a-parameter-gets-no-type-from-its-use.test", 3, 0),
+    \Phel::location("Fn/a-parameter-gets-no-type-from-its-use.test", 3, 36),
+    "min-arity", 1,
+    "is-variadic", false,
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("x"))
+      ])
+    ])
+  )
+);
+\Phel::addDefinition(
+  "user",
+  "scaled",
+  new class() extends \Phel\Lang\AbstractFn {
+    public const BOUND_TO = "user\\scaled";
+
+    public function __invoke($x) {
+      static $__phel_call_0;
+      return (((\is_float($x) || \is_int($x)) ? ($x * 1.5) : ($__phel_call_0 ??= \Phel::fnSlot("phel.core", "*"))->invokeArity2($x, 1.5)) + 0.5);
+    }
+  },
+  static fn() => \Phel::locationMeta(
+    \Phel::location("Fn/a-parameter-gets-no-type-from-its-use.test", 4, 0),
+    \Phel::location("Fn/a-parameter-gets-no-type-from-its-use.test", 4, 35),
+    "min-arity", 1,
+    "is-variadic", false,
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("x"))
+      ])
+    ])
+  )
+);
+\Phel::addDefinition(
+  "user",
+  "sum",
+  new class() extends \Phel\Lang\AbstractFn {
+    public const BOUND_TO = "user\\sum";
+
+    public function __invoke(int $a, int $b): int {
+      return ($a + $b);
+    }
+  },
+  static fn() => \Phel::locationMeta(
+    \Phel::location("Fn/a-parameter-gets-no-type-from-its-use.test", 5, 0),
+    \Phel::location("Fn/a-parameter-gets-no-type-from-its-use.test", 5, 43),
+    \Phel\Lang\Keyword::create("tag"), "int",
+    "min-arity", 2,
+    "is-variadic", false,
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("a")),
+        (\Phel\Lang\Symbol::create("b"))
+      ])
+    ]),
+    \Phel\Lang\Keyword::create("param-tags"), \Phel::vector(["int", "int"])
+  )
+);
+\Phel::addDefinition(
+  "user",
+  "add-pair",
+  new class() extends \Phel\Lang\AbstractFn {
+    public const BOUND_TO = "user\\add_pair";
+
+    public function __invoke($x, $y): int {
+      static $__phel_call_0;
+      return ($__phel_call_0 ??= \Phel::getDefinition("user", "sum"))->__invoke($x, $y);
+    }
+  },
+  static fn() => \Phel::locationMeta(
+    \Phel::location("Fn/a-parameter-gets-no-type-from-its-use.test", 6, 0),
+    \Phel::location("Fn/a-parameter-gets-no-type-from-its-use.test", 6, 31),
+    "min-arity", 2,
+    "is-variadic", false,
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([
+        (\Phel\Lang\Symbol::create("x")),
+        (\Phel\Lang\Symbol::create("y"))
+      ])
+    ])
+  )
+);

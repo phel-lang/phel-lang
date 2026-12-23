@@ -96,7 +96,7 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
         /** @var PersistentListInterface<mixed> $rest */
         $rest = $list->rest();
         $args = $this->arguments($rest, $env);
-
+        MacroArgumentWarner::warnForCall($f, $args);
         if ($f instanceof PhpVarNode && $f->getName() === 'instanceof' && count($args) === 2) {
             $args[1] = TypeClass::reread($args[1], $args[1]->getEnv()) ?? $args[1];
         }

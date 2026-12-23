@@ -20,7 +20,7 @@
   return (\is_int(($__phel_guard_7 = ($f)())) & \is_int(($__phel_guard_8 = ($g)())) && \is_int($__phel_guard_9 = $__phel_guard_7 + $__phel_guard_8) ? $__phel_guard_9 : ($__phel_call_0 ??= \Phel::fnSlot("phel.core", "+"))->invokeArity2($__phel_guard_7, $__phel_guard_8));
 });(function($a) {
   static $__phel_call_0;
-  return ($__phel_call_0 ??= \Phel::fnSlot("phel.core", "+"))->invokeArity2($a, 1.5);
+  return ((\is_float($a) || \is_int($a)) ? ($a + 1.5) : ($__phel_call_0 ??= \Phel::fnSlot("phel.core", "+"))->invokeArity2($a, 1.5));
 });(function($a) {
   static $__phel_call_0;
   return ($__phel_call_0 ??= \Phel::fnSlot("phel.core", "*"))->invokeArity3($a, 2, 3);

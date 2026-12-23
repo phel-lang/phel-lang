@@ -11,10 +11,12 @@ use Phel\Lsp\Application\Convert\PositionConverter;
 use Phel\Lsp\Application\Convert\UriConverter;
 use Phel\Lsp\Application\Document\DocumentStore;
 use Phel\Lsp\Application\Document\SourceLines;
+use Phel\Lsp\Application\Handler\RenameCheck;
 use Phel\Lsp\Application\Handler\RenameHandler;
 use Phel\Lsp\Application\Handler\SymbolResolver;
 use Phel\Lsp\Application\Rpc\ParamsExtractor;
 use Phel\Lsp\Application\Session\Session;
+use Phel\Lsp\Application\Session\WorkspaceIndexer;
 use Phel\Lsp\Domain\NotificationSink;
 use PHPUnit\Framework\TestCase;
 
@@ -86,14 +88,17 @@ final class RenameLspTest extends TestCase
             public function notify(string $method, array $params): void {}
         });
         $session->documents()->open($uri, 'phel', 1, $source);
+        $session->setWorkspaceRoots([$dir]);
         $session->setProjectIndex($facade->indexProject([$dir]));
 
+        $uris = new UriConverter();
         $handler = new RenameHandler(
             $facade,
-            new PositionConverter(new SourceLines($session->documents(), new UriConverter())),
-            new UriConverter(),
+            new PositionConverter(new SourceLines($session->documents(), $uris)),
+            $uris,
             new ParamsExtractor(),
             new SymbolResolver($facade),
+            new RenameCheck($facade, new WorkspaceIndexer($facade, $uris), $uris),
         );
 
         $edit = $handler->handle([

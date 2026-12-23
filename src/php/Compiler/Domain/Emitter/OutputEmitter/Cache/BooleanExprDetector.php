@@ -90,7 +90,8 @@ final class BooleanExprDetector
         // enforces it on the way out and the value cannot be nil or anything
         // else. A `defn` whose arities disagree carries no tag at all, so a
         // partially bool-returning function is never mistaken for a total one.
-        if ($fn instanceof GlobalVarNode && TagResolver::fromMeta($fn->getMeta()) === 'bool') {
+        // Another fn can stand in for a `^:redef` or `^:dynamic` one.
+        if ($fn instanceof GlobalVarNode && !$fn->isRebindable() && TagResolver::fromMeta($fn->getMeta()) === 'bool') {
             return true;
         }
 

@@ -35,7 +35,7 @@ final readonly class SymbolInformationBuilder
      */
     public function fromDefinition(Definition $def): array
     {
-        $endCol = $def->col + max(1, mb_strlen($def->name));
+        $endCol = $def->col + max(1, mb_strlen($def->writtenName()));
 
         return [
             'name' => $def->name,

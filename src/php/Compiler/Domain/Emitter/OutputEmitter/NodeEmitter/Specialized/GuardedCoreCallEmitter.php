@@ -10,6 +10,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\GuardedCoreCallSpecialization;
+use Phel\Compiler\Domain\Emitter\OutputEmitter\NumericOperationSpecialization;
 use Phel\Compiler\Domain\Emitter\OutputEmitterInterface;
 use Phel\Lang\Symbol;
 
@@ -64,7 +65,12 @@ final readonly class GuardedCoreCallEmitter
 
         $arithmeticOp = GuardedCoreCallSpecialization::arithmeticOperator($name);
         if ($arithmeticOp !== null) {
-            $this->emitArithmetic($node, $operands, $arithmeticOp);
+            if (GuardedCoreCallSpecialization::isFloatArithmetic($node)) {
+                $this->emitFloatArithmetic($node, $operands, $arithmeticOp);
+            } else {
+                $this->emitArithmetic($node, $operands, $arithmeticOp);
+            }
+
             return true;
         }
 
@@ -120,6 +126,49 @@ final readonly class GuardedCoreCallEmitter
         $this->outputEmitter->emitStr(') ? ', $loc);
         $this->outputEmitter->emitPhpVariable($result, $loc);
         $this->outputEmitter->emitStr(' : ', $loc);
+        $this->emitRuntimeCall($node, $operands);
+        $this->outputEmitter->emitStr(')', $loc);
+    }
+
+    /**
+     * A float on one side makes the result a float, whatever native number the
+     * other one is. A tag on a `let` or `loop` is not checked, so an operand
+     * that should be a float is asked for it: two ints could overflow.
+     *
+     *     ((\is_float($a) || \is_int($a)) ? ($a * 0.5) : <runtime call>)
+     *     (\is_float($f) && (\is_float($a) || \is_int($a)) ? ($f * $a) : <runtime call>)
+     *
+     * @param list<array{AbstractNode, ?Symbol}> $operands
+     */
+    private function emitFloatArithmetic(CallNode $node, array $operands, string $op): void
+    {
+        $loc = $node->getStartSourceLocation();
+        $joiner = $this->hasTemporary($operands) ? ' & ' : ' && ';
+        $this->outputEmitter->emitStr('(', $loc);
+        $isFirst = true;
+        foreach ($operands as $operand) {
+            if ($operand[0] instanceof LiteralNode) {
+                continue;
+            }
+
+            $isKnownFloat = NumericOperationSpecialization::operandNumericTag($operand[0]) === 'float';
+            $this->outputEmitter->emitStr(($isFirst ? '' : $joiner) . ($isKnownFloat ? '\\is_float(' : '(\\is_float('), $loc);
+            $this->emitFirstRead($operand);
+            if (!$isKnownFloat) {
+                $this->outputEmitter->emitStr(') || \\is_int(', $loc);
+                $this->emitRead($operand);
+                $this->outputEmitter->emitStr(')', $loc);
+            }
+
+            $this->outputEmitter->emitStr(')', $loc);
+            $isFirst = false;
+        }
+
+        $this->outputEmitter->emitStr(' ? (', $loc);
+        $this->emitRead($operands[0]);
+        $this->outputEmitter->emitStr(' ' . $op . ' ', $loc);
+        $this->emitRead($operands[1]);
+        $this->outputEmitter->emitStr(') : ', $loc);
         $this->emitRuntimeCall($node, $operands);
         $this->outputEmitter->emitStr(')', $loc);
     }

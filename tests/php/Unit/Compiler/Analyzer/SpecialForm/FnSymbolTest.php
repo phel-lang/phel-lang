@@ -143,6 +143,21 @@ final class FnSymbolTest extends TestCase
             false,
         ];
 
+        yield 'Start with a sign' => [
+            '-param',
+            false,
+        ];
+
+        yield 'Start with a star' => [
+            '*param*',
+            false,
+        ];
+
+        yield 'With a space, which only `symbol` makes' => [
+            'my param',
+            true,
+        ];
+
         yield 'Start with a number' => [
             '1-param-3',
             true,

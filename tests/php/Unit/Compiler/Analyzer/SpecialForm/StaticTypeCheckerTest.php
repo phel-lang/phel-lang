@@ -11,6 +11,7 @@ use Phel\Compiler\Infrastructure\GlobalEnvironmentSingleton;
 use Phel\Lang\Symbol;
 use Phel\Shared\CompileOptions;
 use PhelTest\Support\RemoveDirTrait;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Throwable;
 
@@ -140,125 +141,47 @@ final class StaticTypeCheckerTest extends TestCase
         $this->compile('(fn ^null [] 1)');
     }
 
-    public function test_inferred_int_param_flags_string_literal_at_call_site(): void
+    #[TestWith(['(defn next-one [x] (php/+ x 1)) (next-one 1.5)'])]
+    #[TestWith(['(defn small? [x] (php/< x 10)) (small? "3")'])]
+    #[TestWith(['(defn shout [x] (php/. x "!")) (shout 1)'])]
+    #[TestWith(['(defn size [x] (php/count x)) (size [1 2])'])]
+    #[TestWith(['(defn big? [x] (> x 100.0)) (big? 7)'])]
+    #[TestWith(['(defn half [x] (* x 0.5)) (half 1/2)'])]
+    #[TestWith(['(defn repeated [x] (php/str_repeat x 2)) (repeated 5)'])]
+    public function test_a_parameter_gets_no_type_from_its_use(string $source): void
     {
-        $this->expectExceptionMessageMatches(
-            "/Arg #1 to 'add1' has type 'string' but param is tagged 'int'/",
-        );
-        $this->compile('(defn add1 [x] (php/+ x 1))(add1 "x")');
+        self::assertStringContainsString('__invoke($x)', $this->compile($source));
     }
 
-    public function test_inferred_string_param_flags_int_literal_at_call_site(): void
+    #[TestWith(['(defn user [id] {:id id})', 0, false])]
+    #[TestWith(['(defn user [id] {:id id})', 1, false])]
+    #[TestWith(['(defn user [id] {:id id})', 2, true])]
+    #[TestWith(['(defn ^:redef user [id] {:id id})', 2, false])]
+    #[TestWith(['(defn ^:dynamic user [id] {:id id})', 2, false])]
+    #[TestWith(['(ns phel.walk) (defn user [id] {:id id})', 0, true])]
+    #[TestWith(['(ns phel.some-package) (defn user [id] {:id id})', 0, false])]
+    public function test_callers_learn_an_inferred_return_type_when_the_function_stays(string $source, int $level, bool $isKnown): void
     {
-        $this->expectExceptionMessageMatches(
-            "/Arg #1 to 'shout' has type 'int' but param is tagged 'string'/",
-        );
-        $this->compile('(defn shout [x] (php/. x "!"))(shout 1)');
+        $php = $this->compile($source, $level);
+
+        self::assertStringContainsString('__invoke($id): \Phel\Lang\Collections\Map\PersistentMapInterface {', $php);
+        self::assertSame($isKnown, str_contains($php, 'Keyword::create("tag")'));
     }
 
-    public function test_inferred_param_emits_php_signature_hint(): void
+    public function test_a_declared_type_wins_over_the_use(): void
     {
-        // Inferred params now graft their tag onto the param Symbol, so
-        // the compiled PHP signature carries the type hint and OPcache
-        // JIT can specialise the function body.
-        $php = $this->compile('(defn add1 [x] (php/+ x 1))');
-        self::assertStringContainsString('__invoke(int $x) {', $php);
-    }
-
-    public function test_branch_disagreement_drops_inferred_param(): void
-    {
-        // `x` is used as both int and string across branches, so the
-        // inferrer must not commit to either; both call shapes compile
-        // without a diagnostic.
-        $php = $this->compile(
-            '(defn mixed [x flag] (if flag (php/+ x 1) (php/. x "!")))'
-            . '(mixed 1 true)'
-            . '(mixed "x" false)',
-        );
-        self::assertStringContainsString('mixed', $php);
-    }
-
-    public function test_explicit_param_tag_wins_over_inferred(): void
-    {
-        // The body suggests `string` for `x` via `php/.`, but the
-        // explicit `^int` declaration is the authoritative contract;
-        // the diagnostic must use the explicit tag.
         $this->expectExceptionMessageMatches(
             "/Arg #1 to 'tag-wins' has type 'string' but param is tagged 'int'/",
         );
         $this->compile('(defn tag-wins [^int x] (php/. x "!"))(tag-wins "x")');
     }
 
-    public function test_inferred_string_param_emits_php_signature_hint(): void
-    {
-        $php = $this->compile('(defn shout [x] (php/. x "!"))');
-        self::assertStringContainsString('__invoke(string $x)', $php);
-    }
-
-    public function test_nil_identity_guard_suppresses_inference(): void
-    {
-        // `(php/=== x nil)` signals "x can be nil", so we keep the
-        // signature untyped even though the else branch concatenates.
-        $php = $this->compile('(defn maybe [x] (if (php/=== x nil) "" (php/. "" x)))');
-        self::assertStringContainsString('__invoke($x)', $php);
-        self::assertStringNotContainsString('string $x', $php);
-    }
-
-    public function test_predicate_guard_suppresses_inference(): void
-    {
-        // `?`-suffixed Phel predicates are type-discriminating; the
-        // caller may legitimately pass a non-int and route through the
-        // else branch, so the signature stays untyped.
-        $php = $this->compile('(defn safe [x] (if (int? x) (php/+ x 1) 0))');
-        self::assertStringContainsString('__invoke($x)', $php);
-        self::assertStringNotContainsString('int $x', $php);
-    }
-
-    public function test_php_type_predicate_guard_suppresses_inference(): void
-    {
-        // `php/is_string` is a type-discriminating PHP guard; the
-        // sibling concat branch must not narrow the runtime contract.
-        $php = $this->compile(
-            '(defn coerce [x] (if (php/is_string x) x (php/. "" x)))',
-        );
-        self::assertStringContainsString('__invoke($x)', $php);
-        self::assertStringNotContainsString('string $x', $php);
-    }
-
-    public function test_numeric_then_string_use_drops_inference(): void
-    {
-        // Comparing against an int literal AND concatenating in the
-        // same body produces disagreeing observations, so neither tag
-        // wins and the signature stays untyped.
-        $php = $this->compile(
-            '(defn either [x] (if (php/> x 0) "pos" (php/. "" x)))',
-        );
-        self::assertStringContainsString('__invoke($x)', $php);
-    }
-
-    public function test_macro_params_are_not_tagged(): void
-    {
-        // Macro args bind to raw Phel forms regardless of how the body
-        // manipulates them; inference must not narrow the signature.
-        $php = $this->compile('(defmacro inc-form [x] (php/+ x 1))');
-        self::assertStringNotContainsString('int $x', $php);
-        self::assertStringNotContainsString('int $_AMPERSAND_form', $php);
-    }
-
-    public function test_variadic_tail_is_not_tagged(): void
-    {
-        // The `& rest` tail binds a Phel `Vector`, never a scalar.
-        $php = $this->compile('(defn sum-all [& xs] (apply php/+ xs))');
-        self::assertStringNotContainsString('int $xs', $php);
-        self::assertStringNotContainsString('string $xs', $php);
-    }
-
-    private function compile(string $source): string
+    private function compile(string $source, int $level = 0): string
     {
         BuildFacade::enableBuildMode();
         try {
             return $this->compilerFacade
-                ->compile($source, new CompileOptions())
+                ->compile($source, new CompileOptions()->setOptimizationLevel($level))
                 ->getPhpCode();
         } finally {
             BuildFacade::disableBuildMode();

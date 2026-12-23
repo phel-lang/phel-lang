@@ -1,0 +1,99 @@
+(ns phel-test.core.inferred-types
+  (:require phel.mock :refer [mock])
+  (:require phel.test :refer [deftest is]))
+
+;; The compiler reads types from the source to write faster PHP. That must not
+;; change a value, nor what happens when a program replaces a function.
+
+(def- box (atom nil))
+
+(defn- hide
+  "Returns `x`. The compiler knows nothing about it."
+  [x]
+  (reset! box x)
+  (deref box))
+
+(defn- next-one [x] (php/+ x 1))
+(defn- below-ten [x] (if (php/< x 10) x :big))
+(defn- not-negative [x] (if (php/< x 0) 0 x))
+(defn- with-length [x] [(php/strlen x) x])
+(defn- with-mark [x] [(php/. x "!") x])
+(defn- up-to-hundred [x] (if (> x 100.0) :big x))
+(defn- half [x] (* x 0.5))
+(defn- size [xs] (php/count xs))
+
+(deftest test-a-function-gets-the-value-of-the-call
+  (is (= 2.5 (next-one (hide 1.5))))
+  (is (= 1.5 (below-ten (hide 1.5))))
+  (is (= 0.5 (not-negative (hide 0.5))))
+  (is (= [1 5] (with-length (hide 5))))
+  (is (= ["5!" 5] (with-mark (hide 5))))
+  (is (= [7 1/2 3M] [(up-to-hundred (hide 7)) (up-to-hundred (hide 1/2)) (up-to-hundred (hide 3M))]))
+  (is (= [0.25 1.5 3.5 1.0E20] [(half (hide 1/2)) (half (hide 3M)) (half (hide 7)) (half (hide 200000000000000000000))]))
+  (is (= 2 (size (hide [1 2])))))
+
+(defn- remainder [x] (php/% x 2.0))
+(defn- shifted [x] (php/<< x 2.0))
+(defn- bits [x] (php/| x 0.0))
+
+(deftest test-an-operator-that-gives-an-integer
+  (is (= [1 1] [(remainder (hide 9007199254740993)) (remainder (hide 7))]))
+  (is (= 28 (shifted (hide 7))))
+  (is (= 9007199254740993 (bits (hide 9007199254740993))))
+  (is (= 28 ((fn [] (let [a 7 b 2.0] (bit-shift-left a b)))))))
+
+(deftest test-php-pow-can-overflow
+  (is (= 9223372036854775808 (+ (php/pow 2 62) (php/pow 2 62))))
+  (is (= 18446744073709551616 (* (php/pow 2 32) 4294967296)))
+  (is (= 9223372036854775808 (+ 9223372036854775807 (php/pow 1 1)))))
+
+(deftest test-arithmetic-with-one-float
+  (let [calls (atom [])
+        in    (fn [x] (swap! calls conj x) x)]
+    (is (= [4.5 -1.5 4.5] [(+ (in 3) 1.5) (- 1.5 (in 3)) (* (in 3) 1.5)]))
+    (is (= [3 3 3] @calls) "the argument runs once")
+    (is (= 4.75 (+ (* (in 3) 1.5) 0.25)))
+    (is (= 6.5 (+ (* (in 3) 1.5) (in 2))))
+    (is (= [3 3 3 3 3 2] @calls) "from left to right")
+    (is (= 0.75 (let [y (* (hide 1/2) 0.5)] (+ y y y))))
+    (is (thrown? \InvalidArgumentException (+ (hide "1") 0.5)))
+    (is (thrown? \InvalidArgumentException (* (hide nil) 0.5)))))
+
+(defn- ^:dynamic ^float *rate* [] 1.5)
+(defn- with-rate [x] (* x (*rate*)))
+
+(deftest test-a-float-that-is-an-integer
+  (is (= 27670116110564327421 (let [^float x 3] (* x (hide 9223372036854775807)))))
+  (is (= 9223372036854775810 (let [^float x 3] (+ (hide 9223372036854775807) x))))
+  (is (= 1180591620717411303424 (loop [^float x 1 n 0] (if (= n 70) x (recur (* x (hide 2)) (inc n))))))
+  (is (= 3.0 (with-rate 2)))
+  (is (= 27670116110564327421 (binding [*rate* (fn [] 3)] (with-rate 9223372036854775807)))))
+
+;; At level 2 a function that a program replaces has to be `^:redef`.
+(defn- ^:redef load-user [id] {:id id :name "x"})
+(defn- user-name [id] (or (get (load-user id) :name) "nobody"))
+(defn- find-user [id] (load-user id))
+(defn- ^:redef total [xs] (count xs))
+(defn- next-total [xs] (inc (total xs)))
+(defn- ^:redef label [x] (str "a" x))
+(defn- label-size [x] (count (label x)))
+(defn- ^:redef area [r] (* r 2.0))
+(defn- double-area [r] (+ (area r) (area r)))
+(defn- ^:redef ^string title [] "a")
+(defn- long-title [] (str "x" (title)))
+(defn- ^:redef ^bool done? [] true)
+(defn- state [] [(if (done?) :done :open) (not (done?))])
+
+(deftest test-a-replaced-function-can-return-something-else
+  (with-redefs [load-user (fn [_] nil)
+                total     (fn [_] 1.5)
+                label     (fn [_] [1 2 3])
+                area      (fn [_] 1/2)
+                title     (fn [] 1.0)
+                done?     (fn [] 0)]
+    (is (= ["nobody" nil 2.5 3 1] [(user-name 1) (find-user 1) (next-total []) (label-size "b") (double-area 1)]))
+    (is (= "x1.0" (long-title)) "also with a written type")
+    (is (= [:done false] (state)) "0 is true"))
+  (with-redefs [load-user (mock nil)]
+    (is (= "nobody" (user-name 1))))
+  (is (= ["x" 1 2] [(user-name 1) (next-total []) (label-size "b")])))

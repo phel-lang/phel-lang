@@ -56,7 +56,7 @@ final class ReferenceKeyTest extends TestCase
     {
         Phel::bootstrap(__DIR__);
 
-        return new SymbolExtractor(new CompilerFacade())->extract($source, 't.phel')['references'];
+        return new SymbolExtractor(new CompilerFacade())->extract($source, 't.phel')['uses']['names'];
     }
 
     /**

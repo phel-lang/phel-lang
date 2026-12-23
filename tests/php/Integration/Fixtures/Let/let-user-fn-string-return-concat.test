@@ -22,8 +22,7 @@
         (\Phel\Lang\Symbol::create("name"))
       ])
     ]),
-    \Phel\Lang\Keyword::create("param-tags"), \Phel::vector(["string"]),
-    \Phel\Lang\Keyword::create("tag"), "string"
+    \Phel\Lang\Keyword::create("param-tags"), \Phel::vector(["string"])
   )
 );
 \Phel::addDefinition(
@@ -33,10 +32,9 @@
     public const BOUND_TO = "user\\greet_twice";
 
     public function __invoke(string $name): string {
-      static $__phel_call_0;
-      /** @var string $__phel_local_1 */
+      static $__phel_call_0, $__phel_call_1;
       $__phel_local_1 = ($__phel_call_0 ??= \Phel::getDefinition("user", "make-greeting"))->__invoke($name);
-      return ($__phel_local_1 . $__phel_local_1);
+      return ($__phel_call_1 ??= \Phel::fnSlot("phel.core", "str"))->invokeArity2($__phel_local_1, $__phel_local_1);
     }
   },
   static fn() => \Phel::locationMeta(
@@ -49,7 +47,6 @@
         (\Phel\Lang\Symbol::create("name"))
       ])
     ]),
-    \Phel\Lang\Keyword::create("param-tags"), \Phel::vector(["string"]),
-    \Phel\Lang\Keyword::create("tag"), "string"
+    \Phel\Lang\Keyword::create("param-tags"), \Phel::vector(["string"])
   )
 );

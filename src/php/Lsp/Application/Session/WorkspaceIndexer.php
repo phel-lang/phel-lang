@@ -9,6 +9,9 @@ use Phel\Lsp\Application\Document\Document;
 use Phel\Shared\Api\ProjectIndex;
 use Phel\Shared\Facade\ApiFacadeInterface;
 
+use function file_get_contents;
+use function is_file;
+
 /**
  * Keeps the project index in step with the editor. An open document counts as it
  * is in its buffer, saved or not: the editor applies an answer to that text.
@@ -47,6 +50,30 @@ final class WorkspaceIndexer
         if ($session->projectIndex() instanceof ProjectIndex && $this->openTexts($session, $current) !== $this->indexedTexts) {
             $this->index($session, $current);
         }
+    }
+
+    /**
+     * The project as it would be with these texts. The session keeps its index.
+     *
+     * @param array<string, string> $changedTexts by file
+     */
+    public function indexWith(Session $session, array $changedTexts): ProjectIndex
+    {
+        return $this->apiFacade->indexProject($session->workspaceRoots(), [...$this->indexedTexts, ...$changedTexts]);
+    }
+
+    /**
+     * The text of a file that the index was made from, null when it is gone.
+     */
+    public function textOf(string $file): ?string
+    {
+        if (isset($this->indexedTexts[$file])) {
+            return $this->indexedTexts[$file];
+        }
+
+        $text = is_file($file) ? file_get_contents($file) : false;
+
+        return $text === false ? null : $text;
     }
 
     /**

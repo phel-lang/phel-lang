@@ -65,7 +65,7 @@
          (php/=== "" (php/aget (php/aget m 0) 0)))))
 
 (defn- without-trailing-empties
-  [parts]
+  [^array parts]
   (let [total (php/count parts)]
     (loop [n total]
       (if (and (php/> n 0) (php/=== "" (php/aget parts (php/- n 1))))
@@ -78,7 +78,7 @@
   a positive `limit` caps the parts, and a `limit` of 0 drops trailing empty
   parts while a negative one keeps them. Where the matches themselves differ,
   as with lazy quantifiers that can match empty, PCRE's matches win."
-  [s re limit]
+  [s re ^int limit]
   (let [limited? (php/> limit 0)
         parts    (php/preg_split re s (if limited? limit -1))]
     (cond
@@ -159,7 +159,7 @@ This is a convenience function for converting strings to character sequences. Pr
 (defn repeat
   "Returns a string containing n copies of s."
   {:example "(repeat \"ha\" 3) ; => \"hahaha\""}
-  [s n]
+  [^string s ^int n]
   (php/str_repeat s n))
 
 (defn- as-pattern
@@ -232,7 +232,7 @@ This is a convenience function for converting strings to character sequences. Pr
 ;; 512 bytes is not stored: a hash key would let a collision skip the check.
 (def- group-ref-checks (new ArrayObject))
 
-(defn- remember-group-refs [k v]
+(defn- remember-group-refs [^string k v]
   (when (php/<= (php/strlen k) 512)
     (when (php/>= (.count group-ref-checks) 512)
       (.exchangeArray group-ref-checks (php-indexed-array)))
@@ -315,7 +315,7 @@ This is a convenience function for converting strings to character sequences. Pr
   "Throws `OutOfBoundsException` when `replacement` refers to a group that the
   match `m` of `pattern` lacks, as Java's `Matcher` does. Otherwise returns it
   with each `${name}` rewritten to `${n}`, which `preg_replace` reads."
-  [pattern m refs replacement k]
+  [pattern m refs replacement ^string k]
   (let [group-count (php/- (php/count (php/array_filter m "is_int" php/ARRAY_FILTER_USE_KEY)) 1)
         keys        (php/array_keys m)
         numbers     (php-associative-array)]
@@ -354,7 +354,7 @@ This is a convenience function for converting strings to character sequences. Pr
 (defn- scan-group-refs
   "Returns `[highest group number, group names]` that `replacement` refers to,
   or `replacement` itself when it refers to no group above 0, and remembers it."
-  [replacement k]
+  [replacement ^string k]
   (let [found   (php-indexed-array)
         _       (php/preg_match_all group-ref-regex replacement found)
         highest (php/array_reduce (group-ref-numbers found) "max" 0)
@@ -366,7 +366,7 @@ This is a convenience function for converting strings to character sequences. Pr
 (defn- replace-named
   "Replaces with a replacement that names groups and is not checked yet. Names
   map to numbers only through a match, so this matches before it replaces."
-  [pattern replacement s limit k refs]
+  [pattern replacement s limit ^string k refs]
   (let [m       (php-indexed-array)
         matched (php/preg_match pattern s m php/PREG_UNMATCHED_AS_NULL)]
     (cond
@@ -383,7 +383,7 @@ This is a convenience function for converting strings to character sequences. Pr
   and one `preg_replace`, and so does a pair without names that has not matched
   yet. A pair with names that has not matched runs `preg_match` instead, and a
   pair whose key is over 512 bytes is scanned on every call."
-  [pattern replacement s limit]
+  [^string pattern ^string replacement s limit]
   (let [k    (php/. (php/strlen pattern) ":" pattern replacement)
         refs (php/aget group-ref-checks k)
         refs (if (php/=== nil refs) (scan-group-refs replacement k) refs)]
@@ -409,7 +409,7 @@ This is a convenience function for converting strings to character sequences. Pr
   "Replaces up to `limit` matches of `pattern` in `s` with the string
   `replacement`, which holds a `$` or a backslash. A plain string match
   replaces literally, as Clojure's does, so its `$` and `\\` are escaped."
-  [literal? pattern replacement s limit]
+  [literal? ^string pattern ^string replacement s limit]
   (if literal?
     (php/preg_replace pattern (php/addcslashes replacement "\\\$") s limit)
     (regex-replace pattern replacement s limit)))

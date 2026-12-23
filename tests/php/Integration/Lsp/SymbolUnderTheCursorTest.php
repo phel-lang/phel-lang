@@ -14,10 +14,12 @@ use Phel\Lsp\Application\Document\DocumentStore;
 use Phel\Lsp\Application\Handler\DefinitionHandler;
 use Phel\Lsp\Application\Handler\HoverHandler;
 use Phel\Lsp\Application\Handler\ReferencesHandler;
+use Phel\Lsp\Application\Handler\RenameCheck;
 use Phel\Lsp\Application\Handler\RenameHandler;
 use Phel\Lsp\Application\Handler\SymbolResolver;
 use Phel\Lsp\Application\Rpc\ParamsExtractor;
 use Phel\Lsp\Application\Session\Session;
+use Phel\Lsp\Application\Session\WorkspaceIndexer;
 use Phel\Lsp\Domain\NotificationSink;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -94,8 +96,7 @@ final class SymbolUnderTheCursorTest extends TestCase
         $symbols = new SymbolResolver($this->facade);
 
         $references = new ReferencesHandler($this->facade, $this->locations(), new ParamsExtractor(), $symbols)->handle($params, $session);
-        $rename = new RenameHandler($this->facade, new PositionConverter(), new UriConverter(), new ParamsExtractor(), $symbols)
-            ->handle([...$params, 'newName' => 'assist'], $session);
+        $rename = $this->renameHandler($symbols)->handle([...$params, 'newName' => 'assist'], $session);
 
         // Line 5 of util.phel has a parameter with that name beside `'helper`
         // and `#'helper`. In keys.phel `'helper` is a key, as `:syms` reads it.
@@ -129,9 +130,7 @@ final class SymbolUnderTheCursorTest extends TestCase
     {
         [$session, $params] = $this->cursorOn($line, $word);
 
-        $handler = new RenameHandler($this->facade, new PositionConverter(), new UriConverter(), new ParamsExtractor(), new SymbolResolver($this->facade));
-
-        self::assertNull($handler->handle([...$params, 'newName' => 'other'], $session));
+        self::assertNull($this->renameHandler(new SymbolResolver($this->facade))->handle([...$params, 'newName' => 'other'], $session));
     }
 
     public static function provideNamesThatStay(): iterable
@@ -140,6 +139,14 @@ final class SymbolUnderTheCursorTest extends TestCase
         yield 'a function of phel.core' => ['(count [1])', 'count'];
         yield 'a local' => ['(let [map 1] map)', 'map)'];
         yield 'an unknown name' => ['(nowhere/helper 1)', 'nowhere/helper'];
+    }
+
+    private function renameHandler(SymbolResolver $symbols): RenameHandler
+    {
+        $uris = new UriConverter();
+        $check = new RenameCheck($this->facade, new WorkspaceIndexer($this->facade, $uris), $uris);
+
+        return new RenameHandler($this->facade, new PositionConverter(), $uris, new ParamsExtractor(), $symbols, $check);
     }
 
     /**
@@ -153,6 +160,7 @@ final class SymbolUnderTheCursorTest extends TestCase
             public function notify(string $method, array $params): void {}
         });
         $session->documents()->open('file://' . $path, 'phel', 1, $source);
+        $session->setWorkspaceRoots([self::PROJECT]);
         $session->setProjectIndex($this->facade->indexProject([self::PROJECT]));
 
         foreach (explode("\n", $source) as $number => $text) {
