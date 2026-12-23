@@ -184,10 +184,9 @@ final readonly class AtomParser
             // First case is a dual colon with a namespace alias
             // like ::foo/bar
             $alias = $matches['namespace'];
-            $namespace = $this->globalEnvironment->resolveAlias($alias);
-            if ($namespace === null || $namespace === '') {
-                throw new KeywordParserException(sprintf("Can not resolve alias '%s' in keyword: %s", $alias, $word));
-            }
+            // A tool that only parses, such as the formatter, knows no alias.
+            // The reader reports one that does not exist.
+            $namespace = $this->globalEnvironment->resolveAlias($alias) ?? $alias;
         } elseif ($isDualColon) {
             // Second case is a dual colon without a namespace alias
             // like ::bar
@@ -203,6 +202,7 @@ final readonly class AtomParser
             $token->getStartLocation(),
             $token->getEndLocation(),
             Keyword::create($matches['keyword'], $namespace),
+            $isDualColon ? $matches['namespace'] : null,
         );
     }
 

@@ -193,6 +193,30 @@ final class LintCommandTest extends TestCase
 
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
+    public function test_a_keyword_uses_the_alias_in_front_of_it(): void
+    {
+        $this->bootstrap();
+
+        $tester = new CommandTester(new LintCommand());
+        $tester->execute([
+            'paths' => [__DIR__ . '/Fixtures/keyword_behind_an_alias.phel'],
+            '--format' => 'json',
+            '--no-cache' => true,
+        ]);
+
+        $payload = json_decode(trim($tester->getDisplay()), true);
+        self::assertIsArray($payload);
+        self::assertSame(
+            [
+                ['phel/unused-binding', "Unused binding: 'unused'."],
+                ['phel/unused-require', "Unused require: 'phel.walk'."],
+            ],
+            array_map(static fn(array $d): array => [$d['code'], $d['message']], $payload),
+        );
+    }
+
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
     public function test_it_suppresses_unresolved_symbol_for_known_require_alias(): void
     {
         $this->bootstrap();

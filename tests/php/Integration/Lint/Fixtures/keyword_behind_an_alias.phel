@@ -1,0 +1,12 @@
+(ns fixtures.keyword-behind-an-alias
+  (:require phel.string :as s)
+  (:require phel.json :as json)
+  (:require phel.html :as html)
+  (:require phel.walk :as w))
+
+;; A name in front of a keyword with one colon is no alias.
+(def only-use {::s/key 1 :w/key 2})
+
+(def ^{:encode json/encode} in-metadata
+  (let [used 1 unused 2]
+    ^{:used used ::html/safe true} [3]))

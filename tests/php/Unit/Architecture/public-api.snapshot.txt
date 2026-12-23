@@ -2091,6 +2091,8 @@ interface Phel\Shared\Parser\Node\InnerNodeInterface implements Phel\Shared\Pars
   public function replaceChildren(array $children): Phel\Shared\Parser\Node\InnerNodeInterface
 
 final class Phel\Shared\Parser\Node\KeywordNode extends Phel\Shared\Parser\Node\AbstractAtomNode
+  public function __construct(string $code, Phel\Lang\SourceLocation $startLocation, Phel\Lang\SourceLocation $endLocation, Phel\Lang\Keyword $value, ?string $alias = null)
+  public function getAlias(): ?string
 
 final class Phel\Shared\Parser\Node\ListNode implements Phel\Shared\Parser\Node\InnerNodeInterface
   public function __construct(int $tokenType, Phel\Lang\SourceLocation $startLocation, Phel\Lang\SourceLocation $endLocation, array $children, ?string $mapNamespace = null)

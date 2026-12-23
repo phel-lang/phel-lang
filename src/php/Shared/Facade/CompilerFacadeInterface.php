@@ -121,6 +121,9 @@ interface CompilerFacadeInterface
      * that need the failures reported must drive {@see self::lexString()},
      * {@see self::parseNext()} and {@see self::read()} themselves.
      *
+     * Nobody evaluated the `ns` form, so the aliases are unknown: `::s/key` has
+     * the namespace `:s`, which no other keyword has.
+     *
      * `Generator::getReturn()` is `true` when something was dropped, so a
      * caller can tell a buffer with nothing to report from one nobody could
      * read (#3292).

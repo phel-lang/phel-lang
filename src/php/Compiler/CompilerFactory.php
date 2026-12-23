@@ -47,6 +47,7 @@ use Phel\Compiler\Domain\Lexer\LexerInterface;
 use Phel\Compiler\Domain\Parser\ExpressionParserFactory;
 use Phel\Compiler\Domain\Parser\ParserInterface;
 use Phel\Compiler\Domain\Reader\ExpressionReaderFactory;
+use Phel\Compiler\Domain\Reader\KeywordAliasResolver;
 use Phel\Compiler\Domain\Reader\QuasiquoteTransformer;
 use Phel\Compiler\Domain\Reader\ReaderInterface;
 use Phel\Compiler\Infrastructure\Cache\FileSystemReaderResultCache;
@@ -118,13 +119,14 @@ final class CompilerFactory extends AbstractFactory
         return new Lexer($withLocation);
     }
 
-    public function createReader(): ReaderInterface
+    public function createReader(bool $readsWithoutEvaluating = false): ReaderInterface
     {
         BuiltinTagHandlers::registerAll(TagRegistry::getInstance());
 
         return new Reader(
             new ExpressionReaderFactory(),
             new QuasiquoteTransformer($this->getGlobalEnvironment()),
+            new KeywordAliasResolver($this->getGlobalEnvironment(), $readsWithoutEvaluating),
         );
     }
 
@@ -138,7 +140,7 @@ final class CompilerFactory extends AbstractFactory
         return new BestEffortFormReader(
             $this->createLexer(),
             $this->createParser(),
-            $this->createReader(),
+            $this->createReader(readsWithoutEvaluating: true),
         );
     }
 

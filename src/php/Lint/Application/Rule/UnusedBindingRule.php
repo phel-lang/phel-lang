@@ -153,7 +153,7 @@ final readonly class UnusedBindingRule implements LintRuleInterface
                     $name = $val->getName();
                     $counts[$name] = ($counts[$name] ?? 0) + 1;
                 }
-            });
+            }, withMetadata: true);
         }
 
         return $counts;
@@ -229,7 +229,7 @@ final readonly class UnusedBindingRule implements LintRuleInterface
                 if ($val instanceof Symbol && $val->getNamespace() === null && $val->getName() === $name) {
                     $found = true;
                 }
-            });
+            }, withMetadata: true);
             if ($found) {
                 return true;
             }

@@ -27,6 +27,21 @@ final class SemanticAnalysisTest extends TestCase
 
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
+    public function test_a_keyword_behind_an_alias_is_read_with_the_file(): void
+    {
+        $this->bootstrap();
+        $source = "(ns semantic.keywords (:require phel.string :as s))\n(def a ::s/key)\n(defn b [] {::s/key 1 ::key 2 :s/key 3})\n";
+        $facade = new ApiFacade();
+
+        self::assertSame([], $facade->analyzeSource($source, 'keywords.phel'));
+        self::assertSame(['a', 'b'], array_map(
+            static fn(Definition $definition): string => $definition->name,
+            $facade->extractDefinitions($source, 'keywords.phel'),
+        ));
+    }
+
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
     public function test_it_reports_an_arity_diagnostic_for_if_with_too_many_args(): void
     {
         $this->bootstrap();

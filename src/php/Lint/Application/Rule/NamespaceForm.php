@@ -16,6 +16,7 @@ use function is_string;
 use function ltrim;
 use function preg_split;
 use function str_ends_with;
+use function str_starts_with;
 use function strlen;
 use function substr;
 use function trim;
@@ -109,6 +110,11 @@ final class NamespaceForm
                 self::collectClassReferences($value, $seen);
             }
 
+            $keywordNamespace = $value instanceof Keyword ? $value->getNamespace() ?? '' : '';
+            if (str_starts_with($keywordNamespace, ':')) {
+                $seen[substr($keywordNamespace, 1)] = true;
+            }
+
             if (!$value instanceof Symbol) {
                 return;
             }
@@ -118,7 +124,7 @@ final class NamespaceForm
             if ($ns !== null && $ns !== '') {
                 $seen[$ns] = true;
             }
-        });
+        }, withMetadata: !$classReferences);
     }
 
     /**
