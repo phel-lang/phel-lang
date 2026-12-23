@@ -13,9 +13,11 @@ use Phel\Api\Application\CompletionDocFormatter;
 use Phel\Api\Application\CompletionDocResolver;
 use Phel\Api\Application\DaemonSourceAnalyzer;
 use Phel\Api\Application\DocViewFormatter;
+use Phel\Api\Application\FormReader;
 use Phel\Api\Application\FunctionDocSearch;
 use Phel\Api\Application\LibraryFunctionFinder;
 use Phel\Api\Application\LocalBindingResolver;
+use Phel\Api\Application\NameReader;
 use Phel\Api\Application\PhelFnGroupKeyGenerator;
 use Phel\Api\Application\PhelFnNormalizer;
 use Phel\Api\Application\PhelSignatureResolver;
@@ -136,17 +138,26 @@ final class ApiFactory extends AbstractFactory
     public function createPointCompleter(): PointCompleterInterface
     {
         return new PointCompleter(
-            $this->getCompilerFacade(),
             $this->createPhelFnNormalizer(),
+            $this->createNameReader(),
+            $this->createFormReader(),
             new PhpInteropCompleter(),
         );
     }
 
+    public function createFormReader(): FormReader
+    {
+        return new FormReader($this->getCompilerFacade());
+    }
+
+    public function createNameReader(): NameReader
+    {
+        return new NameReader($this->getCompilerFacade());
+    }
+
     public function createLocalBindingResolver(): LocalBindingResolver
     {
-        return new LocalBindingResolver(
-            $this->getCompilerFacade(),
-        );
+        return new LocalBindingResolver($this->createFormReader());
     }
 
     public function createSymbolAtPoint(): SymbolAtPoint

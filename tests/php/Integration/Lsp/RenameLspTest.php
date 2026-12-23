@@ -10,6 +10,7 @@ use Phel\Compiler\Infrastructure\GlobalEnvironmentSingleton;
 use Phel\Lsp\Application\Convert\PositionConverter;
 use Phel\Lsp\Application\Convert\UriConverter;
 use Phel\Lsp\Application\Document\DocumentStore;
+use Phel\Lsp\Application\Document\SourceLines;
 use Phel\Lsp\Application\Handler\RenameHandler;
 use Phel\Lsp\Application\Handler\SymbolResolver;
 use Phel\Lsp\Application\Rpc\ParamsExtractor;
@@ -18,6 +19,7 @@ use Phel\Lsp\Domain\NotificationSink;
 use PHPUnit\Framework\TestCase;
 
 use function count;
+use function dirname;
 
 /**
  * Applies the edits `textDocument/rename` returns to the source they came from.
@@ -27,6 +29,8 @@ use function count;
 final class RenameLspTest extends TestCase
 {
     private const string FIXTURE_DIR = __DIR__ . '/Fixtures/rename';
+
+    private const string UNICODE_FIXTURE = self::FIXTURE_DIR . '-unicode/letters.phel';
 
     public function test_renaming_a_definition_rewrites_exactly_the_symbol(): void
     {
@@ -51,13 +55,29 @@ final class RenameLspTest extends TestCase
         self::assertSame("(ns demo)\n\n(defn f [x] x)\n\n(f 1)\n", $renamed);
     }
 
-    private function renameAt(int $line, int $character, string $newName): string
+    public function test_a_name_is_measured_in_characters(): void
     {
-        Phel::bootstrap(self::FIXTURE_DIR);
+        // Line 2 is "(defn größe [x] x)".
+        $renamed = $this->renameAt(line: 2, character: 6, newName: 'size', path: self::UNICODE_FIXTURE);
+
+        self::assertSame("(ns letters)\n\n(defn size [x] x)\n\n(str \"😀🚀\" (size 1))\n", $renamed);
+    }
+
+    public function test_a_caret_behind_an_emoji_counts_as_the_editor_does(): void
+    {
+        // Line 4 is "(str \"😀🚀\" (größe 1))"; each emoji is two UTF-16 units.
+        $renamed = $this->renameAt(line: 4, character: 13, newName: 'size', path: self::UNICODE_FIXTURE);
+
+        self::assertSame("(ns letters)\n\n(defn size [x] x)\n\n(str \"😀🚀\" (size 1))\n", $renamed);
+    }
+
+    private function renameAt(int $line, int $character, string $newName, string $path = self::FIXTURE_DIR . '/demo.phel'): string
+    {
+        $dir = dirname($path);
+        Phel::bootstrap($dir);
         Phel::clear();
         GlobalEnvironmentSingleton::initializeNew();
 
-        $path = self::FIXTURE_DIR . '/demo.phel';
         $source = (string) file_get_contents($path);
         $uri = 'file://' . $path;
 
@@ -66,11 +86,11 @@ final class RenameLspTest extends TestCase
             public function notify(string $method, array $params): void {}
         });
         $session->documents()->open($uri, 'phel', 1, $source);
-        $session->setProjectIndex($facade->indexProject([self::FIXTURE_DIR]));
+        $session->setProjectIndex($facade->indexProject([$dir]));
 
         $handler = new RenameHandler(
             $facade,
-            new PositionConverter(),
+            new PositionConverter(new SourceLines($session->documents(), new UriConverter())),
             new UriConverter(),
             new ParamsExtractor(),
             new SymbolResolver($facade),
@@ -112,10 +132,11 @@ final class RenameLspTest extends TestCase
             self::assertArrayNotHasKey($key, $applied, 'the same span was edited twice');
             $applied[$key] = true;
 
-            $line = $lines[$start['line']];
-            $lines[$start['line']] = mb_substr($line, 0, $start['character'])
+            // An editor counts UTF-16 units, two bytes each here.
+            $line = mb_convert_encoding($lines[$start['line']], 'UTF-16LE', 'UTF-8');
+            $lines[$start['line']] = mb_convert_encoding(substr($line, 0, 2 * $start['character']), 'UTF-8', 'UTF-16LE')
                 . $edit['newText']
-                . mb_substr($line, $end['character']);
+                . mb_convert_encoding(substr($line, 2 * $end['character']), 'UTF-8', 'UTF-16LE');
         }
 
         self::assertCount(count($edits), $applied);

@@ -6,21 +6,12 @@ namespace Phel\Api\Application;
 
 use Phel\Api\Domain\PhelFnNormalizerInterface;
 use Phel\Api\Domain\PointCompleterInterface;
-use Phel\Lang\Collections\LinkedList\PersistentListInterface;
-use Phel\Lang\Collections\Map\PersistentMapInterface;
-use Phel\Lang\Collections\Vector\PersistentVectorInterface;
-use Phel\Lang\SourceLocation;
-use Phel\Lang\Symbol;
 use Phel\Shared\Api\Completion;
 use Phel\Shared\Api\Definition;
 use Phel\Shared\Api\ProjectIndex;
-use Phel\Shared\Binding\IterationHead;
-use Phel\Shared\Facade\CompilerFacadeInterface;
 
 use Throwable;
 
-use function count;
-use function in_array;
 use function str_starts_with;
 
 /**
@@ -31,10 +22,7 @@ use function str_starts_with;
  * SUGGESTIONS, NOT A SYMBOL TABLE. The returned list is deliberately a
  * best-effort superset-of-nothing: it can be short, and never signals why:
  *
- * - locals come from a best-effort read of a buffer that is mid-edit, so an
- *   unparseable source contributes no locals at all;
- * - scope tracking is lexical and approximate: destructuring corners are
- *   partial;
+ * - a macro of the project that binds names is an ordinary call here;
  * - the phel-core catalogue is skipped entirely when core is not loaded.
  *
  * Each of those paths swallows its `Throwable` on purpose: a completion popup
@@ -45,13 +33,10 @@ use function str_starts_with;
  */
 final readonly class PointCompleter implements PointCompleterInterface
 {
-    private const array LET_FORMS = ['let', 'loop', 'binding', 'if-let', 'when-let'];
-
-    private const array FN_FORMS = ['fn', 'defn', 'defn-', 'defmacro', 'defmacro-'];
-
     public function __construct(
-        private CompilerFacadeInterface $compilerFacade,
         private PhelFnNormalizerInterface $phelFnNormalizer,
+        private NameReader $nameReader,
+        private FormReader $formReader,
         private PhpInteropCompleter $phpInteropCompleter = new PhpInteropCompleter(),
     ) {}
 
@@ -69,9 +54,13 @@ final readonly class PointCompleter implements PointCompleterInterface
             return $phpCompletions;
         }
 
-        $prefix = $this->extractPrefix($source, $line, $col);
+        $word = $this->nameReader->at($source, $line, $col);
+        $prefix = $word->typed;
+        if ($prefix === null) {
+            return [];
+        }
 
-        $locals = $this->collectLocalsAtPoint($source, $line, $col);
+        $locals = $this->collectLocalsAtPoint($source, $line, $col, $word->name);
         $projectDefs = $this->collectProjectDefinitions($index);
         $coreFns = $this->collectCoreFunctions();
 
@@ -117,215 +106,14 @@ final readonly class PointCompleter implements PointCompleterInterface
     /**
      * @return list<string>
      */
-    private function collectLocalsAtPoint(string $source, int $line, int $col): array
+    private function collectLocalsAtPoint(string $source, int $line, int $col, string $name): array
     {
-        $locals = [];
-
         try {
-            foreach ($this->compilerFacade->readFormsBestEffort($source, 'point') as $form) {
-                $this->walk($form, $line, $col, [], $locals);
-            }
+            return LocalNames::at($this->formReader->at($source, 'point', $line, $col), new SourcePoint($line, $col), $name);
         } catch (Throwable) {
             // Best-effort only
+            return [];
         }
-
-        return array_values(array_unique($locals));
-    }
-
-    /**
-     * Recursive walker that tracks current-scope bindings and, if the point
-     * is inside the given form, appends the scope to $collected.
-     *
-     * @param list<string> $scope
-     * @param list<string> $collected
-     */
-    private function walk(mixed $form, int $line, int $col, array $scope, array &$collected): void
-    {
-        if ($form instanceof PersistentListInterface) {
-            if (!$this->pointInside($form, $line, $col)) {
-                return;
-            }
-
-            $newScope = $scope;
-            $head = count($form) > 0 ? $form->get(0) : null;
-            if ($head instanceof Symbol && in_array($head->getName(), self::LET_FORMS, true)) {
-                $newScope = $this->extractBindings($form, $scope);
-            } elseif ($head instanceof Symbol && IterationHead::isIterationForm($head->getName())) {
-                $newScope = $this->extractIterationBindings($head->getName(), $form, $scope);
-            } elseif ($head instanceof Symbol && in_array($head->getName(), self::FN_FORMS, true)) {
-                $newScope = $this->extractFnParams($form, $scope);
-            }
-
-            $collected = array_values(array_unique([...$collected, ...$newScope]));
-
-            foreach ($form as $child) {
-                $this->walk($child, $line, $col, $newScope, $collected);
-            }
-
-            return;
-        }
-
-        if ($form instanceof PersistentVectorInterface) {
-            foreach ($form as $child) {
-                $this->walk($child, $line, $col, $scope, $collected);
-            }
-
-            return;
-        }
-
-        if ($form instanceof PersistentMapInterface) {
-            foreach ($form as $k => $v) {
-                $this->walk($k, $line, $col, $scope, $collected);
-                $this->walk($v, $line, $col, $scope, $collected);
-            }
-        }
-    }
-
-    /**
-     * @param PersistentListInterface<mixed> $form
-     * @param list<string>                   $scope
-     *
-     * @return list<string>
-     */
-    private function extractBindings(PersistentListInterface $form, array $scope): array
-    {
-        if (count($form) < 2) {
-            return $scope;
-        }
-
-        $bindingVec = $form->get(1);
-        if (!$bindingVec instanceof PersistentVectorInterface) {
-            return $scope;
-        }
-
-        $result = $scope;
-        $size = count($bindingVec);
-        for ($i = 0; $i < $size; $i += 2) {
-            $result = [...$result, ...$this->bindingNames($bindingVec->get($i))];
-        }
-
-        return array_values(array_unique($result));
-    }
-
-    /**
-     * The head of a loop is no list of name/value pairs: reading it as one
-     * offers the collection expression as a local that does not exist.
-     *
-     * @param PersistentListInterface<mixed> $form
-     * @param list<string>                   $scope
-     *
-     * @return list<string>
-     */
-    private function extractIterationBindings(string $formName, PersistentListInterface $form, array $scope): array
-    {
-        if (count($form) < 2) {
-            return $scope;
-        }
-
-        $head = $form->get(1);
-        if (!$head instanceof PersistentVectorInterface) {
-            return $scope;
-        }
-
-        $result = $scope;
-        foreach (IterationHead::entries($formName, $head) as $entry) {
-            $result = [...$result, ...$this->bindingNames($entry['binding'])];
-        }
-
-        return array_values(array_unique($result));
-    }
-
-    /**
-     * Top-level names one binding form introduces: a plain symbol, or the
-     * symbols of a vector/map destructuring pattern.
-     *
-     * @return list<string>
-     */
-    private function bindingNames(mixed $binding): array
-    {
-        if ($binding instanceof Symbol) {
-            return [$binding->getName()];
-        }
-
-        $names = [];
-        if ($binding instanceof PersistentVectorInterface) {
-            foreach ($binding as $sym) {
-                if ($sym instanceof Symbol) {
-                    $names[] = $sym->getName();
-                }
-            }
-        } elseif ($binding instanceof PersistentMapInterface) {
-            foreach ($binding as $v) {
-                if ($v instanceof Symbol) {
-                    $names[] = $v->getName();
-                }
-            }
-        }
-
-        return $names;
-    }
-
-    /**
-     * @param PersistentListInterface<mixed> $form
-     * @param list<string>                   $scope
-     *
-     * @return list<string>
-     */
-    private function extractFnParams(PersistentListInterface $form, array $scope): array
-    {
-        $result = $scope;
-        $counter = count($form);
-        for ($i = 1; $i < $counter; ++$i) {
-            $child = $form->get($i);
-            if ($child instanceof PersistentVectorInterface) {
-                foreach ($child as $param) {
-                    if ($param instanceof Symbol && $param->getName() !== '&') {
-                        $result[] = $param->getName();
-                    }
-                }
-
-                break;
-            }
-
-            if ($child instanceof PersistentListInterface && count($child) > 0) {
-                $head = $child->get(0);
-                if ($head instanceof PersistentVectorInterface) {
-                    foreach ($head as $param) {
-                        if ($param instanceof Symbol && $param->getName() !== '&') {
-                            $result[] = $param->getName();
-                        }
-                    }
-                }
-            }
-        }
-
-        return array_values(array_unique($result));
-    }
-
-    /**
-     * @param PersistentListInterface<mixed>|PersistentMapInterface<mixed, mixed>|PersistentVectorInterface<mixed> $form
-     */
-    private function pointInside(PersistentListInterface|PersistentVectorInterface|PersistentMapInterface $form, int $line, int $col): bool
-    {
-        $start = $form->getStartLocation();
-        $end = $form->getEndLocation();
-        if (!$start instanceof SourceLocation || !$end instanceof SourceLocation) {
-            return true;
-        }
-
-        if ($line < $start->getLine() || $line > $end->getLine()) {
-            return false;
-        }
-
-        if ($line === $start->getLine() && $col < $start->getColumn()) {
-            return false;
-        }
-
-        if ($line !== $end->getLine()) {
-            return true;
-        }
-
-        return $col <= $end->getColumn();
     }
 
     /**
@@ -366,20 +154,5 @@ final readonly class PointCompleter implements PointCompleterInterface
         }
 
         return $result;
-    }
-
-    private function extractPrefix(string $source, int $line, int $col): string
-    {
-        $lines = preg_split('/\r?\n/', $source) ?: [];
-        if (!isset($lines[$line - 1])) {
-            return '';
-        }
-
-        $slice = substr($lines[$line - 1], 0, max(0, $col - 1));
-        if (!preg_match('/([A-Za-z0-9\-_?!*+<>=\/]+)$/', $slice, $matches)) {
-            return '';
-        }
-
-        return $matches[1];
     }
 }

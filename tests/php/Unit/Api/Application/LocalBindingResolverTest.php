@@ -6,6 +6,7 @@ namespace PhelTest\Unit\Api\Application;
 
 use Gacela\Framework\Attribute\CacheableConfig;
 use Gacela\Framework\Gacela;
+use Phel\Api\Application\FormReader;
 use Phel\Api\Application\LocalBindingResolver;
 use Phel\Compiler\CompilerFacade;
 use Phel\Shared\Api\Location;
@@ -19,7 +20,7 @@ final class LocalBindingResolverTest extends TestCase
     {
         CacheableConfig::reset();
         Gacela::bootstrap(__DIR__);
-        $this->resolver = new LocalBindingResolver(new CompilerFacade());
+        $this->resolver = new LocalBindingResolver(new FormReader(new CompilerFacade()));
     }
 
     protected function tearDown(): void
@@ -310,7 +311,7 @@ final class LocalBindingResolverTest extends TestCase
         self::assertNull($location);
     }
 
-    public function test_an_incomplete_buffer_degrades_to_no_match(): void
+    public function test_it_resolves_in_a_form_that_is_not_closed_yet(): void
     {
         $location = $this->resolve(
             "(let [a 1]\n  a",
@@ -319,7 +320,8 @@ final class LocalBindingResolverTest extends TestCase
             word: 'a',
         );
 
-        self::assertNull($location);
+        self::assertInstanceOf(Location::class, $location);
+        self::assertSame([1, 7], [$location->line, $location->col]);
     }
 
     public function test_scope_does_not_leak_across_top_level_forms(): void
@@ -544,8 +546,6 @@ final class LocalBindingResolverTest extends TestCase
 
     public function test_a_defn_parameter_hides_an_outer_binding(): void
     {
-        // defn may be multi-arity, so its parameters are not modelled; the
-        // outer binding must still not be offered in its place.
         $location = $this->resolve(
             "(let [a 1]\n  (defn f [a] a))",
             line: 2,
@@ -553,7 +553,8 @@ final class LocalBindingResolverTest extends TestCase
             word: 'a',
         );
 
-        self::assertNull($location);
+        self::assertInstanceOf(Location::class, $location);
+        self::assertSame([2, 12], [$location->line, $location->col]);
     }
 
     public function test_a_for_binding_hides_an_outer_binding(): void
@@ -565,19 +566,24 @@ final class LocalBindingResolverTest extends TestCase
             word: 'a',
         );
 
-        self::assertNull($location);
+        self::assertInstanceOf(Location::class, $location);
+        self::assertSame([2, 9], [$location->line, $location->col]);
     }
 
-    public function test_a_rebound_dynamic_var_hides_an_outer_binding(): void
+    public function test_a_name_from_a_keyword_leads_to_its_vector(): void
     {
-        $location = $this->resolve(
-            "(let [a 1]\n  (binding [a 2] a))",
-            line: 2,
-            col: 18,
-            word: 'a',
-        );
+        $location = $this->resolve('(let [{:keys [:count]} m] count)', line: 1, col: 27, word: 'count');
 
-        self::assertNull($location);
+        self::assertInstanceOf(Location::class, $location);
+        self::assertSame([1, 14], [$location->line, $location->col]);
+    }
+
+    public function test_a_rebound_dynamic_var_is_no_local(): void
+    {
+        $source = "(let [a 1]\n  (binding [a 2] a))";
+
+        self::assertNull($this->resolve($source, line: 2, col: 13, word: 'a'));
+        self::assertSame(1, $this->resolve($source, line: 2, col: 18, word: 'a')?->line);
     }
 
     private function resolve(string $source, int $line, int $col, string $word): ?Location

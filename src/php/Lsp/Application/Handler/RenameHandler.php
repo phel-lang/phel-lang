@@ -14,7 +14,7 @@ use Phel\Shared\Api\Location;
 use Phel\Shared\Facade\ApiFacadeInterface;
 
 use function is_string;
-use function strlen;
+use function mb_strlen;
 
 /**
  * Rename a symbol across the workspace. Uses findReferences for all
@@ -57,7 +57,7 @@ final readonly class RenameHandler implements HandlerInterface
             return null;
         }
 
-        $context = CursorContext::resolve($params, $session, $this->params);
+        $context = CursorContext::resolve($params, $session, $this->params, $this->apiFacade);
         if (!$context instanceof CursorContext) {
             return null;
         }
@@ -85,13 +85,14 @@ final readonly class RenameHandler implements HandlerInterface
         string $oldName,
         string $newName,
     ): array {
-        $nameLen = strlen($oldName);
+        $nameLen = mb_strlen($oldName);
         $uri = $this->uris->toClientUri($definition->uri);
         $range = $this->positions->toLspRange(
             $definition->line,
             $definition->col,
             $definition->line,
             $definition->col + $nameLen,
+            $definition->uri,
         );
         /** @var array<string, list<TextEdit>> $changes */
         $changes = [$uri => [['range' => $range, 'newText' => $newName]]];
@@ -107,6 +108,7 @@ final readonly class RenameHandler implements HandlerInterface
                 $location->col,
                 $location->endLine > 0 ? $location->endLine : $location->line,
                 $location->endCol > 0 ? $location->endCol : $location->col + $nameLen,
+                $location->uri,
             );
             $key = $this->editKey($uri, $range);
             if (isset($seen[$key])) {

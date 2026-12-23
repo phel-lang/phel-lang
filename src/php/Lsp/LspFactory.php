@@ -17,6 +17,7 @@ use Phel\Lsp\Application\Convert\UriConverter;
 use Phel\Lsp\Application\Diagnostics\DiagnosticPublisher;
 use Phel\Lsp\Application\Document\ContentChangeApplier;
 use Phel\Lsp\Application\Document\DocumentStore;
+use Phel\Lsp\Application\Document\SourceLines;
 use Phel\Lsp\Application\Handler\CompletionHandler;
 use Phel\Lsp\Application\Handler\DefinitionHandler;
 use Phel\Lsp\Application\Handler\DidChangeHandler;
@@ -130,12 +131,13 @@ final class LspFactory extends AbstractFactory
 
     public function createDocumentStore(): DocumentStore
     {
-        return new DocumentStore();
+        // The columns that go out are measured on what the editor has open.
+        return $this->singleton(DocumentStore::class, static fn(): DocumentStore => new DocumentStore());
     }
 
     public function createPositionConverter(): PositionConverter
     {
-        return new PositionConverter();
+        return new PositionConverter(new SourceLines($this->createDocumentStore(), $this->createUriConverter()));
     }
 
     public function createUriConverter(): UriConverter

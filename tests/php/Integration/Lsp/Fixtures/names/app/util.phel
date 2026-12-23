@@ -2,3 +2,7 @@
 
 (defn helper "Helps" [x] x)
 (defn again [y] (helper y))
+(defn keyed [{:keys [helper]}] [(helper 1) 'helper #'helper])
+(defn in-a-set [x] #{(helper x)})
+(defmacro built [x] (list 'helper x))
+(defmacro built-again [] '(app.util/helper 1))

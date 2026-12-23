@@ -165,6 +165,14 @@ final class ApiFacade extends AbstractFacade implements ApiFacadeInterface
             ->resolve($source, $uri, $line, $col, $word);
     }
 
+    public function nameAt(string $source, int $line, int $col): string
+    {
+        return $this->getFactory()
+            ->createNameReader()
+            ->at($source, $line, $col)
+            ->name;
+    }
+
     public function symbolAt(string $source, string $uri, int $line, int $col, string $word, ProjectIndex $index): array
     {
         return $this->getFactory()

@@ -9,6 +9,7 @@ use Phel\Lsp\Application\Document\Document;
 use Phel\Lsp\Application\Rpc\ParamsExtractor;
 use Phel\Lsp\Application\Session\Session;
 use Phel\Shared\Api\ProjectIndex;
+use Phel\Shared\Facade\ApiFacadeInterface;
 
 /**
  * Bundles the four things every "cursor-on-a-word" LSP handler needs:
@@ -48,6 +49,7 @@ final readonly class CursorContext
         array $params,
         Session $session,
         ParamsExtractor $extractor,
+        ApiFacadeInterface $apiFacade,
         bool $requireIndex = true,
     ): ?self {
         $index = $session->projectIndex();
@@ -66,7 +68,8 @@ final readonly class CursorContext
             return null;
         }
 
-        $word = $document->wordAt($position);
+        [$line, $col] = $document->oneBasedLineCol($position);
+        $word = $apiFacade->nameAt($document->text, $line, $col);
         if ($word === '') {
             return null;
         }

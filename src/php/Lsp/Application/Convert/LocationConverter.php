@@ -7,7 +7,7 @@ namespace Phel\Lsp\Application\Convert;
 use Phel\Shared\Api\Definition;
 use Phel\Shared\Api\Location;
 
-use function strlen;
+use function mb_strlen;
 
 /**
  * Convert Api Location/Definition value objects into LSP Location shapes.
@@ -35,6 +35,7 @@ final readonly class LocationConverter
                 $location->col,
                 $location->endLine > 0 ? $location->endLine : $location->line,
                 $location->endCol > 0 ? $location->endCol : $location->col + 1,
+                $location->uri,
             ),
         ];
     }
@@ -44,8 +45,7 @@ final readonly class LocationConverter
      */
     public function fromDefinition(Definition $definition): array
     {
-        $nameLen = strlen($definition->name);
-        $endCol = $definition->col + max(1, $nameLen);
+        $endCol = $definition->col + max(1, mb_strlen($definition->name));
 
         return [
             'uri' => $this->uris->toClientUri($definition->uri),
@@ -54,6 +54,7 @@ final readonly class LocationConverter
                 $definition->col,
                 $definition->line,
                 $endCol,
+                $definition->uri,
             ),
         ];
     }
