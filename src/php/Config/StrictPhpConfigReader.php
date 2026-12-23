@@ -48,6 +48,12 @@ final class StrictPhpConfigReader implements ConfigReaderInterface
             /** @var array<string, mixed> $serialized */
             $serialized = $content->jsonSerialize();
 
+            // The merged config is cached, and another user or another `TMPDIR`
+            // has another default: each process works it out.
+            if (($serialized[PhelConfig::TEMP_DIR] ?? null) === PhelConfig::defaultTempDir()) {
+                unset($serialized[PhelConfig::TEMP_DIR]);
+            }
+
             return $serialized;
         }
 

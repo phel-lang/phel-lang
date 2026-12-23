@@ -44,6 +44,20 @@ final class StrictPhpConfigReaderTest extends TestCase
         self::assertSame(['app'], $values[PhelConfig::SRC_DIRS]);
     }
 
+    public function test_leaves_out_the_temp_dir_that_depends_on_the_user(): void
+    {
+        file_put_contents($this->path, "<?php\nreturn new \\Phel\\Config\\PhelConfig();\n");
+
+        self::assertArrayNotHasKey(PhelConfig::TEMP_DIR, new StrictPhpConfigReader()->read($this->path));
+    }
+
+    public function test_keeps_the_temp_dir_of_the_project(): void
+    {
+        file_put_contents($this->path, "<?php\nreturn new \\Phel\\Config\\PhelConfig()->withTempDir('/srv/app/tmp');\n");
+
+        self::assertSame('/srv/app/tmp', new StrictPhpConfigReader()->read($this->path)[PhelConfig::TEMP_DIR]);
+    }
+
     public function test_rejects_a_null_return_instead_of_coercing_to_empty(): void
     {
         // Gacela's PhpConfigReader maps `return null;` to `[]`; the strict

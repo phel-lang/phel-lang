@@ -261,6 +261,7 @@ class Phel
                 __DIR__ . '/Config/PhelConfig.php',
                 __DIR__ . '/Config/PhelBuildConfig.php',
                 __DIR__ . '/Config/PhelExportConfig.php',
+                __DIR__ . '/Config/StrictPhpConfigReader.php',
             );
             $config->enableVerifiedConfigCacheWarm();
 

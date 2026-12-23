@@ -9,6 +9,7 @@ use Gacela\Framework\Config\Config;
 use Gacela\Framework\Config\MergedConfigCache;
 use Gacela\Framework\Testing\ContainerFixture;
 use Phel\Config\PhelConfig;
+use Phel\Filesystem\FilesystemConfig;
 use Phel\Phel;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
@@ -103,6 +104,15 @@ final class MergedConfigCacheInvalidationTest extends TestCase
             touch($configClass, $originalMtime);
             clearstatcache(true, $configClass);
         }
+    }
+
+    public function test_the_merged_cache_holds_no_temp_dir_of_the_user_who_wrote_it(): void
+    {
+        $this->writeConfig(['src']);
+        $this->bootstrapUntilCached();
+
+        self::assertStringNotContainsString(PhelConfig::TEMP_DIR, (string) file_get_contents($this->mergedConfigCache()->filename()));
+        self::assertSame(PhelConfig::defaultTempDir(), new FilesystemConfig()->getTempDir());
     }
 
     public function test_unchanged_config_keeps_returning_values_on_cache_hit(): void
