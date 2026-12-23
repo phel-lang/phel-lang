@@ -6,6 +6,7 @@ namespace PhelTest\Unit\Lint\Application\Rule;
 
 use Phel\Lint\Application\Rule\UnusedRequireRule;
 use Phel\Shared\LintRuleCodes;
+use PHPUnit\Framework\Attributes\TestWith;
 
 final class UnusedRequireRuleTest extends RuleTestCase
 {
@@ -132,6 +133,25 @@ PHEL;
 PHEL;
 
         self::assertSame([], new UnusedRequireRule()->apply($this->buildAnalysis($source)));
+    }
+
+    #[TestWith(['(:require app.shapes :as s)', '(defn f [^s/Point p] p)'])]
+    #[TestWith(['(:require app.shapes :as s)', '(defn f [^?s/Point p] p)'])]
+    #[TestWith(['(:require app.shapes :as s)', '(defn f [^{:tag s/Point} p] p)'])]
+    #[TestWith(['(:require app.shapes :refer [Point])', '(defn f [^Point p] p)'])]
+    #[TestWith(['(:require my-app.shapes) (:use my-app.shapes.Point)', '(Point. 1)'])]
+    #[TestWith(['(:require my-app.shapes)', '(instance? my_app.shapes.Point 1)'])]
+    #[TestWith(['(:require app.shapes)', '(defn f [^app.shapes.Point p] p)'])]
+    public function test_a_type_of_the_namespace_needs_the_require(string $clauses, string $code): void
+    {
+        self::assertSame([], new UnusedRequireRule()->apply($this->buildAnalysis("(ns user {$clauses})\n{$code}")));
+    }
+
+    public function test_a_class_of_another_namespace_does_not(): void
+    {
+        $analysis = $this->buildAnalysis("(ns user (:require app.shapes) (:use app.shapes-old.Point))\n(Point. 1)");
+
+        self::assertCount(1, new UnusedRequireRule()->apply($analysis));
     }
 
     public function test_a_type_tag_does_not_count_as_a_require_alias(): void

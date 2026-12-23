@@ -49,11 +49,15 @@ final readonly class UnusedRequireRule implements LintRuleInterface
             return [];
         }
 
+        $types = TypeNameUses::in([...$analysis->forms, ...$analysis->loadedForms ?? []], $nsForm);
         $result = [];
         foreach ($requires as $entry) {
             $alias = $entry['alias'];
             $refers = $entry['refers'];
             $anchor = $entry['anchor'];
+            if ($types->need($entry['display'], $alias, $refers)) {
+                continue;
+            }
 
             $aliasUsed = $alias !== '' && $this->symbolUsed($alias, $usedSymbols);
             $referUsed = false;

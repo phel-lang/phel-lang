@@ -519,6 +519,19 @@ final class LintCommandTest extends TestCase
         self::assertSame(0, $exit, 'Output: ' . $display);
     }
 
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function test_a_function_is_no_parent_of_an_exception(): void
+    {
+        $this->bootstrap();
+
+        $tester = new CommandTester(new LintCommand());
+        $exit = $tester->execute(['paths' => [__DIR__ . '/Fixtures/wrong_exception_parent.phel'], '--no-cache' => true]);
+
+        self::assertStringContainsString("must name an exception class, but 'helper' is none", $tester->getDisplay());
+        self::assertSame(1, $exit);
+    }
+
     /**
      * The bad file sits on the configured src dir, so the namespace load that
      * precedes linting used to throw before any file was linted, as a bare

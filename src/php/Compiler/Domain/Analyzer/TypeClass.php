@@ -42,21 +42,23 @@ final class TypeClass
     }
 
     /**
-     * As {@see self::reread()}, and takes any name whose definition did not run:
-     * `phel lint` reads a file without running it, so no class exists there.
+     * As {@see self::reread()}, also where no class exists: `phel lint` reads a
+     * file without running it. A type is known there by the predicate that comes
+     * with it, `Oops?` for `Oops`.
      */
-    public static function rereadUnlessLoaded(?AbstractNode $resolved, NodeEnvironmentInterface $env): ?PhpClassNameNode
+    public static function rereadUnrun(?AbstractNode $resolved, NodeEnvironmentInterface $env, AnalyzerInterface $analyzer): ?PhpClassNameNode
     {
         if (!$resolved instanceof GlobalVarNode) {
             return null;
         }
 
-        $isLoaded = Registry::getInstance()->isDefined(
-            new Munge()->encodeRegistryKey($resolved->getNamespace()),
-            $resolved->getName()->getName(),
-        );
+        $name = $resolved->getName()->getName();
+        $isLoaded = Registry::getInstance()->isDefined(new Munge()->encodeRegistryKey($resolved->getNamespace()), $name);
+        $predicate = Symbol::createForNamespace($resolved->getNamespace(), $name . '?');
 
-        return $isLoaded ? self::reread($resolved, $env) : self::node(self::classOf($resolved), $resolved, $env);
+        return !$isLoaded && $analyzer->resolve($predicate, $env) instanceof GlobalVarNode
+            ? self::node(self::classOf($resolved), $resolved, $env)
+            : self::reread($resolved, $env);
     }
 
     private static function classOf(GlobalVarNode $var): string

@@ -90,7 +90,7 @@ final class DefExceptionSymbol implements SpecialFormAnalyzerInterface
         PersistentListInterface $list,
     ): PhpClassNameNode {
         $parent = $this->analyzer->analyze($parentSymbol, $env);
-        $parent = TypeClass::rereadUnlessLoaded($parent, $env) ?? $parent;
+        $parent = TypeClass::rereadUnrun($parent, $env, $this->analyzer) ?? $parent;
 
         if (!$parent instanceof PhpClassNameNode || is_subclass_of($parent->getAbsolutePhpName(), AbstractPersistentStruct::class)) {
             throw AnalyzerException::withLocation(
