@@ -41,12 +41,11 @@ final class ApplySymbol implements SpecialFormAnalyzerInterface
         /** @var PersistentListInterface<mixed> $args */
         $args = $data->rest();
 
-        return new ApplyNode(
-            $env,
-            $this->fnExpr($fnExpr, $env),
-            $this->arguments($args, $env),
-            $list->getStartLocation(),
-        );
+        $fn = $this->fnExpr($fnExpr, $env);
+        $argNodes = $this->arguments($args, $env);
+        MacroArgumentWarner::warn('apply', [$fn, ...$argNodes], $env);
+
+        return new ApplyNode($env, $fn, $argNodes, $list->getStartLocation());
     }
 
     /**

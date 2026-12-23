@@ -425,22 +425,41 @@ A value whose metadata has a truthy `:type` returns that value instead, as in Cl
   [_]
   true)
 
-(defmacro instance?
-  "Returns true if `x` is an instance of class `c`, false otherwise.
-  Mirrors Clojure's `clojure.core/instance?` argument order (class first,
-  value second). `c` is a literal class reference such as `DateTime` or a
-  `:use`d short name, or a call or local giving a `PhpClass` or class-name
-  string, such as `(class [])`. A bare global name is read as a class name."
-  {:example "(instance? DateTime (new DateTime)) ; => true"
-   :see-also ["type"]}
+(defn type-class-name
+  "Returns the name of the PHP class that `c` stands for: a class name, a
+  `PhpClass` as `(class x)` gives, or the constructor fn of a struct, record or
+  exception. Any other value comes back as it is."
+  {:private true}
+  [c]
+  (cond
+    (php/instanceof c Phel.Lang.PhpClass)   (.name c)
+    (php/instanceof c Phel.Lang.AbstractFn) (let [bound-to (php/. (php/get_class c) "::BOUND_TO")]
+                                              (if (php/defined bound-to) (php/constant bound-to) c))
+    :else                                   c))
+
+(defmacro instance-check
+  "The code of a call of `instance?`."
+  {:private true}
   [c x]
   ;; A class name compiles to PHP's `instanceof`. Any other form, or a local,
-  ;; is a value known only at runtime: a `PhpClass` such as `(class [])`, or a
-  ;; class-name string.
+  ;; is a value known only at runtime.
   (if (and (symbol? c) (not (contains? &env c)))
     `(php/instanceof ~x ~c)
     `(let [c# ~c]
-       (php/is_a ~x (if (php/instanceof c# Phel.Lang.PhpClass) (.name c#) c#)))))
+       (php/is_a ~x (type-class-name c#)))))
+
+(defn instance?
+  "Returns true if `x` is an instance of class `c`, false otherwise.
+  Mirrors Clojure's `clojure.core/instance?` argument order (class first,
+  value second). `c` is a class such as `DateTime`, a `:use`d short name, the
+  name of a record, struct or exception, or a value that holds one, such as
+  `(class [])` or a class-name string."
+  {:example "(instance? DateTime (new DateTime)) ; => true\n(filter (partial instance? DateTime) [1 (new DateTime)])"
+   :see-also ["type" "class"]
+   :inline-arity (fn [n] (php/=== n 2))
+   :inline (fn [c x] `(instance-check ~c ~x))}
+  [c x]
+  (php/is_a x (type-class-name c)))
 
 (defn php-array?
   "Returns true if `x` is a PHP Array, false otherwise."

@@ -1,0 +1,21 @@
+(ns phel-test.core.macros-as-values
+  (:require phel.test :refer [deftest is]))
+
+(defrecord Point [x])
+(defexception Broken)
+
+(deftest test-meta-is-a-function
+  (is (= [{:a 1} nil nil nil] (vec (map meta [(with-meta [1] {:a 1}) [2] nil 5]))))
+  (is (= {:a 1} (apply meta [(with-meta [1] {:a 1})])))
+  (is (= {:a 1} (meta (with-meta [1] {:a 1}))))
+  (is (= "Increments `x` by one." (:doc (meta 'phel.core/inc))) "a quoted symbol is a definition"))
+
+(deftest test-instance?-is-a-function
+  (let [p (->Point 1)
+        d (new \DateTime)]
+    (is (= [d] (vec (filter (partial instance? DateTime) [1 d nil p]))))
+    (is (= [p] (vec (filter (partial instance? Point) [1 d nil p]))))
+    (is (= [false true] (vec (map (partial instance? Broken) [1 (Broken "x")]))))
+    (is (= [true false] [(apply instance? [(class []) [1]]) (apply instance? ["DateTime" 1])]))
+    (is (= [true true false] [(instance? Point p) (let [c Point] (instance? c p)) (let [c Point] (instance? c d))]))
+    (is (false? (apply instance? [inc 1])) "a function that is no type")))
