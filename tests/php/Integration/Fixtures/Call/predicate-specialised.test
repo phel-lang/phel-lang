@@ -13,7 +13,7 @@
 });(function($x): bool {
   return (($__truthy = $x) !== null && $__truthy !== false);
 });(function(int $n): bool {
-  return ($n === 0);
+  return ($n === 0 || $n === 0.0);
 });(function(int $n): bool {
   return ($n > 0);
 });(function(float $n): bool {

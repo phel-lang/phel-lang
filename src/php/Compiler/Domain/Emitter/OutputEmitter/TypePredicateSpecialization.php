@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Phel\Compiler\Domain\Emitter\OutputEmitter;
 
 use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
+use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
 
 use function count;
 use function in_array;
+use function str_contains;
 
 /**
  * Call-site eligibility for the single-argument `phel.core` type and
@@ -64,6 +66,15 @@ final readonly class TypePredicateSpecialization
     }
 
     /**
+     * Whether the call keeps its argument in a variable of the generated code.
+     */
+    public static function storesItsArgument(CallNode $node): bool
+    {
+        return str_contains(self::typePredicateFragment($node) ?? '', '%2$s')
+            && !$node->getArguments()[0] instanceof LocalVarNode;
+    }
+
+    /**
      * `(zero? x)` / `(pos? x)` / `(neg? x)` on an `int` / `float`
      * tagged local. Other numeric shapes (`BigInt`, `Ratio`,
      * `BigDecimal`) need the runtime `NumericOperations` dispatch
@@ -87,7 +98,6 @@ final readonly class TypePredicateSpecialization
             return null;
         }
 
-        // `ofNode`: `tryEmitNumericPredicate` emits the target once.
         $tag = TagNormalizer::ofNode($args[0]);
         if ($tag !== 'int' && $tag !== 'float') {
             return null;

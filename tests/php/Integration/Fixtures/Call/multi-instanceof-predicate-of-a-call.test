@@ -5,11 +5,11 @@
 (fn [f] (vector? (if (vector? (f 1)) 1 2)))
 --PHP--
 (function($f): bool {
-  return ((($__subject = ($f)(1)) instanceof \Phel\Lang\Collections\Map\PersistentMapInterface) && !($__subject instanceof \Phel\Lang\Collections\Struct\AbstractPersistentStruct));
+  return ((($__phel_subject = ($f)(1)) instanceof \Phel\Lang\Collections\Map\PersistentMapInterface) && !($__phel_subject instanceof \Phel\Lang\Collections\Struct\AbstractPersistentStruct));
 });(function($f): bool {
-  return ((($__subject = ($f)(1)) instanceof \Phel\Lang\Collections\Vector\PersistentVectorInterface) || ($__subject instanceof \Phel\Lang\Collections\Map\MapEntry));
+  return ((($__phel_subject = ($f)(1)) instanceof \Phel\Lang\Collections\Vector\PersistentVectorInterface) || ($__phel_subject instanceof \Phel\Lang\Collections\Map\MapEntry));
 });(function($f): bool {
-  return ((($__subject = ($f)(1)) instanceof \Phel\Lang\Collections\LazySeq\LazySeqInterface) || ($__subject instanceof \Phel\Lang\Collections\LazySeq\Cons) || ($__subject instanceof \Phel\Lang\Collections\LinkedList\PersistentListInterface));
+  return ((($__phel_subject = ($f)(1)) instanceof \Phel\Lang\Collections\LazySeq\LazySeqInterface) || ($__phel_subject instanceof \Phel\Lang\Collections\LazySeq\Cons) || ($__phel_subject instanceof \Phel\Lang\Collections\LinkedList\PersistentListInterface));
 });(function($f): bool {
-  return ((($__subject = ((((($__subject = ($f)(1)) instanceof \Phel\Lang\Collections\Vector\PersistentVectorInterface) || ($__subject instanceof \Phel\Lang\Collections\Map\MapEntry))) ? 1 : 2)) instanceof \Phel\Lang\Collections\Vector\PersistentVectorInterface) || ($__subject instanceof \Phel\Lang\Collections\Map\MapEntry));
+  return ((($__phel_subject = ((((($__phel_subject = ($f)(1)) instanceof \Phel\Lang\Collections\Vector\PersistentVectorInterface) || ($__phel_subject instanceof \Phel\Lang\Collections\Map\MapEntry))) ? 1 : 2)) instanceof \Phel\Lang\Collections\Vector\PersistentVectorInterface) || ($__phel_subject instanceof \Phel\Lang\Collections\Map\MapEntry));
 });

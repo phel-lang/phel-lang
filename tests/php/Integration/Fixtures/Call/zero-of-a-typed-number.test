@@ -3,7 +3,7 @@
 (fn [^int x] (zero? x))
 --PHP--
 (function(float $x): bool {
-  return ($x === 0.0);
+  return ($x === 0 || $x === 0.0);
 });(function(int $x): bool {
-  return ($x === 0);
+  return ($x === 0 || $x === 0.0);
 });

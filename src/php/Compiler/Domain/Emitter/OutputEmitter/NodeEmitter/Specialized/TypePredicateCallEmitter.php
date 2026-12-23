@@ -6,12 +6,11 @@ namespace Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitter\Specialized;
 
 use InvalidArgumentException;
 use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
-use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
-use Phel\Compiler\Domain\Emitter\OutputEmitter\TagNormalizer;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\TypePredicateSpecialization;
 use Phel\Compiler\Domain\Emitter\OutputEmitterInterface;
 
 use function sprintf;
+use function str_contains;
 
 /**
  * Specialisations gated by {@see TypePredicateSpecialization}: the numeric
@@ -37,8 +36,9 @@ final readonly class TypePredicateCallEmitter implements SpecializedCallEmitterI
     }
 
     /**
-     * `(zero? x)` / `(pos? x)` / `(neg? x)` on an `int` / `float`
-     * tagged local — emit the native comparison directly.
+     * `(zero? x)` / `(pos? x)` / `(neg? x)` on a value with the type `int` or
+     * `float`. A tag on a `let` or `loop` binding is not checked, so a `^float`
+     * can be the integer 0.
      */
     private function tryEmitNumericPredicate(CallNode $node): bool
     {
@@ -47,27 +47,17 @@ final readonly class TypePredicateCallEmitter implements SpecializedCallEmitterI
             return false;
         }
 
-        $loc = $node->getStartSourceLocation();
-        $argument = $node->getArguments()[0];
-        $this->outputEmitter->emitStr('(', $loc);
-        $this->outputEmitter->emitNode($argument);
-
-        $op = match ($name) {
-            'zero?' => TagNormalizer::ofNode($argument) === 'float' ? ' === 0.0' : ' === 0',
-            'pos?' => ' > 0',
-            'neg?' => ' < 0',
+        $this->emitFragment($node, match ($name) {
+            'zero?' => '(%1$s === 0 || %2$s === 0.0)',
+            'pos?' => '(%1$s > 0)',
+            'neg?' => '(%1$s < 0)',
             // isNumericPredicate only ever returns these three names.
             default => throw new InvalidArgumentException(sprintf('Unhandled numeric predicate: %s', $name)),
-        };
+        });
 
-        $this->outputEmitter->emitStr($op . ')', $loc);
         return true;
     }
 
-    /**
-     * `map?`, `vector?` and `seq?` check the value more than once. A local is
-     * read again as it is; any other argument is evaluated once into `$__subject`.
-     */
     private function tryEmitTypePredicate(CallNode $node): bool
     {
         $fragment = TypePredicateSpecialization::typePredicateFragment($node);
@@ -75,17 +65,24 @@ final readonly class TypePredicateCallEmitter implements SpecializedCallEmitterI
             return false;
         }
 
-        $loc = $node->getStartSourceLocation();
+        $this->emitFragment($node, $fragment);
 
+        return true;
+    }
+
+    /**
+     * @param string $fragment `%2$s` stands where the argument is read again
+     */
+    private function emitFragment(CallNode $node, string $fragment): void
+    {
         $argument = $node->getArguments()[0];
-        $first = $this->outputEmitter->captureNodeAsExpression($argument);
-        $again = $first;
-        if (str_contains($fragment, '%2$s') && !$argument instanceof LocalVarNode) {
-            $first = '($__subject = ' . $first . ')';
-            $again = '$__subject';
+        if (str_contains($fragment, '%2$s')) {
+            $repeated = RepeatedArgument::of($argument, $this->outputEmitter);
+            $php = sprintf($fragment, $repeated->first, $repeated->again);
+        } else {
+            $php = sprintf($fragment, $this->outputEmitter->captureNodeAsExpression($argument));
         }
 
-        $this->outputEmitter->emitStr(sprintf($fragment, $first, $again), $loc);
-        return true;
+        $this->outputEmitter->emitStr($php, $node->getStartSourceLocation());
     }
 }

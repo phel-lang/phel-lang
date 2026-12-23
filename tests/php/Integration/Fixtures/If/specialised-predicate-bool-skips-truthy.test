@@ -9,7 +9,7 @@
 
 });(function(int $n) {
   static $__phel_const_0, $__phel_const_1;
-  return ((($n === 0)) ? ($__phel_const_0 ??= \Phel\Lang\Keyword::create("z")) : ($__phel_const_1 ??= \Phel\Lang\Keyword::create("nz")));
+  return ((($n === 0 || $n === 0.0)) ? ($__phel_const_0 ??= \Phel\Lang\Keyword::create("z")) : ($__phel_const_1 ??= \Phel\Lang\Keyword::create("nz")));
 
 });(function(array $a) {
   static $__phel_const_0, $__phel_const_1;

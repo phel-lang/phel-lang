@@ -20,7 +20,11 @@
 
 (defn- outcome [form]
   (reset! calls [])
-  (let [result (try (pr-str (eval form)) (catch \Throwable _ :error))]
+  ;; A PHP notice, as for `(< [1] 0)`, is part of the outcome.
+  (php/set_error_handler (fn [_ message & _] (swap! calls conj message) true))
+  (let [result (try (pr-str (eval form))
+                    (catch \Throwable _ :error)
+                    (finally (php/restore_error_handler)))]
     ;; What ran before an error is the affair of the function.
     (if (= :error result) result [result @calls])))
 
@@ -56,6 +60,29 @@
     (is (= 7 (bit-or (swap! n inc) 2 (swap! n inc))))
     (is (= 6 @n))))
 
+(deftest test-first-of-a-text-runs-it-once
+  (let [n (atom 0)]
+    (is (= ["1" "2"] [(first (str (swap! n inc))) (first (first (str (swap! n inc))))]))
+    (is (= 2 @n))
+    (is (nil? (first (str (when (swap! n inc) "")))))))
+
+(deftest test-a-comparison-runs-each-argument-once
+  (let [n (atom 0)
+        i (fn [] (count (str (swap! n #(* 10 (+ 1 %))))))]
+    (is (true? (let [lo 1 hi 9] (<= lo (count (str (swap! n inc))) hi))))
+    (is (= 1 @n))
+    (is (false? (let [lo 5] (<= lo (count (str (swap! n inc))) (count (str (swap! n inc)))))))
+    (is (= 3 @n) "also what comes behind the first false")
+    (is (true? (< (count "") (count "a") (i))))
+    (is (= 40 @n))))
+
+(deftest test-get-from-a-php-array-runs-the-default
+  (let [n        (atom 0)
+        ^array a (php-associative-array "a" 1)]
+    (is (= 1 (get a "a" (swap! n inc))))
+    (is (= 1 @n))
+    (is (= [1 [] :none] [(get a "a" 0) (get a "b" []) (get a "b" :none)]))))
+
 (deftest test-count-of-a-literal
   (let [n (atom 0)]
     (is (= 2 (count [(swap! n inc) (swap! n inc)])))
@@ -71,6 +98,13 @@
   (is (false? (let [x 0.5] (zero? x))))
   (is (true? ((fn [^float x] (zero? x)) 0.0)))
   (is (= 0.0 (loop [x 2.0] (if (zero? x) x (recur (- x 1.0)))))))
+
+(deftest test-zero-of-a-number-that-has-another-type-than-its-tag
+  (is (true? (zero? (php/pow 0 2))))
+  (is (true? (zero? (- (php/pow 2 2) 4))))
+  (is (true? (let [^float x 0] (zero? x))))
+  (is (true? (let [^int x 0.0] (zero? x))))
+  (is (= :done (loop [^float x 3] (if (zero? x) :done (recur (- x 1)))))))
 
 (deftest test-a-local-that-only-metadata-uses
   (is (= {:b 1} (let [a 1] (meta ^{:b a} [1]))))

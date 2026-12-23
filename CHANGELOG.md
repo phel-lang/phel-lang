@@ -47,7 +47,7 @@ All notable changes to this project are documented in this file. Releases before
 
 Compiler:
 
-- A call among the arguments runs once: `(vector? (f))`, `map?`, `seq?` and the bit functions such as `(bit-not (f))` called `f` two or three times. `(count [(f) (g)])` runs both calls, and `(count #{a b})` counts equal values once. (#4330)
+- A call among the arguments runs, and it runs once. `(vector? (f))`, `(bit-not (f))`, `(first (str (f)))` and `(< a (f) b)` could call `f` twice or more, `(count [(f)])` did not call it. `(count #{a b})` counts equal values once. (#4330)
 - `(zero? x)` is true for a local that holds `0.0`. It was false when the compiler knew the type, so a loop could run forever. (#4330)
 - A local that only the metadata of a literal uses keeps its value: `(let [a 1] (meta ^{:b a} [1]))` is `{:b 1}`. (#4330)
 - Cache: a run always uses the current sources, also after a change in a file that `load` pulls in, after a macro typed at the REPL, and with a CI cache restored in part. (#4248 #4263)

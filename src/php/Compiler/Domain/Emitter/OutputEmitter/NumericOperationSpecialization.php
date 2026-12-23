@@ -17,6 +17,7 @@ use Phel\Shared\TagResolver;
 
 use function array_all;
 use function array_any;
+use function array_slice;
 use function count;
 use function in_array;
 use function is_bool;
@@ -318,7 +319,9 @@ final readonly class NumericOperationSpecialization
                 : null;
         }
 
-        if (in_array($name, ['<', '<=', '>', '>='], true)) {
+        // `a < b && b < c` writes `b` twice and may skip `c`.
+        $canRepeat = array_all(array_slice($args, 1), static fn(AbstractNode $arg): bool => $arg instanceof LocalVarNode);
+        if ($canRepeat && in_array($name, ['<', '<=', '>', '>='], true)) {
             return ['op' => self::NUMERIC_BINARY_OPS[$name], 'kind' => 'compare'];
         }
 

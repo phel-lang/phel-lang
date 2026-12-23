@@ -96,6 +96,12 @@ final class LocalNamedLikeGeneratedNameTest extends AbstractCompilerRuntimeTestC
                 $level,
             ];
 
+            yield 'argument of a type predicate -O' . $level => [
+                '((fn [__phel_subject __subject] (php/array (vector? (identity 1)) __phel_subject __subject)) 7 8)',
+                [false, 7, 8],
+                $level,
+            ];
+
             yield 'method call receiver temp -O' . $level => [
                 '((fn [target_1] (.format (\DateTime. "2020-01-01") "Y") target_1) "!")',
                 '!',
