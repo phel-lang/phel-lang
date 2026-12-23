@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: smoke-${{ github.workflow }}-${{ github.ref }}
+  group: smoke-${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -56,7 +56,7 @@ jobs:
   phar-smoke:
     name: PHAR smoke test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    # Up to 4 minutes on Linux, about 8 on an Intel Mac.
+    # Up to 4 minutes on Linux and 10 on an Intel Mac.
     timeout-minutes: 20
     strategy:
       fail-fast: false

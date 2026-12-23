@@ -19,14 +19,33 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write
+      pull-requests: read
     steps:
       - name: Start the jobs again unless one failed on a machine
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: repos/${{ github.repository }}
           RUN: repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          unstarted=$(gh api "$RUN/jobs?per_page=100" --jq '[.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")] | length > 0 and all(.steps == [])')
-          echo "Every red job is one that never started: $unstarted"
-          if [[ "$unstarted" == true ]]; then
-            gh api --method POST "$RUN/rerun-failed-jobs"
+          # `Bench tests` runs on a machine, but only sums up its shards.
+          unstarted=$(gh api "$RUN/jobs?per_page=100" --jq '[.jobs[] | select(.conclusion != "success" and .conclusion != "skipped" and .name != "Bench tests")] | length > 0 and all(.steps == [])')
+          if [[ "$unstarted" != true ]]; then
+            echo 'A job failed on a machine'
+            exit 0
           fi
+
+          # The run of an older commit would cancel the one of the newest.
+          if [[ "$EVENT" == pull_request && "$(gh api "$REPO/pulls?state=open&per_page=100" --jq 'any(.[]; .head.sha == env.SHA)')" != true ]]; then
+            echo 'No open pull request ends with this commit'
+            exit 0
+          fi
+
+          if [[ "$(gh api "$RUN" --jq .run_attempt)" != "$ATTEMPT" ]]; then
+            echo 'Somebody has started it again already'
+            exit 0
+          fi
+
+          gh api --method POST "$RUN/rerun-failed-jobs"

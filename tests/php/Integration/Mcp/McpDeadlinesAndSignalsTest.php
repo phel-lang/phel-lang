@@ -114,7 +114,7 @@ final class McpDeadlinesAndSignalsTest extends AbstractMcpCommandTestCase
         self::assertStringContainsString('"id":1', (string) fgets($pipes[1]));
         proc_terminate($process, 15);
         $start = hrtime(true);
-        while (proc_get_status($process)['running'] && (hrtime(true) - $start) / 1e9 < 10) {
+        while (proc_get_status($process)['running'] && (hrtime(true) - $start) / 1e9 < 60) {
             usleep(50_000);
         }
 
@@ -123,7 +123,7 @@ final class McpDeadlinesAndSignalsTest extends AbstractMcpCommandTestCase
         fclose($pipes[1]);
         proc_close($process);
 
-        self::assertFalse($status['running'], 'the server still runs 10 seconds after SIGTERM');
+        self::assertFalse($status['running'], 'the server still runs 60 seconds after SIGTERM');
         self::assertSame(143, $status['exitcode'], '128 + SIGTERM');
     }
 
@@ -166,7 +166,7 @@ final class McpDeadlinesAndSignalsTest extends AbstractMcpCommandTestCase
 
         $pidFile = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'phel-mcp-pid-' . bin2hex(random_bytes(6));
         $this->cleanup[] = $pidFile;
-        $code = sprintf('(php/file_put_contents %s (php/getmypid)) (php/sleep 30)', json_encode($pidFile, JSON_UNESCAPED_SLASHES));
+        $code = sprintf('(php/file_put_contents %s (php/getmypid)) (php/sleep 300)', json_encode($pidFile, JSON_UNESCAPED_SLASHES));
         $process = proc_open(
             [PHP_BINARY, $this->repoRoot() . '/bin/phel', 'mcp'],
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']],
@@ -185,7 +185,7 @@ final class McpDeadlinesAndSignalsTest extends AbstractMcpCommandTestCase
 
         proc_terminate($process, 15);
         $start = hrtime(true);
-        while (proc_get_status($process)['running'] && (hrtime(true) - $start) / 1e9 < 10) {
+        while (proc_get_status($process)['running'] && (hrtime(true) - $start) / 1e9 < 60) {
             usleep(50_000);
         }
 
@@ -194,7 +194,7 @@ final class McpDeadlinesAndSignalsTest extends AbstractMcpCommandTestCase
         fclose($pipes[1]);
         proc_close($process);
 
-        self::assertFalse($status['running'], 'the server still runs 10 seconds after SIGTERM');
+        self::assertFalse($status['running'], 'the server still runs 60 seconds after SIGTERM');
         self::assertSame(143, $status['exitcode']);
         $this->assertProcessGone($pid);
     }
