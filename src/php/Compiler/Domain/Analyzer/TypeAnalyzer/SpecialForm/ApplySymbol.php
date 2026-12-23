@@ -43,7 +43,7 @@ final class ApplySymbol implements SpecialFormAnalyzerInterface
 
         $fn = $this->fnExpr($fnExpr, $env);
         $argNodes = $this->arguments($args, $env);
-        MacroArgumentWarner::warn('apply', [$fn, ...$argNodes], $env);
+        MacroArgumentWarner::warnForApply([$fn, ...$argNodes]);
 
         return new ApplyNode($env, $fn, $argNodes, $list->getStartLocation());
     }

@@ -433,8 +433,14 @@ A value whose metadata has a truthy `:type` returns that value instead, as in Cl
   [c]
   (cond
     (php/instanceof c Phel.Lang.PhpClass)   (.name c)
-    (php/instanceof c Phel.Lang.AbstractFn) (let [bound-to (php/. (php/get_class c) "::BOUND_TO")]
-                                              (if (php/defined bound-to) (php/constant bound-to) c))
+    (php/instanceof c Phel.Lang.AbstractFn) (let [constant (php/. (php/get_class c) "::BOUND_TO")
+                                                  bound-to (if (php/defined constant) (php/constant constant) "")
+                                                  start    (php/strrpos bound-to "\\")]
+                                              ;; `user\point*` names the class `user\point_STAR_`.
+                                              (if start
+                                                (php/. (php/substr bound-to 0 (php/+ start 1))
+                                                       (.encode (new Phel.Shared.Munge) (php/substr bound-to (php/+ start 1))))
+                                                c))
     :else                                   c))
 
 (defmacro instance-check

@@ -78,7 +78,7 @@ Bare `__FILE__` / `__DIR__` become `Ast/SourcePathNode`, not string literals. Ke
 - `SymbolResolver` hides `:param-tags` of a `phel.*` function from other namespaces. With a type inferred later, source that compiles today would not any more.
 - `DefinitionRegistry::getDefinition()` returns the metadata of the definition that ran. While one compile unit has two definitions of a name and none ran, it keeps only what both say.
 
-`MacroArgumentWarner` warns about a macro among the arguments of a call (`InvokeSymbol`, `ApplySymbol`): its value writes code, so `(apply or xs)` gives nonsense. Not where `&form` is a local, because the body of a macro can call another one that way.
+`MacroArgumentWarner` warns about a macro in the place of a function that is called (`InvokeSymbol`, `ApplySymbol`): its value writes code, so `(apply or xs)` gives nonsense. Only for the functions of `phel.core` that surely call the argument, and not for `(apply m form env xs)`: a warning on right code can stop a program whose error handler throws.
 
 `TagCanonicalizer` rewrites a tag naming a `:use` import to the rooted class where it is declared: `FnSymbol`, `AnalyzeBindingsTrait` (`let`/`loop`), `DefSymbol`, `ForeachSymbol`, `DefStructSymbol`, `DefInterfaceSymbol`. Union (list) and intersection (vector) tags are rewritten per member, since `PhpAttributeEmitterTrait` joins them verbatim. Downstream readers resolve through stateless `Shared\TagResolver`, never the active `:use` table. A new form binding a tagged symbol must canonicalize too, or imported tags emit unqualified.
 
