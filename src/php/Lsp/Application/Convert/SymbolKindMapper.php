@@ -17,6 +17,7 @@ use Phel\Shared\Api\Definition;
  *                   class-bound operation rather than a runtime callable)
  *  - 11 Interface  (`defprotocol`, `definterface` — abstract contracts)
  *  - 12 Function   (`defn` — runtime callable, the closest LSP analogue)
+ *  - 10 Enum       (`defenum`)
  *  - 13 Variable   (default — `def` and any other plain binding)
  *  - 18 Struct     (`defstruct` — record-like data shapes)
  *
@@ -32,6 +33,8 @@ final class SymbolKindMapper
 
     public const int VARIABLE = 13;
 
+    public const int ENUM = 10;
+
     public const int INTERFACE = 11;
 
     public const int STRUCT = 18;
@@ -43,6 +46,7 @@ final class SymbolKindMapper
             Definition::KIND_DEFMACRO => self::METHOD,
             Definition::KIND_DEFSTRUCT => self::STRUCT,
             Definition::KIND_DEFPROTOCOL, Definition::KIND_DEFINTERFACE => self::INTERFACE,
+            Definition::KIND_DEFENUM => self::ENUM,
             Definition::KIND_DEFEXCEPTION => self::CLASS_,
             default => self::VARIABLE,
         };

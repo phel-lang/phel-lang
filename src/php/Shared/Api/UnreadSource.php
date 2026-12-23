@@ -12,7 +12,7 @@ use function preg_split;
 use function str_contains;
 use function str_starts_with;
 use function strlen;
-use function strpos;
+
 use function substr;
 
 use const PREG_OFFSET_CAPTURE;
@@ -42,18 +42,19 @@ final readonly class UnreadSource
      *
      * @param string              $namespace   with dots, empty when the `ns` form of its file cannot be read either
      * @param array<string, true> $knownPlaces `line:column` of each use of such a name that the index has for this file
+     * @param bool                $isType      whether the name is one of a PHP class, too
      */
-    public function mayUse(string $namespace, string $name, array $knownPlaces): bool
+    public function mayUse(string $namespace, string $name, array $knownPlaces, bool $isType = false): bool
     {
         $isReachable = $namespace === '' ? !$this->hasAliases : in_array($namespace, $this->namespaces, true);
 
-        return $isReachable && $this->mentions($name, $this->hasAliases ? $knownPlaces : []);
+        return $isReachable && $this->mentions($name, $this->hasAliases ? $knownPlaces : [], $isType);
     }
 
     /**
      * @param array<string, true> $knownPlaces
      */
-    private function mentions(string $name, array $knownPlaces): bool
+    private function mentions(string $name, array $knownPlaces, bool $isType): bool
     {
         if (!str_contains($this->text, $name)) {
             return false;
@@ -66,7 +67,7 @@ final readonly class UnreadSource
                 continue;
             }
 
-            foreach ($this->columnsOf($name, $line) as $column) {
+            foreach ($this->columnsOf($name, $line, $isType) as $column) {
                 if (!isset($knownPlaces[($i + 1) . ':' . $column])) {
                     return true;
                 }
@@ -78,23 +79,53 @@ final readonly class UnreadSource
 
     /**
      * `total` in `total`, `calc/total`, `'total` and `#'total`, but not in
-     * `subtotal`, `total-of` or `:total`.
+     * `subtotal`, `total-of` or `:total`. A type is also named in `(Suit. 1)`,
+     * `Suit/hearts`, `^?Suit` and `app.cards.Suit`.
      *
      * @return list<int> counted from 1
      */
-    private function columnsOf(string $name, string $line): array
+    private function columnsOf(string $name, string $line, bool $isType): array
     {
         $columns = [];
         preg_match_all('/[^\s()\[\]{}"`,@;~^]+/', $line, $words, PREG_OFFSET_CAPTURE);
         foreach ($words[0] as [$word, $offset]) {
             $symbol = ltrim($word, "#'");
-            $slash = strpos($symbol, '/');
-            $isQualified = $slash !== false && $symbol[0] !== ':' && substr($symbol, $slash + 1) === $name;
-            if ($symbol === $name || $isQualified) {
-                $columns[] = 1 + mb_strlen(substr($line, 0, $offset + strlen($word) - strlen($name)));
+            if (str_starts_with($symbol, ':')) {
+                continue;
+            }
+
+            $offset += strlen($word) - strlen($symbol);
+            foreach ($isType ? $this->typesIn($symbol) : $this->nameIn($symbol) as $start => $part) {
+                if ($part === $name) {
+                    $columns[] = 1 + mb_strlen(substr($line, 0, $offset + $start));
+                }
             }
         }
 
         return $columns;
+    }
+
+    /**
+     * @return array<int, string> `total` of `calc/total`, by its offset
+     */
+    private function nameIn(string $symbol): array
+    {
+        $slash = strpos($symbol, '/');
+
+        return $slash === false ? [$symbol] : [$slash + 1 => substr($symbol, $slash + 1)];
+    }
+
+    /**
+     * @return array<int, string> each part that can name a type, by its offset
+     */
+    private function typesIn(string $symbol): array
+    {
+        $parts = [];
+        preg_match_all('~[^/.\\\\?]+\??~', $symbol, $found, PREG_OFFSET_CAPTURE);
+        foreach ($found[0] as [$part, $offset]) {
+            $parts[$offset] = $part;
+        }
+
+        return $parts;
     }
 }

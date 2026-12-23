@@ -129,7 +129,7 @@ final class OpenDocumentsTest extends TestCase
     {
         $main = $this->open($this->dir . '/project', "(ns app.main)\n\n(defn total [x] x)\n(defn broken [x] {$use}\n(def a 1)\n");
 
-        $this->assertRefused('/project/main.phel mentions it, and the form in line 4 is broken.', $this->rename($main, 2, 6));
+        $this->assertRefused('/project/main.phel mentions it, and the form in line 4 cannot be read.', $this->rename($main, 2, 6));
     }
 
     public function test_a_use_that_was_read_as_a_string_is_not_lost(): void
@@ -140,7 +140,7 @@ final class OpenDocumentsTest extends TestCase
             "(ns app.main)\n(defn total [x] x)\n(defn m\n  \"Doc\n(m 1)\"\n  [x] x\n\n(defn b [] (total 1))\n\n(defn c \"Doc\" [] 1)\n",
         );
 
-        $this->assertRefused('/project/main.phel mentions it, and the form in line 3 is broken.', $this->rename($main, 1, 6));
+        $this->assertRefused('/project/main.phel mentions it, and the form in line 3 cannot be read.', $this->rename($main, 1, 6));
     }
 
     public function test_a_missing_quote_hides_a_use_in_front_of_the_error(): void
@@ -151,7 +151,7 @@ final class OpenDocumentsTest extends TestCase
             "(ns app.main)\n(defn total [x] x)\n(def m \"x)\n(defn b []\n  (total 1)\n  (println \"done)\"))\n(def z 1)\n",
         );
 
-        $this->assertRefused('/project/main.phel mentions it, and the form in line 6 is broken.', $this->rename($main, 1, 6));
+        $this->assertRefused('/project/main.phel mentions it, and the form in line 6 cannot be read.', $this->rename($main, 1, 6));
     }
 
     #[TestWith(["(ns app.other)\n  (:require app.main :as m))\n(m/total 2)\n", 2])]
@@ -167,7 +167,7 @@ final class OpenDocumentsTest extends TestCase
         $main = $this->open($this->dir . '/project', self::SAVED);
         $this->openFile('/project/other.phel', $other);
 
-        $this->assertRefused('/project/other.phel mentions it, and the form in line ' . $line . ' is broken.', $this->rename($main, 2, 6));
+        $this->assertRefused('/project/other.phel mentions it, and the form in line ' . $line . ' cannot be read.', $this->rename($main, 2, 6));
     }
 
     public function test_a_file_with_a_broken_namespace_form_can_use_everything(): void
@@ -175,7 +175,7 @@ final class OpenDocumentsTest extends TestCase
         $main = $this->open($this->dir . '/project', self::SAVED);
         $this->openFile('/project/other.phel', "(ns app.other\n  (:require app.main :refer [total])\n\n(total 2)\n");
 
-        $this->assertRefused('/project/other.phel mentions it, and the form in line 1 is broken.', $this->rename($main, 2, 6));
+        $this->assertRefused('/project/other.phel mentions it, and the form in line 1 cannot be read.', $this->rename($main, 2, 6));
     }
 
     public function test_two_files_with_a_broken_namespace_form_are_two_namespaces(): void
@@ -183,7 +183,7 @@ final class OpenDocumentsTest extends TestCase
         $main = $this->open($this->dir . '/project', "(ns app.main\n\n(defn total [x] x)\n");
         $this->openFile('/project/other.phel', "(ns app.other\n\n(defn total [x] x)\n");
 
-        $this->assertRefused('mentions it, and the form in line 1 is broken.', $this->rename($main, 2, 6));
+        $this->assertRefused('mentions it, and the form in line 1 cannot be read.', $this->rename($main, 2, 6));
         self::assertSame([], $this->request('symbol', ['query' => 'total'], 'workspace')['result']);
     }
 
@@ -194,7 +194,7 @@ final class OpenDocumentsTest extends TestCase
         $this->openFile('/project/other.phel', "(ns app.other\n  (:require app.main :as m)\n(load \"part\")\n");
 
         $this->assertRefused(
-            '/project/part.phel mentions it, and the form in line 1 of ' . $this->dir . '/project/other.phel is broken.',
+            '/project/part.phel mentions it, and the form in line 1 of ' . $this->dir . '/project/other.phel cannot be read.',
             $this->rename($main, 2, 6),
         );
     }

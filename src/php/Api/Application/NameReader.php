@@ -31,8 +31,12 @@ final readonly class NameReader
     /** What the lexer takes for a word: how it starts, and how it goes on. */
     private const string WORD = '[^\s()\[\]{}",`@;~^#\'][^\s()\[\]{}",`@;~^]*+';
 
+    /**
+     * @param list<string> $specialForms
+     */
     public function __construct(
         private CompilerFacadeInterface $compilerFacade,
+        private array $specialForms = [],
     ) {}
 
     public function at(string $source, int $line, int $col): NameAtPoint
@@ -50,6 +54,18 @@ final readonly class NameReader
         return $token->getType() === Token::T_ATOM
             ? $this->named($token->getCode(), $col - 1 - $token->getStartLocation()->getColumn())
             : new NameAtPoint('', null);
+    }
+
+    /**
+     * Whether a definition can have this name. A dot in front calls a method, one
+     * behind makes an object, and `(if ...)` never calls a function.
+     */
+    public function isName(string $text): bool
+    {
+        return preg_match('~^(?:/|[^./][^/]*)$~', $text) === 1
+            && !str_ends_with($text, '.')
+            && !in_array($text, $this->specialForms, true)
+            && $this->at($text, 1, 1)->name === $text;
     }
 
     /**

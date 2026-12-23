@@ -174,6 +174,13 @@ final class ApiFacade extends AbstractFacade implements ApiFacadeInterface
             ->name;
     }
 
+    public function isName(string $text): bool
+    {
+        return $this->getFactory()
+            ->createNameReader()
+            ->isName($text);
+    }
+
     public function symbolAt(string $source, string $uri, int $line, int $col, string $word, ProjectIndex $index): array
     {
         return $this->getFactory()
