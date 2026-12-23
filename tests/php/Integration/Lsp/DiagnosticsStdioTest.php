@@ -13,6 +13,9 @@ use function strlen;
 
 final class DiagnosticsStdioTest extends TestCase
 {
+    /** Long enough for a slow machine; a passing run never waits this long. */
+    private const float PATIENCE_SECONDS = 60.0;
+
     public function test_idle_piped_stdin_publishes_the_last_unsaved_version(): void
     {
         $root = dirname(__DIR__, 4);
@@ -24,10 +27,10 @@ final class DiagnosticsStdioTest extends TestCase
         $buffer = '';
         try {
             $writer->write($pipes[0], ['id' => 1, 'method' => 'initialize', 'params' => []]);
-            $this->awaitMessage($pipes[1], $buffer, static fn(array $message): bool => ($message['id'] ?? null) === 1, 20.0);
+            $this->awaitMessage($pipes[1], $buffer, static fn(array $message): bool => ($message['id'] ?? null) === 1);
             $uri = 'file:///project/trailing-unsaved.phel';
             $writer->write($pipes[0], ['method' => 'textDocument/didOpen', 'params' => ['textDocument' => ['uri' => $uri, 'languageId' => 'phel', 'version' => 1, 'text' => '(ns trailing)']]]);
-            $this->awaitMessage($pipes[1], $buffer, static fn(array $message): bool => ($message['method'] ?? '') === 'textDocument/publishDiagnostics', 5.0);
+            $this->awaitMessage($pipes[1], $buffer, static fn(array $message): bool => ($message['method'] ?? '') === 'textDocument/publishDiagnostics');
             foreach (['first', 'second', 'latest'] as $i => $name) {
                 $text = "(ns trailing)\n" . str_repeat("\n", $i) . '(let [' . $name . ' 1] :ok)';
                 $writer->write($pipes[0], ['method' => 'textDocument/didChange', 'params' => ['textDocument' => ['uri' => $uri, 'version' => $i + 2], 'contentChanges' => [['text' => $text]]]]);
@@ -36,14 +39,14 @@ final class DiagnosticsStdioTest extends TestCase
                 }
             }
 
-            $last = $this->awaitMessage($pipes[1], $buffer, static fn(array $message): bool => ($message['params']['version'] ?? null) === 4, 5.0);
+            $last = $this->awaitMessage($pipes[1], $buffer, static fn(array $message): bool => ($message['params']['version'] ?? null) === 4);
             $unused = array_values(array_filter($last['params']['diagnostics'], static fn(array $diagnostic): bool => $diagnostic['code'] === 'phel/unused-binding'));
             self::assertCount(1, $unused);
             self::assertStringContainsString('latest', (string) $unused[0]['message']);
             self::assertSame(3, $unused[0]['range']['start']['line']);
             fclose($pipes[0]);
             unset($pipes[0]);
-            $deadline = microtime(true) + 3.0;
+            $deadline = microtime(true) + self::PATIENCE_SECONDS;
             do {
                 $status = proc_get_status($process);
                 if (!$status['running']) {
@@ -71,9 +74,9 @@ final class DiagnosticsStdioTest extends TestCase
         }
     }
 
-    private function awaitMessage($stream, string &$buffer, callable $matches, float $timeout): array
+    private function awaitMessage($stream, string &$buffer, callable $matches): array
     {
-        $deadline = microtime(true) + $timeout;
+        $deadline = microtime(true) + self::PATIENCE_SECONDS;
         while (microtime(true) < $deadline) {
             while (preg_match('/^Content-Length: (\d+)\r\n\r\n/', $buffer, $header) === 1) {
                 $length = (int) $header[1];

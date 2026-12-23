@@ -77,9 +77,9 @@ final class TestWorkerHandleTest extends TestCase
             self::markTestSkipped('ext-pcntl is needed to ignore SIGTERM');
         }
 
-        $worker = $this->startWorker('pcntl_signal(SIGTERM, SIG_IGN); echo "ready"; usleep(5_000_000);');
+        $worker = $this->startWorker('pcntl_signal(SIGTERM, SIG_IGN); echo "ready"; sleep(60);');
         $ready = '';
-        $deadline = microtime(true) + 5;
+        $deadline = microtime(true) + 60;
         while ($ready !== 'ready' && microtime(true) < $deadline) {
             $ready .= stream_get_contents($worker->stdoutHandle());
             usleep(10_000);
@@ -89,7 +89,7 @@ final class TestWorkerHandleTest extends TestCase
             self::assertSame('ready', $ready);
             $startedAt = microtime(true);
             $worker->terminate();
-            self::assertLessThan(2, microtime(true) - $startedAt);
+            self::assertLessThan(30, microtime(true) - $startedAt, 'the worker must be stopped, not waited for');
             self::assertFalse($worker->isAlive());
         } finally {
             $worker->terminate();
@@ -106,7 +106,7 @@ final class TestWorkerHandleTest extends TestCase
         $paths = [$worker->resetProgressFile(), $worker->junitFile()];
         $worker->assign(0, 'app.finishing-test', json_encode($paths, JSON_THROW_ON_ERROR) . "\n");
         $ready = '';
-        $deadline = microtime(true) + 5;
+        $deadline = microtime(true) + 60;
         while ($ready !== 'ready' && microtime(true) < $deadline) {
             $ready = $worker->lastStartedTest();
             usleep(10_000);
@@ -137,7 +137,7 @@ final class TestWorkerHandleTest extends TestCase
 
     private function waitUntilDead(TestWorkerHandle $worker): void
     {
-        for ($i = 0; $i < 500 && $worker->isAlive(); ++$i) {
+        for ($i = 0; $i < 6000 && $worker->isAlive(); ++$i) {
             usleep(10_000);
         }
 

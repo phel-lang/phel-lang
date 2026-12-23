@@ -192,7 +192,7 @@ final class NreplCommandTest extends TestCase
      */
     private function waitForPortFileRemoval(): bool
     {
-        $deadline = microtime(true) + 5.0;
+        $deadline = microtime(true) + 60.0;
         while (microtime(true) < $deadline) {
             if (!is_file($this->portFile())) {
                 return true;
@@ -245,7 +245,7 @@ final class NreplCommandTest extends TestCase
      */
     private function waitForExit(mixed $process): int
     {
-        $deadline = microtime(true) + 15.0;
+        $deadline = microtime(true) + 60.0;
         while (microtime(true) < $deadline) {
             $status = proc_get_status($process);
             if (!$status['running']) {
@@ -264,7 +264,7 @@ final class NreplCommandTest extends TestCase
         proc_terminate($process, SIGKILL);
         proc_close($process);
 
-        self::fail('nREPL server did not exit within 15s of SIGTERM');
+        self::fail('nREPL server did not exit within 60s of SIGTERM');
     }
 
     private function killServer(): void

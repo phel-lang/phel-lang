@@ -14,8 +14,11 @@ on:
 permissions:
   contents: read
 
+# Each commit on main has a group of its own. In a shared one the next merge
+# cancels the run that still waits, and a run that waits for a Mac holds up the
+# next commit.
 concurrency:
-  group: tests-${{ github.workflow }}-${{ github.ref }}
+  group: tests-${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:

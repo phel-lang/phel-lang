@@ -39,7 +39,7 @@ while (($header = $readExactly(9)) !== null) {
 
     if ($request['ns'] === 'app.noisy-test') {
         $pending = str_repeat("deprecated: noise\n", 15_000);
-        $deadline = microtime(true) + 5.0;
+        $deadline = microtime(true) + 60.0;
         while ($pending !== '' && microtime(true) < $deadline) {
             $written = fwrite(STDERR, $pending);
             $written > 0 ? $pending = substr($pending, $written) : usleep(1_000);

@@ -38,7 +38,7 @@ if ($path === '/pause') {
     header('Content-Length: 2');
     echo 'x';
     flush();
-    usleep(200000);
+    usleep(1_000_000);
     echo 'y';
 
     return true;

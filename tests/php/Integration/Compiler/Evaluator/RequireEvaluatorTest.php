@@ -265,7 +265,7 @@ final class RequireEvaluatorTest extends TestCase
             'normal',
         ], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         self::assertIsResource($process);
-        stream_set_timeout($pipes[1], 10);
+        stream_set_timeout($pipes[1], 60);
         $filename = fgets($pipes[1]);
         self::assertIsString($filename);
 

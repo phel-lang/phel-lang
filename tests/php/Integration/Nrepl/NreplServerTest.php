@@ -140,7 +140,7 @@ final class NreplServerTest extends TestCase
             $this->writeMessage($other, $encoder->encode(['op' => 'clone', 'id' => 'other']));
             $response = $this->readUntil($other, new BencodeStreamDecoder(), $server, 1);
             self::assertArrayHasKey('new-session', $response[0]);
-            $responses = $this->readUntilDone($slow, new BencodeStreamDecoder(), $server, 10000);
+            $responses = $this->readUntilDone($slow, new BencodeStreamDecoder(), $server);
             $value = $this->firstWithKey($responses, 'value');
             self::assertNotNull($value);
             self::assertSame('"' . str_repeat('x', 1048576) . '"', $value['value']);
@@ -863,7 +863,7 @@ final class NreplServerTest extends TestCase
      *
      * @return list<array<string, mixed>>
      */
-    private function readUntilDone($client, BencodeStreamDecoder $decoder, NreplSocketServer $server, int $timeoutMs = 3000): array
+    private function readUntilDone($client, BencodeStreamDecoder $decoder, NreplSocketServer $server, int $timeoutMs = 60_000): array
     {
         $start = (int) (microtime(true) * 1000);
         $collected = [];
@@ -920,7 +920,7 @@ final class NreplServerTest extends TestCase
      *
      * @param resource $client
      */
-    private function assertClosedByServer($client, NreplSocketServer $server, int $timeoutMs = 3000): void
+    private function assertClosedByServer($client, NreplSocketServer $server, int $timeoutMs = 60_000): void
     {
         $start = (int) (microtime(true) * 1000);
         while (true) {
@@ -962,7 +962,7 @@ final class NreplServerTest extends TestCase
      *
      * @return list<array<string, mixed>>
      */
-    private function readUntil($client, BencodeStreamDecoder $decoder, NreplSocketServer $server, int $minMessages, int $timeoutMs = 3000): array
+    private function readUntil($client, BencodeStreamDecoder $decoder, NreplSocketServer $server, int $minMessages, int $timeoutMs = 60_000): array
     {
         $start = (int) (microtime(true) * 1000);
         $collected = [];
