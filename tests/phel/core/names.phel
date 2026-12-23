@@ -21,7 +21,13 @@
   (is (= 3 ((fn [-x _x] (+ -x _x)) 1 2)) "two names that PHP writes in the same way"))
 
 (defrecord Request [_GET _SERVER GLOBALS])
+(defrecord Similar [_GET_ _GET -GET__ GLOBALS])
+
+(definterface Reader (read-from [this _GET -x _x]))
+(defrecord Doubling [n] Reader (read-from [this _GET -x _x] [n _GET -x _x]))
 
 (deftest test-a-field-can-have-the-name-of-a-superglobal
+  (is (= [1 2 3 4] (vals (->Similar 1 2 3 4))))
+  (is (= [1 2 3 4] (read-from (->Doubling 1) 2 3 4)))
   (is (= [1 2 3] (vals (->Request 1 2 3))))
   (is (= {:_GET 4 :_SERVER 2 :GLOBALS 3} (into {} (assoc (->Request 1 2 3) :_GET 4)))))

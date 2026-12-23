@@ -7,8 +7,8 @@ namespace Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitter;
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\DefStructNode;
 use Phel\Compiler\Domain\Analyzer\Environment\TypeFieldLocal;
-use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm\LocalBindingName;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitterInterface;
+use Phel\Compiler\Domain\Emitter\OutputEmitter\PhpParameterNames;
 use Phel\Compiler\Domain\Emitter\OutputEmitterInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Keyword;
@@ -226,20 +226,14 @@ final readonly class DefStructEmitter implements NodeEmitterInterface
         $this->outputEmitter->emitLine();
     }
 
-    private function constructorParameter(Symbol $field): Symbol
-    {
-        $phpName = $this->outputEmitter->mungeEncode($field->getName());
-
-        return LocalBindingName::isSuperglobal($phpName) ? Symbol::create($phpName . '_') : $field;
-    }
-
     private function emitConstructor(DefStructNode $node): void
     {
         $this->outputEmitter->emitStr('public function __construct(', $node->getStartSourceLocation());
 
-        $params = $node->getParams();
+        $fields = $node->getParams();
+        $params = new PhpParameterNames($this->outputEmitter)->of($fields);
         foreach ($params as $param) {
-            $this->outputEmitter->emitPhpVariable($this->constructorParameter($param));
+            $this->outputEmitter->emitPhpVariable($param);
             $this->outputEmitter->emitStr(', ', $node->getStartSourceLocation());
         }
 
@@ -251,11 +245,11 @@ final readonly class DefStructEmitter implements NodeEmitterInterface
 
         $this->outputEmitter->emitLine('parent::__construct();');
 
-        foreach ($params as $param) {
-            $propertyName = $this->outputEmitter->mungeEncode($param->getName());
+        foreach ($fields as $i => $field) {
+            $propertyName = $this->outputEmitter->mungeEncode($field->getName());
 
             $this->outputEmitter->emitStr('$this->' . $propertyName . ' = ', $node->getStartSourceLocation());
-            $this->outputEmitter->emitPhpVariable($this->constructorParameter($param));
+            $this->outputEmitter->emitPhpVariable($params[$i]);
             $this->outputEmitter->emitLine(';', $node->getStartSourceLocation());
         }
 
