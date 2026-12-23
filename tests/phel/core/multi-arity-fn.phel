@@ -62,6 +62,29 @@
     (is (= 3 ((fn f [x] (if (= x 0) 0 (+ 1 (f (dec x))))) 3))
         "inner f does not collide with outer f name from sibling fn")))
 
+(defn- one-or-two ([a] a) ([a b] b))
+(defn- one-or-many ([a] a) ([a b c & more] more))
+(defn- none-or-many ([] 0) ([a & more] more))
+(defn- two-or-four ([a b] b) ([a b c d] d))
+
+(deftest a-wrong-number-of-args-names-the-function-and-what-it-takes
+  (is (thrown-with-msg? \InvalidArgumentException "Wrong number of args (3) passed to phel-test.core.multi-arity-fn/one-or-two, expected 1 or 2"
+                        (apply one-or-two [1 2 3])))
+  (is (thrown-with-msg? \InvalidArgumentException "Wrong number of args (2) passed to phel-test.core.multi-arity-fn/one-or-many, expected 1 or at least 3"
+                        (apply one-or-many [1 2])))
+  (is (thrown-with-msg? \InvalidArgumentException "Wrong number of args (3) passed to phel-test.core.multi-arity-fn/two-or-four, expected 2 or 4"
+                        (apply two-or-four [1 2 3])))
+  (is (= [2 3] (apply none-or-many [1 2 3])) "takes any number")
+  (is (thrown-with-msg? \InvalidArgumentException #"^Wrong number of args \(0\) passed to my-fn in phel-test\.core\.multi-arity-fn/.*, expected 1 or 2$"
+                        (apply (fn my-fn ([a] a) ([a b] b)) [])))
+  (let [f (fn ([a] a) ([a b] b))]
+    (is (thrown-with-msg? \InvalidArgumentException #"^Wrong number of args \(0\) passed to f in phel-test\.core\.multi-arity-fn/.*, expected 1 or 2$"
+                          (apply f []))
+        "a name in a let"))
+  (is (thrown-with-msg? \InvalidArgumentException #"^Wrong number of args \(0\) passed to a fn in phel-test\.core\.multi-arity-fn/.*, expected 1 or 2$"
+                        (apply (fn ([a] a) ([a b] b)) []))
+      "a function without a name of its own"))
+
 (deftest multi-arity-fn-returned-from-fn
   (let [make  (fn [x]
                 (fn

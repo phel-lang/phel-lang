@@ -10,3 +10,12 @@
 
 (defn twice-the-area [shape]
   (* 2 (area shape)))
+
+(definterface Titled
+  (title [this]))
+
+(defmulti corners :kind)
+
+(defmethod corners :shape/square [_] 4)
+
+(defmethod corners :shape/rectangle [_] 4)

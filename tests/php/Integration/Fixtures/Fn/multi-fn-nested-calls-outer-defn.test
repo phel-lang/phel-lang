@@ -17,7 +17,7 @@
           return match (\func_num_args()) {
             2 => $this->invokeArity2($a0, $a1),
             1 => $this->invokeArity1($a0),
-            default => throw new \InvalidArgumentException("No matching function arity"),
+            default => throw new \InvalidArgumentException('Wrong number of args (' . \func_num_args() . ') passed to a fn in user/nested-multi-walk, expected 1 or 2'),
           };
         }
 

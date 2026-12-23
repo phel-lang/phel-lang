@@ -188,7 +188,7 @@
 (deftest test-defmulti-custom-default-ignores-plain-default-key
   (is (= "plain default" (opt-default-ignored {:shape :default}))
       ":default is an ordinary dispatch value once another default is set")
-  (is (thrown-with-msg? InvalidArgumentException "No method for dispatch value: :blob"
+  (is (thrown-with-msg? InvalidArgumentException "No method in multimethod 'opt-default-ignored' for dispatch value: :blob"
                         (opt-default-ignored {:shape :blob}))
       "the plain :default method is not the fallback"))
 

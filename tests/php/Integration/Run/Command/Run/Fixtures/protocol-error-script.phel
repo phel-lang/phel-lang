@@ -1,0 +1,11 @@
+(ns test.protocol-error-script)
+
+(defprotocol Shape
+  (area [this] [this unit]))
+
+(extend-type :int
+  Shape
+  (area [this]
+    (throw (new \RuntimeException "no area"))))
+
+(area 1)

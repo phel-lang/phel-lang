@@ -27,6 +27,7 @@ All notable changes to this project are documented in this file. Releases before
 - `phel.phar self-update` installs the newest release of the same major version and checks its sha256. `--check` only reports, `--major` accepts a new major version, and `--rollback` goes back. (#4224)
 - `phel src/main.phel a b` runs a file without `run`. A file with the name of a command needs its path: `phel ./doc`. (#4224)
 - `for` and `dofor` take bindings as Clojure writes them. Verbs such as `:in` still work. (#4325)
+- `defrecord` and `deftype` implement PHP interfaces beside protocols: `(defrecord Point [x y] \Stringable (__toString [this] (str x "," y)))`. (#4328)
 - `doall` and `dorun` take a count, as in `(dorun 10 xs)`. `format` and `printf` know `%n`. (#4324)
 - `phel.test/get-slowest-tests` gives a custom reporter the slowest tests of a run. (#4225)
 - `gh attestation verify phel.phar -R phel-lang/phel-lang` proves that a release PHAR was built from its tag. (#3933)
@@ -52,11 +53,11 @@ Compiler:
 - A built app and `phel.phar` convert PHP arguments as `phel run` does: `(php/str_repeat 5 3)` is `"555"`. A literal of the wrong type is always reported (`PHEL003`). (#4244 #4260 #4262 #4275)
 - `def` and `defonce` work inside any form, such as `[(def x 1)]`, and at the REPL. (#4239 #4242 #4247)
 - `^:by-ref` parameters keep their writes in a function with several arities and under `phel profile`. (#4271 #4272)
-- An error in a form with metadata, such as `^:foo (inc)`, names its line. One in the `ns` form of a required file names that file. (#4295 #4326)
+- Errors: a wrong number of arguments names the function, also one with several arities: `Wrong number of args (3) passed to my-app.core/area, expected 1 or 2`. An unknown protocol or multimethod, a form with metadata and a broken `ns` form in a required file are reported at their place. (#4295 #4326 #4328)
 
 Runtime:
 
-- Protocols: `(extend-type :string shapes/Shape ...)` works in any namespace, as do `extend-protocol`, `defrecord`, `deftype` and `reify`. (#4276 #4277)
+- Protocols: `(extend-type :string shapes/Shape ...)` works in any namespace, as do `extend-protocol`, `defrecord`, `deftype` and `reify`. A method takes its arities in one list, as in Clojure, and passes on every argument, whatever its parameters are called. `defmethod` works for a multimethod that the `ns` form refers. (#4276 #4277 #4328)
 - Collections: `last` of a set, `into` a map from maps, `rename-keys` onto a name in use, and `nil` in `merge-with` and the set functions give the result of Clojure. Any value can be a default, as in `(:format opts str)`, and `({:a 1} :b 0)` takes one. (#4324)
 - Numbers: `<` and `>` with NaN are false for ratios and big numbers, and `(/ php/PHP_INT_MIN -1)` gives a big number. (#4324)
 - Strings: `phel.string/join` and `format` write `1.0` and `true` as `str` does, `str` of a var gives `#'my-app.core/f`, and `replace` keeps characters such as `ä` whole. `re-matches` finds a match with a named group. (#4296 #4324)

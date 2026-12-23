@@ -14,7 +14,7 @@
       return match (\func_num_args()) {
         0 => $this->invokeArity0(),
         1 => $this->phelArity1($a0),
-        default => throw new \InvalidArgumentException("No matching function arity"),
+        default => throw new \InvalidArgumentException('Wrong number of args (' . \func_num_args() . ') passed to user/log-it, expected 0 or 1'),
       };
     }
 

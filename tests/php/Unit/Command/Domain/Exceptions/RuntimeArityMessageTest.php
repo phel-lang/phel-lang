@@ -68,6 +68,23 @@ final class RuntimeArityMessageTest extends TestCase
         );
     }
 
+    public function test_names_a_fn_of_a_top_level_let_without_a_namespace(): void
+    {
+        $fn = new class() extends AbstractFn {
+            public const BOUND_TO = '\\next_step';
+
+            public function __invoke(mixed $a, mixed $b): mixed
+            {
+                return $a;
+            }
+        };
+
+        self::assertSame(
+            'Wrong number of args (1) passed to next-step, expected 2',
+            $this->message()->rewrite($this->thrownBy(static fn(): mixed => $fn(1))),
+        );
+    }
+
     public function test_names_a_plain_closure_as_fn(): void
     {
         $closure = static fn(mixed $a, mixed $b): mixed => $a;

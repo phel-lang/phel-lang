@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Compiler\Domain\Analyzer;
 
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
+use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
 
 use function array_map;
@@ -40,6 +41,12 @@ final readonly class UnresolvedSymbolAdvisor
 
     public function exceptionFor(Symbol $symbol): AnalyzerException
     {
+        // `extend-type` and `defmethod` build names, such as `Shape--area--dispatch`.
+        $written = $symbol->getMeta()?->find(Keyword::create('written-as', 'phel'));
+        if ($written instanceof Symbol) {
+            $symbol = $written;
+        }
+
         if ($symbol->getFullName() === 'require') {
             return AnalyzerException::replOnlyRequire($symbol);
         }
@@ -56,6 +63,10 @@ final readonly class UnresolvedSymbolAdvisor
     private function forBareSymbol(Symbol $symbol): AnalyzerException
     {
         $name = $symbol->getName();
+        if ($name === ClojureObject::NAME) {
+            return AnalyzerException::cannotResolveSymbol($name, $symbol, advice: ClojureObject::ADVICE);
+        }
+
         $namespaces = $this->bundledSymbols->namespacesDefining($name);
 
         if ($namespaces !== []) {

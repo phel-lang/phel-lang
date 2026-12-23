@@ -8,6 +8,7 @@ use Phel\Shared\CompileOptions;
 use Phel\Shared\Exceptions\CompilerException;
 use PhelTest\Integration\Compiler\AbstractCompilerRuntimeTestCase;
 use PhelTest\Support\RendersExceptionReportTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Pins what an unusable interface in `defstruct`/`definterface` prints:
@@ -31,6 +32,31 @@ final class InterfaceErrorReportTest extends AbstractCompilerRuntimeTestCase
             REPORT;
 
         self::assertSame($expected, $this->report('(defstruct point [x] NoSuchInterface)'));
+    }
+
+    #[DataProvider('provideObjects')]
+    public function test_object_of_clojure_names_the_interface_of_php(string $phelCode, string $message): void
+    {
+        self::assertStringStartsWith($message . '. For the toString of Clojure, write \Stringable (__toString [this] ...)', $this->report($phelCode));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideObjects(): iterable
+    {
+        yield 'defstruct' => ['(defstruct point [x] Object (toString [_] "p"))', '[PHEL009] Can not resolve interface Object'];
+        yield 'reify' => ['(reify Object (toString [_] "p"))', '[PHEL009] Can not resolve interface Object'];
+        yield 'defrecord' => ['(defrecord Point [x] Object (toString [_] "p"))', "[PHEL001] Cannot resolve symbol 'Object'"];
+    }
+
+    public function test_a_record_cannot_be_an_iterator(): void
+    {
+        // PHP ends in a fatal error for a class that is both.
+        self::assertStringStartsWith(
+            '[PHEL009] A struct or record is an \IteratorAggregate and cannot implement \Iterator. Write \IteratorAggregate (getIterator [this] ...)',
+            $this->report('(defstruct point [x] \Iterator (current [_] 1) (key [_] 1) (next [_] nil) (rewind [_] nil) (valid [_] false))'),
+        );
     }
 
     public function test_a_struct_missing_an_interface_method_names_the_code(): void

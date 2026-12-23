@@ -38,6 +38,11 @@ final class LintCompileErrorTest extends TestCase
             ['PHEL012', 'PHEL012', 7, 1],
             ['PHEL012', 'PHEL012', 8, 1],
         ]];
+        yield 'names that do not exist' => ['CompileError/unknown_protocol.phel', [
+            ['phel/unresolved-symbol', 'PHEL001', 4, 3],
+            ['phel/unresolved-symbol', 'PHEL001', 7, 12],
+            ['phel/unresolved-symbol', 'PHEL001', 10, 3],
+        ]];
         yield 'syntax error passed through' => ['unparsable.phel', [['PHEL100', 'PHEL100', 4, 1]]];
     }
 
@@ -48,6 +53,34 @@ final class LintCompileErrorTest extends TestCase
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
     public function test_a_compile_error_is_reported_once(string $fixture, array $expected): void
+    {
+        [$exit, $diagnostics] = $this->lint($fixture);
+
+        self::assertSame(1, $exit);
+        self::assertSame($expected, $diagnostics);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideCleanFiles(): iterable
+    {
+        yield 'every form of a protocol' => ['CompileError/protocol_forms.phel'];
+        yield 'names of a namespace that is not installed' => ['CompileError/protocol_of_missing_namespace.phel'];
+    }
+
+    #[DataProvider('provideCleanFiles')]
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function test_a_file_without_a_compile_error_is_clean(string $fixture): void
+    {
+        self::assertSame([0, []], $this->lint($fixture));
+    }
+
+    /**
+     * @return array{int, list<array{string, ?string, int, int}>}
+     */
+    private function lint(string $fixture): array
     {
         Phel::bootstrap(__DIR__);
         Phel::clear();
@@ -61,15 +94,12 @@ final class LintCompileErrorTest extends TestCase
             '--no-cache' => true,
         ]);
 
-        self::assertSame(1, $exit, $tester->getDisplay());
         $payload = json_decode(trim($tester->getDisplay()), true);
         self::assertIsArray($payload, $tester->getDisplay());
-        self::assertSame(
-            $expected,
-            array_map(
-                static fn(array $d): array => [$d['code'], $d['errorCode'], $d['startLine'], $d['startCol']],
-                $payload,
-            ),
-        );
+
+        return [$exit, array_map(
+            static fn(array $d): array => [$d['code'], $d['errorCode'], $d['startLine'], $d['startCol']],
+            $payload,
+        )];
     }
 }

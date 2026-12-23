@@ -12,15 +12,25 @@ use Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitterInterface;
 use Phel\Compiler\Domain\Emitter\OutputEmitterInterface;
 use Phel\Lang\AbstractFn;
 use Phel\Lang\Symbol;
+use Phel\Shared\Munge;
 
+use function array_filter;
 use function array_map;
+use function array_pop;
 use function assert;
 use function count;
 use function implode;
 use function in_array;
+use function ltrim;
 use function max;
 use function range;
+use function sort;
+use function sprintf;
 use function str_starts_with;
+use function strlen;
+use function strrpos;
+use function substr;
+use function var_export;
 
 /**
  * A multi-arity fn compiles to an `AbstractFn` subclass with one method per
@@ -114,6 +124,72 @@ final readonly class MultiFnAsClassEmitter implements NodeEmitterInterface
     }
 
     /**
+     * The words are those of `RuntimeArityMessage`, which reports a function with one arity.
+     */
+    private function wrongArity(MultiFnNode $node): string
+    {
+        $expected = sprintf(') passed to %s, expected %s', $this->displayName($node), $this->acceptedCounts($node));
+
+        return "throw new \\InvalidArgumentException('Wrong number of args (' . \\func_num_args() . " . var_export($expected, true) . ')';
+    }
+
+    private function displayName(MultiFnNode $node): string
+    {
+        $ownName = $node->getName();
+        // `app.main\handler.step` is `step`, a name in a `let`, inside `handler`.
+        $boundTo = $node->getEnv()->getBoundTo();
+        $defined = $node->getEnv()->getSelfCallTarget() ?? $boundTo;
+        $local = substr($boundTo, strlen($defined) + 1);
+        if ($ownName instanceof Symbol && !$ownName->isGenerated()) {
+            $local = $ownName->getName();
+        }
+
+        $separator = strrpos($defined, '\\');
+        if ($separator === false) {
+            $name = $local === '' ? ltrim($boundTo, '.') : $local;
+
+            return $name === '' ? 'fn' : $name;
+        }
+
+        $definition = Munge::displayNs(substr($defined, 0, $separator)) . '/' . substr($defined, $separator + 1);
+        if ($local !== '') {
+            return $local . ' in ' . $definition;
+        }
+
+        return $node->getEnv()->hasRecurFrameSinceBoundTo() ? 'a fn in ' . $definition : $definition;
+    }
+
+    /**
+     * `1 or 2`, or `1 or at least 3`.
+     */
+    private function acceptedCounts(MultiFnNode $node): string
+    {
+        $counts = [];
+        $atLeast = null;
+        foreach ($node->getFnNodes() as $fnNode) {
+            if ($fnNode->isVariadic()) {
+                $atLeast = $fnNode->getMinArity();
+            } else {
+                $counts[] = count($fnNode->getParams());
+            }
+        }
+
+        sort($counts);
+        if ($atLeast !== null) {
+            // 1, 2 and at least 3 is at least 1.
+            while (in_array($atLeast - 1, $counts, true)) {
+                --$atLeast;
+            }
+
+            $counts = [...array_filter($counts, static fn(int $count): bool => $count < $atLeast), 'at least ' . $atLeast];
+        }
+
+        $last = (string) array_pop($counts);
+
+        return $counts === [] ? $last : implode(', ', $counts) . ' or ' . $last;
+    }
+
+    /**
      * Multi-arity dispatch via a `match` jump table. PHP compiles `match` to
      * a single branchless table when every arm is a constant `int`, and the
      * variadic tail collapses into the `default` arm.
@@ -163,12 +239,12 @@ final readonly class MultiFnAsClassEmitter implements NodeEmitterInterface
             $this->outputEmitter->emitLine(
                 'default => \\func_num_args() >= ' . $variadic->getMinArity()
                 . ' ? $this->' . self::VARIADIC_METHOD . '(' . $this->variadicArguments($references) . ')'
-                . ' : throw new \\InvalidArgumentException("No matching function arity"),',
+                . ' : ' . $this->wrongArity($node) . ',',
                 $loc,
             );
         } else {
             $this->outputEmitter->emitLine(
-                'default => throw new \\InvalidArgumentException("No matching function arity"),',
+                'default => ' . $this->wrongArity($node) . ',',
                 $loc,
             );
         }
