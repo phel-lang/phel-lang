@@ -23,6 +23,8 @@ use Phel\Compiler\Domain\Analyzer\Ast\PhpVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\QuoteNode;
 use Phel\Compiler\Domain\Analyzer\Ast\SetNode;
 use Phel\Compiler\Domain\Analyzer\Ast\VectorNode;
+use Phel\Compiler\Domain\Emitter\OutputEmitter\AtomMethodSpecialization;
+use Phel\Compiler\Domain\Emitter\OutputEmitter\GuardedCoreCallSpecialization;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\NilAndBooleanCheckSpecialization;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\TypePredicateSpecialization;
 use Phel\Lang\Keyword;
@@ -117,13 +119,19 @@ final readonly class SpliceableBody
     }
 
     /**
-     * `(truthy? x)` and `(vector? x)` are emitted inline and store `x` in a
-     * variable as an `if` test does, so their argument takes the same check.
+     * A call that is emitted inline, such as `(truthy? x)`, `(vector? x)`,
+     * `(= x y)` and `(deref x)`, can store an argument in a variable as an `if`
+     * test does, so its arguments take the same check.
      */
     private function storesAFreshObject(CallNode $node): bool
     {
-        return (NilAndBooleanCheckSpecialization::isTruthyCheck($node) || TypePredicateSpecialization::storesItsArgument($node))
-            && $this->any($node->getArguments());
+        $isInline = NilAndBooleanCheckSpecialization::isTruthyCheck($node)
+            || NilAndBooleanCheckSpecialization::isFalsyCheck($node)
+            || TypePredicateSpecialization::storesItsArgument($node)
+            || AtomMethodSpecialization::isAtomMethodCall($node)
+            || GuardedCoreCallSpecialization::nameOf($node) !== null;
+
+        return $isInline && $this->any($node->getArguments());
     }
 
     /**

@@ -113,3 +113,12 @@
   (is (= {:b 4} (((fn [a] (fn [] (meta ^{:b a} [1]))) 4))) "a closure keeps it")
   (is (= [{:x 5} {:x 5}] (map (fn [v] (meta v)) ((fn [x] (map (fn [y] ^{:x x} [y]) [1 2])) 5))))
   (is (= [{:x 1} {:x 2}] (loop [a 1 acc []] (if (< a 3) (recur (inc a) (conj acc (meta ^{:x a} [a]))) acc)))))
+
+(deftest test-metadata-of-a-constant-literal-is-read-on-each-call
+  (let [n (atom 0)]
+    (is (= [1 2 3] (map (fn [x] (:k (meta ^{:k x} [1]))) [1 2 3])))
+    (is (= [1 2 3] (map (fn [x] (:k (meta ^{:k x} {:a 1}))) [1 2 3])))
+    (is (= [1 2 3] (map (fn [x] (:k (meta ^{:k x} #{1}))) [1 2 3])))
+    (is (= [1 2 3] (map (fn [x] (:k (meta (first [^{:k x} [1]])))) [1 2 3])))
+    (is (= [1 2 3] (map (fn [_] (:k (meta ^{:k (swap! n inc)} [1]))) [1 2 3])))
+    (is (= [{:k 1} {:k 1}] (map (fn [_] (meta ^{:k 1} [1])) [1 2])))))

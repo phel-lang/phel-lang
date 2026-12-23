@@ -49,7 +49,7 @@ Compiler:
 
 - A call among the arguments runs, and it runs once. `(vector? (f))`, `(bit-not (f))`, `(first (str (f)))` and `(< a (f) b)` could call `f` twice or more, `(count [(f)])` did not call it. `(count #{a b})` counts equal values once. (#4330)
 - `(zero? x)` is true for a local that holds `0.0`. It was false when the compiler knew the type, so a loop could run forever. (#4330)
-- A local that only the metadata of a literal uses keeps its value: `(let [a 1] (meta ^{:b a} [1]))` is `{:b 1}`. (#4330)
+- A local that only the metadata of a literal uses keeps its value: `(let [a 1] (meta ^{:b a} [1]))` is `{:b 1}`. A function that returns `^{:b a} [1]` no longer gives the metadata of its first call. (#4330)
 - Cache: a run always uses the current sources, also after a change in a file that `load` pulls in, after a macro typed at the REPL, and with a CI cache restored in part. (#4248 #4263)
 - `phel build` ships every file that `load` pulls in and nothing of a deleted file, and gives the same output on Linux and macOS. It fails when a namespace is missing or a loaded file stops with an error. (#3933 #4236 #4252 #4258 #4259 #4288 #4299)
 - `(load ...)` takes the file beside its namespace first, and `with-redefs` reaches the calls in it. Required namespaces load in the order they are listed. (#4259 #4261 #4279 #4283)
