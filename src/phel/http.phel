@@ -74,7 +74,7 @@
                      "https"
                      "http"))
         path   (when (get server "REQUEST_URI")
-                 (first (php/explode "?" (get server "REQUEST_URI" ""))))
+                 (first (php/explode "?" (or (get server "REQUEST_URI") ""))))
         query  (get server "QUERY_STRING")
         [h p]  (host-and-port-from-globals server)]
     (uri scheme nil h p path query nil)))
@@ -231,7 +231,7 @@
   ;; be valid UTF-8. `phel.string/trim` is a `/u` regex that returns nil on an
   ;; invalid subject, and it leaves the NUL that PHP's default charlist strips,
   ;; either of which would break the exact match in `form-content-type?`.
-  (php/strtolower (php/trim (first (php/explode ";" (get headers :content-type "") 2)))))
+  (php/strtolower (php/trim (first (php/explode ";" (or (get headers :content-type) "") 2)))))
 
 (defn- form-content-type? [content-type]
   (php/in_array content-type

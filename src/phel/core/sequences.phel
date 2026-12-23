@@ -104,12 +104,14 @@
       (transient-vector? coll)))
 
 (defn- in-bounds?
-  [index size]
+  [^int index size]
   (and (php/>= index 0) (php/< index size)))
 
 (defn get
-  "Gets the value at key in a collection. Returns default if not found."
-  {:example "(get {:a 1} :a) ; => 1"}
+  "Gets the value at key in a collection. Returns default if the key is missing;
+  a stored `nil` is a value and comes back as `nil`."
+  {:example "(get {:a 1} :a) ; => 1\n(get {:a nil} :a :none) ; => nil\n(get {} :a :none) ; => :none"
+   :see-also ["get-in" "nth" "contains?"]}
   ;; Fixed arities rather than `& [opt]`: the two-argument call is nearly every
   ;; call, and the variadic form made each one allocate and destructure a rest
   ;; argument before the dispatch below even started.
@@ -130,7 +132,10 @@
      (php/aget ds k)
 
      (php/instanceof ds PersistentVectorInterface)
-     (if (integer? k) (php/aget ds k) nil)
+     (cond
+       (php/is_int k) (php/aget ds k)
+       (integer? k)   (get ds k nil)
+       :else          nil)
 
      ;; Transient maps too. `group-by`, `frequencies`, `into` a map and every
      ;; other `for :reduce` that accumulates into one read a key per element,
@@ -147,22 +152,29 @@
      ;; `indexed?`, `set?`, `seq?` and `indexed-vector?`, five helper calls to
      ;; land on the most common target. `indexed?` excludes maps and a struct is
      ;; a PersistentMapInterface, so both arrive here with the same answer the
-     ;; `:else` branch gave them, from the same `aget`.
+     ;; `:else` branch gave them, from the same `aget`. Only a nil needs the
+     ;; second question, whether the key is there; a hit pays nothing for it.
      (php/instanceof ds PersistentMapInterface)
      (let [res (php/aget ds k)]
        (if (nil? res)
-         opt
+         (if (.offsetExists ds k) nil opt)
          res))
 
      ;; Vectors second, keeping the non-integer guard that stops `aget` coercing
-     ;; the key and leaking a PHP warning. `integer?` and not `php/is_int`,
-     ;; because a BigInt index is still an index.
+     ;; the key and leaking a PHP warning. A BigInt index is still an index, when
+     ;; it fits into an int.
      (php/instanceof ds PersistentVectorInterface)
-     (if (integer? k)
+     (cond
+       (php/is_int k)
        (let [res (php/aget ds k)]
          (if (nil? res)
-           opt
+           (if (in-bounds? k (php/count ds)) nil opt)
            res))
+
+       (and (integer? k) (.fitsInPhpInt k))
+       (get ds (.toInt k) opt)
+
+       :else
        opt)
 
      ;; Transient maps third. They are not `PersistentMapInterface`, so before
@@ -173,7 +185,7 @@
      (php/instanceof ds TransientMapInterface)
      (let [res (php/aget ds k)]
        (if (nil? res)
-         opt
+         (if (.offsetExists ds k) nil opt)
          res))
 
      (nil? ds)                                                                                                                   opt
@@ -199,10 +211,7 @@
          (if (or (nil? s) (php/< i 0))
            opt
            (if (php/=== i 0)
-             (let [res (first s)]
-               (if (nil? res)
-                 opt
-                 res))
+             (if (nil? (seq s)) opt (first s))
              (recur (php/- i 1) (next s)))))
        opt)
 
@@ -225,15 +234,18 @@
        (php/mb_substr ds k 1 "UTF-8")
        opt)
 
-     ;; A keyword, a function or any other object that cannot be read by key.
-     (and (php/is_object ds) (not (php/instanceof ds ArrayAccess)))
+     ;; A number, a boolean, a keyword, a function or anything else that cannot
+     ;; be read by key.
+     (and (not (php/is_array ds)) (not (php/instanceof ds ArrayAccess)))
      opt
 
      :else
      (let [res (php/aget ds k)]
-       (if (nil? res)
-         opt
-         res)))))
+       (cond
+         (not (nil? res))     res
+         (php/is_array ds)    (if (php/array_key_exists (if (nil? k) "" k) ds) nil opt)
+         (.offsetExists ds k) nil
+         :else                opt)))))
 
 (defn nth
   "Returns the value at `index` in `coll`. Throws an

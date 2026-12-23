@@ -73,11 +73,12 @@ final class GetInTest extends TestCase
         self::assertSame('nf', GetIn::path($m, [Keyword::create('z'), Keyword::create('b')], 'nf'));
     }
 
-    public function test_a_stored_nil_answers_the_default(): void
+    public function test_a_stored_nil_is_a_value_not_a_miss(): void
     {
         $m = Phel::map(Keyword::create('a'), null);
 
-        self::assertSame('nf', GetIn::path($m, [Keyword::create('a')], 'nf'));
+        self::assertNull(GetIn::path($m, [Keyword::create('a')], 'nf'));
+        self::assertSame('nf', GetIn::path($m, [Keyword::create('a'), Keyword::create('b')], 'nf'));
     }
 
     public function test_stored_false_is_a_value_not_a_miss(): void

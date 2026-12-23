@@ -21,9 +21,9 @@
     (is (= :nf (get-in m [:zz] :nf)) "a top-level miss takes the default")))
 
 (deftest test-stored-nil-and-false
-  (is (= :nf (get-in {:a nil} [:a] :nf)) "a stored nil is a miss")
+  (is (nil? (get-in {:a nil} [:a] :nf)) "a stored nil is a value")
   (is (= (rt {:a nil} [:a] :nf) (get-in {:a nil} [:a] :nf)) "stored nil matches the runtime")
-  (is (= :nf (get-in {:a {:b nil}} [:a :b] :nf)) "a stored nil at the leaf is a miss")
+  (is (nil? (get-in {:a {:b nil}} [:a :b] :nf)) "a stored nil at the leaf is a value")
   (is (false? (get-in {:a false} [:a] :nf)) "a stored false is a value")
   (is (= :nf (get-in {:a nil} [:a :b] :nf)) "a stored nil mid-path takes the default"))
 

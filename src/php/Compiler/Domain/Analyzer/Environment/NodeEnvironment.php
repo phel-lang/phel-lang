@@ -28,13 +28,6 @@ final class NodeEnvironment implements NodeEnvironmentInterface
     /** Use Registry::getDefinitionReference() instead of Registry::getDefinition() */
     private bool $globalReference = false;
 
-    /**
-     * Set by `DefSymbol` on a `def`-owned single-arity fn so
-     * `FnSymbol::analyzeSingle` skips its inline return-type inference walk;
-     * `DefSymbol` runs that walk once after grafting param tags.
-     */
-    private bool $returnInferenceDeferred = false;
-
     /** See {@see NodeEnvironmentInterface::withinTry()}. */
     private bool $withinTry = false;
 
@@ -396,23 +389,6 @@ final class NodeEnvironment implements NodeEnvironmentInterface
     public function getSelfCallTarget(): ?string
     {
         return $this->selfCallBlocked || $this->defBoundTo === '' ? null : $this->defBoundTo;
-    }
-
-    public function withReturnInferenceDeferred(bool $deferred): NodeEnvironmentInterface
-    {
-        if ($this->returnInferenceDeferred === $deferred) {
-            return $this;
-        }
-
-        $result = clone $this;
-        $result->returnInferenceDeferred = $deferred;
-
-        return $result;
-    }
-
-    public function isReturnInferenceDeferred(): bool
-    {
-        return $this->returnInferenceDeferred;
     }
 
     public function withinTry(bool $withinTry): NodeEnvironmentInterface

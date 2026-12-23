@@ -23,32 +23,39 @@
 (declare conj)
 
 (def meta
-  {:macro true
-   :doc "Gets the metadata attached to a value. For a quoted symbol (`(meta 'foo)`) the definition metadata registered via `def` is returned. For any other expression the value is looked up at runtime and its `MetaInterface` metadata returned."}
+  {:doc "Returns the metadata of a value, or nil. A quoted symbol in the call stands for the definition of that name: `(meta 'foo)` is what `def` registered."
+   :example "(meta (with-meta [1] {:a 1})) ; => {:a 1}\n(map meta [(with-meta [1] {:a 1}) [2]]) ; => ({:a 1} nil)"
+   :see-also ["with-meta" "vary-meta"]
+   :inline-arity (fn [n] (php/=== n 1))
+   :inline
+   (fn [obj]
+     ;; Only the quoted-symbol form routes to definition metadata. A bare symbol
+     ;; could refer to a local binding (let / fn parameter), so we must resolve it
+     ;; at runtime and call `getMeta` on its value; otherwise `(meta coll)` inside
+     ;; a function body would wrongly return nil for locals that were attached
+     ;; metadata via `with-meta`.
+     (let [quoted-sym (if (list? obj)
+                        (if (= (first obj) 'quote)
+                          (if (symbol? (second obj))
+                            (second obj)
+                            nil)
+                          nil)
+                        nil)]
+       (if quoted-sym
+         (let [ns (.getNamespace quoted-sym)]
+           (if ns
+             `(Phel/getDefinitionMetaData ~ns ~(.getName quoted-sym))
+             ;; Keep this on native PHP string replacement: phel.string depends
+             ;; on phel.core and cannot be required here.
+             `(Phel/getDefinitionMetaData (php/str_replace "-" "_" *ns*) ~(.getName quoted-sym))))
+         `(let [obj-meta ~obj]
+            (if (php/instanceof obj-meta Phel.Lang.MetaInterface)
+              (.getMeta obj-meta)
+              nil)))))}
   (fn [obj]
-    ;; Only the quoted-symbol form routes to definition metadata. A bare symbol
-    ;; could refer to a local binding (let / fn parameter), so we must resolve it
-    ;; at runtime and call `getMeta` on its value; otherwise `(meta coll)` inside
-    ;; a function body would wrongly return nil for locals that were attached
-    ;; metadata via `with-meta`.
-    (let [quoted-sym (if (list? obj)
-                       (if (= (first obj) 'quote)
-                         (if (symbol? (second obj))
-                           (second obj)
-                           nil)
-                         nil)
-                       nil)]
-      (if quoted-sym
-        (let [ns (.getNamespace quoted-sym)]
-          (if ns
-            `(Phel/getDefinitionMetaData ~ns ~(.getName quoted-sym))
-            ;; Keep this bootstrap macro on native PHP string replacement:
-            ;; phel.string depends on phel.core and cannot be required here.
-            `(Phel/getDefinitionMetaData (php/str_replace "-" "_" *ns*) ~(.getName quoted-sym))))
-        `(let [obj-meta ~obj]
-           (if (php/instanceof obj-meta Phel.Lang.MetaInterface)
-             (.getMeta obj-meta)
-             nil))))))
+    (if (php/instanceof obj MetaInterface)
+      (.getMeta obj)
+      nil)))
 
 (def copy-meta
   {:private true

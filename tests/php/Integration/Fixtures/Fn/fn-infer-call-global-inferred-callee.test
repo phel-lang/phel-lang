@@ -21,11 +21,10 @@
       \Phel::vector([
         (\Phel\Lang\Symbol::create("x"))
       ])
-    ]),
-    \Phel\Lang\Keyword::create("tag"), "bool"
+    ])
   )
 );
-(function($x): bool {
+(function($x) {
   static $__phel_call_0;
   return ($__phel_call_0 ??= \Phel::getDefinition("user", "check"))->__invoke($x);
 });

@@ -15,11 +15,9 @@ use function function_exists;
 
 /**
  * Guards the table's contract: only functions whose result is exactly one
- * primitive on every non-throwing input may be listed in the strict band,
- * because a tag read from there is grafted onto a binding and propagates
- * through later inference. The operand band may widen only when every
- * native operator the emitter splices stays behavior-identical to the
- * dynamic path.
+ * primitive on every non-throwing input may be listed, because a tag read
+ * from there is grafted onto a binding and propagates through later
+ * inference.
  */
 final class PhpFunctionReturnTypesTest extends TestCase
 {
@@ -56,41 +54,16 @@ final class PhpFunctionReturnTypesTest extends TestCase
      * the analyzer: their tag would persist on bindings and later inference
      * would build on a lie.
      */
-    public function test_argument_dependent_functions_are_excluded_from_strict(): void
+    public function test_argument_dependent_functions_are_excluded(): void
     {
         foreach (['pow', 'str_replace', 'hex2bin', 'json_encode', 'abs', 'min', 'max'] as $fn) {
             self::assertNull(PhpFunctionReturnTypes::strictReturnTypeOf($fn), $fn);
         }
     }
 
-    /**
-     * `false`-on-error functions are excluded from the operand band too: a
-     * `false` spliced into a native `.` concat emits `""` where the dynamic
-     * `str` path renders `"false"`.
-     */
-    public function test_conditional_return_functions_are_excluded_from_operand_band(): void
-    {
-        foreach (['str_replace', 'hex2bin', 'json_encode', 'abs', 'min', 'max'] as $fn) {
-            self::assertNull(PhpFunctionReturnTypes::operandReturnTypeOf($fn), $fn);
-        }
-    }
-
-    public function test_pow_is_operand_band_only(): void
-    {
-        self::assertNull(PhpFunctionReturnTypes::strictReturnTypeOf('pow'));
-        self::assertSame('float', PhpFunctionReturnTypes::operandReturnTypeOf('pow'));
-    }
-
-    public function test_operand_band_includes_strict_band(): void
-    {
-        self::assertSame('int', PhpFunctionReturnTypes::operandReturnTypeOf('count'));
-        self::assertSame('string', PhpFunctionReturnTypes::operandReturnTypeOf('bin2hex'));
-    }
-
     public function test_unknown_function_returns_null(): void
     {
         self::assertNull(PhpFunctionReturnTypes::strictReturnTypeOf('some_unlisted_fn'));
-        self::assertNull(PhpFunctionReturnTypes::operandReturnTypeOf('some_unlisted_fn'));
     }
 
     /**

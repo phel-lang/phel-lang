@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Lsp\Application\Convert;
 
 use Phel\Lsp\Application\Document\SourceLines;
+use Phel\Shared\Api\Location;
 
 use function max;
 use function mb_substr;
@@ -57,6 +58,14 @@ final readonly class PositionConverter
             'start' => $this->toLspPosition($startLine, $startCol, $uri),
             'end' => $this->toLspPosition($effectiveEndLine, $effectiveEndCol, $uri),
         ];
+    }
+
+    /**
+     * What the source has there, an empty string when the file cannot be read.
+     */
+    public function textAt(Location $place): string
+    {
+        return mb_substr($this->lines?->lineOf($place->uri, $place->line) ?? '', $place->col - 1, $place->endCol - $place->col);
     }
 
     private function wideCharactersBefore(int $line, int $column, string $uri): int

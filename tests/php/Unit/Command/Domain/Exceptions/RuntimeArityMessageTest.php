@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Command\Domain\Exceptions;
 
 use ArgumentCountError;
+use Phel;
 use Phel\Command\Domain\Exceptions\CompiledFnName;
 use Phel\Command\Domain\Exceptions\RuntimeArityMessage;
 use Phel\Lang\AbstractFn;
+use Phel\Lang\Keyword;
 use Phel\Lang\Registry;
 use Phel\Shared\Munge;
 use PHPUnit\Framework\TestCase;
@@ -28,6 +30,17 @@ final class RuntimeArityMessageTest extends TestCase
 
         self::assertSame(
             'Wrong number of args (1) passed to my-app.foo-bar/add-it, expected 2',
+            $this->message()->rewrite($this->thrownBy(static fn(): mixed => $fn(1))),
+        );
+    }
+
+    public function test_tells_that_a_macro_is_no_function(): void
+    {
+        $fn = $this->addIt();
+        Registry::getInstance()->addDefinition('my_app.foo_bar', 'add-it', $fn, Phel::map(Keyword::create('macro'), true));
+
+        self::assertSame(
+            'my-app.foo-bar/add-it is a macro and cannot be called as a function. Wrap it: #(add-it %1 %2)',
             $this->message()->rewrite($this->thrownBy(static fn(): mixed => $fn(1))),
         );
     }

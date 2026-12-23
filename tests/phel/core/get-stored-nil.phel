@@ -1,0 +1,59 @@
+(ns phel-test.core.get-stored-nil
+  (:require phel.test :refer [deftest is]))
+
+;; `get` and `get-in` with a default tell a stored nil from a missing key, as
+;; Clojure does. A direct call, a call through `apply` and one whose arguments
+;; the compiler knows take different paths.
+
+(defstruct point [x y])
+
+(def- stored
+  {"map"        [{:a nil} :a]
+   "large map"  [(into {:a nil} (map (fn [i] [i i]) (range 40))) :a]
+   "sorted map" [(sorted-map :a nil) :a]
+   "struct"     [(point nil 1) :x]
+   "vector"     [[1 nil] 1]
+   "subvec"     [(subvec [1 2 nil] 1) 1]
+   "big index"  [[nil] (bigint 0)]
+   "list"       [(list 1 nil) 1]
+   "lazy seq"   [(map identity [1 nil]) 1]
+   "transient"  [(transient {:a nil}) :a]
+   "array"      [(php-associative-array "a" nil) "a"]
+   "indexed"    [(php-indexed-array 1 nil) 1]
+   "object"     [(new \ArrayObject (php-associative-array "a" nil)) "a"]
+   "set"        [#{nil} nil]})
+
+(deftest test-a-stored-nil-is-a-value
+  (foreach [name [coll k] stored]
+    (is (nil? (get coll k :none)) name)
+    (is (nil? (apply get [coll k :none])) name)))
+
+(deftest test-a-missing-key-takes-the-default
+  (foreach [name [coll] stored]
+    (is (= :none (get coll "other" :none) (apply get [coll "other" :none])) name))
+  (is (= [:none :none :none :none] [(get nil :a :none) (get [nil] 5 :none) (get [nil] -1 :none) (get (list) 0 :none)])))
+
+(defn- of-array [^array a] [(get a "a" :none) (get a "b" :none) (get a "a")])
+
+(deftest test-what-has-no-keys
+  (foreach [x [5 1.5 true false :k 'k inc]]
+    (is (= [nil :none] [(get x :a) (get x :a :none)])))
+  (is (= [nil 2 nil] (vec (map (fn [x] (get x :a)) [1 {:a 2} false])))))
+
+(deftest test-a-big-number-as-an-index
+  (let [huge 9999999999999999999999N]
+    (is (= [3 3 nil nil] [(get [7 3] (bigint 1)) (get [7 3] (bigint 1) :none) (get [7] (bigint 5)) (get [7] huge)]))
+    (is (= [:none :none :none] [(get [7] (bigint 5) :none) (get [7] (bigint -1) :none) (get [7] huge :none)]))
+    (is (= [7 nil :none] [(get-in [[7]] [0 (bigint 0)]) (get-in {:a [1]} [:a huge]) (get-in {:a [1]} [:a huge] :none)]))))
+
+(deftest test-a-tagged-array
+  (is (= [nil :none nil] (of-array (php-associative-array "a" nil)))))
+
+(deftest test-get-in
+  (let [m     {:a nil :b {:c nil} :v [nil] :s "x"}
+        paths [[:a] [:b :c] [:v 0]]]
+    (is (= [nil nil nil] [(get-in m [:a] :none) (get-in m [:b :c] :none) (get-in m [:v 0] :none)]))
+    (is (= [nil nil nil] (vec (for [p paths] (get-in m p :none)))))
+    (is (= [:none :none :none :none] [(get-in m [:z] :none) (get-in m [:a :b] :none) (get-in m [:b :c :d] :none) (get-in m [:v 3] :none)]))
+    (is (= [:none :none] (vec (for [p [[:a :b] [:s :k]]] (get-in m p :none)))))
+    (is (= [nil :none] [(get-in {:l (list nil)} [:l 0] :none) (get-in {:l (list nil)} [:l 1] :none)]))))

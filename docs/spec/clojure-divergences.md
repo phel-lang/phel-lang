@@ -106,7 +106,6 @@ These return `nil` or a benign value where Clojure throws.
 | `last` | `(last 0)` is `nil`. Other scalars, such as `5`, `1.5`, `true` or a keyword, throw |
 | `nth` | `(nth nil _)` is `nil` for any index. A map or set is walked in its seq order, so `(nth {:a 1} 0)` is `[:a 1]` where Clojure throws. Out of bounds, an empty list included, still throws |
 | `get`, `get-in` | a list or any seq is read by index: `(get '(1 2 3) 1)` is `2` and `(get-in [(map inc [1 2])] [0 1])` is `3`, where Clojure returns `nil` or the not-found value |
-| `get`, `get-in` with a default | a stored `nil` counts as missing: `(get {:a nil} :a :none)` is `:none`, where Clojure gives `nil`. A keyword or a map in call position keeps the two apart as Clojure does, so `(:a {:a nil} :none)` is `nil`, and so do `find`, `contains?` and `:or` |
 | `ifn?`, `indexed?` | `true` for a list, which can be called with an index: `('(1 2) 1)` is `2` |
 | `reduce-kv` | a set, list, string or lazy seq is reduced with ordinal keys: `(reduce-kv f [] #{:x})` calls `(f [] 0 :x)` where Clojure throws |
 | `key` | `nil` for empty or non-pair collections; the first element for sequential pairs |

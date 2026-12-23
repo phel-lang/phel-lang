@@ -8,7 +8,6 @@ use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\CallSpecialization;
 use Phel\Compiler\Domain\Emitter\OutputEmitterInterface;
 
-use function count;
 use function sprintf;
 
 /**
@@ -110,12 +109,8 @@ final readonly class CoreFnCallEmitter implements SpecializedCallEmitterInterfac
     }
 
     /**
-     * Specialise `(get arr k)` / `(get arr k default)` on a target
-     * tagged `array` to a native PHP subscript with the null-coalescing
-     * fallback. Matches the runtime `get` semantics for PHP arrays —
-     * `(php/aget ds k)` then "if nil return default" — because PHP's
-     * `??` treats both absent keys and explicit nulls as triggering
-     * the fallback.
+     * Specialise `(get arr k)` on a target tagged `array` to a native PHP
+     * subscript, null for an absent key.
      */
     private function tryEmitTypedPhpArrayGet(CallNode $node): bool
     {
@@ -129,14 +124,7 @@ final readonly class CoreFnCallEmitter implements SpecializedCallEmitterInterfac
         $this->outputEmitter->emitNode($args[0]);
         $this->outputEmitter->emitStr('[', $loc);
         $this->outputEmitter->emitNode($args[1]);
-        $this->outputEmitter->emitStr('] ?? ', $loc);
-        if (count($args) === 3) {
-            $this->outputEmitter->emitNode($args[2]);
-        } else {
-            $this->outputEmitter->emitStr('null', $loc);
-        }
-
-        $this->outputEmitter->emitStr(')', $loc);
+        $this->outputEmitter->emitStr('] ?? null)', $loc);
         return true;
     }
 

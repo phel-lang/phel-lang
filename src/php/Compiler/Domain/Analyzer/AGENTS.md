@@ -66,22 +66,28 @@ Bare `__FILE__` / `__DIR__` become `Ast/SourcePathNode`, not string literals. Ke
 - Bindings land in the caller's PHP frame, so only return position outside a `try` (`NodeEnvironment::isWithinTry()`, reset by a fn body).
 - The body is analyzed once in its own env (macros see the real `&env`, params untyped); declining builds the ordinary `CallNode`.
 - Params become `let` bindings under fresh PHP names (`ParamRenamer`); a nested fn declines, since its captures name the param. `ExpressionContextRebuilder` moves the body's value to expression position.
-- The `let` is marked `LetNode::withSplicedFnBodyAfter()`: `ParamTypeInferrer` stops there as at a fn body, `TailCallRewriter` carries the mark, `CallInliner` and `LetSimplifier` leave it alone.
+- The `let` is marked `LetNode::withSplicedFnBodyAfter()`: `TailCallRewriter` carries the mark, `CallInliner` and `LetSimplifier` leave it alone.
 - Body and extra arguments must pass the `SpliceableBody` allowlist. Extra arguments are restricted because the closure captured enclosing locals before they ran. Keep it an allowlist: a denylist kept leaking.
 - `recur` to the fn, rest, multi-arity or named fns, tagged params and any return type keep the closure.
 
 ## Type tags
 
-`ParamTypeInferrer` and `ReturnTypeInferrer` graft `:tag` meta onto binding symbols. Propagate only analyzer-published types; never fabricate.
+`BindingTypeInferrer` and `ReturnTypeInferrer` graft `:tag` meta onto binding symbols. Propagate only analyzer-published types; never fabricate.
+
+- A parameter has only the type that its author wrote. PHP converts an argument to the type in the signature, so a type guessed from the use changes the value: `int $x` for `(php/< x 10)` made 1 of 1.5. The library writes its types down, too.
+- An inferred type has to hold for each value, also after an overflow: `php/pow` and `int + int` are no `int`, `%` always is.
+- `DefSymbol` publishes an inferred return type to callers only for the library (`BundledNamespace`, since a package can start with `phel.`, too) and at level 2. Callers of a `^:redef` or `^:dynamic` definition do not use its return type at all. `with-redefs` and mocks replace a function with one that returns something else.
 
 `DefSymbol` keeps the types of a function's parameters in the metadata of the definition (`:param-tags`), as it keeps the return type in `:tag`. What a caller needs must be in the metadata or in the compiled file: with only the caller changed, nobody analyzes the definition (`ChangedCallerCacheTest`).
 
-- `SymbolResolver` hides `:param-tags` of a `phel.*` function from other namespaces. With a type inferred later, source that compiles today would not any more.
+- `SymbolResolver` hides `:param-tags` of a `phel.*` function from other namespaces. With a type added later, source that compiles today would not any more.
 - `DefinitionRegistry::getDefinition()` returns the metadata of the definition that ran. While one compile unit has two definitions of a name and none ran, it keeps only what both say.
+
+`MacroArgumentWarner` warns about a macro in the place of a function that is called (`InvokeSymbol`, `ApplySymbol`): its value writes code, so `(apply or xs)` gives nonsense. Only for the functions of `phel.core` that surely call the argument, and not for `(apply m form env xs)`: a warning on right code can stop a program whose error handler throws.
 
 `TagCanonicalizer` rewrites a tag naming a `:use` import to the rooted class where it is declared: `FnSymbol`, `AnalyzeBindingsTrait` (`let`/`loop`), `DefSymbol`, `ForeachSymbol`, `DefStructSymbol`, `DefInterfaceSymbol`. Union (list) and intersection (vector) tags are rewritten per member, since `PhpAttributeEmitterTrait` joins them verbatim. Downstream readers resolve through stateless `Shared\TagResolver`, never the active `:use` table. A new form binding a tagged symbol must canonicalize too, or imported tags emit unqualified.
 
-Inferred tags replace AST symbols with metadata-bearing copies. `NodeEnvironment` clones share an object-keyed inferred-type table, so a late result (loop fixpoint, inferred defn param) reaches nodes analyzed earlier. Never restore in-place `Symbol::withMeta()` mutation.
+Inferred tags replace AST symbols with metadata-bearing copies. `NodeEnvironment` clones share an object-keyed inferred-type table, so a late result (loop fixpoint) reaches nodes analyzed earlier. Never restore in-place `Symbol::withMeta()` mutation.
 
 Emitter-side specialization by tag: `.agnostic-ai/rules/module-compiler-emitter.md`.
 

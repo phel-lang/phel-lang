@@ -9,6 +9,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\FnNode;
 use Phel\Compiler\Domain\Analyzer\Ast\MultiFnNode;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitterInterface;
+use Phel\Compiler\Domain\Emitter\OutputEmitter\PhpStringEscape;
 use Phel\Compiler\Domain\Emitter\OutputEmitterInterface;
 use Phel\Lang\AbstractFn;
 use Phel\Lang\Symbol;
@@ -117,7 +118,7 @@ final readonly class MultiFnAsClassEmitter implements NodeEmitterInterface
      */
     private function emitProperties(MultiFnNode $node, array $uses): void
     {
-        $ns = addslashes($this->outputEmitter->mungeEncodePhpNs($node->getEnv()->getBoundTo()));
+        $ns = PhpStringEscape::doubleQuoted($this->outputEmitter->mungeEncodePhpNs($node->getEnv()->getBoundTo()));
         $this->outputEmitter->emitLine('public const BOUND_TO = "' . $ns . '";', $node->getStartSourceLocation());
 
         $this->closureHelper->emitProperties($uses, $node->getEnv(), $node->getStartSourceLocation());

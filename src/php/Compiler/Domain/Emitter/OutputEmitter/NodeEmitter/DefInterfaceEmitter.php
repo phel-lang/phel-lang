@@ -9,6 +9,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\DefInterfaceMethod;
 use Phel\Compiler\Domain\Analyzer\Ast\DefInterfaceNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpClassConst;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitterInterface;
+use Phel\Compiler\Domain\Emitter\OutputEmitter\PhpParameterNames;
 use Phel\Compiler\Domain\Emitter\OutputEmitterInterface;
 use Phel\Shared\PhpAttributeRenderer;
 
@@ -99,7 +100,7 @@ final readonly class DefInterfaceEmitter implements NodeEmitterInterface
         );
         $this->outputEmitter->emitStr('(', $sourceLocation);
 
-        foreach ($method->getArgumentsWithoutFirst() as $i => $argument) {
+        foreach (new PhpParameterNames($this->outputEmitter)->of($method->getArgumentsWithoutFirst()) as $i => $argument) {
             foreach ($this->phpAttributeLines($argument->getMeta()) as $attribute) {
                 $this->outputEmitter->emitStr($attribute . ' ', $sourceLocation);
             }

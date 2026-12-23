@@ -9,8 +9,10 @@ use Phel\Compiler\Domain\Analyzer\AnalyzerInterface;
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\DefNode;
 use Phel\Compiler\Domain\Analyzer\Ast\FnNode;
+use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\MapNode;
 use Phel\Compiler\Domain\Analyzer\Ast\MultiFnNode;
+use Phel\Compiler\Domain\Analyzer\BundledNamespace;
 use Phel\Compiler\Domain\Analyzer\Environment\ClassShadowWarner;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Environment\ReferShadowWarner;
@@ -27,7 +29,6 @@ use Phel\Shared\Munge;
 use function array_all;
 use function array_map;
 use function array_pop;
-use function array_slice;
 use function assert;
 use function count;
 use function is_object;
@@ -110,13 +111,6 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
 
         if ($initNode instanceof FnNode) {
             $initNode->markAsDefinition();
-            // Macro args bind to raw Phel forms regardless of how the
-            // body manipulates them, so a primitive-op observation in
-            // the macro body must not type-narrow the runtime signature.
-            if (!$isMacro) {
-                $this->graftInferredParamTags($initNode, $skip, $namespace, $nameSymbol->getName());
-            }
-
             $metaMap = $metaMap->put('min-arity', max(0, $initNode->getMinArity() - $skip));
             $metaMap = $metaMap->put('is-variadic', $initNode->isVariadic());
             $metaMap = $this->withArglists($metaMap, new DefArglistBuilder()->buildFnNodeArglists($initNode, $skip));
@@ -131,7 +125,7 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
             $metaMap = $this->withArglists($metaMap, new DefArglistBuilder()->buildMultiFnNodeArglists($initNode, $skip));
         }
 
-        $metaMap = $this->persistInferredReturnTag($metaMap, $this->inferredReturnTypeOf($initNode));
+        $metaMap = $this->withInferredReturnTag($metaMap, $isMacro ? null : $this->inferredReturnTypeOf($initNode), $namespace);
 
         $this->analyzer->setCompileTimeMeta($namespace, $nameSymbol, $metaMap);
 
@@ -352,14 +346,7 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
     ): AbstractNode {
         $initEnv = $env
             ->withExpressionContext()
-            ->withDisallowRecurFrame()
-            // A single-arity def fn defers its return-type inference to
-            // `graftInferredParamTags` (run once after param tags are grafted),
-            // so `FnSymbol::analyzeSingle` skips its inline inference walk and
-            // the body is traversed twice instead of three times. `FnSymbol`
-            // clears this flag for nested and multi-arity fns, which keep
-            // inferring their return type inline.
-            ->withReturnInferenceDeferred(true);
+            ->withDisallowRecurFrame();
 
         // The self-call shortcut keys off boundTo. It is only sound when the
         // init form IS the fn: the fn then compiles to an invokable class
@@ -403,22 +390,23 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
     }
 
     /**
-     * Inferred return type writes back to the def's runtime meta as `:tag`
-     * so cross-fn inference can see it on the next call site without
-     * having to re-walk the callee's body. User `:tag` already in meta
-     * stays untouched.
+     * Callers rely on the `:tag` of a definition. A type that the compiler read
+     * from the body holds until `with-redefs`, `binding` or a mock replaces the
+     * function, so it goes there only for the library, and at level 2, where a
+     * function that a program replaces has to be `^:redef`.
      *
      * @param PersistentMapInterface<mixed, mixed> $metaMap
      *
      * @return PersistentMapInterface<mixed, mixed>
      */
-    private function persistInferredReturnTag(PersistentMapInterface $metaMap, ?string $returnType): PersistentMapInterface
+    private function withInferredReturnTag(PersistentMapInterface $metaMap, ?string $returnType, string $namespace): PersistentMapInterface
     {
-        if ($returnType === null || $returnType === '') {
+        if ($returnType === null || $returnType === '' || $metaMap->find(Keyword::create('tag')) !== null) {
             return $metaMap;
         }
 
-        if ($metaMap->find(Keyword::create('tag')) !== null) {
+        $isLasting = BundledNamespace::contains($namespace) || $this->analyzer->getOptimizationLevel() >= 2;
+        if (!$isLasting || GlobalVarNode::marksRebindable($metaMap)) {
             return $metaMap;
         }
 
@@ -463,9 +451,9 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
     }
 
     /**
-     * Keeps the type of each parameter, declared or inferred, next to the
-     * return type in `:tag`, `null` for one without. A call is checked against
-     * them, also when the definition comes from the compile cache.
+     * Keeps the type that the author gave to each parameter, `null` for one
+     * without. A call is checked against them, also when the definition comes from
+     * the compile cache.
      *
      * @param PersistentMapInterface<mixed, mixed> $metaMap
      *
@@ -473,109 +461,17 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
      */
     private function withParamTags(PersistentMapInterface $metaMap, FnNode $fnNode): PersistentMapInterface
     {
-        $tags = array_map(TagCompatibility::extractParamTag(...), $this->scalarParamSlice($fnNode, 0));
+        $params = $fnNode->getParams();
+        if ($fnNode->isVariadic()) {
+            // The type of a rest parameter describes one argument, not the vector.
+            array_pop($params);
+        }
+
+        $tags = array_map(TagCompatibility::extractParamTag(...), $params);
         if (array_all($tags, static fn(?string $tag): bool => $tag === null)) {
             return $metaMap;
         }
 
         return $metaMap->put(Keyword::create('param-tags'), Phel::vector($tags));
-    }
-
-    /**
-     * Walks the fn body with `ParamTypeInferrer` and stamps each
-     * unambiguously-typed param's `:tag` directly onto the Symbol's
-     * metadata so the emitter renders `int $x` / `string $x` in the
-     * compiled PHP signature. User tags win: a Symbol that already
-     * carries `:tag` is left alone.
-     *
-     * Replaces inferred param Symbols in `FnNode::$params` with tagged copies.
-     * The variadic tail and any leading macro implicit params are excluded.
-     * An environment fact makes the inferred type visible to local references
-     * that were built while analyzing the body before inference completed.
-     *
-     * This is also where the fn's single return-type inference walk runs:
-     * `FnSymbol::analyzeSingle` defers it (see
-     * {@see NodeEnvironmentInterface::withReturnInferenceDeferred()}) so the
-     * walk happens exactly once here, AFTER param tags are grafted, letting
-     * the body's tail expression see the now-tagged locals. The ordering is
-     * load-bearing: graft first, infer the return type second. The
-     * inference still runs when no param tag is grafted (or there are no
-     * scalar params), because `FnSymbol` skipped its inline walk; a declared
-     * return type is left untouched by `fillInferredReturnType`.
-     */
-    private function graftInferredParamTags(
-        FnNode $fnNode,
-        int $skipFirst = 0,
-        ?string $selfNamespace = null,
-        ?string $selfName = null,
-    ): void {
-        $params = $this->scalarParamSlice($fnNode, $skipFirst);
-
-        if ($params !== []) {
-            $inferred = new ParamTypeInferrer()->infer(
-                $fnNode->getBody(),
-                $params,
-                $fnNode->isVariadic(),
-                $selfNamespace,
-                $selfName,
-            );
-            $inferred = new BindingTypeInferrer()->stableRecurTypes($fnNode->getBody(), $params, $inferred);
-
-            foreach ($params as $param) {
-                $tag = $inferred[$param->getName()] ?? null;
-                if ($tag === null) {
-                    continue;
-                }
-
-                $existing = $param->getMeta();
-                if ($existing instanceof PersistentMapInterface
-                    && $existing->find(Keyword::create('tag')) !== null
-                ) {
-                    continue;
-                }
-
-                $merged = ($existing ?? Phel::map())
-                    ->put(Keyword::create('tag'), Symbol::create($tag));
-                $fnNode->getEnv()->publishInferredType($param, $tag);
-                $fnNode->replaceParam($param, $param->withMeta($merged));
-            }
-        }
-
-        // Single return-type walk for the def fn, deferred from
-        // `FnSymbol::analyzeSingle`. Runs after grafting so the tail sees the
-        // tagged locals; a no-op when the fn already carries a declared type.
-        if ($fnNode->getReturnType() === null) {
-            $fnNode->fillInferredReturnType(
-                new ReturnTypeInferrer()->infer(
-                    $fnNode->getBody(),
-                    $fnNode->getParams(),
-                    $fnNode->isVariadic(),
-                    $selfNamespace,
-                    $selfName,
-                ),
-            );
-        }
-    }
-
-    /**
-     * Skips the leading macro implicit params (`&form`, `&env`) and the
-     * variadic tail. Both `:param-tags` consumers operate on this slice
-     * because the variadic tail's `:tag` describes the element type, not
-     * the bound `Vector`.
-     *
-     * @return list<Symbol>
-     */
-    private function scalarParamSlice(FnNode $fnNode, int $skipFirst): array
-    {
-        $params = $fnNode->getParams();
-        if ($skipFirst > 0) {
-            $params = array_slice($params, $skipFirst);
-        }
-
-        if ($fnNode->isVariadic() && $params !== []) {
-            array_pop($params);
-        }
-
-        return $params;
     }
 }

@@ -43,7 +43,7 @@
   (is (nil? (let [m {:a 1}] (get m :zz))) "an absent key is nil")
   (is (= :d (let [m {:a 1}] (get m :zz :d))) "an absent key with a default")
   (is (nil? (let [m {:a nil}] (get m :a))) "a key held with nil reads back nil")
-  (is (= :d (let [m {:a nil}] (get m :a :d))) "and takes the default, as it did before")
+  (is (nil? (let [m {:a nil}] (get m :a :d))) "also with a default")
   (is (= 1 (let [m {}] (count (assoc m :a 1)))) "an empty map literal")
   (is (= false (let [m {:a false}] (get m :a))) "a false value survives"))
 

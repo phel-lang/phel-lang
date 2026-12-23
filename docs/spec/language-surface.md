@@ -233,6 +233,10 @@ makes `^Z` the tag, exactly as `(Z/m ...)` is the call. A `?` prefix and `|` or
 `&` members compose with all three: `^?map`, `map|null`, `Foo&Bar`. An explicit
 import always wins over a value-type alias of the same spelling.
 
+PHP checks the tag of a parameter and of a return value on each call. The tag of a
+`let` or `loop` name is a promise that nothing checks: with `^float` on a value
+that is an int, a result above the int range is a float.
+
 An import is resolved in the namespace that declares the tag, and the definition
 keeps the rooted class: `(meta #'make)` shows `:tag "\\DateTimeImmutable"`, not
 `Moment`. A caller in another namespace that imports a different class under the

@@ -8,7 +8,7 @@
   (h/json-response 200 {:message (get-in request [:attributes :match :path-params :msg])}))
 
 (defn sum [request]
-  (let [body (get request :parsed-body {})
+  (let [body (or (get request :parsed-body) {})
         a    (get body :a)
         b    (get body :b)]
     (if (and (number? a) (number? b))
