@@ -8,12 +8,16 @@ use Phel\Compiler\Domain\Analyzer\AnalyzerInterface;
 use Phel\Compiler\Domain\Analyzer\Environment\BackslashSeparatorDeprecator;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
 use Phel\Compiler\Domain\Analyzer\PhpClassLike;
+use Phel\Compiler\Domain\Analyzer\ReferCheckScope;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Keyword;
+use Phel\Lang\Registry;
 use Phel\Lang\SourceLocation;
 use Phel\Lang\Symbol;
 use Phel\Shared\Exceptions\ErrorCode;
+use Phel\Shared\Munge;
 
+use function array_any;
 use function count;
 use function defined;
 use function explode;
@@ -21,6 +25,7 @@ use function ltrim;
 use function sprintf;
 use function str_contains;
 use function str_replace;
+use function str_starts_with;
 use function strcasecmp;
 
 /**
@@ -28,7 +33,24 @@ use function strcasecmp;
  */
 final readonly class UseAliasRegistrar
 {
-    public function __construct(private AnalyzerInterface $analyzer) {}
+    /**
+     * @param list<Symbol> $requiredNamespaces those of the `ns` form that the imports stand in
+     */
+    public function __construct(
+        private AnalyzerInterface $analyzer,
+        private array $requiredNamespaces = [],
+    ) {}
+
+    /**
+     * @param list<PersistentListInterface<mixed>> $clauses the `(:use ...)` ones of an `ns` form
+     */
+    public function registerClauses(string $ns, array $clauses): void
+    {
+        $aliasesInForm = [];
+        foreach ($clauses as $clause) {
+            $this->register($ns, $clause, aliasesInForm: $aliasesInForm);
+        }
+    }
 
     /**
      * Walks a `(use Foo\Bar [:as B] Foo\Baz ...)` form and registers every
@@ -60,6 +82,8 @@ final readonly class UseAliasRegistrar
 
             BackslashSeparatorDeprecator::getInstance()->maybeWarn($useSymbol);
             $useSymbol = $this->normalizeSymbolSeparators($useSymbol);
+            $shortName = $this->createAliasFromSymbol(null, $useSymbol);
+            $useSymbol = $this->withPhpSpelling($useSymbol);
 
             if (!str_starts_with($useSymbol->getName(), '\\')) {
                 $useSymbol = Symbol::createForNamespace($useSymbol->getNamespace(), '\\' . $useSymbol->getName())
@@ -107,7 +131,7 @@ final readonly class UseAliasRegistrar
             $useSymbol = UseAliasOrigin::explicit($useSymbol);
             $this->assertImportExists($useSymbol, $form);
 
-            $alias = $this->createAliasFromSymbol($aliasValue, $useSymbol);
+            $alias = $aliasValue ?? $shortName;
             $bound = ($aliasesInForm ?? $this->analyzer->getUseAliases($ns))[$alias->getName()] ?? null;
             if ($bound instanceof Symbol && !UseAliasOrigin::isDefault($bound) && !$this->isSameImport($bound, $useSymbol)) {
                 $aliasSource = $aliasValue ?? $useSymbol;
@@ -146,17 +170,46 @@ final readonly class UseAliasRegistrar
     }
 
     /**
+     * `my-app.shapes.big-box` is `my_app\shapes\big_box`: no PHP name has a dash.
+     */
+    private function withPhpSpelling(Symbol $symbol): Symbol
+    {
+        $name = $symbol->getName();
+
+        return str_contains($name, '-')
+            ? Symbol::createForNamespace($symbol->getNamespace(), str_replace('-', '_', $name))->copyLocationFrom($symbol)
+            : $symbol;
+    }
+
+    /**
      * @param PersistentListInterface<mixed> $form
      */
     private function assertImportExists(Symbol $symbol, PersistentListInterface $form): void
     {
         $name = $symbol->getName();
 
-        if ($this->importExists($name)) {
+        if ($this->importExists($name) || $this->comesWithRequiredNamespace($name)) {
             return;
         }
 
         throw AnalyzerException::withLocation(sprintf('Cannot import unknown PHP symbol %s.', $name), $form, errorCode: ErrorCode::UNDEFINED_SYMBOL);
+    }
+
+    /**
+     * The class of a `defstruct` is there once its namespace is loaded. At a
+     * prompt, and while a scan reads only the `ns` form ({@see ReferCheckScope}),
+     * that is still to come.
+     */
+    private function comesWithRequiredNamespace(string $class): bool
+    {
+        $munge = new Munge();
+        $registry = Registry::getInstance();
+
+        return array_any(
+            $this->requiredNamespaces,
+            static fn(Symbol $namespace): bool => str_starts_with($class, '\\' . $munge->encodePhpNs($namespace->getName()) . '\\')
+                && (ReferCheckScope::isSuspended() || !$registry->hasNamespace($munge->encodeRegistryKey($namespace->getName()))),
+        );
     }
 
     private function importExists(string $name): bool

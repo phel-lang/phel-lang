@@ -19,3 +19,13 @@
 (defmethod corners :shape/square [_] 4)
 
 (defmethod corners :shape/rectangle [_] 4)
+
+;; Types for tests that name them from another namespace.
+
+(defrecord Point [x y])
+
+(defstruct big-box [width])
+
+(defenum Suit :hearts :spades)
+
+(defexception NoShape)

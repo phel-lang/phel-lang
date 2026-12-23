@@ -705,21 +705,37 @@ When x is an object with no implementation for its exact type, dispatch looks fo
                 (throw (new InvalidArgumentException
                             (str macro-name ": protocol " header " has no method " method-name)))))))))))
 
+(defn- type-namespace
+  "The namespace that defines the type `sym` names: the one behind its alias, the
+  one that the name is referred from, or the current one."
+  [sym]
+  (let [env      (GlobalEnvironmentSingleton/getInstance)
+        alias    (.getNamespace sym)
+        referred (php/aget (.getRefers env (.getNs env)) (.getName sym))]
+    (cond
+      alias    (or (.resolveAlias env alias) alias)
+      referred (.getName referred)
+      :else    *ns*)))
+
 (defn- protocol-symbol-type-key
   "The dispatch key `extend-type` registers for a symbol: a struct of the
-  current namespace, or a PHP class or interface named with a leading `\\`,
-  with `.` separators, through `:use`, or by its global name."
+  current namespace or of another one, or a PHP class or interface named with a
+  leading `\\`, with `.` separators, through `:use`, or by its global name."
   [sym]
   (let [name-str     (.getName sym)
         munge        (new Munge)
-        struct-class (php/. (.encodePhpNs munge *ns*) "\\" (.encode munge name-str))
+        class-in     (fn [namespace] (php/. (.encodePhpNs munge namespace) "\\" (.encode munge name-str)))
+        struct-class (class-in *ns*)
+        other-class  (class-in (type-namespace sym))
         env          (GlobalEnvironmentSingleton/getInstance)
         use-alias    (php/aget (.getUseAliases env (.getNs env)) name-str)
         php-fqn?     (or (php/str_contains name-str "\\") (php/str_contains name-str "."))]
     (cond
-      php-fqn?                        (canonical-class-key (php/str_replace "." "\\" name-str))
+      (.getNamespace sym)             (canonical-class-key other-class)
+      php-fqn?                        (canonical-class-key (.encodePhpNs munge name-str))
       (php/class_exists struct-class) struct-class
       use-alias                       (canonical-class-key (.getName use-alias))
+      (php-class-like? other-class)   (canonical-class-key other-class)
       (php-class-like? name-str)      (canonical-class-key name-str)
       :else                           struct-class)))
 
@@ -734,10 +750,11 @@ When x is an object with no implementation for its exact type, dispatch looks fo
   - a type keyword matching what `type` returns: `:string`, `:int`, `:float`,
     `:boolean`, `:keyword`, `:symbol`, `:vector`, `:list`, `:hash-map`, `:set`,
     `:atom`, `:var`, `:function`, `:php/array`
-  - a symbol for struct names (resolved in current namespace)
+  - a symbol for the name of a struct, record, type, enum or exception, also of
+    another namespace: `shapes/Point`, or `Point` when the `ns` form refers it
   - a PHP class or interface symbol: `\\ArrayObject`, `\\Countable`, a name
     imported with `(:use ArrayObject)`, or one that names an existing class
-  - a string for explicit PHP class names (cross-namespace structs)
+  - a string for a PHP class name
 
   A PHP class or interface registers under its name without the leading `\\`,
   so `\\ArrayObject`, `ArrayObject` and `\"ArrayObject\"` are the same key.

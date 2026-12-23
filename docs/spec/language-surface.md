@@ -220,12 +220,13 @@ lower a call on that local: `(:k m)` on a `^map` local is a direct `->find`,
 `(count v)` on a `^vector` local a direct `->count()`, arithmetic on `^int` and
 `^float` locals native operators.
 
-A tag is spelled one of three ways. A dot or a backslash makes it a literal class name; otherwise a lower-case name is a Phel type or PHP scalar and a `CamelCase` name is an import:
+A tag is spelled one of four ways. A dot or a backslash makes it a literal class name; otherwise a lower-case name is a Phel type or PHP scalar and a `CamelCase` name is an import or a type of the program:
 
 | Spelling | Means | Example |
 |---|---|---|
 | lower-case, in the table below or a PHP scalar | a Phel value type, or a PHP scalar type | `^map m`, `^int n`, `^?string s` |
 | bare `CamelCase`, imported with `:use` | that class, through the namespace's `:use` table | `(:use Doctrine.ORM.EntityManager)` then `^EntityManager em` |
+| the name of a `defrecord`, `defstruct`, `defenum`, `definterface` or `defexception` | its class; it can be one that the `ns` form refers, or behind an alias | `^Point p`, `^shapes/Point p` |
 | dotted or rooted | that class, taken as written | `^Doctrine.ORM.EntityManager em`, `^\DateTime d` |
 
 The `:use` lookup is the one the head of a call uses, so `(:use X.Y :as Z)`

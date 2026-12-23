@@ -11,6 +11,7 @@ use Phel\Lint\Infrastructure\Command\LintCommand;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -492,19 +493,21 @@ final class LintCommandTest extends TestCase
     }
 
     /**
-     * `definterface` implemented by a `defstruct` in the same file: the
-     * generated PHP interface only exists once the form has been emitted AND
-     * evaluated, which a lint pass never does.
+     * `definterface` implemented by a `defstruct`, or an exception as the parent
+     * of another, in the same file: the generated PHP class only exists once the
+     * form has been emitted AND evaluated, which a lint pass never does.
      */
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
-    public function test_it_lints_a_defstruct_implementing_an_interface_from_the_same_file(): void
+    #[TestWith(['local_interface'])]
+    #[TestWith(['local_exception'])]
+    public function test_it_lints_a_type_that_builds_on_one_from_the_same_file(string $fixture): void
     {
         $this->bootstrap();
 
         $tester = new CommandTester(new LintCommand());
         $exit = $tester->execute([
-            'paths' => [__DIR__ . '/Fixtures/local_interface.phel'],
+            'paths' => [__DIR__ . '/Fixtures/' . $fixture . '.phel'],
             '--format' => 'json',
             '--no-cache' => true,
         ]);

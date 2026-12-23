@@ -18,6 +18,7 @@ use Phel\Lang\Registry;
 use Phel\Lang\Symbol;
 use Phel\Shared\CompilerConstants;
 use Phel\Shared\FrameworkNamespaces;
+use Phel\Shared\Munge;
 use Phel\Shared\PromptNames;
 use RuntimeException;
 
@@ -116,7 +117,8 @@ final readonly class SymbolResolver
 
         if ($name->getNamespace() === null) {
             return $this->resolvePromptName($name, $env)
-                ?? $this->resolveBareHostSymbol($name, $env);
+                ?? $this->resolveBareHostSymbol($name, $env)
+                ?? $this->resolveTypeByClassName($name, $env);
         }
 
         return null;
@@ -162,6 +164,24 @@ final readonly class SymbolResolver
         }
 
         return null;
+    }
+
+    /**
+     * `my-app.shapes.Point`, the class of a type that another namespace
+     * defines. It has to be loaded, so that a typo stays an unknown name.
+     */
+    private function resolveTypeByClassName(Symbol $name, NodeEnvironmentInterface $env): ?AbstractNode
+    {
+        if (preg_match('/^[a-z_][\w-]*(?:\.[\w-]+)+$/', $name->getName()) !== 1) {
+            return null;
+        }
+
+        $class = new Munge()->encodePhpNs($name->getName());
+        if (!PhpClassLike::exists($class)) {
+            return null;
+        }
+
+        return new PhpClassNameNode($env, Symbol::create('\\' . $class)->copyLocationFrom($name), $name->getStartLocation());
     }
 
     private function resolveFromUseAlias(Symbol $name, NodeEnvironmentInterface $env): ?AbstractNode
