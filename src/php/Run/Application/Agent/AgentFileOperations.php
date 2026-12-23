@@ -4,11 +4,18 @@ declare(strict_types=1);
 
 namespace Phel\Run\Application\Agent;
 
+use Phel\Shared\SymbolicLink;
 use RuntimeException;
 
 use function dirname;
+use function file_exists;
+use function file_get_contents;
+use function hash;
 use function is_dir;
+use function is_link;
+use function scandir;
 use function sprintf;
+use function str_replace;
 
 /**
  * Every filesystem write `agent-install` performs, with its return value
@@ -20,8 +27,38 @@ use function sprintf;
  */
 final class AgentFileOperations
 {
+    /** Change detection only, never a security boundary. */
+    private const string HASH_ALGO = 'xxh128';
+
+    /**
+     * Null for a file that cannot be read, and for a link: no install leaves
+     * one, so what it points to is not ours. Git can check a file out with other
+     * line endings, which is no change.
+     */
+    public static function hash(string $path): ?string
+    {
+        $contents = is_link($path) ? false : @file_get_contents($path);
+
+        return $contents === false ? null : hash(self::HASH_ALGO, str_replace("\r\n", "\n", $contents));
+    }
+
+    /**
+     * The first free name for a backup beside the file, so a second one never
+     * replaces the first.
+     */
+    public static function freeBackupName(string $path): string
+    {
+        $name = $path . AgentInstaller::BACKUP_SUFFIX;
+        for ($n = 1; file_exists($name) || is_link($name); ++$n) {
+            $name = $path . AgentInstaller::BACKUP_SUFFIX . '.' . $n;
+        }
+
+        return $name;
+    }
+
     public static function copy(string $source, string $target): void
     {
+        self::deleteLink($target);
         if (!copy($source, $target)) {
             throw new RuntimeException(sprintf('Cannot copy %s to %s', $source, $target));
         }
@@ -29,6 +66,7 @@ final class AgentFileOperations
 
     public static function write(string $path, string $contents): void
     {
+        self::deleteLink($path);
         if (file_put_contents($path, $contents) === false) {
             throw new RuntimeException(sprintf('Cannot write file: %s', $path));
         }
@@ -86,11 +124,21 @@ final class AgentFileOperations
         }
     }
 
-    public static function deleteDirectory(string $dir): void
+    /**
+     * Returns whether the directory is gone. A link to an empty one stays:
+     * rmdir() refuses it, and the directory behind it is not ours.
+     */
+    public static function deleteEmptyDirectory(string $dir): bool
     {
+        if (is_link($dir) || !is_dir($dir) || scandir($dir) !== ['.', '..']) {
+            return false;
+        }
+
         if (!rmdir($dir)) {
             throw new RuntimeException(sprintf('Cannot delete directory: %s', $dir));
         }
+
+        return true;
     }
 
     public static function ensureDirectory(string $dir): void
@@ -99,8 +147,19 @@ final class AgentFileOperations
             return;
         }
 
-        if (!mkdir($dir, 0o755, true) && !is_dir($dir)) {
+        if (!@mkdir($dir, 0o755, true) && !is_dir($dir)) {
             throw new RuntimeException(sprintf('Cannot create directory: %s', $dir));
+        }
+    }
+
+    /**
+     * A link can come with the repository and point to any file, which a write
+     * would change.
+     */
+    private static function deleteLink(string $path): void
+    {
+        if (is_link($path) && !SymbolicLink::remove($path)) {
+            throw new RuntimeException(sprintf('Cannot delete link: %s', $path));
         }
     }
 }

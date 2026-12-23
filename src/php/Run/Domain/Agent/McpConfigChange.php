@@ -46,6 +46,10 @@ enum McpConfigChange
      */
     case Kept;
     /**
+     * A link puts the file outside the project, so a plain uninstall did not look into it.
+     */
+    case Outside;
+    /**
      * There was no `phel` entry to remove.
      */
     case Absent;

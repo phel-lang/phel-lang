@@ -145,14 +145,14 @@ final class AgentInstallCommandTest extends TestCase
 
         $rendered = $output->fetch();
         self::assertStringContainsString('--with-examples ignored', $rendered);
-        self::assertDirectoryDoesNotExist($this->testDir . '/.agents');
+        self::assertDirectoryDoesNotExist($this->testDir . '/.agents/examples');
     }
 
     public function test_no_docs_skips_agents_tree(): void
     {
         $this->install(['platform' => 'claude', '--no-docs' => true]);
 
-        self::assertDirectoryDoesNotExist($this->testDir . '/.agents');
+        self::assertSame(['.', '..', '.phel-agent-manifest.json'], scandir($this->testDir . '/.agents'));
     }
 
     public function test_install_fills_in_an_existing_agents_dir_without_touching_what_is_there(): void
@@ -238,6 +238,19 @@ final class AgentInstallCommandTest extends TestCase
         self::assertFileDoesNotExist($this->testDir . '/CONVENTIONS.md');
     }
 
+    public function test_uninstall_keeps_an_agents_file_no_install_wrote_and_says_so(): void
+    {
+        file_put_contents($this->testDir . '/AGENTS.md', "# Rules of this project\n");
+
+        foreach ([true, false] as $dryRun) {
+            $output = new BufferedOutput();
+            $this->install(['platform' => 'codex', '--uninstall' => true, '--dry-run' => $dryRun], $output);
+
+            self::assertStringContainsString('AGENTS.md: it has changed since the install, or Phel did not write it', $output->fetch());
+            self::assertFileExists($this->testDir . '/AGENTS.md');
+        }
+    }
+
     public function test_uninstall_restores_backup_when_present(): void
     {
         file_put_contents($this->testDir . '/CONVENTIONS.md', 'user-original');
@@ -272,6 +285,20 @@ final class AgentInstallCommandTest extends TestCase
         $this->install(['platform' => 'claude', '--uninstall' => true]);
 
         self::assertDirectoryDoesNotExist($this->testDir . '/.agents');
+    }
+
+    public function test_uninstall_keeps_an_agents_tree_without_an_install_record_and_says_so(): void
+    {
+        mkdir($this->testDir . '/.agents/skills/other', 0o755, true);
+        file_put_contents($this->testDir . '/.agents/skills/other/SKILL.md', 'from another tool');
+
+        foreach ([true, false] as $dryRun) {
+            $output = new BufferedOutput();
+            $this->install(['platform' => 'claude', '--uninstall' => true, '--dry-run' => $dryRun], $output);
+
+            self::assertStringContainsString('.agents: it has no record of a Phel install', $output->fetch());
+            self::assertFileExists($this->testDir . '/.agents/skills/other/SKILL.md');
+        }
     }
 
     public function test_uninstall_no_docs_keeps_agents_tree(): void
@@ -331,8 +358,7 @@ final class AgentInstallCommandTest extends TestCase
         $this->install(['platform' => 'aider', '--uninstall' => true, '--no-docs' => true, '--dry-run' => true], $output);
 
         $rendered = $output->fetch();
-        self::assertStringContainsString('[dry-run] remove', $rendered);
-        self::assertStringContainsString('[dry-run] restore', $rendered);
+        self::assertStringContainsString('[dry-run] Removed aider skill and restored your backup', $rendered);
         // Nothing actually changed: skill + backup both still present.
         self::assertFileExists($this->testDir . '/CONVENTIONS.md');
         self::assertFileExists($this->testDir . '/CONVENTIONS.md.pre-phel.bak');

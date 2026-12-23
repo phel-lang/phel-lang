@@ -262,6 +262,20 @@ final class McpConfigInstallerTest extends TestCase
         }
     }
 
+    public function test_only_an_empty_original_is_written_back(): void
+    {
+        $claude = $this->target('claude');
+        file_put_contents($this->projectRoot . '/.mcp.json', "{ }\n");
+        $this->installer->install($this->projectRoot, $claude, false);
+        $manifest = $this->projectRoot . '/.agents/.phel-agent-manifest.json';
+        file_put_contents($manifest, str_replace('"{ }\n"', '"{\"mcpServers\": {\"other\": {\"command\": \"other\"}}}"', (string) file_get_contents($manifest), $count));
+        self::assertSame(1, $count);
+
+        $this->installer->uninstall($this->projectRoot, $claude, false);
+
+        self::assertStringNotContainsString('other', (string) file_get_contents($this->projectRoot . '/.mcp.json'));
+    }
+
     public function test_an_entry_the_user_had_is_kept_unless_asked(): void
     {
         $claude = $this->target('claude');

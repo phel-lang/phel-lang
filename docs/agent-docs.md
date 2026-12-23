@@ -19,15 +19,15 @@ Platforms: `claude`, `cursor`, `codex`, `gemini`, `copilot`, `aider`. `--auto` i
 | Flag | Effect |
 |------|--------|
 | (default) | Copies `.agents/` docs (rules, task recipes, quick-syntax) |
-| `--no-docs` | Skip the `.agents/` docs tree |
+| `--no-docs` | Skip the `.agents/` docs tree; only the record of the install is in it |
 | `--with-examples` | Also copy `.agents/examples/` (excluded by default) |
 | `--force` | Skip the skill file's `<path>.pre-phel.bak` backup, and overwrite locally modified docs (each backed up first) |
 | `--dry-run` | Preview without writing |
 | `--check` | Report install state and docs version drift; exit 1 when stale |
-| `--uninstall` | Remove skill file(s) (restoring any backup) and the docs we installed |
+| `--uninstall` | Remove the skill file(s) and docs an install wrote, and restore the backup. What changed since stays and is named, like an `AGENTS.md` that Phel did not write. The docs stay while another installed platform needs them |
 | `--mcp` | Also register the experimental [`phel mcp`](cli-reference.md#phel-mcp) server: `.mcp.json` (claude), `.codex/config.toml` (codex), `.cursor/mcp.json` (cursor). Only the `phel` entry changes; `--uninstall` removes it. Other tools: the agnostic-ai pack in `resources/agents/agent-pack/` ([details](../resources/agents/skills/INSTALL.md#mcp-server---mcp)) |
 
-Re-run any time to pull the latest docs. The `.agents/` tree syncs incrementally: only new and upstream-changed files are written, and a file you edited since the last install is left alone and reported (`--force` overwrites it after a backup). `.agents/.phel-agent-manifest.json` records the docs version and the installed paths, which is also what lets `--uninstall` leave files you added to `.agents/` in place.
+Re-run any time to pull the latest docs. The `.agents/` tree syncs incrementally: only new and upstream-changed files are written, and a file you edited since the last install is left alone and reported (`--force` overwrites it after a backup). `.agents/.phel-agent-manifest.json` records the docs version and each file an install wrote, so `--uninstall` removes only those. Without that record it leaves the whole folder alone, since another tool can own it. An install replaces a linked `AGENTS.md` instead of writing through it. The link goes to `AGENTS.md.pre-phel.bak` first, like a file of yours, and `--uninstall` puts that one back. A later backup gets a number, and `--uninstall` names each one that stays.
 
 ## Destinations
 

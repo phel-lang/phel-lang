@@ -11,6 +11,7 @@ use Phel\Run\Domain\Agent\McpConfigTarget;
 use Phel\Run\Domain\Agent\McpInstallRecord;
 use Phel\Run\Domain\Agent\McpServerEntry;
 use Phel\Run\Domain\Agent\UnsupportedMcpConfigException;
+use Phel\Shared\PathContainment;
 use RuntimeException;
 use stdClass;
 
@@ -144,8 +145,9 @@ final readonly class McpConfigInstaller
     /**
      * Removes only the `phel` entry, plus whatever the install created to hold
      * it (the server map, the file, its directory) once nothing else is there.
-     * An entry that was there before the install stays, unless $evenIfForeign
-     * (the user passed `--mcp` to the uninstall).
+     * An entry that was there before the install stays, and so does a file that
+     * a link puts outside the project, unless $evenIfForeign (the user passed
+     * `--mcp` to the uninstall).
      *
      * @throws UnsupportedMcpConfigException when the file cannot be edited safely
      */
@@ -153,46 +155,12 @@ final readonly class McpConfigInstaller
     {
         $path = $projectRoot . '/' . $target->path;
         $manifest = $this->manifest($projectRoot);
-        $recorded = $manifest->mcpRecord($target->path);
-        $record = $recorded ?? new McpInstallRecord();
+        $record = $manifest->mcpRecord($target->path);
+        $change = !$evenIfForeign && is_file($path) && !$this->isInProject($projectRoot, $path)
+            ? McpConfigChange::Outside
+            : $this->removeEntry($path, $target, $record ?? new McpInstallRecord(), $dryRun, $evenIfForeign);
 
-        if (is_file($path) && !is_readable($path)) {
-            throw new UnsupportedMcpConfigException(sprintf('Cannot edit %s: it is not readable.', $target->path));
-        }
-
-        $contents = is_file($path) ? $this->read($path) : '';
-        $present = $contents !== '' && $this->edit($target, static fn(): ?McpServerEntry => $target->editor->read($contents)) instanceof McpServerEntry;
-
-        $change = McpConfigChange::Absent;
-        $remaining = $contents;
-        if ($present && !$record->createdEntry && !$evenIfForeign) {
-            $change = McpConfigChange::Kept;
-        } elseif ($present) {
-            $this->edit($target, static fn() => self::assertReplaceable($path));
-            $remaining = $this->edit($target, static fn(): string => $target->editor->withoutEntry($contents, $record->createdContainer));
-            if ($record->emptyOriginal !== null && $target->editor->isEmpty($remaining)) {
-                $remaining = $record->emptyOriginal;
-            }
-
-            $change = $record->createdFile && $target->editor->isEmpty($remaining)
-                ? McpConfigChange::Deleted
-                : McpConfigChange::Removed;
-        }
-
-        if ($dryRun) {
-            return $change;
-        }
-
-        if ($change === McpConfigChange::Deleted) {
-            AgentFileOperations::delete($path);
-            if ($record->createdDirectory && $this->isEmptyDirectory(dirname($path))) {
-                AgentFileOperations::deleteDirectory(dirname($path));
-            }
-        } elseif ($change === McpConfigChange::Removed) {
-            AgentFileOperations::replace($path, $remaining);
-        }
-
-        if ($recorded instanceof McpInstallRecord) {
+        if (!$dryRun && $record instanceof McpInstallRecord) {
             $this->saveManifest($projectRoot, $manifest->withoutMcp($target->path));
         }
 
@@ -428,22 +396,68 @@ final readonly class McpConfigInstaller
 
     private function saveManifest(string $projectRoot, AgentDocsManifest $manifest): void
     {
-        $docsDir = $projectRoot . '/' . AgentInstaller::AGENTS_DIR;
-        if ($manifest->version === '' && $manifest->files === [] && $manifest->mcp === []) {
-            // Nothing left to account for: no manifest at all, as before an install.
-            $this->manifestStore->delete($docsDir);
-            if ($this->isEmptyDirectory($docsDir)) {
-                AgentFileOperations::deleteDirectory($docsDir);
-            }
-
-            return;
-        }
-
-        $this->manifestStore->save($docsDir, $manifest);
+        $this->manifestStore->save($projectRoot . '/' . AgentInstaller::AGENTS_DIR, $manifest);
     }
 
-    private function isEmptyDirectory(string $dir): bool
+    private function isInProject(string $projectRoot, string $path): bool
     {
-        return is_dir($dir) && scandir($dir) === ['.', '..'];
+        return new PathContainment()->isUnder((string) realpath($path), (string) realpath($projectRoot));
+    }
+
+    /**
+     * @throws UnsupportedMcpConfigException when the file cannot be edited safely
+     */
+    private function removeEntry(string $path, McpConfigTarget $target, McpInstallRecord $record, bool $dryRun, bool $evenIfForeign): McpConfigChange
+    {
+        if (is_file($path) && !is_readable($path)) {
+            throw new UnsupportedMcpConfigException(sprintf('Cannot edit %s: it is not readable.', $target->path));
+        }
+
+        $contents = is_file($path) ? $this->read($path) : '';
+        $present = $contents !== '' && $this->edit($target, static fn(): ?McpServerEntry => $target->editor->read($contents)) instanceof McpServerEntry;
+
+        $change = McpConfigChange::Absent;
+        $remaining = $contents;
+        if ($present && !$record->createdEntry && !$evenIfForeign) {
+            $change = McpConfigChange::Kept;
+        } elseif ($present) {
+            $this->edit($target, static fn() => self::assertReplaceable($path));
+            $remaining = $this->edit($target, static fn(): string => $target->editor->withoutEntry($contents, $record->createdContainer));
+            if ($record->emptyOriginal !== null && $target->editor->isEmpty($remaining) && $this->isEmptyConfig($target, $record->emptyOriginal)) {
+                $remaining = $record->emptyOriginal;
+            }
+
+            $change = $record->createdFile && $target->editor->isEmpty($remaining)
+                ? McpConfigChange::Deleted
+                : McpConfigChange::Removed;
+        }
+
+        if ($dryRun) {
+            return $change;
+        }
+
+        if ($change === McpConfigChange::Deleted) {
+            AgentFileOperations::delete($path);
+            if ($record->createdDirectory) {
+                AgentFileOperations::deleteEmptyDirectory(dirname($path));
+            }
+        } elseif ($change === McpConfigChange::Removed) {
+            AgentFileOperations::replace($path, $remaining);
+        }
+
+        return $change;
+    }
+
+    /**
+     * False for a text no editor can read: the record comes with the repository,
+     * so it can hold anything.
+     */
+    private function isEmptyConfig(McpConfigTarget $target, string $contents): bool
+    {
+        try {
+            return $target->editor->isEmpty($contents);
+        } catch (UnsupportedMcpConfigException) {
+            return false;
+        }
     }
 }

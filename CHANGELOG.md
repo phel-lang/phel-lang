@@ -20,6 +20,7 @@ All notable changes to this project are documented in this file. Releases before
 - `load-file` at a prompt keeps you in your namespace. Use `(in-ns other.file)` to go to the one of the file. (#4297)
 - Without a `phel-config.php`, a file replaces a library namespace only at its path, such as `src/phel/walk.phel` for `phel.walk`. (#4269)
 - `re-find`, `re-matches`, `re-seq` and replacement functions give a named group once, by its number: `(re-find #"(?<n>\d+)" "a12")` is `["12" "12"]`. Change code that reads the group by its name. (#4324)
+- `phel agent-install --no-docs` creates `.agents/` for its record, `.phel-agent-manifest.json`. Commit it with the skill files, so a later install or `--uninstall` knows which of them you changed. (#4338)
 - `doseq` over a record or struct gives its entries, as `map` does. Use `(doseq [v :in point] ...)` for the values. (#4325)
 
 ### Added
@@ -75,6 +76,7 @@ Tooling:
 - Editor: every answer knows the open documents as they are, saved or not. A missing bracket hides one form instead of the rest of the file, and `calc/add` is found when the file requires `app.calc` without `:as`. A rename that could miss a use is refused, with the reason. (#4333)
 - Editor over nREPL: a form runs in the namespace of its buffer, an error names the line in the file, and two sessions no longer move each other. (#4308 #4309)
 - `phel test`: a failed `is` shows the values in the order they were written: `(< 7 3) (which is not truthy)`. With `--parallel`, `--slowest=N` prints its list, and a test namespace can redefine core names such as `get`. (#4225 #4273)
+- `phel agent-install --uninstall` removes only what an install wrote, keeps the docs while another platform needs them, and names what stays. No path or link leads it out of `.agents/`, and an install puts a linked `AGENTS.md` aside instead of writing through it. (#4338)
 - `phel watch` loads every change, finds new files and says why a file fails. A required file that did not change keeps its state. (#4243 #4266)
 - `phel format` keeps everything behind an ignore mark, such as `#_ #_ a b` or a comment after `#_`. A value over several lines is laid out right on the first run. (#4331)
 - `phel lint` counts a use in a set, such as `#{lock}`, and in metadata, such as `^{:check s/blank?}`. It checks the names that `doseq` binds. (#4274 #4325 #4329)
