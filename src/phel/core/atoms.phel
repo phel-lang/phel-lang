@@ -332,7 +332,7 @@ Returns the new value after the swap."
             :else
             (recur (php/+ i 2) (loop-forms result el :in `(doseq-iterable ~next-el)) true)))))))
 
-(defn- for-builder-options [head i initial-options]
+(defn- for-builder-options [head ^int i initial-options]
   (if (<= (count head) i)
     initial-options
     (let [binding (aget head i)
@@ -343,7 +343,7 @@ Returns the new value after the swap."
           (for-builder-options head (php/+ i 2) initial-options))
         (for-builder-options head (php/+ i 3) initial-options)))))
 
-(defn- for-builder [body head i]
+(defn- for-builder [body head ^int i]
   (if (<= (count head) i)
     ;; No more heads, return the body
     body

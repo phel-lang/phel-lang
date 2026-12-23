@@ -233,30 +233,6 @@ final class NodeEnvironmentTest extends TestCase
         self::assertNull(NodeEnvironment::empty()->getSelfCallTarget());
     }
 
-    public function test_return_inference_deferred_defaults_to_false(): void
-    {
-        $env = NodeEnvironment::empty();
-
-        self::assertFalse($env->isReturnInferenceDeferred());
-    }
-
-    public function test_with_return_inference_deferred_returns_same_instance_when_unchanged(): void
-    {
-        $env = NodeEnvironment::empty();
-
-        self::assertSame($env, $env->withReturnInferenceDeferred(false));
-    }
-
-    public function test_with_return_inference_deferred_returns_new_instance_when_changed(): void
-    {
-        $env = NodeEnvironment::empty();
-        $next = $env->withReturnInferenceDeferred(true);
-
-        self::assertNotSame($env, $next);
-        self::assertTrue($next->isReturnInferenceDeferred());
-        self::assertFalse($env->isReturnInferenceDeferred());
-    }
-
     public function test_with_local_and_shadow_matches_rebuild_for_distinct_bindings(): void
     {
         $pairs = [

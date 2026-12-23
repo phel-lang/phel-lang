@@ -242,7 +242,7 @@ final readonly class BindingInitTyper
         }
 
         if (in_array($op, self::NUMERIC_BINARY_OPS, true)) {
-            return $this->numericResultType($node, $locals);
+            return ArithmeticResultType::ofPhpOperator($op, $this->operandTypes($node, $locals));
         }
 
         return PhpFunctionReturnTypes::strictReturnTypeOf($op);
@@ -271,7 +271,7 @@ final readonly class BindingInitTyper
             }
 
             if (in_array($name, self::NUMERIC_BINARY_OPS, true)) {
-                return $this->numericResultType($node, $locals);
+                return ArithmeticResultType::ofCoreFunction($this->operandTypes($node, $locals));
             }
 
             if (isset(self::CORE_CONSTRUCTORS[$name])) {
@@ -296,10 +296,15 @@ final readonly class BindingInitTyper
      * The callee's declared or inferred return `:tag`, kept only when a binding
      * can stand on it (see {@see self::isBindableReturnTag}).
      * A recursive self-call is skipped so a redefinition never reads its own
-     * stale registry tag.
+     * stale registry tag, and a `^:redef` or `^:dynamic` fn because another one
+     * can stand in for it.
      */
     private function globalReturnTag(GlobalVarNode $fn): ?string
     {
+        if ($fn->isRebindable()) {
+            return null;
+        }
+
         if ($this->selfNamespace !== null
             && $this->selfName !== null
             && $fn->getNamespace() === $this->selfNamespace
@@ -359,15 +364,13 @@ final readonly class BindingInitTyper
     }
 
     /**
-     * Integer results may promote, while known float operands keep floating arithmetic.
-     *
      * @param array<string, ?string> $locals
+     *
+     * @return list<?string>
      */
-    private function numericResultType(CallNode $node, array $locals): ?string
+    private function operandTypes(CallNode $node, array $locals): array
     {
-        return ArithmeticResultType::fromOperands(
-            array_map(fn(AbstractNode $arg): ?string => $this->typeOf($arg, $locals), $node->getArguments()),
-        );
+        return array_map(fn(AbstractNode $arg): ?string => $this->typeOf($arg, $locals), $node->getArguments());
     }
 
     private function literalType(mixed $value): ?string

@@ -62,7 +62,6 @@
         (\Phel\Lang\Symbol::create("x")),
         (\Phel\Lang\Symbol::create("y"))
       ])
-    ]),
-    \Phel\Lang\Keyword::create("tag"), "string"
+    ])
   )
 );

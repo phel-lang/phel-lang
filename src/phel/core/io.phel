@@ -40,7 +40,7 @@
   pattern is used. `\"\"` and `\"//\"` give the empty regex `\"/(?:)/u\"`."
   {:example "(re-pattern \"\\\\d+\") ; => \"/\\\\d+/u\""
    :see-also ["re-find" "re-matches" "re-seq"]}
-  [s]
+  [^string s]
   ;; Byte-oriented length and slicing: the delimiter checks consume byte indexes.
   (let [len (php/strlen s)]
     (cond

@@ -22,7 +22,6 @@
     "is-variadic", false,
     \Phel\Lang\Keyword::create("arglists"), \Phel::list([
       \Phel::vector([])
-    ]),
-    \Phel\Lang\Keyword::create("tag"), "\\Phel\\Lang\\Collections\\Map\\PersistentMapInterface"
+    ])
   )
 );

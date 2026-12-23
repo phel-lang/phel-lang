@@ -6,38 +6,25 @@ namespace Phel\Compiler\Domain\Analyzer\TypeAnalyzer;
 
 /**
  * Single source of truth for the return types of `php/*` built-in calls
- * the compiler trusts statically.
+ * the compiler trusts statically: functions whose result is exactly one
+ * primitive (`int` / `float` / `bool` / `string`) on every non-throwing
+ * input, regardless of argument types. `ReturnTypeInferrer` stamps them on
+ * fn returns and `BindingTypeInferrer` on let/loop bindings, where they feed
+ * later inference (equality, collection access, string concat).
  *
- * Two bands:
+ * Not in the table:
  *
- *  - {@see self::strictReturnTypeOf()} — functions whose result is exactly
- *    one primitive (`int` / `float` / `bool` / `string`) on every
- *    non-throwing input, regardless of argument types. These tags may
- *    PERSIST: `ReturnTypeInferrer` stamps them on fn returns and
- *    `BindingTypeInferrer` on let/loop bindings, where they feed later
- *    inference (equality, collection access, string concat).
- *  - {@see self::operandReturnTypeOf()} — strict plus a small documented
- *    set of operator-compatible widenings the emitter may use to type an
- *    operand at a single call site. Nothing from the widened band ever
- *    persists on a binding.
+ *  - A result that depends on the argument types (`abs`, `min`, `max`,
+ *    `pow`). `pow` looks harmless as `float`, but it gives an int for two
+ *    ints, and a sum of two such ints can overflow where Phel gives a big
+ *    number.
+ *  - A function that falls back to `false` or another type family on failure
+ *    (`strpos`, `json_encode`, `hex2bin`, `str_replace`): a `false` spliced
+ *    into a native `.` concat emits `""` where runtime `str` renders
+ *    `"false"`.
  *
- * Membership rules, in order:
- *
- *  - Result depends on argument types (`abs`, `min`, `max`, `round(x, n)`
- *    value-wise)? Excluded from strict. `pow` (`int|float`) is the one
- *    operand-band exception, see below.
- *  - Falls back to `false` or another type family on failure
- *    (`strpos`, `json_encode`, `hex2bin`, `str_replace`)? Excluded from
- *    BOTH bands: a `false` spliced into a native `.` concat emits `""`
- *    where runtime `str` renders `"false"`, silently diverging.
- *  - PHP `floor`/`ceil`/`round` return float, not int
- *    (`gettype(floor(3.7)) === "double"`).
- *
- * Why `pow` may type an operand: its `int|float` is operator-compatible
- * with every native op the emitter splices (`+`, `-`, `*`, `<`, `<=`,
- * `>`, `>=` accept both), and `===` stays consistent because Phel `=` is
- * already strict across int/float (`(= 8 8.0)` is false on the dynamic
- * path too).
+ * PHP `floor`/`ceil`/`round` return float, not int
+ * (`gettype(floor(3.7)) === "double"`).
  *
  * @internal
  */
@@ -179,17 +166,6 @@ final readonly class PhpFunctionReturnTypes
         'decoct' => 'string',
     ];
 
-    /**
-     * Operator-compatible widenings usable ONLY for typing a call-site
-     * operand (see the class docblock). Keys must not appear in
-     * {@see self::STRICT_RETURN_TYPES}.
-     *
-     * @var array<string, string>
-     */
-    private const array OPERAND_WIDENED_RETURN_TYPES = [
-        'pow' => 'float',
-    ];
-
     private function __construct() {}
 
     /**
@@ -199,16 +175,5 @@ final readonly class PhpFunctionReturnTypes
     public static function strictReturnTypeOf(string $phpFunctionName): ?string
     {
         return self::STRICT_RETURN_TYPES[$phpFunctionName] ?? null;
-    }
-
-    /**
-     * Strict band plus the operand-only widenings. For typing a single
-     * call-site operand in the emitter; never persist this tag.
-     */
-    public static function operandReturnTypeOf(string $phpFunctionName): ?string
-    {
-        return self::STRICT_RETURN_TYPES[$phpFunctionName]
-            ?? self::OPERAND_WIDENED_RETURN_TYPES[$phpFunctionName]
-            ?? null;
     }
 }

@@ -91,7 +91,7 @@
 
 (defn- glob->regex
   "Converts a namespace glob (`phel.http.*`) into an anchored PCRE pattern. `.` is treated literally, `*` matches any run of non-`.` characters, `**` matches anything. The glob is case-sensitive."
-  [pattern]
+  [^string pattern]
   ;; Byte-oriented length and slicing: the parser advances indexes that
   ;; `php/substr` consumes.
   (let [len (php/strlen pattern)
