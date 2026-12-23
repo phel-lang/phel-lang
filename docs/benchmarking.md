@@ -150,7 +150,8 @@ composer phpbench-ref       # compare against that baseline
 ```
 
 CI runs the suite twice on the same runner, once on the merge base and once on
-the pull request, and fails the build at +25%. That gate can only protect
+the pull request, and fails the build at +25%. A subject above that is measured
+once more on both, and has to be slower again. That gate can only protect
 subjects that exist, so **a change that claims a performance win should add or
 extend a subject**, on whichever layer it applies to.
 
