@@ -117,6 +117,7 @@ final class Phel\Compiler\CompilerFacade extends Gacela\Framework\AbstractFacade
   public function parseNext(Phel\Compiler\Domain\Lexer\TokenStream $tokenStream): ?Phel\Shared\Parser\Node\NodeInterface
   public function read(Phel\Shared\Parser\Node\NodeInterface $parseTree): Phel\Shared\ReaderResult
   public function readFormsBestEffort(string $code, string $source = 'string'): Generator
+  public function readFormsWithGaps(string $code, string $source = 'string'): Generator
   public function rejectSupersededForms(mixed $form): void
   public function replayDeprecations(array $records): void
   public function resetGlobalEnvironment(): void
@@ -1641,16 +1642,28 @@ final readonly class Phel\Shared\Api\PhelFunction
 
 final readonly class Phel\Shared\Api\ProjectIndex
   public readonly array $definitions
+  public readonly array $files
   public readonly array $namespaceLocations
   public readonly array $namespaceRequires
   public readonly array $references
-  public function __construct(array $definitions, array $references = [], array $namespaceLocations = [], array $namespaceRequires = [])
+  public readonly array $unread
+  public function __construct(array $definitions, array $references = [], array $namespaceLocations = [], array $namespaceRequires = [], array $unread = [], array $files = [])
   public function countDefinitions(): int
   public function countNamespaces(): int
   public function definitionsInNamespace(string $namespace): array
   public function namespaceLocation(string $namespace): ?Phel\Shared\Api\Location
   public function namespaces(): array
   public function toArray(): array
+  public function unreadUseOf(Phel\Shared\Api\Definition $definition): ?Phel\Shared\Api\UnreadSource
+
+final readonly class Phel\Shared\Api\UnreadSource
+  public readonly Phel\Shared\Api\Location $brokenForm
+  public readonly array $namespaces
+  public readonly bool $hasAliases
+  public readonly string $text
+  public readonly string $uri
+  public function __construct(string $uri, string $text, Phel\Shared\Api\Location $brokenForm, array $namespaces, bool $hasAliases = true)
+  public function mayUse(string $namespace, string $name, array $knownPlaces): bool
 
 final class Phel\Shared\Binding\IterationHead
   public static function entries(string $formName, Phel\Lang\Collections\Vector\PersistentVectorInterface $head): array
@@ -1953,6 +1966,7 @@ interface Phel\Shared\Facade\CompilerFacadeInterface
   public function parseNext(Phel\Compiler\Domain\Lexer\TokenStream $tokenStream): ?Phel\Shared\Parser\Node\NodeInterface
   public function read(Phel\Shared\Parser\Node\NodeInterface $parseTree): Phel\Shared\ReaderResult
   public function readFormsBestEffort(string $code, string $source = 'string'): Generator
+  public function readFormsWithGaps(string $code, string $source = 'string'): Generator
   public function rejectSupersededForms(mixed $form): void
   public function replayDeprecations(array $records): void
   public function resetGlobalEnvironment(): void
@@ -2065,8 +2079,8 @@ final class Phel\Shared\Parser\Node\BooleanNode extends Phel\Shared\Parser\Node\
 
 final readonly class Phel\Shared\Parser\Node\CommaNode extends Phel\Shared\Parser\Node\AbstractTriviaNode
 
-final readonly class Phel\Shared\Parser\Node\CommentMacroNode implements Phel\Shared\Parser\Node\TriviaNodeInterface
-  public function __construct(Phel\Shared\Parser\Node\NodeInterface $node, Phel\Lang\SourceLocation $startLocation)
+final class Phel\Shared\Parser\Node\CommentMacroNode implements Phel\Shared\Parser\Node\TriviaNodeInterface
+  public function __construct(Phel\Shared\Parser\Node\NodeInterface $node, Phel\Lang\SourceLocation $startLocation, string $trivia = '')
   public function getCode(): string
   public function getEndLocation(): Phel\Lang\SourceLocation
   public function getStartLocation(): Phel\Lang\SourceLocation

@@ -22,6 +22,8 @@ final class ResponseBuilder
 
     public const int INTERNAL_ERROR = -32603;
 
+    public const int REQUEST_FAILED = -32803;
+
     /**
      * @return array{jsonrpc: string, id: mixed, result: mixed}
      */

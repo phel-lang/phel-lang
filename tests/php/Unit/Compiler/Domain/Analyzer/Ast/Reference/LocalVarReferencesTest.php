@@ -57,6 +57,26 @@ final class LocalVarReferencesTest extends TestCase
         yield 'constructor' => [new PhpNewNode($env, new PhpClassNameNode($env, Symbol::create('\\stdClass')), [$local])];
     }
 
+    #[DataProvider('literalsWithMetadata')]
+    public function test_a_local_in_the_metadata_of_a_literal_is_a_reference(AbstractNode $node): void
+    {
+        self::assertSame(['element', 'meta'], LocalVarReferences::collect($node));
+    }
+
+    /**
+     * @return iterable<string, array{AbstractNode}>
+     */
+    public static function literalsWithMetadata(): iterable
+    {
+        $env = NodeEnvironment::empty();
+        $element = new LocalVarNode($env, Symbol::create('element'));
+        $meta = new MapNode($env, [new LiteralNode($env, Keyword::create('k')), new LocalVarNode($env, Symbol::create('meta'))]);
+
+        yield 'vector' => [new VectorNode($env, [$element], null, $meta)];
+        yield 'set' => [new SetNode($env, [$element], null, $meta)];
+        yield 'map' => [new MapNode($env, [new LiteralNode($env, 1), $element], null, $meta)];
+    }
+
     #[DataProvider('frameMutators')]
     public function test_calls_that_write_caller_locals_may_mutate_the_binding(string $name): void
     {

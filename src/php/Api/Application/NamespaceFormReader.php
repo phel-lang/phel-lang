@@ -5,12 +5,21 @@ declare(strict_types=1);
 namespace Phel\Api\Application;
 
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
+use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
+use Phel\Shared\Munge;
 
+use function array_any;
+use function array_last;
+use function array_shift;
+use function array_slice;
 use function array_values;
 use function count;
+use function explode;
+use function in_array;
+use function is_string;
 
 /**
  * Reads the first form of a file, which names its namespace and what that
@@ -20,6 +29,8 @@ use function count;
  */
 final readonly class NamespaceFormReader
 {
+    private const array CLAUSES = ['require', 'use', 'refer-clojure', 'require-file'];
+
     /**
      * The name in an `ns` or an `in-ns` form, null for any other one.
      */
@@ -52,6 +63,38 @@ final readonly class NamespaceFormReader
     }
 
     /**
+     * Whether an `ns` form holds what the compiler does not take or passes over:
+     * with a bracket at the wrong place it takes in the code behind it, or an
+     * alias stands outside of its clause.
+     */
+    public function hasStrayParts(mixed $nsForm): bool
+    {
+        $clauses = $nsForm instanceof PersistentListInterface ? array_slice($nsForm->toArray(), 2) : [];
+        if (is_string($clauses[0] ?? null)) {
+            array_shift($clauses);
+        }
+
+        if (($clauses[0] ?? null) instanceof PersistentMapInterface) {
+            array_shift($clauses);
+        }
+
+        return array_any(
+            $clauses,
+            fn(mixed $clause): bool => !$clause instanceof PersistentListInterface
+                || $this->clauseName($clause) === null
+                || array_any($clause->toArray(), fn(mixed $part): bool => $this->clauseName($part) !== null),
+        );
+    }
+
+    /**
+     * `(:require app.calc)` behind the `ns` form, which ends too early.
+     */
+    public function isLostClause(mixed $form): bool
+    {
+        return in_array($this->clauseName($form), self::CLAUSES, true);
+    }
+
+    /**
      * A file that another one takes in with `(load ...)` starts with `in-ns`.
      */
     public function isPart(mixed $form): bool
@@ -66,9 +109,10 @@ final readonly class NamespaceFormReader
     }
 
     /**
-     * The `:as` aliases and `:refer`red names of an `ns` form's `:require`
-     * clauses, in both the `(:require a.b :as b :refer [f])` and the
-     * `(:require [a.b :as b :refer [f]])` spellings.
+     * The aliases and `:refer`red names of an `ns` form's `:require` clauses, in
+     * both the `(:require a.b :as b :refer [f])` and the
+     * `(:require [a.b :as b :refer [f]])` spellings. Without `:as` the last part of
+     * the name is the alias.
      *
      * @return array{aliases: array<string, string>, refers: array<string, string>}
      */
@@ -115,6 +159,16 @@ final readonly class NamespaceFormReader
     }
 
     /**
+     * `require` for `(:require app.calc)`.
+     */
+    private function clauseName(mixed $form): ?string
+    {
+        $head = $form instanceof PersistentListInterface && count($form) > 0 ? $form->get(0) : null;
+
+        return $head instanceof Keyword ? $head->getName() : null;
+    }
+
+    /**
      * @param array{aliases: array<string, string>, refers: array<string, string>} $requires
      * @param array<mixed>                                                         $entry    a namespace symbol, then keyword options
      *
@@ -130,6 +184,7 @@ final readonly class NamespaceFormReader
 
         $namespace = $required->getFullName();
         $count = count($entry);
+        $hasAlias = false;
         for ($i = 1; $i + 1 < $count; $i += 2) {
             $option = $entry[$i];
             $value = $entry[$i + 1];
@@ -139,6 +194,7 @@ final readonly class NamespaceFormReader
 
             if ($option->getName() === 'as' && $value instanceof Symbol) {
                 $requires['aliases'][$value->getFullName()] = $namespace;
+                $hasAlias = true;
             } elseif ($option->getName() === 'refer' && $value instanceof PersistentVectorInterface) {
                 foreach ($value as $referred) {
                     if ($referred instanceof Symbol) {
@@ -146,6 +202,10 @@ final readonly class NamespaceFormReader
                     }
                 }
             }
+        }
+
+        if (!$hasAlias) {
+            $requires['aliases'][array_last(explode('.', Munge::canonicalNs($namespace)))] = $namespace;
         }
 
         return $requires;

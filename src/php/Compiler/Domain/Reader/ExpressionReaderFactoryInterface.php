@@ -44,5 +44,5 @@ interface ExpressionReaderFactoryInterface
 
     public function createMetaReader(ReaderInterface $reader): MetaReader;
 
-    public function createTaggedLiteralReader(ReaderInterface $reader): TaggedLiteralReader;
+    public function createTaggedLiteralReader(ReaderInterface $reader, bool $takesUnknownTags = false): TaggedLiteralReader;
 }

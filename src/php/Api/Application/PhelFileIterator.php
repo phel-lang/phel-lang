@@ -12,6 +12,7 @@ use RegexIterator;
 use UnexpectedValueException;
 
 use function is_array;
+use function preg_match;
 
 /**
  * Stateless helper that yields every `.phel` file under a directory tree.
@@ -52,6 +53,18 @@ final class PhelFileIterator
 
             yield $file;
         }
+    }
+
+    /**
+     * Whether {@see self::iterate()} gives the file once it is on the disk.
+     *
+     * @param list<string> $excludedPrefixes absolute paths whose subtrees are skipped
+     */
+    public static function covers(string $directory, string $file, array $excludedPrefixes = [], PathContainment $paths = new PathContainment()): bool
+    {
+        return preg_match('/\.phel$/i', $file) === 1
+            && $paths->isUnder($file, $directory)
+            && !self::isExcluded($file, $excludedPrefixes, $paths);
     }
 
     /**

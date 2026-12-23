@@ -9,12 +9,16 @@ use Phel\Lsp\Application\Convert\UriConverter;
 use Phel\Lsp\Application\HandlerInterface;
 use Phel\Lsp\Application\Rpc\ParamsExtractor;
 use Phel\Lsp\Application\Session\Session;
+use Phel\Lsp\Domain\RequestFailedException;
 use Phel\Shared\Api\Definition;
 use Phel\Shared\Api\Location;
+use Phel\Shared\Api\UnreadSource;
 use Phel\Shared\Facade\ApiFacadeInterface;
 
+use function in_array;
 use function is_string;
 use function mb_strlen;
+use function sprintf;
 
 /**
  * Rename a symbol across the workspace. Uses findReferences for all
@@ -69,9 +73,49 @@ final readonly class RenameHandler implements HandlerInterface
             return null;
         }
 
+        $this->assertEveryUseIsKnown($context, $symbol['definition']);
         $references = $this->apiFacade->findReferences($context->index, $symbol['namespace'], $symbol['name']);
 
         return $this->buildWorkspaceEdit($references, $symbol['definition'], $symbol['name'], $newName);
+    }
+
+    /**
+     * A rename that leaves out one use breaks the code.
+     */
+    private function assertEveryUseIsKnown(CursorContext $context, Definition $definition): void
+    {
+        if (!in_array($this->uris->toRealPath($context->document->uri), $context->index->files, true)) {
+            throw $this->isOutside($context->document->uri, $definition);
+        }
+
+        $unread = $context->index->unreadUseOf($definition);
+        if ($unread instanceof UnreadSource) {
+            throw new RequestFailedException(sprintf(
+                'Cannot rename %s: %s mentions it, and the form in line %d%s is broken.',
+                $definition->name,
+                $this->pathOf($unread->uri),
+                $unread->brokenForm->line,
+                $unread->brokenForm->uri === $unread->uri ? '' : ' of ' . $this->pathOf($unread->brokenForm->uri),
+            ));
+        }
+
+        if (!isset($context->index->definitions[$definition->fullName()])) {
+            throw $this->isOutside($definition->uri, $definition);
+        }
+    }
+
+    private function isOutside(string $file, Definition $definition): RequestFailedException
+    {
+        return new RequestFailedException(sprintf(
+            'Cannot rename %s: %s is not part of the project, so its uses are unknown.',
+            $definition->name,
+            $this->pathOf($file),
+        ));
+    }
+
+    private function pathOf(string $file): string
+    {
+        return $this->uris->toFilePath($this->uris->toClientUri($file));
     }
 
     /**

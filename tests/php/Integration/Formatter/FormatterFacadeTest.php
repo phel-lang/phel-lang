@@ -98,6 +98,51 @@ final class FormatterFacadeTest extends TestCase
         self::assertSame($formatted, $formatter->format($formatted));
     }
 
+    #[DataProvider('ignored_forms')]
+    public function test_an_ignored_form_keeps_its_text(string $source, string $expected): void
+    {
+        $formatter = $this->formatterFactory->createFormatter();
+        $formatted = $formatter->format($source);
+
+        self::assertSame($expected, $formatted);
+        self::assertSame($formatted, $formatter->format($formatted));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function ignored_forms(): iterable
+    {
+        yield 'two in a row' => ["(def x [1 #_ #_ 2 3 4])\n", "(def x [1 #_ #_ 2 3 4])\n"];
+        yield 'a note in between' => ["(def x 1)\n#_ ; not yet\n(def y 2)\n", "(def x 1)\n#_ ; not yet\n(def y 2)\n"];
+        yield 'between a key and its value' => [
+            "(cond a #_old 1\nlonger #_ #_ x y 2)\n",
+            "(cond a #_old 1\n      longer #_ #_ x y 2)\n",
+        ];
+        yield 'in a binding' => [
+            "(let [a #_(f) 1\nlonger 2]\na)\n",
+            "(let [a #_(f) 1\n      longer 2]\n  a)\n",
+        ];
+    }
+
+    public function test_a_conditional_without_a_branch_for_phel_does_not_end_the_line(): void
+    {
+        $formatted = $this->formatterFactory
+            ->createFormatter()
+            ->format("(cond\n  (or a #?(:clj b) c) 1\n  longer 2)\n\n(foo #?(:clj 1) a\nb)\n");
+
+        self::assertSame("(cond\n  (or a #?(:clj b) c) 1\n  longer              2)\n\n(foo #?(:clj 1) a\n                b)\n", $formatted);
+    }
+
+    public function test_a_value_over_two_lines_is_right_at_once(): void
+    {
+        $formatter = $this->formatterFactory->createFormatter();
+        $formatted = $formatter->format("(let [a (foo 1\n2)\nlonger 3]\na)\n");
+
+        self::assertSame("(let [a      (foo 1\n                  2)\n      longer 3]\n  a)\n", $formatted);
+        self::assertSame($formatted, $formatter->format($formatted));
+    }
+
     #[DataProvider('providerIndent')]
     #[DataProvider('providerReformatted')]
     #[DataProvider('providerRemoveTrailingWhitespaceRule')]

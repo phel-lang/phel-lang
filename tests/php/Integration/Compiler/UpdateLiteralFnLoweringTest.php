@@ -304,6 +304,11 @@ final class UpdateLiteralFnLoweringTest extends AbstractCompilerRuntimeTestCase
         yield 'the last operand of an or test' => ['(if (or v (make-probe)) v v)'];
         yield 'truthy? on a fresh object' => ['(let [x (truthy? (make-probe))] v)'];
         yield 'truthy? on a fresh object in statement position' => ['(truthy? (make-probe)) v'];
+        yield 'a predicate that checks a fresh object twice' => ['(seq? (make-probe)) v'];
+        yield 'not on a fresh object' => ['(not (make-probe)) v'];
+        yield 'a comparison with a fresh object' => ['(= (make-probe) v) v'];
+        yield 'a number check of a fresh object' => ['(zero? (make-probe)) v'];
+        yield 'an atom around a fresh object' => ['(deref (atom (make-probe))) v'];
         yield 'a fresh object inside a vector' => ['(let [p [(make-probe)]] (php/is_null p)) v'];
         yield 'a vector literal' => ['(let [tmp [v]] (watch tmp)) v'];
         yield 'a map literal' => ['(let [tmp {:a v}] (watch tmp)) v'];

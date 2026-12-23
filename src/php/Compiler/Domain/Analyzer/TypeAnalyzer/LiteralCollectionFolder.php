@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Domain\Analyzer\TypeAnalyzer;
 
+use Phel;
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
 use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
@@ -13,10 +14,11 @@ use Phel\Compiler\Domain\Analyzer\Ast\SetNode;
 use Phel\Compiler\Domain\Analyzer\Ast\VectorNode;
 use Phel\Shared\CompilerConstants;
 
-use function assert;
+use function array_filter;
+use function array_map;
+use function array_values;
 use function count;
 use function implode;
-use function intdiv;
 use function is_bool;
 use function is_float;
 use function is_int;
@@ -120,12 +122,8 @@ final readonly class LiteralCollectionFolder
             return null;
         }
 
-        if (!$coll instanceof VectorNode) {
-            return null;
-        }
-
-        $elements = $coll->getArgs();
-        if (!$this->allLiteralNodes($elements)) {
+        $elements = $coll instanceof VectorNode ? $this->literalElements($coll) : null;
+        if ($elements === null) {
             return null;
         }
 
@@ -138,7 +136,6 @@ final readonly class LiteralCollectionFolder
         }
 
         foreach ($elements as $element) {
-            assert($element instanceof LiteralNode);
             $eltValue = $element->getValue();
             if (!is_int($eltValue) && !is_float($eltValue)) {
                 return null;
@@ -200,17 +197,18 @@ final readonly class LiteralCollectionFolder
             return null;
         }
 
-        $arg = $args[0];
-        $size = match (true) {
-            $arg instanceof VectorNode => count($arg->getArgs()),
-            $arg instanceof SetNode => count($arg->getValues()),
-            $arg instanceof MapNode => intdiv(count($arg->getKeyValues()), 2),
-            default => null,
-        };
-
-        if ($size === null) {
+        $elements = $this->literalElements($args[0]);
+        if ($elements === null) {
             return null;
         }
+
+        // `#{(inc 0) 1}` is folded to two literals that are one element.
+        $values = array_map(static fn(LiteralNode $element): mixed => $element->getValue(), $elements);
+        $size = match (true) {
+            $args[0] instanceof SetNode => count(Phel::set($values)),
+            $args[0] instanceof MapNode => count(Phel::map(...$values)),
+            default => count($values),
+        };
 
         return new LiteralNode($node->getEnv(), $size, $node->getStartSourceLocation());
     }
@@ -224,13 +222,8 @@ final readonly class LiteralCollectionFolder
             return null;
         }
 
-        $arg = $args[0];
-        if (!$arg instanceof VectorNode) {
-            return null;
-        }
-
-        $elements = $arg->getArgs();
-        if (!$this->allLiteralNodes($elements)) {
+        $elements = $args[0] instanceof VectorNode ? $this->literalElements($args[0]) : null;
+        if ($elements === null) {
             return null;
         }
 
@@ -240,7 +233,6 @@ final readonly class LiteralCollectionFolder
         }
 
         $pick = $fnName === 'first' ? $elements[0] : array_last($elements);
-        assert($pick instanceof LiteralNode);
 
         return new LiteralNode($node->getEnv(), $pick->getValue(), $node->getStartSourceLocation());
     }
@@ -264,8 +256,8 @@ final readonly class LiteralCollectionFolder
             return null;
         }
 
-        $elements = $target->getArgs();
-        if (!$this->allLiteralNodes($elements)) {
+        $elements = $this->literalElements($target);
+        if ($elements === null) {
             return null;
         }
 
@@ -275,16 +267,28 @@ final readonly class LiteralCollectionFolder
         }
 
         $pick = $elements[$idx];
-        assert($pick instanceof LiteralNode);
 
         return new LiteralNode($node->getEnv(), $pick->getValue(), $node->getStartSourceLocation());
     }
 
     /**
-     * @param list<AbstractNode> $nodes
+     * @return list<LiteralNode>|null null when an element or the metadata has to run, or for another node
      */
-    private function allLiteralNodes(array $nodes): bool
+    private function literalElements(AbstractNode $collection): ?array
     {
-        return array_all($nodes, static fn(AbstractNode $n): bool => $n instanceof LiteralNode);
+        [$elements, $meta] = match (true) {
+            $collection instanceof VectorNode => [$collection->getArgs(), $collection->getMeta()],
+            $collection instanceof SetNode => [$collection->getValues(), $collection->getMeta()],
+            $collection instanceof MapNode => [$collection->getKeyValues(), $collection->getLiteralMeta()],
+            default => [null, null],
+        };
+
+        if ($elements === null || $meta instanceof MapNode) {
+            return null;
+        }
+
+        $literals = array_filter($elements, static fn(AbstractNode $element): bool => $element instanceof LiteralNode);
+
+        return count($literals) === count($elements) ? array_values($literals) : null;
     }
 }

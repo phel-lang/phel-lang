@@ -12,6 +12,7 @@ use Phel\Shared\CompilerConstants;
 use Phel\Shared\Munge;
 
 use function array_find;
+use function array_reverse;
 use function strpos;
 use function substr;
 
@@ -50,10 +51,11 @@ final readonly class SymbolAtPoint
         $requires = $file['namespaceLocation'] instanceof Location ? $file['requires'] : $index->namespaceRequires[$own] ?? $file['requires'];
         $meanings = $this->meanings($word, $own, $requires);
         foreach ($meanings as [$namespace, $name]) {
-            $definition = $this->definitionIn($index, $namespace, $name);
-            if ($namespace === $own) {
-                $definition ??= array_find($file['definitions'], static fn(Definition $it): bool => $it->name === $name);
-            }
+            // The document first: another project can have the same namespace.
+            $definition = $namespace === $own
+                ? array_find(array_reverse($file['definitions']), static fn(Definition $it): bool => $it->name === $name)
+                : null;
+            $definition ??= $this->definitionIn($index, $namespace, $name);
 
             if ($definition instanceof Definition) {
                 return $this->symbol($namespace, $name, definition: $definition);

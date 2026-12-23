@@ -36,6 +36,7 @@ use Phel\Shared\Parser\Node\TaggedLiteralNode;
 use Phel\Shared\Parser\Node\Token;
 use Phel\Shared\Parser\Node\WhitespaceNode;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 use function sprintf;
@@ -589,6 +590,15 @@ final class ParserTest extends TestCase
             ),
             $this->parse('#_a'),
         );
+    }
+
+    #[TestWith(['#_ a'])]
+    #[TestWith(['#_ #_ a b'])]
+    #[TestWith(["#_ ; note\n  (a)"])]
+    #[TestWith(['#_, a'])]
+    public function test_a_comment_macro_keeps_its_text(string $code): void
+    {
+        self::assertSame($code, $this->parse($code)->getCode());
     }
 
     public function test_read_whitespace_only(): void

@@ -185,9 +185,9 @@ final class LocalVarReferences
             $node instanceof TryNode => self::tryChildren($node),
             $node instanceof CatchNode => [$node->getBody()],
             $node instanceof ThrowNode => [$node->getExceptionExpr()],
-            $node instanceof VectorNode => $node->getArgs(),
-            $node instanceof MapNode => $node->getKeyValues(),
-            $node instanceof SetNode => $node->getValues(),
+            $node instanceof VectorNode => self::withMeta($node->getArgs(), $node->getMeta()),
+            $node instanceof MapNode => self::withMeta($node->getKeyValues(), $node->getLiteralMeta()),
+            $node instanceof SetNode => self::withMeta($node->getValues(), $node->getMeta()),
             $node instanceof DefNode => [$node->getMeta(), $node->getInit()],
             $node instanceof SetVarNode => [$node->getSymbol(), $node->getValueExpr()],
             $node instanceof ForeachNode => [$node->getListExpr(), $node->getBodyExpr()],
@@ -204,6 +204,16 @@ final class LocalVarReferences
             $node instanceof ReifyNode => null,
             default => null,
         };
+    }
+
+    /**
+     * @param array<int, AbstractNode> $elements
+     *
+     * @return array<int, AbstractNode>
+     */
+    private static function withMeta(array $elements, ?MapNode $meta): array
+    {
+        return $meta instanceof MapNode ? [...$elements, $meta] : $elements;
     }
 
     /**

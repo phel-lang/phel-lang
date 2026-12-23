@@ -180,6 +180,18 @@ final class CompilerFacade extends AbstractFacade implements CompilerFacadeInter
             ->readForms($code, $source);
     }
 
+    /**
+     * @return Generator<int, bool|float|int|string|TypeInterface|null, mixed, ?int>
+     */
+    public function readFormsWithGaps(
+        string $code,
+        string $source = Lexer::DEFAULT_SOURCE,
+    ): Generator {
+        return $this->getFactory()
+            ->createRecoveringFormReader()
+            ->readForms($code, $source);
+    }
+
     #[Cacheable]
     public function encodeNs(string $namespace): string
     {

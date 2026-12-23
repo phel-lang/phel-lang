@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Phel\Compiler\Domain\Emitter\OutputEmitter;
 
 use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
+use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
 
 use function count;
 use function in_array;
+use function str_contains;
 
 /**
  * Call-site eligibility for the single-argument `phel.core` type and
@@ -30,8 +32,8 @@ final readonly class TypePredicateSpecialization
      * the surrounding parens, or `null` when the call is not one of
      * these predicates.
      *
-     * The fragment expects `%s` substitution for the (already-emitted)
-     * argument expression.
+     * `%s` is the place of the argument. A predicate with two or more checks
+     * has `%2$s` from the second one on, where the value is read again.
      */
     public static function typePredicateFragment(CallNode $node): ?string
     {
@@ -51,9 +53,9 @@ final readonly class TypePredicateSpecialization
             'set?' => '(%s instanceof \\Phel\\Lang\\Collections\\HashSet\\PersistentHashSetInterface)',
             'lazy-seq?' => '(%s instanceof \\Phel\\Lang\\Collections\\LazySeq\\LazySeqInterface)',
             'queue?' => '(%s instanceof \\Phel\\Lang\\Collections\\Queue\\PersistentQueue)',
-            'map?' => '((%1$s instanceof \\Phel\\Lang\\Collections\\Map\\PersistentMapInterface) && !(%1$s instanceof \\Phel\\Lang\\Collections\\Struct\\AbstractPersistentStruct))',
-            'vector?' => '((%1$s instanceof \\Phel\\Lang\\Collections\\Vector\\PersistentVectorInterface) || (%1$s instanceof \\Phel\\Lang\\Collections\\Map\\MapEntry))',
-            'seq?' => '((%1$s instanceof \\Phel\\Lang\\Collections\\LazySeq\\LazySeqInterface) || (%1$s instanceof \\Phel\\Lang\\Collections\\LazySeq\\Cons) || (%1$s instanceof \\Phel\\Lang\\Collections\\LinkedList\\PersistentListInterface))',
+            'map?' => '((%1$s instanceof \\Phel\\Lang\\Collections\\Map\\PersistentMapInterface) && !(%2$s instanceof \\Phel\\Lang\\Collections\\Struct\\AbstractPersistentStruct))',
+            'vector?' => '((%1$s instanceof \\Phel\\Lang\\Collections\\Vector\\PersistentVectorInterface) || (%2$s instanceof \\Phel\\Lang\\Collections\\Map\\MapEntry))',
+            'seq?' => '((%1$s instanceof \\Phel\\Lang\\Collections\\LazySeq\\LazySeqInterface) || (%2$s instanceof \\Phel\\Lang\\Collections\\LazySeq\\Cons) || (%2$s instanceof \\Phel\\Lang\\Collections\\LinkedList\\PersistentListInterface))',
             default => null,
         };
     }
@@ -61,6 +63,15 @@ final readonly class TypePredicateSpecialization
     public static function isTypePredicate(CallNode $node): bool
     {
         return self::typePredicateFragment($node) !== null;
+    }
+
+    /**
+     * Whether the call keeps its argument in a variable of the generated code.
+     */
+    public static function storesItsArgument(CallNode $node): bool
+    {
+        return str_contains(self::typePredicateFragment($node) ?? '', '%2$s')
+            && !$node->getArguments()[0] instanceof LocalVarNode;
     }
 
     /**
@@ -87,7 +98,6 @@ final readonly class TypePredicateSpecialization
             return null;
         }
 
-        // `ofNode`: `tryEmitNumericPredicate` emits the target once.
         $tag = TagNormalizer::ofNode($args[0]);
         if ($tag !== 'int' && $tag !== 'float') {
             return null;

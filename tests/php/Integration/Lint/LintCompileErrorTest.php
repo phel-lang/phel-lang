@@ -43,6 +43,7 @@ final class LintCompileErrorTest extends TestCase
             ['phel/unresolved-symbol', 'PHEL001', 7, 12],
             ['phel/unresolved-symbol', 'PHEL001', 10, 3],
         ]];
+        yield 'unknown tag passed through' => ['unknown_tag.phel', [['PHEL210', 'PHEL210', 3, 8]]];
         yield 'syntax error passed through' => ['unparsable.phel', [['PHEL100', 'PHEL100', 4, 1]]];
     }
 

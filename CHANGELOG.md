@@ -30,6 +30,7 @@ All notable changes to this project are documented in this file. Releases before
 - `defrecord` and `deftype` implement PHP interfaces beside protocols: `(defrecord Point [x y] \Stringable (__toString [this] (str x "," y)))`. (#4328)
 - `doall` and `dorun` take a count, as in `(dorun 10 xs)`. `format` and `printf` know `%n`. (#4324)
 - `phel.test/get-slowest-tests` gives a custom reporter the slowest tests of a run. (#4225)
+- For tools that embed Phel: `CompilerFacade::readFormsWithGaps()` reads a source that somebody is typing and goes on behind a broken form. (#4333)
 - `gh attestation verify phel.phar -R phel-lang/phel-lang` proves that a release PHAR was built from its tag. (#3933)
 
 ### Removed
@@ -47,6 +48,9 @@ All notable changes to this project are documented in this file. Releases before
 
 Compiler:
 
+- A call among the arguments runs, and it runs once. `(vector? (f))`, `(bit-not (f))`, `(first (str (f)))` and `(< a (f) b)` could call `f` twice or more, `(count [(f)])` did not call it. `(count #{a b})` counts equal values once. (#4330)
+- `(zero? x)` is true for a local that holds `0.0`. It was false when the compiler knew the type, so a loop could run forever. (#4330)
+- A local that only the metadata of a literal uses keeps its value: `(let [a 1] (meta ^{:b a} [1]))` is `{:b 1}`. A function that returns `^{:b a} [1]` no longer gives the metadata of its first call. (#4330)
 - Cache: a run always uses the current sources, also after a change in a file that `load` pulls in, after a macro typed at the REPL, and with a CI cache restored in part. (#4248 #4263)
 - `phel build` ships every file that `load` pulls in and nothing of a deleted file, and gives the same output on Linux and macOS. It fails when a namespace is missing or a loaded file stops with an error. (#3933 #4236 #4252 #4258 #4259 #4288 #4299)
 - `(load ...)` takes the file beside its namespace first, and `with-redefs` reaches the calls in it. Required namespaces load in the order they are listed. (#4259 #4261 #4279 #4283)
@@ -60,7 +64,7 @@ Runtime:
 
 - Protocols: `(extend-type :string shapes/Shape ...)` works in any namespace, as do `extend-protocol`, `defrecord`, `deftype` and `reify`. A method takes its arities in one list, as in Clojure, and passes on every argument, whatever its parameters are called. `defmethod` works for a multimethod that the `ns` form refers. (#4276 #4277 #4328)
 - Collections: `last` of a set, `into` a map from maps, `rename-keys` onto a name in use, and `nil` in `merge-with` and the set functions give the result of Clojure. Any value can be a default, as in `(:format opts str)`, and `({:a 1} :b 0)` takes one. (#4324)
-- Numbers: `<` and `>` with NaN are false for ratios and big numbers, and `(/ php/PHP_INT_MIN -1)` gives a big number. (#4324)
+- Numbers: `<` and `>` with NaN are false for ratios and big numbers, and `(/ php/PHP_INT_MIN -1)` gives a big number. `gcd`, `lcm` and `macroexpand` end when a NaN is involved. (#4324 #4330)
 - Strings: `phel.string/join` and `format` write `1.0` and `true` as `str` does, `str` of a var gives `#'my-app.core/f`, and `replace` keeps characters such as `ä` whole. `re-matches` finds a match with a named group. (#4296 #4324)
 
 Tooling:
@@ -69,9 +73,11 @@ Tooling:
 - `phel eval`, the REPL and scripts always use their own library, and `phel run <file>` runs the file you name, whatever else the folder holds. In a folder with many projects, `phel eval '(+ 1 2)'` takes 0.2 s instead of 9 s. Two users can work in one project. (#4250 #4251 #4254 #4268 #4269 #4270 #4327)
 - Prompt: after an error you are still in your namespace, and `require` loads the fixed file. `require`, `doc` and `dir` work in every namespace, completion offers its names, and `(in-ns 'my-app.core)` takes the quote. (#4308 #4309 #4310 #4311 #4313)
 - Editor (`phel lsp`): definition, hover, references and rename find what the compiler means, be it a local, a name behind an alias or a function of Phel. Renaming `total` leaves `{:keys [total]}` alone, and a name may hold any letters, as `größe`. (#4240 #4326)
+- Editor: every answer knows the open documents as they are, saved or not. A missing bracket hides one form instead of the rest of the file, and `calc/add` is found when the file requires `app.calc` without `:as`. A rename that could miss a use is refused, with the reason. (#4333)
 - Editor over nREPL: a form runs in the namespace of its buffer, an error names the line in the file, and two sessions no longer move each other. (#4308 #4309)
 - `phel test`: a failed `is` shows the values in the order they were written: `(< 7 3) (which is not truthy)`. With `--parallel`, `--slowest=N` prints its list, and a test namespace can redefine core names such as `get`. (#4225 #4273)
 - `phel watch` loads every change, finds new files and says why a file fails. A required file that did not change keeps its state. (#4243 #4266)
+- `phel format` keeps everything behind an ignore mark, such as `#_ #_ a b` or a comment after `#_`. A value over several lines is laid out right on the first run. (#4331)
 - `phel lint` counts a use in a set, such as `#{lock}`, and in metadata, such as `^{:check s/blank?}`. It checks the names that `doseq` binds. (#4274 #4325 #4329)
 - `phel format`, `lint`, `analyze`, `mutate` and the editor read a file with a keyword behind an alias, such as `::s/key`. (#4329)
 - Windows: `phel test --parallel` and `phel mutate --parallel` work, an app built with `phel.phar` starts, and `ignore-when-building` and `:exclude` find their files. (#4224 #4235)

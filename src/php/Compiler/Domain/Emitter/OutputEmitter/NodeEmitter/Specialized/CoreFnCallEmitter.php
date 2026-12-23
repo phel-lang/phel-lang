@@ -9,6 +9,7 @@ use Phel\Compiler\Domain\Emitter\OutputEmitter\CallSpecialization;
 use Phel\Compiler\Domain\Emitter\OutputEmitterInterface;
 
 use function count;
+use function sprintf;
 
 /**
  * Specialisations gated by {@see CallSpecialization}: `(str ...)` over
@@ -183,7 +184,7 @@ final readonly class CoreFnCallEmitter implements SpecializedCallEmitterInterfac
      * runtime `first` reaches `first-of-string`, i.e.
      * `(if (php/=== "" s) nil (php/mb_substr s 0 1))`; the emitted
      * `($s === '' ? null : mb_substr($s, 0, 1))` preserves both the nil
-     * contract and the multibyte slice.
+     * contract and the multibyte slice, and evaluates `s` once.
      */
     private function tryEmitTypedStringFirst(CallNode $node): bool
     {
@@ -191,14 +192,12 @@ final readonly class CoreFnCallEmitter implements SpecializedCallEmitterInterfac
             return false;
         }
 
-        $loc = $node->getStartSourceLocation();
-        $arg = $node->getArguments()[0];
+        $repeated = RepeatedArgument::of($node->getArguments()[0], $this->outputEmitter);
+        $this->outputEmitter->emitStr(
+            sprintf("(%s === '' ? null : mb_substr(%s, 0, 1))", $repeated->first, $repeated->again),
+            $node->getStartSourceLocation(),
+        );
 
-        $this->outputEmitter->emitStr('(', $loc);
-        $this->outputEmitter->emitNode($arg);
-        $this->outputEmitter->emitStr(" === '' ? null : mb_substr(", $loc);
-        $this->outputEmitter->emitNode($arg);
-        $this->outputEmitter->emitStr(', 0, 1))', $loc);
         return true;
     }
 }

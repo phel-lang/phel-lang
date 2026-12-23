@@ -10,7 +10,7 @@ use Phel\Lsp\Application\Document\Document;
 use Phel\Lsp\Application\HandlerInterface;
 use Phel\Lsp\Application\Rpc\ParamsExtractor;
 use Phel\Lsp\Application\Session\Session;
-use Phel\Shared\Facade\ApiFacadeInterface;
+use Phel\Lsp\Application\Session\WorkspaceIndexer;
 
 use function str_ends_with;
 use function strtolower;
@@ -22,7 +22,7 @@ final readonly class DidSaveHandler implements HandlerInterface
 {
     public function __construct(
         private DiagnosticPublisher $publisher,
-        private ApiFacadeInterface $apiFacade,
+        private WorkspaceIndexer $indexer,
         private UriConverter $uris,
         private ParamsExtractor $params,
     ) {}
@@ -53,10 +53,7 @@ final readonly class DidSaveHandler implements HandlerInterface
         }
 
         if ($this->shouldReindex($uri)) {
-            $roots = $session->workspaceRoots();
-            if ($roots !== []) {
-                $session->setProjectIndex($this->apiFacade->indexProject($roots));
-            }
+            $this->indexer->index($session);
         }
 
         return null;

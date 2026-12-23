@@ -46,6 +46,7 @@ final readonly class InitializeHandler implements HandlerInterface
         $session->setClientCapabilities($this->clientCapabilities($params));
         $roots = $this->extractWorkspaceRoots($params);
         $session->setWorkspaceRoots($roots);
+        $this->uris->rememberRoots($roots);
 
         if ($roots !== []) {
             $session->setProjectIndex($this->apiFacade->indexProject($roots));

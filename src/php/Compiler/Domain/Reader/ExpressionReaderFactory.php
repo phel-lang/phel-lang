@@ -73,8 +73,8 @@ final class ExpressionReaderFactory implements ExpressionReaderFactoryInterface
         return new MapReader($reader);
     }
 
-    public function createTaggedLiteralReader(ReaderInterface $reader): TaggedLiteralReader
+    public function createTaggedLiteralReader(ReaderInterface $reader, bool $takesUnknownTags = false): TaggedLiteralReader
     {
-        return new TaggedLiteralReader($reader);
+        return new TaggedLiteralReader($reader, $takesUnknownTags);
     }
 }
