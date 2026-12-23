@@ -206,7 +206,9 @@ final readonly class ProjectIndexer implements ProjectIndexerInterface
         $names = new RequiredNames($namespace, $extraction['namespaceLocation'] instanceof Location ? null : $namespaceRequires[$namespace] ?? null);
         $uses = $extraction['uses'];
         foreach ($uses['names'] as $key => $locations) {
-            yield $names->resolve($key) => $locations;
+            $name = $names->resolve($key);
+            $type = $table->typeOfClass($name);
+            yield $type instanceof Definition ? DefinitionTable::keyOf($type) : $name => $locations;
         }
 
         foreach ($uses['types'] as $key => $locations) {

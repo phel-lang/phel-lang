@@ -46,6 +46,9 @@ final class RenamePlacesTest extends TestCase
 
     private RequestDispatcher $dispatcher;
 
+    /** @var array<string, mixed> */
+    private array $caret = [];
+
     protected function setUp(): void
     {
         Phel::bootstrap(__DIR__);
@@ -141,6 +144,42 @@ final class RenamePlacesTest extends TestCase
             'b' => "(ns p.b (:require p.a :refer [Shape]))\n(load \"c\")\n",
             'c' => "(in-ns p.b)\n(extend-type :string Shape ({area|size} [s] 1))\n",
         ]];
+        yield 'code between quotes is no tag' => ['Dot', [
+            'a' => "(ns p.a)\n(defrecord {^Point|Dot} [x])\n(defn show [Point] (str \"^\" Point \"$\"))\n(def pattern #\"^\") (defn f [^\"?{Point|Dot}\" p] p)\n",
+        ]];
+        yield 'a namespace that is called like a struct' => ['box', [
+            'a' => "(ns p.a)\n(defstruct {^b|box} [x])\n",
+            'b' => "(ns p.a.b)\n(defn area [] 5)\n[(p.a.b/area) (area)]\n",
+        ]];
+        yield 'a tag for a value is no struct of that name' => ['level', [
+            'a' => "(ns p.a)\n(defstruct {^map|level} [w h])\n(defn g [^{map|level} m] m)\n",
+            'b' => "(ns p.b (:require p.a :refer [{map|level}]))\n(defn f [^map m] ({map|level} 1 2))\n",
+        ]];
+        yield 'a type by its full class name' => ['Dot', [
+            'a' => "(ns p.a)\n(defrecord {^Point|Dot} [x])\n",
+            'b' => "(ns p.b (:require p.a))\n[(new \\p\\a\\{Point|Dot} 1) (instance? p.a.{Point|Dot} x) (\\p\\a\\{Point|Dot}. 1) (fn [^p.a.{Point|Dot} p] p)]\n(extend-type \\p\\a\\{Point|Dot} S (area [s] 1))\n",
+        ]];
+        yield 'an interface by its full class name' => ['Titled', [
+            'a' => "(ns p.a)\n(definterface {^Named|Titled} (label [this]))\n",
+            'b' => "(ns p.b (:require p.a))\n(defstruct point [x] \\p\\a\\{Named|Titled} (label [this] 7))\n(reify p.a.{Named|Titled} (label [this] 7))\n",
+        ]];
+        yield 'a part of a namespace has the imports of the ns form' => ['Dot', [
+            'a' => "(ns p.a)\n(defrecord {^Point|Dot} [x])\n",
+            'b' => "(ns p.b (:require p.a) (:use p.a.{Point|Dot}))\n(load \"c\")\n",
+            'c' => "(in-ns 'p.b)\n(:x ({Point|Dot}. 1))\n(defn f [^{Point|Dot} p] (instance? {Point|Dot} p))\n",
+        ]];
+        yield 'the caret in a part of a namespace' => ['Dot', [
+            'a' => "(ns p.a)\n(defrecord {Point|Dot} [x])\n",
+            'b' => "(ns p.b (:require p.a) (:use p.a.{Point|Dot}))\n(load \"c\")\n",
+            'c' => "(in-ns 'p.b)\n(instance? {^Point|Dot} 1)\n",
+        ]];
+        yield 'a file without a namespace' => ['Dot', [
+            'a' => "(defrecord {^Point|Dot} [x])\n(defn f [^{Point|Dot} p] (:x ({Point|Dot}. (:x p))))\n(f ({->Point|->Dot} 3))\n",
+        ]];
+        yield 'an alias with the name of the class' => ['Dot', [
+            'a' => "(ns p.a)\n(defrecord {^Point|Dot} [x])\n",
+            'b' => "(ns p.b (:require p.a) (:use p.a.{Point|Dot} :as {Point|Dot}))\n(:x ({Point|Dot}. 1))\n",
+        ]];
         yield 'what a multimethod adds' => ['size', [
             'a' => "(ns p.a)\n(defmulti {^area|size} :kind)\n(defmethod {area|size} :square [_] 1)\n(count (deref {area-methods|size-methods}))\n",
         ]];
@@ -155,11 +194,12 @@ final class RenamePlacesTest extends TestCase
     #[TestWith(['"s"'])]
     #[TestWith(['Dot.'])]
     #[TestWith(['.dot'])]
+    #[TestWith(['if'])]
     public function test_a_text_that_is_no_name_is_refused(string $newName): void
     {
         $response = $this->rename(['a' => "(ns p.a)\n(defrecord {^Point|Dot} [x])\n"], $newName);
 
-        self::assertSame('Cannot rename Point: "' . $newName . '" is no name.', $response['error']['message']);
+        self::assertSame('Cannot rename Point: "' . $newName . '" cannot be the name of a definition.', $response['error']['message']);
     }
 
     #[TestWith(['Other', 'Cannot rename Point: p.a has a definition Other already.'])]
@@ -171,6 +211,49 @@ final class RenamePlacesTest extends TestCase
         self::assertSame($reason, $response['error']['message']);
     }
 
+    /**
+     * @param array<string, string> $marked
+     */
+    #[DataProvider('provideNamesWithAnotherMeaning')]
+    public function test_a_name_that_means_something_else_is_refused(string $newName, int $line, array $marked): void
+    {
+        $response = $this->rename($marked, $newName);
+
+        self::assertMatchesRegularExpression('~^Cannot rename total: ' . $newName . ' means something else in .*/[ab]\.phel, line ' . $line . '\.$~', $response['error']['message']);
+    }
+
+    /**
+     * @return iterable<string, array{string, int, array<string, string>}>
+     */
+    public static function provideNamesWithAnotherMeaning(): iterable
+    {
+        yield 'a parameter' => ['sum', 3, ['a' => "(ns p.a)\n(def {^total|sum} 1)\n(defn f [sum] (+ sum total))\n"]];
+        yield 'a function of the library in use' => ['count', 3, ['a' => "(ns p.a)\n(def {^total|count} 1)\n(defn f [xs] (count xs))\n"]];
+        yield 'a function of a file that refers the old name' => ['sum', 2, [
+            'a' => "(ns p.a)\n(def {^total|sum} 1)\n",
+            'b' => "(ns p.b (:require p.a :refer [total]))\n(def sum 2)\n[total sum]\n",
+        ]];
+    }
+
+    public function test_a_method_that_php_calls_is_refused(): void
+    {
+        $response = $this->rename([
+            'a' => "(ns p.a)\n(definterface Named ({^label|title} [this]))\n(defn show [^Named n] (.label n))\n",
+        ], 'title');
+
+        self::assertMatchesRegularExpression('~^Cannot rename label: .*/a\.phel, line 3 calls \.label, and nobody knows on which value\.$~', $response['error']['message']);
+    }
+
+    public function test_a_method_of_a_php_interface_stands_for_nothing_else(): void
+    {
+        $marked = ['a' => "(ns p.a)\n(defn label [] 1)\n(defstruct pt [x] :php ({^label|x} [this] 7) Countable (count [this] 1))\n"];
+
+        self::assertNull($this->rename($marked, 'title')['result']);
+        self::assertNull($this->request('textDocument/hover', $this->caret)['result']);
+        self::assertNull($this->request('textDocument/definition', $this->caret)['result']);
+        self::assertSame([], $this->request('textDocument/references', $this->caret)['result']);
+    }
+
     public function test_a_type_in_a_broken_file_is_a_use(): void
     {
         $response = $this->rename([
@@ -178,7 +261,16 @@ final class RenamePlacesTest extends TestCase
             'b' => "(ns p.b (:require p.a :as a))\n(defn f [\n  (a/Point. 1))\n",
         ], 'Dot');
 
-        self::assertStringEndsWith('/b.phel mentions it, and the form in line 2 is broken.', $response['error']['message']);
+        self::assertStringEndsWith('/b.phel mentions it, and the form in line 2 cannot be read.', $response['error']['message']);
+    }
+
+    public function test_a_file_with_two_namespaces_is_refused(): void
+    {
+        $response = $this->rename([
+            'a' => "(ns p.a)\n(def {^total|sum} 1)\n(ns p.b)\n(def total 2)\n(ns p.c (:require p.a :as a))\na/total\n",
+        ], 'sum');
+
+        self::assertStringEndsWith('/a.phel mentions it, and the form in line 3 cannot be read.', $response['error']['message']);
     }
 
     /**
@@ -188,13 +280,12 @@ final class RenamePlacesTest extends TestCase
      */
     private function rename(array $marked, string $newName): array
     {
-        $caret = [];
         foreach ($marked as $file => $text) {
             file_put_contents($this->dir . '/' . $file . '.phel', $this->before($text));
             $offset = strpos($text, '{^');
             if ($offset !== false) {
                 $lines = explode("\n", $this->before(substr($text, 0, $offset)));
-                $caret = [
+                $this->caret = [
                     'textDocument' => ['uri' => $this->uri($file)],
                     'position' => ['line' => substr_count(substr($text, 0, $offset), "\n"), 'character' => strlen($lines[count($lines) - 1])],
                 ];
@@ -206,7 +297,7 @@ final class RenamePlacesTest extends TestCase
             $this->session->documents()->open($this->uri($file), 'phel', 1, $this->before($text));
         }
 
-        return $this->request('textDocument/rename', ['newName' => $newName, ...$caret]);
+        return $this->request('textDocument/rename', ['newName' => $newName, ...$this->caret]);
     }
 
     private function before(string $marked): string

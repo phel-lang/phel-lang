@@ -20,6 +20,7 @@ use function strlen;
  *     private: bool,
  *     deprecated: string,
  *     derivedFrom: string,
+ *     owner: string,
  * }
  */
 final readonly class Definition
@@ -49,6 +50,7 @@ final readonly class Definition
      *                                  a bare `^:deprecated` yields `'deprecated'`
      * @param string       $derivedFrom the name in the source when the form makes this one from it, as
      *                                  `Point` for `->Point`, or `''`
+     * @param string       $owner       the protocol or the interface that declares this method, or `''`
      */
     public function __construct(
         public string $namespace,
@@ -62,6 +64,7 @@ final readonly class Definition
         public bool $private,
         public string $deprecated = '',
         public string $derivedFrom = '',
+        public string $owner = '',
     ) {}
 
     /**
@@ -142,6 +145,7 @@ final readonly class Definition
             'private' => $this->private,
             'deprecated' => $this->deprecated,
             'derivedFrom' => $this->derivedFrom,
+            'owner' => $this->owner,
         ];
     }
 }

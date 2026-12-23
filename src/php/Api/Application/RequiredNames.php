@@ -11,18 +11,16 @@ use function strpos;
 use function substr;
 
 /**
- * A file that starts with `in-ns` uses the aliases and `:refer`s of the file
- * with the `ns` form.
- *
- * @phpstan-import-type Requires from SymbolExtractor
+ * A file that starts with `in-ns` uses the aliases, `:refer`s and imports of the
+ * file with the `ns` form.
  *
  * @internal
  */
 final readonly class RequiredNames
 {
     /**
-     * @param string        $ownNamespace with dots
-     * @param Requires|null $requires     null when the file has the `ns` form itself
+     * @param string                                                                                                     $ownNamespace with dots
+     * @param array{aliases: array<string, string>, refers: array<string, string>, imports?: array<string, string>}|null $requires     null when the file has the `ns` form itself
      */
     public function __construct(
         private string $ownNamespace,
@@ -30,7 +28,8 @@ final readonly class RequiredNames
     ) {}
 
     /**
-     * `app\calc/add` and `app.calc/add` name one function. A PHP class stays as it is.
+     * `app\calc/add` and `app.calc/add` name one function. `\app\shapes\Point`
+     * stays as it is, and an imported name becomes such a class.
      */
     public function resolve(string $key): string
     {
@@ -45,10 +44,10 @@ final readonly class RequiredNames
 
         $namespace = substr($key, 0, $slash);
         $name = substr($key, $slash + 1);
-        $namespace = Munge::canonicalNs($namespace) === $this->ownNamespace
-            ? $this->requires['refers'][$name] ?? $namespace
-            : $this->requires['aliases'][$namespace] ?? $namespace;
+        if (Munge::canonicalNs($namespace) !== $this->ownNamespace) {
+            return Munge::canonicalNs($this->requires['aliases'][$namespace] ?? $namespace) . '/' . $name;
+        }
 
-        return Munge::canonicalNs($namespace) . '/' . $name;
+        return $this->requires['imports'][$name] ?? Munge::canonicalNs($this->requires['refers'][$name] ?? $namespace) . '/' . $name;
     }
 }

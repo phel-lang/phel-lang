@@ -43,6 +43,7 @@ final class DefinitionTest extends TestCase
             'private' => false,
             'deprecated' => '',
             'derivedFrom' => '',
+            'owner' => '',
         ], $definition->toArray());
     }
 

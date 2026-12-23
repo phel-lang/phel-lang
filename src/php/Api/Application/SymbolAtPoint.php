@@ -82,7 +82,8 @@ final readonly class SymbolAtPoint
     /**
      * What the place says and the word does not: `area` in `(extend-type :string
      * a/Shape (area [s] 1))` is the method of `Shape`, and `Suit` in `Suit/hearts`
-     * is a type.
+     * is a type. A method of a PHP interface stands for nothing outside of its form,
+     * like a local.
      *
      * @param Extraction $file
      *
@@ -94,15 +95,19 @@ final readonly class SymbolAtPoint
         foreach ($file['uses']['methods'] as $protocol => $methods) {
             foreach ($methods as $name => $places) {
                 if ($this->covers($places, $line, $col)) {
-                    return $this->defined($table->method($names->resolve($protocol), $name), $name);
+                    $method = $table->method($names->resolve($protocol), $name);
+
+                    return $method instanceof Definition ? $this->defined($method) : $this->symbol('', $name, isLocal: true);
                 }
             }
         }
 
-        foreach ($file['uses']['types'] as $key => $places) {
-            $type = $this->covers($places, $line, $col) ? $table->type($names->resolve($key)) : null;
-            if ($type instanceof Definition) {
-                return $this->defined($type, $type->name);
+        foreach ([$file['uses']['types'], $file['uses']['names']] as $uses) {
+            foreach ($uses as $key => $places) {
+                $type = $this->covers($places, $line, $col) ? $table->type($names->resolve($key)) : null;
+                if ($type instanceof Definition) {
+                    return $this->defined($type);
+                }
             }
         }
 
@@ -120,13 +125,13 @@ final readonly class SymbolAtPoint
     /**
      * @return SymbolInFile
      */
-    private function defined(?Definition $definition, string $name): array
+    private function defined(Definition $definition): array
     {
-        return $this->symbol(Munge::canonicalNs($definition->namespace ?? ''), $name, definition: $definition);
+        return $this->symbol(Munge::canonicalNs($definition->namespace), $definition->name, definition: $definition);
     }
 
     /**
-     * @param array{aliases: array<string, string>, refers: array<string, string>} $requires
+     * @param array{aliases: array<string, string>, refers: array<string, string>, imports?: array<string, string>} $requires
      *
      * @return non-empty-list<array{string, string}> namespaces and names, the first one that exists is meant
      */

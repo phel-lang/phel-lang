@@ -33,9 +33,12 @@ final class DefinitionTable
         }
     }
 
-    public static function keyOf(Definition $definition): string
+    public static function keyOf(Definition $definition, ?string $name = null): string
     {
-        return Munge::canonicalNs($definition->namespace) . '/' . $definition->name;
+        $namespace = Munge::canonicalNs($definition->namespace);
+        $name ??= $definition->name;
+
+        return $namespace === '' ? $name : $namespace . '/' . $name;
     }
 
     public function type(string $key): ?Definition
@@ -46,20 +49,27 @@ final class DefinitionTable
     }
 
     /**
+     * @return Definition|null also null for a name, `app.shapes/Point`
+     */
+    public function typeOfClass(string $key): ?Definition
+    {
+        return str_starts_with($key, '\\') ? $this->classes()[$key] ?? null : null;
+    }
+
+    /**
      * `area` of `Shape`, null when `Shape` is no protocol or has no such method.
      */
     public function method(string $protocolKey, string $name): ?Definition
     {
         $protocol = $this->find($protocolKey);
+        $method = $protocol instanceof Definition ? $this->byName[self::keyOf($protocol, $name)] ?? null : null;
 
-        return $protocol?->hasMethods() === true
-            ? $this->byName[Munge::canonicalNs($protocol->namespace) . '/' . $name] ?? null
-            : null;
+        return $method?->owner === $protocol?->name ? $method : null;
     }
 
     private function find(string $key): ?Definition
     {
-        return str_starts_with($key, '\\') ? $this->classes()[$key] ?? null : $this->byName[$key] ?? null;
+        return $this->typeOfClass($key) ?? $this->byName[$key] ?? null;
     }
 
     /**

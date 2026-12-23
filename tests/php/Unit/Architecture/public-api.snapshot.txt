@@ -1587,8 +1587,9 @@ final readonly class Phel\Shared\Api\Definition
   public readonly string $kind
   public readonly string $name
   public readonly string $namespace
+  public readonly string $owner
   public readonly string $uri
-  public function __construct(string $namespace, string $name, string $uri, int $line, int $col, string $kind, array $signature, string $docstring, bool $private, string $deprecated = '', string $derivedFrom = '')
+  public function __construct(string $namespace, string $name, string $uri, int $line, int $col, string $kind, array $signature, string $docstring, bool $private, string $deprecated = '', string $derivedFrom = '', string $owner = '')
   public function fullName(): string
   public function hasMethods(): bool
   public function isDeprecated(): bool

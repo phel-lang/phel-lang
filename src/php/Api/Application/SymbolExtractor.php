@@ -37,7 +37,7 @@ use function preg_match;
  *
  * @phpstan-import-type Uses from ReferenceCollector
  *
- * @phpstan-type Requires array{aliases: array<string, string>, refers: array<string, string>}
+ * @phpstan-type Requires array{aliases: array<string, string>, refers: array<string, string>, imports: array<string, string>}
  * @phpstan-type Extraction array{
  *     namespace: string,
  *     namespaceLocation: Location|null,
@@ -53,11 +53,15 @@ use function preg_match;
  */
 final readonly class SymbolExtractor
 {
+    private TypesInStrings $typesInStrings;
+
     public function __construct(
         private CompilerFacadeInterface $compilerFacade,
         private NamespaceFormReader $namespaceForm = new NamespaceFormReader(),
         private DefinitionReader $definitionReader = new DefinitionReader(),
-    ) {}
+    ) {
+        $this->typesInStrings = new TypesInStrings($compilerFacade);
+    }
 
     /**
      * Top-level definitions in a single source buffer (document symbols).
@@ -81,7 +85,7 @@ final readonly class SymbolExtractor
         $namespaceLocation = null;
         $definitions = [];
         $references = new ReferenceCollector($source, $uri);
-        $requires = ['aliases' => [], 'refers' => []];
+        $requires = ['aliases' => [], 'refers' => [], 'imports' => []];
         $brokenLines = [];
         $hasAliases = true;
 
@@ -118,7 +122,8 @@ final readonly class SymbolExtractor
                     }
                 }
 
-                if ($this->namespaceForm->isLostClause($form)) {
+                if ($this->namespaceForm->isLostClause($form) || $this->namespaceForm->namespaceIn($form) instanceof Symbol) {
+                    // The rest of the file belongs to another namespace, or uses unknown names.
                     $brokenLines[] = $this->lineOf($form);
                     $hasAliases = false;
                 }
@@ -133,6 +138,10 @@ final readonly class SymbolExtractor
 
         if ($forms->getReturn() !== null) {
             $brokenLines[] = $forms->getReturn();
+        }
+
+        foreach ($this->typesInStrings->in($source, $uri) as [$type, $place]) {
+            $references->collectTypeAt($type, $place);
         }
 
         $isNamespaceUnread = $namespace === '' && $brokenLines !== [] && preg_match('/\((?:in-)?ns\s/', $source) === 1;

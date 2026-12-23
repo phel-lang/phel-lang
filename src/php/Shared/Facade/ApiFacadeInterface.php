@@ -137,7 +137,7 @@ interface ApiFacadeInterface
 
     /**
      * Whether a definition can have this name: one word without a namespace,
-     * and no number, keyword or literal.
+     * and no number, keyword, literal or special form.
      */
     public function isName(string $text): bool;
 

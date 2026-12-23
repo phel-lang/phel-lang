@@ -17,6 +17,7 @@ use Phel\Shared\Api\UnreadSource;
 use Phel\Shared\Facade\ApiFacadeInterface;
 use Phel\Shared\Munge;
 
+use function array_column;
 use function array_filter;
 use function array_map;
 use function array_values;
@@ -25,6 +26,7 @@ use function in_array;
 use function is_string;
 use function mb_strlen;
 use function sprintf;
+use function str_ends_with;
 
 /**
  * Renames a definition with every use in the project, and the names that its
@@ -42,6 +44,7 @@ final readonly class RenameHandler implements HandlerInterface
         private UriConverter $uris,
         private ParamsExtractor $params,
         private SymbolResolver $symbols,
+        private RenameCheck $check,
     ) {}
 
     public function method(): string
@@ -79,23 +82,61 @@ final readonly class RenameHandler implements HandlerInterface
         }
 
         if (!$this->apiFacade->isName($newName)) {
-            throw new RequestFailedException(sprintf('Cannot rename %s: "%s" is no name.', $definition->name, $newName));
+            throw new RequestFailedException(sprintf('Cannot rename %s: "%s" cannot be the name of a definition.', $definition->name, $newName));
         }
 
         $this->assertEveryUseIsKnown($context, $definition);
 
-        return ['changes' => $this->changes($context, $definition, $this->writtenName($definition, $newName))];
+        $writtenName = $this->writtenName($definition, $newName);
+        $names = array_map(
+            static fn(Definition $changed): array => [$changed, $changed->nameAfter($writtenName)],
+            $this->namesToChange($context->index, $definition),
+        );
+        $this->assertFree($context->index, $names);
+        $replacements = $this->replacements($context, $names);
+
+        $place = $this->check->firstOtherMeaning($session, $context->index, $names, $replacements);
+        if ($place instanceof Location) {
+            throw new RequestFailedException(sprintf(
+                'Cannot rename %s: %s means something else in %s, line %d.',
+                $definition->name,
+                $newName,
+                $this->pathOf($place->uri),
+                $place->line,
+            ));
+        }
+
+        return ['changes' => $this->changes($replacements)];
     }
 
     /**
+     * @param list<Replacement> $replacements
+     *
      * @return array<string, list<array{range: Range, newText: string}>> by URI
      */
-    private function changes(CursorContext $context, Definition $definition, string $writtenName): array
+    private function changes(array $replacements): array
     {
         $changes = [];
-        $names = $this->namesToChange($context->index, $definition);
-        $this->assertFree($context->index, $names, $writtenName);
-        foreach ($names as $changed) {
+        foreach ($replacements as $replacement) {
+            $place = $replacement->place;
+            $changes[$this->uris->toClientUri($place->uri)][] = [
+                'range' => $this->positions->toLspRange($place->line, $place->col, $place->line, $place->endCol, $place->uri),
+                'newText' => $replacement->text,
+            ];
+        }
+
+        return $changes;
+    }
+
+    /**
+     * @param list<array{Definition, string}> $names
+     *
+     * @return list<Replacement>
+     */
+    private function replacements(CursorContext $context, array $names): array
+    {
+        $replacements = [];
+        foreach ($names as [$changed, $newName]) {
             $this->assertEveryUseIsKnown($context, $changed);
             $places = $this->apiFacade->findReferences($context->index, $changed->namespace, $changed->name);
             if ($changed->derivedFrom === '') {
@@ -103,22 +144,16 @@ final readonly class RenameHandler implements HandlerInterface
             }
 
             foreach ($places as $place) {
-                $newText = $this->newText($place, $changed->name, $changed->nameAfter($writtenName));
-                if ($newText === null) {
-                    continue;
+                $newText = $this->newText($place, $changed->name, $newName);
+                if ($newText !== null) {
+                    // The definition is also in its own reference list, and the LSP
+                    // spec leaves overlapping edits undefined: one edit for each place.
+                    $replacements[implode(':', [$place->uri, $place->line, $place->col])] = new Replacement($place, $newText);
                 }
-
-                $range = $this->rangeOf($place, $changed->name);
-                // The definition is also in its own reference list, and the LSP
-                // spec leaves overlapping edits undefined: one edit for each span.
-                $changes[$this->uris->toClientUri($place->uri)][$this->spanOf($range)] = [
-                    'range' => $range,
-                    'newText' => $newText,
-                ];
             }
         }
 
-        return array_map(array_values(...), $changes);
+        return array_values($replacements);
     }
 
     /**
@@ -140,18 +175,18 @@ final readonly class RenameHandler implements HandlerInterface
     /**
      * `Dot` can be free while `->Dot` is not.
      *
-     * @param list<Definition> $names
+     * @param list<array{Definition, string}> $names
      */
-    private function assertFree(ProjectIndex $index, array $names, string $writtenName): void
+    private function assertFree(ProjectIndex $index, array $names): void
     {
-        foreach ($names as $changed) {
-            $newName = $changed->nameAfter($writtenName);
-            $other = $index->definitions[$changed->namespace . '/' . $newName] ?? null;
-            if ($other instanceof Definition && !in_array($other, $names, true)) {
+        $changed = array_column($names, 0);
+        foreach ($names as [$definition, $newName]) {
+            $other = $index->definitions[$definition->namespace . '/' . $newName] ?? null;
+            if ($other instanceof Definition && !in_array($other, $changed, true)) {
                 throw new RequestFailedException(sprintf(
                     'Cannot rename %s: %s has a definition %s already.',
-                    $changed->name,
-                    $changed->namespace,
+                    $definition->name,
+                    $definition->namespace,
                     $newName,
                 ));
             }
@@ -189,30 +224,6 @@ final readonly class RenameHandler implements HandlerInterface
     }
 
     /**
-     * @return Range
-     */
-    private function rangeOf(Location $location, string $name): array
-    {
-        return $this->positions->toLspRange(
-            $location->line,
-            $location->col,
-            $location->endLine > 0 ? $location->endLine : $location->line,
-            $location->endCol > 0 ? $location->endCol : $location->col + mb_strlen($name),
-            $location->uri,
-        );
-    }
-
-    /**
-     * @param Range $range
-     */
-    private function spanOf(array $range): string
-    {
-        ['start' => $start, 'end' => $end] = $range;
-
-        return implode(':', [$start['line'], $start['character'], $end['line'], $end['character']]);
-    }
-
-    /**
      * A rename that leaves out one use breaks the code.
      */
     private function assertEveryUseIsKnown(CursorContext $context, Definition $definition): void
@@ -224,7 +235,7 @@ final readonly class RenameHandler implements HandlerInterface
         $unread = $context->index->unreadUseOf($definition);
         if ($unread instanceof UnreadSource) {
             throw new RequestFailedException(sprintf(
-                'Cannot rename %s: %s mentions it, and the form in line %d%s is broken.',
+                'Cannot rename %s: %s mentions it, and the form in line %d%s cannot be read.',
                 $definition->name,
                 $this->pathOf($unread->uri),
                 $unread->brokenForm->line,
@@ -235,6 +246,35 @@ final readonly class RenameHandler implements HandlerInterface
         if (!isset($context->index->definitions[$definition->fullName()])) {
             throw $this->isOutside($definition->uri, $definition);
         }
+
+        $call = $this->callOfMethod($context->index, $definition);
+        if ($call instanceof Location) {
+            throw new RequestFailedException(sprintf(
+                'Cannot rename %1$s: %2$s, line %3$d calls .%1$s, and nobody knows on which value.',
+                $definition->name,
+                $this->pathOf($call->uri),
+                $call->line,
+            ));
+        }
+    }
+
+    /**
+     * `(.label x)` can call the method of an interface, and one of any other class.
+     */
+    private function callOfMethod(ProjectIndex $index, Definition $method): ?Location
+    {
+        $owner = $method->owner === '' ? null : $index->definitions[$method->namespace . '/' . $method->owner] ?? null;
+        if ($owner?->kind !== Definition::KIND_DEFINTERFACE) {
+            return null;
+        }
+
+        foreach ($index->references as $name => $places) {
+            if ($name === '.' . $method->name || str_ends_with($name, '/.' . $method->name)) {
+                return $places[0];
+            }
+        }
+
+        return null;
     }
 
     private function isOutside(string $file, Definition $definition): RequestFailedException

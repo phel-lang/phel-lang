@@ -152,7 +152,7 @@ final class ApiFactory extends AbstractFactory
 
     public function createNameReader(): NameReader
     {
-        return new NameReader($this->getCompilerFacade());
+        return new NameReader($this->getCompilerFacade(), array_keys(NativeSymbolCatalog::definitions()));
     }
 
     public function createLocalBindingResolver(): LocalBindingResolver

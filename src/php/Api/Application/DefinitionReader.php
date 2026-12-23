@@ -129,7 +129,7 @@ final class DefinitionReader
         }
 
         return $definition->hasMethods()
-            ? [...$definitions, ...$this->methods($form, $namespace, $uri)]
+            ? [...$definitions, ...$this->methods($form, $definition->name, $namespace, $uri)]
             : $definitions;
     }
 
@@ -138,7 +138,7 @@ final class DefinitionReader
      *
      * @return list<Definition>
      */
-    private function methods(PersistentListInterface $form, string $namespace, string $uri): array
+    private function methods(PersistentListInterface $form, string $owner, string $namespace, string $uri): array
     {
         $methods = [];
         foreach ($form as $part) {
@@ -149,7 +149,7 @@ final class DefinitionReader
 
             $name = $part instanceof PersistentListInterface && count($part) > 1 ? $part->get(0) : null;
             if ($part instanceof PersistentListInterface && $name instanceof Symbol) {
-                $methods[] = $this->definition($part, $name, Definition::KIND_DEFN, $namespace, $uri);
+                $methods[] = $this->definition($part, $name, Definition::KIND_DEFN, $namespace, $uri, owner: $owner);
             }
         }
 
@@ -166,6 +166,7 @@ final class DefinitionReader
         string $namespace,
         string $uri,
         string $formName = '',
+        string $owner = '',
     ): Definition {
         $start = $name->getStartLocation() ?? $form->getStartLocation();
         $maps = $this->metadataMaps($form, $kind === Definition::KIND_DEF);
@@ -182,6 +183,7 @@ final class DefinitionReader
             docstring: $this->docstring($form, $kind, $formName === ''),
             private: $this->isPrivate($name, $formName, $maps),
             deprecated: $this->deprecation($name, $maps),
+            owner: $owner,
         );
     }
 

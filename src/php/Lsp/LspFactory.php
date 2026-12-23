@@ -32,6 +32,7 @@ use Phel\Lsp\Application\Handler\InitializedHandler;
 use Phel\Lsp\Application\Handler\InitializeHandler;
 use Phel\Lsp\Application\Handler\OnFreshIndex;
 use Phel\Lsp\Application\Handler\ReferencesHandler;
+use Phel\Lsp\Application\Handler\RenameCheck;
 use Phel\Lsp\Application\Handler\RenameHandler;
 use Phel\Lsp\Application\Handler\ShutdownHandler;
 use Phel\Lsp\Application\Handler\SignatureHelpHandler;
@@ -111,7 +112,8 @@ final class LspFactory extends AbstractFactory
         $dispatcher->register(new SignatureHelpHandler($this->getApiFacade(), $params));
         $dispatcher->register(new DocumentSymbolHandler($this->getApiFacade(), $symbolBuilder, $params));
         $dispatcher->register(new OnFreshIndex(new WorkspaceSymbolHandler($symbolBuilder), $indexer, $params));
-        $dispatcher->register(new OnFreshIndex(new RenameHandler($this->getApiFacade(), $positions, $uris, $params, $symbols), $indexer, $params));
+        $renames = new RenameCheck($this->getApiFacade(), $indexer, $uris);
+        $dispatcher->register(new OnFreshIndex(new RenameHandler($this->getApiFacade(), $positions, $uris, $params, $symbols, $renames), $indexer, $params));
         $dispatcher->register(new FormattingHandler($this->getFormatterFacade(), $params));
 
         return $dispatcher;

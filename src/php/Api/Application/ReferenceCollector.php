@@ -12,22 +12,19 @@ use Phel\Lang\Keyword;
 use Phel\Lang\SourceLocation;
 use Phel\Lang\Symbol;
 use Phel\Shared\Api\Location;
+use Phel\Shared\TagResolver;
 
 use function array_fill_keys;
-use function array_last;
 use function count;
-use function explode;
 use function implode;
 use function in_array;
 use function ltrim;
 use function mb_strlen;
+use function preg_match;
 use function preg_match_all;
 use function preg_split;
 use function str_ends_with;
-use function str_replace;
-use function strlen;
 use function substr;
-use function substr_count;
 
 /**
  * The places in one file that name a definition, by its `namespace/name`. A
@@ -38,6 +35,8 @@ use function substr_count;
  * case of `Suit` when that is an enum, and `area` in `(extend-type :string Shape
  * (area [s] 1))` belongs to `Shape` when that is a protocol. Such a place is kept
  * with the type or the protocol, and {@see DefinitionTable} knows whether it is one.
+ *
+ * @phpstan-import-type Requires from SymbolExtractor
  *
  * @phpstan-type Uses array{
  *     names: array<string, list<Location>>,
@@ -62,11 +61,8 @@ final class ReferenceCollector
 
     private string $namespace = '';
 
-    /** @var array{aliases: array<string, string>, refers: array<string, string>} */
-    private array $requires = ['aliases' => [], 'refers' => []];
-
-    /** @var array<string, string> the PHP class behind each name of a `:use` clause */
-    private array $imports = [];
+    /** @var Requires */
+    private array $requires = ['aliases' => [], 'refers' => [], 'imports' => []];
 
     /** @var array<string, list<Location>> */
     private array $names = [];
@@ -80,7 +76,7 @@ final class ReferenceCollector
     /** @var array<string, true> */
     private readonly array $symbolKeys;
 
-    public function __construct(private readonly string $source, private readonly string $uri)
+    public function __construct(string $source, private readonly string $uri)
     {
         preg_match_all('/:syms\s*\[([^\]]*)\]/', $source, $matches);
         $names = preg_split('/[\s,]+/', implode(' ', $matches[1]), -1, PREG_SPLIT_NO_EMPTY);
@@ -88,7 +84,7 @@ final class ReferenceCollector
     }
 
     /**
-     * @param array{aliases: array<string, string>, refers: array<string, string>} $requires
+     * @param Requires $requires
      */
     public function enterNamespace(string $namespace, array $requires): void
     {
@@ -132,12 +128,18 @@ final class ReferenceCollector
     }
 
     /**
+     * A type that a string names, as in `^"?Point" p`.
+     */
+    public function collectTypeAt(string $name, Location $place): void
+    {
+        $this->types[$this->tagKeyOf(null, $name)][] = $place;
+    }
+
+    /**
      * @return Uses
      */
     public function uses(): array
     {
-        $this->collectTypesInStrings();
-
         return ['names' => $this->names, 'types' => $this->types, 'methods' => $this->methods];
     }
 
@@ -204,68 +206,42 @@ final class ReferenceCollector
                 $this->collectType($part);
             }
         } elseif ($tag instanceof Symbol) {
-            $this->addType($tag, ltrim($tag->getName(), '?'));
+            $name = ltrim($tag->getName(), '?');
+            $this->keep($this->tagKeyOf($tag->getNamespace(), $name), $this->placeOf($tag, ClassName::short($name)));
         }
     }
 
     /**
-     * `^"?Point" p` and `^{:tag "Point|null"} p`. The reader gives a string no
-     * place, so the text is searched for them.
-     */
-    private function collectTypesInStrings(): void
-    {
-        preg_match_all('/(?:\^|:tag\s+)"\K[^"]+/', $this->source, $tags, PREG_OFFSET_CAPTURE);
-        foreach ($tags[0] as [$tag, $tagOffset]) {
-            preg_match_all('/[^|&?()\s]+/', $tag, $types, PREG_OFFSET_CAPTURE);
-            foreach ($types[0] as [$type, $offset]) {
-                $before = substr($this->source, 0, $tagOffset + $offset + strlen($type));
-                $line = 1 + substr_count($before, "\n");
-                $endCol = 1 + mb_strlen(array_last(explode("\n", $before)));
-                $name = $this->shortName($type);
-                $this->types[$this->typeKeyOf(null, str_replace('\\\\', '\\', $type))][] = new Location($this->uri, $line, $endCol - mb_strlen($name), $line, $endCol);
-            }
-        }
-    }
-
-    /**
-     * `(:use app.shapes.Point DateTime :as Date)`
-     *
      * @param PersistentListInterface<mixed> $clause
      */
     private function collectImports(PersistentListInterface $clause): void
     {
-        $size = count($clause);
-        for ($i = 1; $i < $size; ++$i) {
-            $class = $clause->get($i);
-            if (!$class instanceof Symbol) {
-                continue;
+        foreach (ImportedClass::in($clause) as $import) {
+            $this->requires['imports'][$import->name()] = $import->className();
+            $this->addType($import->class, $import->className());
+            if ($import->alias instanceof Symbol) {
+                $this->keep($import->className(), $this->placeOf($import->alias, $import->alias->getName()));
             }
-
-            $option = $i + 1 < $size ? $clause->get($i + 1) : null;
-            $alias = $option instanceof Keyword && $i + 2 < $size ? $clause->get($i + 2) : null;
-            $key = $this->classKey($class->getFullName());
-            $this->imports[$alias instanceof Symbol ? $alias->getName() : $this->shortName($key)] = $key;
-            $this->addType($class, $key);
-            $i += $option instanceof Keyword ? 2 : 0;
         }
     }
 
     /**
      * `(extend-type :string shapes/Shape (area [this] ...))`: the name `area` is
-     * the one in the namespace of `Shape`, when that is a protocol.
+     * the one in the namespace of `Shape`, when that is a protocol. Behind `:php`
+     * and other marks it belongs to nothing.
      *
      * @param PersistentListInterface<mixed> $form
      */
     private function collectImplementations(PersistentListInterface $form, int $start, LocalScopes $locals): void
     {
-        $protocol = null;
+        $protocol = '';
         $head = $form->get(0);
         $isOneProtocol = $head instanceof Symbol && $head->getName() === 'extend-protocol';
         foreach ($form as $i => $part) {
             $method = $i >= $start && $part instanceof PersistentListInterface && count($part) > 0 ? $part->get(0) : null;
             if ($part instanceof PersistentListInterface && $method instanceof Symbol) {
                 $place = $this->placeOf($method, $method->getName());
-                if ($protocol !== null && $place instanceof Location) {
+                if ($place instanceof Location) {
                     $this->methods[$protocol][$method->getName()][] = $place;
                 }
 
@@ -280,7 +256,7 @@ final class ReferenceCollector
 
             $this->collectFrom($part, $locals);
             if ($i >= $start && (!$isOneProtocol || $i === $start)) {
-                $protocol = $part instanceof Symbol ? $this->typeKeyOf($part->getNamespace(), $part->getName()) : null;
+                $protocol = $part instanceof Symbol ? $this->typeKeyOf($part->getNamespace(), $part->getName()) : '';
             }
         }
     }
@@ -301,19 +277,18 @@ final class ReferenceCollector
         }
 
         $namespace = $symbol->getNamespace();
-        if ($namespace === null && isset($this->imports[$name])) {
+        $isImported = $namespace === null && isset($this->requires['imports'][$name]);
+        if ($isImported || ($namespace === null && ClassName::short($name) !== $name)) {
             $this->addType($symbol, $name);
-
-            return;
         }
 
         $place = $this->placeOf($symbol, $name);
-        if ($place instanceof Location) {
+        if (!$isImported && $place instanceof Location) {
             $this->names[$this->keyOf($namespace, $name)][] = $place;
         }
 
-        if ($namespace !== null && !isset($this->requires['aliases'][$namespace])) {
-            // `Suit/hearts`
+        if ($namespace !== null && !isset($this->requires['aliases'][$namespace]) && preg_match('/^[A-Z\\\\]/', $namespace) === 1) {
+            // `Suit/hearts`, where the compiler takes a capital for a class
             $this->addType(Symbol::create($namespace)->copyLocationFrom($symbol), $namespace, 1 + mb_strlen($name));
         }
     }
@@ -323,9 +298,15 @@ final class ReferenceCollector
      */
     private function addType(Symbol $symbol, string $name, int $behind = 0): void
     {
-        $place = $this->placeOf($symbol, $this->shortName($name), $behind);
-        if ($name !== '' && $place instanceof Location) {
-            $this->types[$this->typeKeyOf($symbol->getNamespace(), $name)][] = $place;
+        if ($name !== '') {
+            $this->keep($this->typeKeyOf($symbol->getNamespace(), $name), $this->placeOf($symbol, ClassName::short($name), $behind));
+        }
+    }
+
+    private function keep(string $type, ?Location $place): void
+    {
+        if ($place instanceof Location) {
+            $this->types[$type][] = $place;
         }
     }
 
@@ -349,6 +330,16 @@ final class ReferenceCollector
     }
 
     /**
+     * `^map m` means a map, also in a file that refers a struct of that name.
+     */
+    private function tagKeyOf(?string $namespace, string $name): string
+    {
+        return $namespace === null && isset(TagResolver::TYPE_ALIASES[$name])
+            ? $this->keyOf($this->namespace, $name)
+            : $this->typeKeyOf($namespace, $name);
+    }
+
+    /**
      * `app.shapes/Point`, or `\app\shapes\Point` when the file names the PHP class.
      */
     private function typeKeyOf(?string $namespace, string $name): string
@@ -357,20 +348,7 @@ final class ReferenceCollector
             return $this->keyOf($namespace, $name);
         }
 
-        return $this->imports[$name] ?? ($this->shortName($name) === $name ? $this->keyOf(null, $name) : $this->classKey($name));
-    }
-
-    private function classKey(string $class): string
-    {
-        return '\\' . ltrim(str_replace('.', '\\', $class), '\\');
-    }
-
-    /**
-     * `Point` of `app.shapes.Point`.
-     */
-    private function shortName(string $class): string
-    {
-        return array_last(explode('\\', str_replace('.', '\\', $class)));
+        return $this->requires['imports'][$name] ?? (ClassName::short($name) === $name ? $this->keyOf(null, $name) : ClassName::rooted($name));
     }
 
     /**
