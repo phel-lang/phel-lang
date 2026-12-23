@@ -13,6 +13,7 @@ use Phel\Lang\Seq;
 use Phel\Run\Infrastructure\Command\ReplCommand;
 use Phel\Run\RunFacade;
 use Phel\Run\RunProvider;
+use Phel\Shared\Binding\IterationHead;
 use Phel\Shared\EnvVar;
 use Phel\Shared\Exceptions\Hint\ClassNotFoundHint;
 use Phel\Shared\ExistingPaths;
@@ -156,6 +157,7 @@ final class PublicApiSurfaceTest extends TestCase
             ['class' => ClassNotFoundHint::class, 'method' => 'javaClassHint'],
             ['class' => FrameworkNamespaces::class, 'method' => 'clojureTarget'],
             ['class' => FrameworkNamespaces::class, 'method' => 'isPhel'],
+            ['class' => IterationHead::class, 'method' => 'forStep'],
             ['class' => PersistentList::class, 'method' => 'detachRest'],
             ['class' => SortedArrayHelper::class, 'method' => 'lookup'],
             ['class' => Seq::class, 'method' => 'implodeOrNull'],

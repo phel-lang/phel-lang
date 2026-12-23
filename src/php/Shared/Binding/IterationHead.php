@@ -18,15 +18,16 @@ use function in_array;
  *
  * Two grammars:
  *
- * - `for` / `dofor`: binding triples `binding :verb coll-expr` (`:in`,
- *   `:range`, `:keys`, `:pairs`), modifiers `:while expr`, `:when expr`,
- *   `:let [name expr ...]`, and the `:reduce [acc init]` option;
+ * - `for` / `dofor` / `doseq`: bindings as a pair `binding coll-expr` or as a
+ *   triple `binding :verb coll-expr` (`:in`, `:range`, `:keys`, `:pairs`),
+ *   modifiers `:while expr`, `:when expr`, `:let [name expr ...]`, and the
+ *   `:reduce [acc init]` option;
  * - `foreach`: `[value coll]` or `[key value coll]`, so the trailing element is
  *   the collection and everything before it is bound.
  */
 final class IterationHead
 {
-    private const array FOR_FORMS = ['for', 'dofor'];
+    private const array FOR_FORMS = ['for', 'dofor', 'doseq'];
 
     private const string FOREACH_FORM = 'foreach';
 
@@ -37,6 +38,24 @@ final class IterationHead
     public static function isIterationForm(string $name): bool
     {
         return $name === self::FOREACH_FORM || in_array($name, self::FOR_FORMS, true);
+    }
+
+    /**
+     * How many forms the binding, modifier or option at `$index` of a `for`
+     * head takes. A collection is never a keyword, so one after a binding is
+     * its verb.
+     *
+     * @internal
+     *
+     * @param PersistentVectorInterface<mixed> $head
+     */
+    public static function forStep(PersistentVectorInterface $head, int $index): int
+    {
+        if ($head->get($index) instanceof Keyword || $index + 1 >= count($head)) {
+            return 2;
+        }
+
+        return $head->get($index + 1) instanceof Keyword ? 3 : 2;
     }
 
     /**
@@ -73,12 +92,11 @@ final class IterationHead
             $first = $head->get($i);
 
             if (!$first instanceof Keyword) {
-                // `binding :verb coll-expr`
+                $i += self::forStep($head, $i);
                 $entries[] = [
                     'binding' => $first,
-                    'usageForms' => self::tailFrom($head, $i + 3, $size),
+                    'usageForms' => self::tailFrom($head, $i, $size),
                 ];
-                $i += 3;
 
                 continue;
             }

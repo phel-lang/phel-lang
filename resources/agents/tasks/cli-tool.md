@@ -124,7 +124,7 @@ Never call `php/exit` in handlers (except signal handlers).
 
 ```phel
 ;; cat data.txt | my-tool process
-(for [line :in (cli/stdin-lines) :when (not= line "")]
+(doseq [line (cli/stdin-lines) :when (not= line "")]
   (handle-line line))
 ```
 

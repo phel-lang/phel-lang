@@ -3,6 +3,7 @@
 (use InvalidArgumentException)
 (use Phel)
 (use Phel.Lang.Collections.LazySeq.ChunkedSeq)
+(use Phel.Lang.Collections.Map.PersistentMapInterface)
 (use Phel.Lang.DynamicScope)
 (use Phel.Lang.Equalizer)
 (use Phel.Lang.Hasher)
@@ -267,6 +268,70 @@ Returns the new value after the swap."
 
 (def- for-options (hash-set :reduce))
 
+(def- for-modifiers (hash-set :when :while :let :reduce))
+
+(def- for-verbs (hash-set :in :range :keys :pairs))
+
+(defn doseq-iterable
+  "Internal helper used by the expansion of a Clojure pair in `for`, `dofor`
+  and `doseq`. Returns a value suitable for Clojure-style iteration: maps and
+  structs are expanded to a sequence of `[k v]` pair vectors so destructuring
+  binds entries as in Clojure. Every other value is returned unchanged."
+  [coll]
+  (if (php/instanceof coll PersistentMapInterface)
+    (let [entries (php/array)]
+      (foreach [k v coll]
+        (php/apush entries [k v]))
+      (Phel/vector entries))
+    coll))
+
+(defn- loop-head-error [macro-name & parts]
+  (new InvalidArgumentException (str macro-name ": " (apply str parts))))
+
+(defn- loop-forms
+  "`head` with more forms at its end. `conj` loads after this file."
+  ([head a b] (.append (.append head a) b))
+  ([head a b c] (.append (loop-forms head a b) c)))
+
+(defn- loop-triples
+  "The head of `for`, `dofor` or `doseq` with every binding as `binding :verb
+  coll`. A Clojure pair `binding coll` becomes `binding :in coll`, where a map
+  gives its entries."
+  [macro-name head]
+  ;; What `count` takes, so that a macro can pass nil, a PHP array or a transient.
+  (when-not (or (nil? head) (= "" head) (php/is_countable head))
+    (throw (loop-head-error macro-name "the bindings must be a vector, got " head)))
+  (let [size (count head)]
+    (loop [i       0
+           result  []
+           strict? (= "doseq" macro-name)]
+      (if (>= i size)
+        ;; `for` and `dofor` took an unfinished head without pairs in 1.0, and
+        ;; what compiled keeps compiling.
+        (if (and strict? (> i size))
+          (throw (loop-head-error macro-name "nothing follows " (aget head (php/- size 1))))
+          result)
+        (let [el      (aget head i)
+              next-el (aget head (php/+ i 1))
+              left    (php/- size i)]
+          (cond
+            (keyword? el)
+            (if (contains? for-modifiers el)
+              (recur (php/+ i 2) (loop-forms result el next-el) strict?)
+              (throw (loop-head-error macro-name el " is no modifier. Use :when, :while or :let")))
+
+            (or (= 1 left) (contains? for-modifiers next-el))
+            (throw (loop-head-error macro-name "nothing to loop over for " el ". Write [" el " coll]"))
+
+            (contains? for-verbs next-el)
+            (recur (php/+ i 3) (loop-forms result el next-el (aget head (php/+ i 2))) strict?)
+
+            (and (keyword? next-el) (> left 2))
+            (throw (loop-head-error macro-name next-el " is no verb. Write [" el " coll], or use :in, :range, :keys or :pairs"))
+
+            :else
+            (recur (php/+ i 2) (loop-forms result el :in `(doseq-iterable ~next-el)) true)))))))
+
 (defn- for-builder-options [head i initial-options]
   (if (<= (count head) i)
     initial-options
@@ -297,8 +362,7 @@ Returns the new value after the swap."
           (case binding
             :while `(if ~verb ~rest php/break)
             :let   `(let ~verb ~rest)
-            :when  `(when ~verb ~rest)
-            (throw (new InvalidArgumentException (str "This modifier is not supported in for loop: " verb)))))
+            :when  `(when ~verb ~rest)))
 
         ;; Case 3: Verbs
         (let [object    (aget head (php/+ i 2))
@@ -316,19 +380,22 @@ Returns the new value after the swap."
                      `(foreach [~key-sym ~value-sym ~object] (let [~binding ~key-sym] ~rest)))
             :pairs (let [key-sym (gensym)]
                      `(foreach [~key-sym ~value-sym ~object]
-                        (let [~binding [~key-sym ~value-sym]] ~rest)))
-            (throw (new InvalidArgumentException (str "This verb is not supported in for loop " verb)))))))))
+                        (let [~binding [~key-sym ~value-sym]] ~rest)))))))))
 
 (defmacro for
-  "List comprehension. The head of the loop is a vector that contains a
-  sequence of bindings modifiers and options. A binding is a sequence of three
-  values `binding :verb expr`. Where `binding` is a binding as
-  in let and `:verb` is one of the following keywords:
+  "List comprehension: a vector with the value of `body` for each element.
+  The head of the loop is a vector of bindings, modifiers and options. A
+  binding is a pair as in Clojure, `(for [x coll] body)`, where `x` can
+  destructure as in `let`. A map or a record gives its entries:
+  `(for [[k v] m] ...)`.
+  Several bindings nest, the last one runs fastest.
 
-  * `:range` loop over a range by using the range function.
-  * `:in` loops over all values of a collection (including strings).
-  * `:keys` loops over all keys/indexes of a collection.
-  * `:pairs` loops over all key-value pairs of a collection.
+  A keyword between the two selects what the loop takes from the collection:
+
+  * `:in` all values of a collection. Of a map only the values, not the entries.
+  * `:range` the numbers of the `range` function: `[i :range [0 3]]`.
+  * `:keys` all keys/indexes of a collection.
+  * `:pairs` all key-value pairs of a collection.
 
   After each loop binding, additional modifiers can be applied. Modifiers
   have the form `:modifier argument`. The following modifiers are supported:
@@ -342,10 +409,12 @@ Returns the new value after the swap."
   * `:reduce [accumulator initial-value]` Instead of returning a list,
      it reduces the values into `accumulator`. Initially `accumulator`
      is bound to `initial-value`."
-  {:example "(for [x :in [1 2 3]] (* x 2)) ; => [2 4 6]"}
+  {:example "(for [x [1 2 3]] (* x 2)) ; => [2 4 6]\n(for [x [1 2] y [:a :b] :when (odd? x)] [x y]) ; => [[1 :a] [1 :b]]"
+   :see-also ["doseq" "dofor" "map" "range"]}
   [head & body]
-  (let [res-sym (gensym "res__")
-        options (for-builder-options head 0 {})]
+  (let [triples (loop-triples "for" head)
+        res-sym (gensym "res__")
+        options (for-builder-options triples 0 {})]
     (if (:reduce options)
       ;; `:reduce` threads a user-named accumulator whose value is whatever the
       ;; body returns, so it cannot append the way the collecting form does. It
@@ -355,7 +424,7 @@ Returns the new value after the swap."
       (let [[sym _]   (:reduce options)
             loop-body (for-builder
                        `(php/aset ~res-sym 0 (let [~sym (php/aget ~res-sym 0)] (do ~@body)))
-                       head 0)]
+                       triples 0)]
         `(let [~res-sym (php/array ~(second (:reduce options)))]
            ~loop-body
            (php/aget ~res-sym 0)))
@@ -369,7 +438,7 @@ Returns the new value after the swap."
       ;; position, which the emitter compiles inline rather than as a closure,
       ;; so `php/apush` reaches the binding above it. `:when`, `:while` and
       ;; `:let` only wrap the body further inside that same scope.
-      (let [loop-body (for-builder `(php/apush ~res-sym (do ~@body)) head 0)]
+      (let [loop-body (for-builder `(php/apush ~res-sym (do ~@body)) triples 0)]
         `(let [~res-sym (php/array)]
            ~loop-body
            (Phel/vector ~res-sym))))))
@@ -377,64 +446,14 @@ Returns the new value after the swap."
 (defmacro dofor
   "Repeatedly executes body for side effects with bindings and modifiers as provided by for. Returns nil."
   [head & body]
-  (for-builder `(do ~@body) head 0))
-
-(def- for-verbs (hash-set :in :range :keys :pairs))
-
-(defn- for-verb?
-  "True when `x` is one of the keywords accepted by `for` / `dofor` as a verb."
-  [x]
-  (and (keyword? x) (contains? for-verbs x)))
-
-(defn doseq-iterable
-  "Internal helper used by the `doseq` macro expansion. Returns a value
-  suitable for Clojure-style iteration: maps are expanded to a sequence of
-  `[k v]` pair vectors so destructuring binds entries as in Clojure. Every
-  other value is returned unchanged."
-  [coll]
-  (if (map? coll)
-    (for [kv :pairs coll] kv)
-    coll))
-
-(defn- push-binding-triple
-  "Appends a `[binding verb coll-expr]` triple to the normalized doseq head."
-  [head binding verb coll-expr]
-  (conj (conj (conj head binding) verb) coll-expr))
-
-(defn- odd-binding-vector-error
-  [macro-name]
-  (new InvalidArgumentException (str macro-name " requires an even number of forms in binding vector")))
+  (for-builder `(do ~@body) (loop-triples "dofor" head) 0))
 
 (defn- assert-binding-pairs
   "Throws unless the `bindings` vector of a `macro-name` call holds an even number of forms."
   [macro-name bindings]
   (when (= 1 (php/% (count bindings) 2))
-    (throw (odd-binding-vector-error macro-name))))
-
-(defn- doseq-normalize
-  "Transforms Clojure-style doseq bindings into Phel dofor format. Pairs `[x coll]` become triples `[x :in (doseq-iterable coll)]` so maps iterate as entry pairs. Already-present verb triples `[x :in coll]` pass through unchanged. Modifier keywords like `:when`, `:while`, `:let` pass through unchanged."
-  [head]
-  (loop [i      0
-         result []]
-    (if (>= i (count head))
-      result
-      (let [el      (aget head i)
-            next-el (aget head (php/+ i 1))]
-        (when (or (>= (php/+ i 1) (count head))
-                  (and (for-verb? next-el) (>= (php/+ i 2) (count head))))
-          (throw (odd-binding-vector-error "doseq")))
-        (cond
-          ;; modifier keyword: keep pair as-is
-          (keyword? el)
-          (recur (php/+ i 2) (conj (conj result el) next-el))
-
-          ;; explicit verb already present: keep triple as-is
-          (for-verb? next-el)
-          (recur (php/+ i 3) (push-binding-triple result el next-el (aget head (php/+ i 2))))
-
-          ;; Clojure-style pair: insert `:in` with map-aware iteration helper
-          :else
-          (recur (php/+ i 2) (push-binding-triple result el :in `(doseq-iterable ~next-el))))))))
+    (throw (new InvalidArgumentException
+                (str macro-name " requires an even number of forms in binding vector")))))
 
 (defmacro doseq
   "Repeatedly executes body for side effects with Clojure-style bindings.
@@ -444,8 +463,7 @@ Returns the new value after the swap."
   and `:let` modifiers between bindings."
   {:example "(doseq [x [1 2 3]] (println x))\n(doseq [[k v] {:a 1 :b 2}] (println k v))"}
   [seq-exprs & body]
-  (let [normalized (doseq-normalize seq-exprs)]
-    `(dofor ~normalized ~@body)))
+  `(dofor ~(loop-triples "doseq" seq-exprs) ~@body))
 
 (defn identity
   "Returns its argument."

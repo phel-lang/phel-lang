@@ -533,7 +533,7 @@ prepend.
 | `"` inside a symbol | source code may use it, as in the struct field `say"hi`; Clojure ends the symbol at `"`. `phel.edn` follows Clojure, so `#_foo"x"` reads as `"x"` there ([#3964](https://github.com/phel-lang/phel-lang/issues/3964)) |
 | `#_` and tagged literals | a discarded tagged element never runs its tag reader, so `#_ #inst "not-an-instant"` reads as nothing and a throwing `:readers` handler under `#_` is not called. Clojure reads the element, and runs its reader, before discarding it |
 | syntax-quote | a symbol is qualified only once it resolves: in `(ns a)`, `` `later `` reads as `later` until `later` is defined, then as `a/later`. Clojure qualifies every unqualified symbol to the current namespace. Phel macros rely on bare template symbols, so qualifying an undefined one would change what they expand to. A form read before the definition it names keeps the bare symbol, as when `defprotocol` runs inside a form already read |
-| `for` | each binding is a `binding :verb expr` triple, with `:in`, `:range`, `:keys` or `:pairs`. The Clojure pair form `(for [x [1 2 3]] x)` fails to expand with `PHEL005`; write `(for [x :in [1 2 3]] x)`. `doseq` accepts the pair form |
+| `for` | returns a vector and walks its collections at once, where Clojure returns a lazy seq: over an endless seq it needs `:while`. Beside Clojure's pairs, `for`, `dofor` and `doseq` take a verb between binding and collection: `:in`, `:range`, `:keys` or `:pairs`. `(for [x :in m] x)` gives the values of a map, `(for [x m] x)` its entries |
 
 The suite has no file for `cond`, `for` or the string reader, so these rows are
 pinned in this repository instead: `tests/phel/core/control-structures.phel`

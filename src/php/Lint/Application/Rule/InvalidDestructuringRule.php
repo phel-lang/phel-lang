@@ -11,10 +11,12 @@ use Phel\Lang\Symbol;
 use Phel\Lint\Domain\FileAnalysis;
 use Phel\Lint\Domain\LintRuleInterface;
 use Phel\Shared\Api\Diagnostic;
+use Phel\Shared\Binding\IterationHead;
 use Phel\Shared\LintRuleCodes;
 
 use function count;
 use function in_array;
+use function sprintf;
 
 /**
  * Structural checks on binding forms:
@@ -33,11 +35,10 @@ final readonly class InvalidDestructuringRule implements LintRuleInterface
     private const array FN_FORMS = ['fn', 'defn', 'defn-', 'defmacro', 'defmacro-'];
 
     /**
-     * `for`/`dofor` do NOT take name/value pairs. Their head is a sequence of
-     * `binding :verb expr` triples interleaved with `:modifier arg` pairs, so
-     * an odd element count is the normal case, not an error.
+     * Their head mixes `binding coll` pairs, `binding :verb expr` triples and
+     * `:modifier arg` pairs, so an odd element count is no error by itself.
      */
-    private const array FOR_FORMS = ['for', 'dofor'];
+    private const array FOR_FORMS = ['for', 'dofor', 'doseq'];
 
     public function code(): string
     {
@@ -63,7 +64,7 @@ final readonly class InvalidDestructuringRule implements LintRuleInterface
                 if (in_array($name, self::LET_LIKE_FORMS, true)) {
                     $this->inspectLet($node, $analysis->uri, $result);
                 } elseif (in_array($name, self::FOR_FORMS, true)) {
-                    $this->inspectFor($node, $analysis->uri, $result);
+                    $this->inspectFor($name, $node, $analysis->uri, $result);
                 } elseif (in_array($name, self::FN_FORMS, true)) {
                     $this->inspectFn($node, $analysis->uri, $result);
                 }
@@ -106,15 +107,13 @@ final readonly class InvalidDestructuringRule implements LintRuleInterface
     }
 
     /**
-     * Validates a `for`/`dofor` head against its own grammar: a keyword
-     * starts a `:modifier arg` (or `:reduce [...]` option) pair, anything
-     * else starts a `binding :verb expr` triple. A head that runs out of
-     * forms mid-triple is the actual error worth reporting.
+     * A head that runs out of forms in the middle of a binding or a modifier
+     * is the actual error worth reporting.
      *
      * @param PersistentListInterface<mixed> $form
      * @param list<Diagnostic>               $result
      */
-    private function inspectFor(PersistentListInterface $form, string $uri, array &$result): void
+    private function inspectFor(string $name, PersistentListInterface $form, string $uri, array &$result): void
     {
         if (count($form) < 2) {
             return;
@@ -135,13 +134,13 @@ final readonly class InvalidDestructuringRule implements LintRuleInterface
         $count = count($head);
         $i = 0;
         while ($i < $count) {
-            $step = $head->get($i) instanceof Keyword ? 2 : 3;
+            $step = IterationHead::forStep($head, $i);
             if ($i + $step > $count) {
                 $result[] = DiagnosticBuilder::fromForm(
                     $this->code(),
-                    $step === 2
-                        ? 'Incomplete `for` head: a modifier keyword needs an argument.'
-                        : 'Incomplete `for` head: a binding needs a `:verb` and an expression.',
+                    $head->get($i) instanceof Keyword
+                        ? sprintf('Incomplete `%s` head: a modifier keyword needs an argument.', $name)
+                        : sprintf('Incomplete `%s` head: a binding needs a collection.', $name),
                     $uri,
                     $head,
                 );

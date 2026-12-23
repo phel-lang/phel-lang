@@ -122,9 +122,8 @@ final readonly class ShadowedBindingRule implements LintRuleInterface
     }
 
     /**
-     * `for` / `dofor` / `foreach` heads are triples, tuples and modifiers, not
-     * name/value pairs, so only `IterationHead` knows which elements are
-     * actually bound names.
+     * The head of a loop mixes pairs, triples and modifiers, so only
+     * `IterationHead` knows which elements are bound names.
      *
      * @param PersistentListInterface<mixed> $form
      * @param list<string>                   $scope

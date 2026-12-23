@@ -9,16 +9,16 @@
   (is (thrown-with-msg? InvalidArgumentException "with-redefs requires an even number of forms in binding vector"
                         (macroexpand-1 '(with-redefs [x 10 y] x)))))
 
-(deftest test-doseq-rejects-an-odd-binding-vector
-  (is (thrown-with-msg? InvalidArgumentException "doseq requires an even number of forms in binding vector"
+(deftest test-doseq-rejects-a-binding-without-a-collection
+  (is (thrown-with-msg? InvalidArgumentException "doseq: nothing to loop over for y. Write [y coll]"
                         (macroexpand-1 '(doseq [x [1 2] y] x)))))
 
 (deftest test-doseq-rejects-a-verb-without-a-collection
-  (is (thrown-with-msg? InvalidArgumentException "doseq requires an even number of forms in binding vector"
+  (is (thrown-with-msg? InvalidArgumentException "doseq: nothing follows :in"
                         (macroexpand-1 '(doseq [x :in] x)))))
 
 (deftest test-doseq-rejects-a-modifier-without-a-value
-  (is (thrown-with-msg? InvalidArgumentException "doseq requires an even number of forms in binding vector"
+  (is (thrown-with-msg? InvalidArgumentException "doseq: nothing follows :when"
                         (macroexpand-1 '(doseq [x [1 2] :when] x)))))
 
 (deftest test-dotimes-rejects-a-missing-count

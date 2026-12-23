@@ -69,10 +69,9 @@ final readonly class UnusedBindingRule implements LintRuleInterface
     }
 
     /**
-     * `for` / `dofor` heads mix binding triples, modifiers and options, and a
-     * `foreach` head ends in the collection, so the bound names and the forms
-     * that may legitimately reference them both come from `IterationHead`
-     * instead of a pairwise scan.
+     * The heads of `for`, `dofor` and `doseq` mix pairs, triples, modifiers and
+     * options, and a `foreach` head ends in the collection, so the bound names
+     * and the forms that may use them come from `IterationHead`.
      *
      * @param PersistentListInterface<mixed> $form
      * @param list<Diagnostic>               $result

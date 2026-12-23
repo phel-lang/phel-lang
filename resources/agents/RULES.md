@@ -31,8 +31,8 @@ Use these when appropriate; stable and tested.
 | Sorted colls | `(sorted-map :a 1 :b 2)`, `(sorted-set 3 1 2)` | v0.32 |
 | `condp` | `(condp = x 1 "one" 2 "two" "other")` | v0.32 |
 | `defrecord` w/ protocols | `(defrecord Foo [x] MyProto (my-fn [this] ...))` | v0.32 |
-| `doseq` | `(doseq [x :in coll] (println x))`; side-effecting iteration | v0.31 |
-| `for` comprehension | `(for [x :in xs :when (odd? x)] (* x x))`; builds sequence | v0.31 |
+| `doseq` | `(doseq [x coll] (println x))`; side-effecting iteration | v0.31 |
+| `for` comprehension | `(for [x xs :when (odd? x)] (* x x))`; builds a vector. Up to 1.0 only with a verb: `[x :in xs]` | main |
 | `:tag` types | `(defn ^int square [^int x] (* x x))`, `^"?int"`, `^Foo.Bar`, `^{:tag "..."}`. Emits PHP type decls; static checker rejects literal mismatches | main |
 | Return inference | Tagged params + tail primitive op (`(php/+ ...)` -> `int`, `(php/. ...)` -> `string`, comparisons -> `bool`) infers return; `if` / `let` / `loop` propagate. Explicit `:tag` always wins | main |
 | `^:async` defn | `(defn ^:async fetch [url] (await (http-get url)))`; body wrapped in `async`, returns `Amp\Future` | main |
@@ -56,7 +56,7 @@ See [`tasks/common-gotchas.md`](tasks/common-gotchas.md) for details. Quick summ
 
 - **CLI args**: use `*argv*` (vec of strings after script path), not `php/$argv`.
 - **`transduce` + `max`/`min`**: these don't support 0-arity; pass explicit init: `(transduce xf max 0 coll)`. A hand-written 2-arity reducer needs `completing`.
-- **`for` vs `doseq`**: `for` builds a sequence (lazy); `doseq` is for side effects. Don't use `for` for `println` loops.
+- **`for` vs `doseq`**: `for` builds a vector at once; `doseq` is for side effects. Don't use `for` for `println` loops.
 - **`phel.string`**: was `phel.str` before v0.33.
 - **Clojure habits**: no JVM classes (`Math/abs` is `abs`, `Integer/parseInt` is `parse-long`), no `:refer :all`, no `:import`, no top-level `require` in a file. Table in `tasks/common-gotchas.md`.
 
