@@ -76,9 +76,14 @@ final class ParseTreeZipper extends AbstractZipper
         return $this->getNode() instanceof WhitespaceNode;
     }
 
+    /**
+     * `#?(:clj b)` has no branch for Phel, so it is a comment for the parser, but
+     * it does not end the line.
+     */
     public function isComment(): bool
     {
-        return $this->getNode() instanceof CommentNode;
+        return $this->getNode() instanceof CommentNode
+            && !str_starts_with($this->getNode()->getCode(), '#?');
     }
 
     #[Override]

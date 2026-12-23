@@ -304,11 +304,14 @@ final readonly class Parser implements ParserInterface
 
     private function parseCommentMacroNode(TokenStream $tokenStream, Token $token): CommentMacroNode
     {
-        do {
+        $trivia = '';
+        $ignored = $this->readExpression($tokenStream);
+        while ($ignored instanceof TriviaNodeInterface) {
+            $trivia .= $ignored->getCode();
             $ignored = $this->readExpression($tokenStream);
-        } while ($ignored instanceof TriviaNodeInterface);
+        }
 
-        return new CommentMacroNode($ignored, $token->getStartLocation());
+        return new CommentMacroNode($ignored, $token->getStartLocation(), $trivia);
     }
 
     /**

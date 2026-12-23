@@ -2065,8 +2065,8 @@ final class Phel\Shared\Parser\Node\BooleanNode extends Phel\Shared\Parser\Node\
 
 final readonly class Phel\Shared\Parser\Node\CommaNode extends Phel\Shared\Parser\Node\AbstractTriviaNode
 
-final readonly class Phel\Shared\Parser\Node\CommentMacroNode implements Phel\Shared\Parser\Node\TriviaNodeInterface
-  public function __construct(Phel\Shared\Parser\Node\NodeInterface $node, Phel\Lang\SourceLocation $startLocation)
+final class Phel\Shared\Parser\Node\CommentMacroNode implements Phel\Shared\Parser\Node\TriviaNodeInterface
+  public function __construct(Phel\Shared\Parser\Node\NodeInterface $node, Phel\Lang\SourceLocation $startLocation, string $trivia = '')
   public function getCode(): string
   public function getEndLocation(): Phel\Lang\SourceLocation
   public function getStartLocation(): Phel\Lang\SourceLocation
