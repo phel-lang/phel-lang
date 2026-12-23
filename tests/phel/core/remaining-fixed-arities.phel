@@ -103,5 +103,5 @@
     (is (= 1 (get tm :a)) "a present key")
     (is (nil? (get tm :missing)) "a missing key without a default")
     (is (= :fallback (get tm :missing :fallback)) "a missing key with a default")
-    (is (= :fallback (get tm :b :fallback)) "a nil value reads as absent, as for a persistent map")
+    (is (nil? (get tm :b :fallback)) "a nil value is a value, as in a persistent map")
     (is (= 1 (get tm :a :fallback)) "a default is ignored when the key is present")))

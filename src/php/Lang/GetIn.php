@@ -12,6 +12,7 @@ use Phel\Lang\Collections\Map\MapEntry;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\Queue\PersistentQueue;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
+use stdClass;
 
 use function is_array;
 use function is_int;
@@ -24,8 +25,8 @@ use function is_string;
  * steps through it with `first`/`next`, testing every level with three Phel
  * predicates before a `get`. With the keys written at the call site the
  * emitter hands them over as a PHP array, and this answers what that loop
- * answers: `$notFound` for a nil or non-traversable level and for a nil
- * result, the target itself for an empty path.
+ * answers: `$notFound` for a missing key and for a nil or non-traversable
+ * level, a stored nil at the end, the target itself for an empty path.
  *
  * Maps and vectors are read here, with the exact reads `phel.core/get` makes
  * for them. Any other traversable level (a list, set, lazy seq or its `Cons`
@@ -48,24 +49,35 @@ final class GetIn
             return $ds;
         }
 
+        $missing = null;
         $res = $ds;
         foreach ($keys as $key) {
-            // `offsetExists` then `offsetGet` is what `php/aget`'s
-            // `($coll[$k] ?? null)` does, spelled out so the key stays mixed.
             if ($res instanceof PersistentMapInterface) {
-                $res = $res->offsetExists($key) ? $res->offsetGet($key) : null;
+                if (!$res->offsetExists($key)) {
+                    return $notFound;
+                }
+
+                $res = $res->offsetGet($key);
             } elseif ($res instanceof PersistentVectorInterface && !$key instanceof BigInt) {
-                $res = is_int($key) && $res->offsetExists($key) ? $res->offsetGet($key) : null;
+                if (!is_int($key) || !$res->offsetExists($key)) {
+                    return $notFound;
+                }
+
+                $res = $res->offsetGet($key);
             } elseif (self::isTraversable($res)) {
-                /** @var callable(mixed, mixed): mixed $get */
+                /** @var callable(mixed, mixed, mixed): mixed $get */
                 $get = Registry::readRoot('phel.core', 'get');
-                $res = $get($res, $key);
+                $missing ??= new stdClass();
+                $res = $get($res, $key, $missing);
+                if ($res === $missing) {
+                    return $notFound;
+                }
             } else {
                 return $notFound;
             }
         }
 
-        return $res ?? $notFound;
+        return $res;
     }
 
     /**

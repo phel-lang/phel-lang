@@ -23,11 +23,11 @@
   ;; key here, and that is pre-existing behaviour the fast path must preserve
   ;; rather than accidentally fix.
   (is (nil? (get {:b nil} :b)) "a nil value reads as nil")
-  (is (= :DEF (get {:b nil} :b :DEF)) "a nil value takes the default, like an absent key")
+  (is (nil? (get {:b nil} :b :DEF)) "a nil value is no absent key")
   (is (nil? (get (transient {:b nil}) :b)) "the same on a transient map")
-  (is (= :DEF (get (transient {:b nil}) :b :DEF)) "and with a default")
+  (is (nil? (get (transient {:b nil}) :b :DEF)) "and with a default")
   (is (nil? (get [nil] 0)) "a nil element of a vector")
-  (is (= :DEF (get [nil] 0 :DEF)) "a nil element takes the default"))
+  (is (nil? (get [nil] 0 :DEF)) "a nil element is a value"))
 
 (deftest test-get-on-a-vector
   (is (= 10 (get [10 20] 0)) "index zero")
@@ -47,7 +47,7 @@
   (let [p (pt 1 nil)]
     (is (= 1 (get p :x)) "a present field")
     (is (nil? (get p :y)) "a nil field")
-    (is (= :DEF (get p :y :DEF)) "a nil field takes the default")
+    (is (nil? (get p :y :DEF)) "a nil field is a value")
     (is (nil? (get p :nope)) "an absent field")))
 
 (deftest test-transient-map-target
@@ -59,7 +59,7 @@
     (is (nil? (get tm :missing)) "a missing key")
     (is (= :DEF (get tm :missing :DEF)) "a missing key takes the default")
     (is (nil? (get tm :b)) "a nil value reads as nil")
-    (is (= :DEF (get tm :b :DEF)) "a nil value takes the default, as for a persistent map")
+    (is (nil? (get tm :b :DEF)) "a nil value is a value, as in a persistent map")
     (is (= 1 (get tm :a :DEF)) "a default is ignored when the key is present")))
 
 (deftest test-shapes-that-fall-through-to-the-three-arity
@@ -82,4 +82,4 @@
   (is (= 2 (get-in {:a [1 2]} [:a 1])) "a map then a vector")
   (is (nil? (get-in {:a {:b 1}} [:a :z])) "a missing leaf")
   (is (= :DEF (get-in {:a {:b 1}} [:a :z] :DEF)) "a missing leaf takes the default")
-  (is (= :DEF (get-in {:a {:b nil}} [:a :b] :DEF)) "a nil leaf takes the default"))
+  (is (nil? (get-in {:a {:b nil}} [:a :b] :DEF)) "a nil leaf is a value"))

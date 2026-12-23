@@ -1121,7 +1121,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
        "</" tag ">"))
 
 (defn- junit-testcase-body [event]
-  (let [state (get event :state (:type event))]
+  (let [state (or (:state event) (:type event))]
     (cond
       (= state :error)   (junit-nested-element "error"   event)
       (= state :failed)  (junit-nested-element "failure" event)
@@ -1192,7 +1192,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
   event's `:state` (a skip event has none: its `:type` is the state). Used
   to aggregate both the per-suite and per-run totals."
   [m event]
-  (let [state (get event :state (:type event))]
+  (let [state (or (:state event) (:type event))]
     (cond-> (update m :tests inc)
             (= :failed state)  (update :failures inc)
             (= :error state)   (update :errors inc)

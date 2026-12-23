@@ -86,8 +86,8 @@
     (throw (new InvalidArgumentException "phel\\cli: command spec must be a map")))
   (assert-key! spec :name string? "command :name is required (string)")
   (assert-key! spec :run  fn?     "command :run is required (fn)")
-  (foreach [a (get spec :args [])] (validate-arg a))
-  (foreach [o (get spec :opts [])] (validate-opt o))
+  (foreach [a (or (get spec :args) [])] (validate-arg a))
+  (foreach [o (or (get spec :opts) [])] (validate-opt o))
   spec)
 
 ;; =============================================================================
@@ -295,8 +295,8 @@
   (foreach [a args]
     (.addArgument
      cmd             (get a :name)
-     (arg-mode (get a :mode :optional))
-     (get a :doc "")
+     (arg-mode (or (get a :mode) :optional))
+     (or (get a :doc) "")
      (get a :default)
      (sugg-array a))))
 
@@ -305,16 +305,16 @@
     (.addOption
      cmd             (get o :name)
      (get o :short)
-     (opt-mode (get o :mode :optional))
-     (get o :doc "")
+     (opt-mode (or (get o :mode) :optional))
+     (or (get o :doc) "")
      (get o :default)
      (sugg-array o))))
 
 (defn- build-ctx [input output spec]
   {:input     input
    :output    output
-   :arg-specs (get spec :args [])
-   :opt-specs (get spec :opts [])
+   :arg-specs (or (get spec :args) [])
+   :opt-specs (or (get spec :opts) [])
    :style     (new SymfonyStyle input output)})
 
 (defn- set-handler [cmd spec]
@@ -361,12 +361,12 @@
   [spec]
   (validate-command-spec spec)
   (let [cmd (new Command (get spec :name))]
-    (.setDescription cmd (get spec :doc ""))
+    (.setDescription cmd (or (get spec :doc) ""))
     (when-let [h (get spec :help)] (.setHelp cmd h))
     (when-let [as (get spec :aliases)] (.setAliases cmd (apply php/array as)))
     (when (get spec :hidden?) (.setHidden cmd true))
-    (add-args cmd (get spec :args []))
-    (add-opts cmd (get spec :opts []))
+    (add-args cmd (or (get spec :args) []))
+    (add-opts cmd (or (get spec :opts) []))
     (set-handler cmd spec)
     cmd))
 
@@ -422,16 +422,16 @@
                name-or-spec
                {:name name-or-spec, :commands commands})
         app  (new Application
-                  (get spec :name "console")
+                  (or (get spec :name) "console")
                   (or (get spec :version) "UNKNOWN"))]
-    (.setAutoExit app (get spec :auto-exit? false))
+    (.setAutoExit app (or (get spec :auto-exit?) false))
     (when (or (fn? (get spec :before))
               (fn? (get spec :after))
               (fn? (get spec :on-error)))
       (.setDispatcher app (build-dispatcher spec)))
     (register-signals app (or (get spec :on-signal) {}))
     (let [has-add-command (php/method_exists app "addCommand")]
-      (foreach [c (get spec :commands [])]
+      (foreach [c (or (get spec :commands) [])]
         (let [cmd (command c)]
           (if has-add-command
             (.addCommand app cmd)

@@ -8,7 +8,6 @@ use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
-use Phel\Compiler\Domain\Emitter\OutputEmitter\Cache\PureLiteralDetector;
 use Phel\Lang\AbstractFn;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\FnInterface;
@@ -180,33 +179,19 @@ final readonly class CallSpecialization
     }
 
     /**
-     * `(get arr k)` or `(get arr k default)` where the analyser has
-     * tagged `arr` as a PHP `array`. The runtime `get` body for the
-     * `:else` branch is `(let [res (php/aget ds k)] (if (nil? res) opt res))`,
-     * which is semantically `$arr[$k] ?? $default` — both absent keys
-     * and explicit null values fall through to the default.
+     * `(get arr k)` where the analyser has tagged `arr` as a PHP `array`:
+     * `$arr[$k] ?? null`. Not with a default, which `??` would also give for
+     * a stored null.
      */
     public static function isTypedPhpArrayGet(CallNode $node): bool
     {
-        if (!PhelCoreCall::is($node, 'get')) {
-            return false;
-        }
-
         $args = $node->getArguments();
-        $argc = count($args);
-        if ($argc !== 2 && $argc !== 3) {
-            return false;
-        }
-
-        // `??` skips the default of a key that exists, so it must be a value.
-        $default = $args[2] ?? null;
-        if ($default instanceof AbstractNode && !$default instanceof LocalVarNode && !PureLiteralDetector::isPure($default)) {
-            return false;
-        }
 
         // `ofNode`: the php-array get and count lowerings each emit the
         // target once.
-        return TagNormalizer::ofNode($args[0]) === 'array';
+        return PhelCoreCall::is($node, 'get')
+            && count($args) === 2
+            && TagNormalizer::ofNode($args[0]) === 'array';
     }
 
     /**

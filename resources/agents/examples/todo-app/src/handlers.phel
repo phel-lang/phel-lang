@@ -17,7 +17,7 @@
   (json-response 200 {:todos (s/all)}))
 
 (defn create-todo [request]
-  (let [title (get (get request :parsed-body {}) :title)]
+  (let [title (get (or (get request :parsed-body) {}) :title)]
     (if (and (string? title) (not (php/empty title)))
       (json-response 201 (s/create title))
       (json-response 400 {:error "title required"}))))

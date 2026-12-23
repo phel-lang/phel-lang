@@ -446,6 +446,10 @@ When `from` is associative, it is treated as a sequence of key-value pairs. Supp
   [x]
   (or (coll? x) (php/is_array x) (string? x)))
 
+(def- missing-step
+  "What `get-in` reads for a missing key, since a stored `nil` is a value."
+  (new stdClass))
+
 (defn get-in
   "Accesses a value in a nested data structure via a sequence of keys.
 
@@ -466,14 +470,14 @@ Returns `opt` (default nil) when a key is missing mid-traversal. When the path i
             path ks]
        (cond
          (nil? path)
-         (if (nil? res) opt res)
+         (if (php/=== res missing-step) opt res)
 
-         (or (nil? res)
-             (not (get-in-traversable? res)))
+         ;; Neither nil nor `missing-step` can be walked into.
+         (not (get-in-traversable? res))
          opt
 
          :else
-         (recur (get res (first path)) (next path)))))))
+         (recur (get res (first path) missing-step) (next path)))))))
 
 (defn assoc-in
   "Associates a value in a nested data structure at the given path.
@@ -483,8 +487,7 @@ Creates intermediate maps if they don't exist."
    :see-also ["get-in" "update-in" "dissoc-in"]}
   ;; The `{}` default is built only when the path continues into a missing
   ;; level. `(get ds k {})` allocated one per step and discarded it whenever
-  ;; the key was there. The two agree on a stored `nil`, which `get` already
-  ;; answers with the default.
+  ;; the key was there. A stored `nil` is a missing level, too, as in Clojure.
   [ds [k & ks] v]
   (if-not (nil? ks)
     (let [sub (get ds k)]

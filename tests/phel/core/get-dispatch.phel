@@ -16,8 +16,7 @@
   (is (= 1 (get {:a 1} :a)) "map hit")
   (is (nil? (get {:a 1} :missing)) "map miss is nil")
   (is (= :fallback (get {:a 1} :missing :fallback)) "map miss takes the default")
-  (is (= :fallback (get {:a nil} :a :fallback))
-      "a stored nil is indistinguishable from a miss, and yields the default"))
+  (is (nil? (get {:a nil} :a :fallback)) "a stored nil is a value"))
 
 (deftest test-get-on-map-with-nil-key
   (is (nil? (get {:a 1} nil)) "a nil key on a map is simply absent")
