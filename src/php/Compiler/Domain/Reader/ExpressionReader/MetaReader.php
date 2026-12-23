@@ -10,6 +10,7 @@ use Phel\Compiler\Domain\Reader\ReaderInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Keyword;
 use Phel\Lang\MetaInterface;
+use Phel\Lang\SourceLocationInterface;
 use Phel\Lang\Symbol;
 use Phel\Shared\Parser\Node\MetaNode;
 use Phel\Shared\Parser\Node\NodeInterface;
@@ -58,6 +59,9 @@ final readonly class MetaReader
             }
         }
 
-        return $object->withMeta(count($objMeta) > 0 ? $objMeta : null);
+        $withMeta = $object->withMeta(count($objMeta) > 0 ? $objMeta : null);
+
+        // A collection with other metadata is a new one, without a place in the source.
+        return $withMeta instanceof SourceLocationInterface ? $withMeta->copyLocationFrom($object) : $withMeta;
     }
 }

@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Lsp\Application\Handler;
 
+use Gacela\Framework\Attribute\CacheableConfig;
+use Gacela\Framework\Gacela;
+use Phel\Api\Application\NameReader;
+use Phel\Compiler\CompilerFacade;
 use Phel\Lsp\Application\Convert\LocationConverter;
 use Phel\Lsp\Application\Convert\PositionConverter;
 use Phel\Lsp\Application\Convert\UriConverter;
@@ -21,6 +25,17 @@ use PHPUnit\Framework\TestCase;
 
 final class DefinitionHandlerTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        CacheableConfig::reset();
+        Gacela::bootstrap(__DIR__);
+    }
+
+    protected function tearDown(): void
+    {
+        CacheableConfig::reset();
+    }
+
     public function test_it_navigates_from_required_namespace_to_ns_declaration(): void
     {
         $session = $this->sessionWith(
@@ -140,6 +155,9 @@ final class DefinitionHandlerTest extends TestCase
     {
         $facade = $this->createStub(ApiFacadeInterface::class);
         $facade->method('resolveLocalBinding')->willReturn($local);
+        $facade->method('nameAt')->willReturnCallback(
+            static fn(string $source, int $line, int $col): string => new NameReader(new CompilerFacade())->at($source, $line, $col)->name,
+        );
         $facade->method('symbolAt')->willReturnCallback(
             static fn(string $source, string $uri, int $line, int $col, string $word, ProjectIndex $index): array => [
                 'namespace' => 'demo',

@@ -48,6 +48,7 @@ final readonly class DiagnosticConverter
                 $diagnostic->startCol,
                 $diagnostic->endLine,
                 $diagnostic->endCol,
+                $diagnostic->uri,
             ),
             'severity' => $this->severityFromString($diagnostic->severity),
             'code' => $diagnostic->code,

@@ -12,6 +12,7 @@ use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Lang\SourceLocation;
 use Phel\Shared\Parser\Node\NodeInterface;
 use Phel\Shared\Parser\Node\TriviaNodeInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -52,6 +53,26 @@ final class SourceLocationPropagationTest extends TestCase
         $loc = $node->getStartSourceLocation();
         self::assertInstanceOf(SourceLocation::class, $loc);
         self::assertSame(3, $loc->getLine());
+    }
+
+    #[DataProvider('provideFormsWithMetadata')]
+    public function test_a_form_with_metadata_keeps_its_place(string $code, int $column): void
+    {
+        $node = $this->analyzeFirstForm("\n" . $code, 'meta.phel');
+
+        self::assertEquals(new SourceLocation('meta.phel', 2, $column), $node->getStartSourceLocation());
+    }
+
+    /**
+     * @return iterable<string, array{string, int}>
+     */
+    public static function provideFormsWithMetadata(): iterable
+    {
+        yield 'call' => ['^:foo (php/+ 1 2)', 6];
+        yield 'vector' => ['^:foo [1 2]', 6];
+        yield 'map' => ['^:foo {:a 1}', 6];
+        yield 'set' => ['^:foo #{1 2}', 6];
+        yield 'metadata twice' => ['^:foo ^:bar (php/+ 1 2)', 12];
     }
 
     private function analyzeFirstForm(string $code, string $file): AbstractNode

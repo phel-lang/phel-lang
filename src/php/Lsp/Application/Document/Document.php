@@ -11,7 +11,6 @@ use function explode;
 use function max;
 use function mb_strlen;
 use function ord;
-use function preg_match;
 use function str_ends_with;
 use function str_replace;
 use function strlen;
@@ -114,39 +113,6 @@ final class Document
     }
 
     /**
-     * Return the word (identifier) at the given LSP-style position, or '' when
-     * nothing is under the cursor. The matcher is permissive: it accepts
-     * Lisp identifier characters.
-     *
-     * @param Position $position
-     */
-    public function wordAt(array $position): string
-    {
-        $lineText = $this->lineAt(max(0, $position['line']));
-        if ($lineText === null) {
-            return '';
-        }
-
-        $col = $this->byteColumnIn($lineText, max(0, $position['character']));
-
-        $left = $col;
-        while ($left > 0 && $this->isIdentChar($lineText[$left - 1])) {
-            --$left;
-        }
-
-        $right = $col;
-        while ($right < strlen($lineText) && $this->isIdentChar($lineText[$right])) {
-            ++$right;
-        }
-
-        if ($right <= $left) {
-            return '';
-        }
-
-        return substr($lineText, $left, $right - $left);
-    }
-
-    /**
      * 1-based {line, column} for cursor under the given (0-based) LSP position.
      * Returned as a tuple ready for ApiFacadeInterface::completeAtPoint.
      *
@@ -214,11 +180,5 @@ final class Document
         }
 
         return $cursor;
-    }
-
-    private function isIdentChar(string $char): bool
-    {
-        // `\` is still a namespace separator (ADR 0008), so a word must not stop at it
-        return preg_match('/[A-Za-z0-9\-_?!*+<>=\/\.\\\\]/', $char) === 1;
     }
 }

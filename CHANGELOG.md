@@ -55,6 +55,7 @@ Compiler:
 - A function with several arities keeps the writes to its `^:by-ref` parameters, and `phel profile` keeps them for every function. The compiler warns when another arity takes the argument at that place by value. (#4271 #4272)
 - `(in-ns 'my-app.core)`, with a quote as in Clojure, works at a prompt and in a file that `load` pulls in. (#4311)
 - In a syntax quote, a list that starts with the string `"unquote"` or `"unquote-splicing"` is data. (#4301)
+- An error in a form with metadata, such as `^:foo (inc)`, marks that form and names its line. (#4326)
 
 Runtime:
 
@@ -73,6 +74,8 @@ Tooling:
 - `phel eval`, the REPL and a script always use their own library, whatever else the folder holds. `phel run <file>` runs the named file when another one has the same namespace, and a script finds a helper beside it on every run. In a folder with many projects, `phel eval '(+ 1 2)'` takes 0.2 s instead of 9 s. (#4250 #4251 #4254 #4268 #4269 #4270)
 - When the file of a required namespace cannot be read, for example because a parenthesis is missing in its `ns` form, the error names that file and the place. (#4295)
 - Editor (`phel lsp`): definition, hover, references and rename find the function that the compiler means, also behind an alias and in a file that `load` pulls in. The functions of Phel have hover and a definition. (#4240)
+- Editor: parameters and the names of `for`, `doseq`, `letfn`, `defrecord`, `match` and all other forms of the library are locals. Definition goes to the place that binds one, hover no longer shows a function of the same name, and completion offers them, also while a bracket is missing. Renaming a function `total` leaves `{:keys [total]}` alone, and finds uses in sets. (#4326)
+- Editor: a name may hold any letters and signs, as `größe` and `inc'`. A keyword, a number and a word in a string or a comment are no names. A rename behind an emoji in the same line hits the right characters. (#4326)
 - `phel test`: a failed `is` shows the values of a comparison in the order they were written, `(< 7 3) (which is not truthy)`, and the TAP reporter prints values. With `--parallel`, `--slowest=N` prints its list, and a test namespace can exclude or redefine core names such as `get`. (#4225 #4273)
 - After an error at the terminal prompt you are still in your namespace, also when a required file stopped. `require` then loads the fixed file, not the half of it that ran before. (#4313)
 - `phel watch` loads every change of a file, says why a file fails, and finds new files, as does the REPL. A required file that did not change keeps its state. (#4243 #4266)

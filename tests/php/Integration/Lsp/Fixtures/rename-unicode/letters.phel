@@ -1,0 +1,5 @@
+(ns letters)
+
+(defn größe [x] x)
+
+(str "😀🚀" (größe 1))

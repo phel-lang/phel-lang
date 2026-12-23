@@ -129,6 +129,12 @@ interface ApiFacadeInterface
     public function resolveLocalBinding(string $source, string $uri, int $line, int $col, string $word): ?Location;
 
     /**
+     * The name at the given 1-based {line, column}, or an empty string: a
+     * keyword, a number and a word in a string or a comment are no names.
+     */
+    public function nameAt(string $source, int $line, int $col): string;
+
+    /**
      * What a word at the given 1-based {line, column} stands for: a local, a
      * definition of the project or a function of the library. Read as the
      * compiler does, through the `:refer`s and aliases of that source.

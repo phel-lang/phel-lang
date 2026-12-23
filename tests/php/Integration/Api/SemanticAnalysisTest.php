@@ -300,6 +300,27 @@ PHEL;
 
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
+    public function test_it_completes_names_only_where_one_can_stand(): void
+    {
+        $this->bootstrap();
+        $facade = new ApiFacade();
+        $empty = new ProjectIndex([], []);
+        $labels = static fn(string $marked): array => array_map(
+            static fn(Completion $c): string => $c->label,
+            $facade->completeAtPoint(str_replace('|', '', $marked), 1, (int) mb_strpos($marked, '|') + 1, $empty),
+        );
+
+        self::assertSame(['größe'], $labels('(let [größe 1] (f "ä" grö|))'), 'a name with an umlaut, behind one');
+        self::assertSame(['größe'], $labels('(let [größe 1] (f grö|'), 'no bracket is closed');
+        self::assertContains('count', $labels('(cou|)'));
+        self::assertSame([], $labels('(f "cou|")'), 'in a string');
+        self::assertSame([], $labels('(f {:cou| 1})'), 'a keyword');
+        self::assertSame([], $labels('(f 12|)'), 'a number');
+        self::assertSame([], $labels('(f) ; the cou| '), 'a comment');
+    }
+
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
     public function test_it_completes_iteration_bindings_without_their_collection_expressions(): void
     {
         $this->bootstrap();

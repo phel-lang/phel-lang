@@ -17,3 +17,5 @@
 (in-part 1)
 (nowhere/helper 1)
 (again 1)
+(defn size [count] count)
+(def data {:count "count helper"}) ; helper too

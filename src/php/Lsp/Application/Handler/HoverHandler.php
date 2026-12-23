@@ -45,7 +45,7 @@ final readonly class HoverHandler implements HandlerInterface
      */
     public function handle(array $params, Session $session): ?array
     {
-        $context = CursorContext::resolve($params, $session, $this->params, requireIndex: false);
+        $context = CursorContext::resolve($params, $session, $this->params, $this->apiFacade, requireIndex: false);
         if (!$context instanceof CursorContext) {
             return null;
         }

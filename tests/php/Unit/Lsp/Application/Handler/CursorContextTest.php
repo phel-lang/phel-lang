@@ -10,6 +10,7 @@ use Phel\Lsp\Application\Rpc\ParamsExtractor;
 use Phel\Lsp\Application\Session\Session;
 use Phel\Lsp\Domain\NotificationSink;
 use Phel\Shared\Api\ProjectIndex;
+use Phel\Shared\Facade\ApiFacadeInterface;
 use PHPUnit\Framework\TestCase;
 
 final class CursorContextTest extends TestCase
@@ -18,7 +19,7 @@ final class CursorContextTest extends TestCase
     {
         $session = $this->newSession();
 
-        $result = CursorContext::resolve($this->validParams(), $session, new ParamsExtractor());
+        $result = CursorContext::resolve($this->validParams(), $session, new ParamsExtractor(), $this->facade('foo'));
 
         self::assertNull($result);
     }
@@ -32,6 +33,7 @@ final class CursorContextTest extends TestCase
             ['position' => ['line' => 0, 'character' => 0]],
             $session,
             new ParamsExtractor(),
+            $this->facade('foo'),
         );
 
         self::assertNull($result);
@@ -46,6 +48,7 @@ final class CursorContextTest extends TestCase
             ['textDocument' => ['uri' => 'file:///x.phel']],
             $session,
             new ParamsExtractor(),
+            $this->facade('foo'),
         );
 
         self::assertNull($result);
@@ -60,12 +63,13 @@ final class CursorContextTest extends TestCase
             $this->validParams('file:///nonexistent.phel'),
             $session,
             new ParamsExtractor(),
+            $this->facade('foo'),
         );
 
         self::assertNull($result);
     }
 
-    public function test_null_when_cursor_is_on_whitespace(): void
+    public function test_null_when_no_name_is_under_the_cursor(): void
     {
         $session = $this->newSession();
         $session->setProjectIndex(new ProjectIndex([], []));
@@ -75,6 +79,7 @@ final class CursorContextTest extends TestCase
             $this->validParams('file:///x.phel'),
             $session,
             new ParamsExtractor(),
+            $this->facade(''),
         );
 
         self::assertNull($result);
@@ -94,6 +99,7 @@ final class CursorContextTest extends TestCase
             ],
             $session,
             new ParamsExtractor(),
+            $this->facade('foo-bar'),
         );
 
         self::assertNotNull($result);
@@ -114,11 +120,20 @@ final class CursorContextTest extends TestCase
             ],
             $session,
             new ParamsExtractor(),
+            $this->facade('foo'),
             requireIndex: false,
         );
 
         self::assertNotNull($result);
         self::assertSame('foo', $result->word);
+    }
+
+    private function facade(string $name): ApiFacadeInterface
+    {
+        $facade = self::createStub(ApiFacadeInterface::class);
+        $facade->method('nameAt')->willReturn($name);
+
+        return $facade;
     }
 
     /**

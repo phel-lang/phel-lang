@@ -162,69 +162,6 @@ final class DocumentTest extends TestCase
         self::assertSame(3, $document->positionToOffset(['line' => 0, 'character' => 99]));
     }
 
-    public function test_word_at_inside_identifier(): void
-    {
-        $document = new Document('file:///x.phel', 'phel', 1, '(ns my-app core)');
-
-        self::assertSame('my-app', $document->wordAt(['line' => 0, 'character' => 4]));
-    }
-
-    public function test_word_at_keeps_a_backslash_spelled_namespace_whole(): void
-    {
-        $document = new Document('file:///x.phel', 'phel', 1, 'my-app\\core');
-
-        self::assertSame('my-app\\core', $document->wordAt(['line' => 0, 'character' => 3]));
-        self::assertSame('my-app\\core', $document->wordAt(['line' => 0, 'character' => 9]));
-    }
-
-    public function test_word_at_keeps_a_backslash_spelled_qualified_symbol_whole(): void
-    {
-        $document = new Document('file:///x.phel', 'phel', 1, '(my-app\\core/greet 1)');
-
-        self::assertSame('my-app\\core/greet', $document->wordAt(['line' => 0, 'character' => 3]));
-        self::assertSame('my-app\\core/greet', $document->wordAt(['line' => 0, 'character' => 15]));
-    }
-
-    public function test_word_at_whitespace_returns_empty(): void
-    {
-        $document = new Document('file:///x.phel', 'phel', 1, 'foo   bar');
-
-        self::assertSame('', $document->wordAt(['line' => 0, 'character' => 4]));
-    }
-
-    public function test_word_at_out_of_bounds_line_returns_empty(): void
-    {
-        $document = new Document('file:///x.phel', 'phel', 1, 'foo');
-
-        self::assertSame('', $document->wordAt(['line' => 10, 'character' => 0]));
-    }
-
-    public function test_word_at_edge_of_identifier(): void
-    {
-        $document = new Document('file:///x.phel', 'phel', 1, 'foo bar');
-
-        self::assertSame('foo', $document->wordAt(['line' => 0, 'character' => 0]));
-        self::assertSame('foo', $document->wordAt(['line' => 0, 'character' => 3]));
-        self::assertSame('bar', $document->wordAt(['line' => 0, 'character' => 5]));
-    }
-
-    public function test_word_at_accepts_special_identifier_chars(): void
-    {
-        $document = new Document('file:///x.phel', 'phel', 1, 'empty? even? plus+ map*');
-
-        self::assertSame('empty?', $document->wordAt(['line' => 0, 'character' => 3]));
-        self::assertSame('even?', $document->wordAt(['line' => 0, 'character' => 9]));
-        self::assertSame('plus+', $document->wordAt(['line' => 0, 'character' => 15]));
-        self::assertSame('map*', $document->wordAt(['line' => 0, 'character' => 20]));
-    }
-
-    public function test_word_at_on_second_line(): void
-    {
-        $document = new Document('file:///x.phel', 'phel', 1, "line1\n(foo bar)");
-
-        self::assertSame('foo', $document->wordAt(['line' => 1, 'character' => 1]));
-    }
-
     public function test_one_based_line_col_converts_from_zero_based(): void
     {
         $document = new Document('file:///x.phel', 'phel', 1, 'whatever');
@@ -238,7 +175,6 @@ final class DocumentTest extends TestCase
         $document = new Document('file:///x.phel', 'phel', 1, '(f "é😀" mysym)');
         $position = ['line' => 0, 'character' => 9];
 
-        self::assertSame('mysym', $document->wordAt($position));
         self::assertSame([1, 9], $document->oneBasedLineCol($position));
     }
 

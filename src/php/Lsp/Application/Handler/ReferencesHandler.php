@@ -39,7 +39,7 @@ final readonly class ReferencesHandler implements HandlerInterface
      */
     public function handle(array $params, Session $session): array
     {
-        $context = CursorContext::resolve($params, $session, $this->params);
+        $context = CursorContext::resolve($params, $session, $this->params, $this->apiFacade);
         if (!$context instanceof CursorContext) {
             return [];
         }

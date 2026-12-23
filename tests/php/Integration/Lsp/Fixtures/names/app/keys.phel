@@ -1,0 +1,5 @@
+(ns app.keys
+  (:require app.util :refer [helper]))
+
+(defn by-symbol [{:syms [helper]}] helper)
+(by-symbol {'helper 1})

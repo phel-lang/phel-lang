@@ -78,7 +78,11 @@ final class SymbolUnderTheCursorTest extends TestCase
         yield 'phel.core, with another one in the project' => ['(count [1])', 'count', 'seq-basics.phel: count', '**count** _(phel/core)_'];
         yield 'special form, which has no source' => ['(let [map 1] map)', 'let', null, '**let** _(phel/core)_'];
         yield 'local with the name of a function' => ['(let [map 1] map)', 'map)', 'main.phel: map 1] map)', null];
+        yield 'parameter with the name of a function' => ['(defn size [count] count)', 'count)', 'main.phel: count] count)', null];
         yield 'in a part of the namespace' => ['(in-part 1)', 'in-part', 'part.phel: in-part "In a part" [x]', '**app.main/in-part** _(defn)_'];
+        yield 'keyword with the name of a function' => ['(def data {:count "count helper"}) ; helper too', 'count "', null, null];
+        yield 'in a string' => ['(def data {:count "count helper"}) ; helper too', 'helper"', null, null];
+        yield 'in a comment' => ['(def data {:count "count helper"}) ; helper too', 'helper too', null, null];
         yield 'not required yet' => ['(again 1)', 'again', 'util.phel: again [y] (helper y))', '**app.util/again** _(defn)_'];
         yield 'alias that does not exist' => ['(nowhere/helper 1)', 'nowhere/helper', null, null];
     }
@@ -93,7 +97,14 @@ final class SymbolUnderTheCursorTest extends TestCase
         $rename = new RenameHandler($this->facade, new PositionConverter(), new UriConverter(), new ParamsExtractor(), $symbols)
             ->handle([...$params, 'newName' => 'assist'], $session);
 
-        $uses = ['main.phel:3', 'main.phel:6', 'main.phel:7', 'main.phel:8', 'part.phel:4', 'part.phel:4', 'util.phel:3', 'util.phel:4'];
+        // Line 5 of util.phel has a parameter with that name beside `'helper`
+        // and `#'helper`. In keys.phel `'helper` is a key, as `:syms` reads it.
+        $uses = [
+            'keys.phel:2',
+            'main.phel:3', 'main.phel:6', 'main.phel:7', 'main.phel:8',
+            'part.phel:4', 'part.phel:4',
+            'util.phel:3', 'util.phel:4', 'util.phel:5', 'util.phel:5', 'util.phel:6', 'util.phel:7', 'util.phel:8',
+        ];
         self::assertSame($uses, $this->places($references));
         $edits = [];
         foreach ($rename['changes'] as $uri => $changes) {

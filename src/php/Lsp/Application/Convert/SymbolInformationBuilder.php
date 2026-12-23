@@ -7,7 +7,7 @@ namespace Phel\Lsp\Application\Convert;
 use Phel\Shared\Api\Definition;
 
 use function max;
-use function strlen;
+use function mb_strlen;
 
 /**
  * Builds the LSP `SymbolInformation` object shared between
@@ -35,14 +35,14 @@ final readonly class SymbolInformationBuilder
      */
     public function fromDefinition(Definition $def): array
     {
-        $endCol = $def->col + max(1, strlen($def->name));
+        $endCol = $def->col + max(1, mb_strlen($def->name));
 
         return [
             'name' => $def->name,
             'kind' => $this->symbolKind->fromDefinitionKind($def->kind),
             'location' => [
                 'uri' => $this->uris->toClientUri($def->uri),
-                'range' => $this->positions->toLspRange($def->line, $def->col, $def->line, $endCol),
+                'range' => $this->positions->toLspRange($def->line, $def->col, $def->line, $endCol, $def->uri),
             ],
         ];
     }
