@@ -8,7 +8,9 @@ use ArgumentCountError;
 use Phel\Lang\FnInterface;
 use Throwable;
 
+use function array_last;
 use function class_exists;
+use function explode;
 use function is_string;
 use function is_subclass_of;
 use function preg_match;
@@ -47,6 +49,11 @@ final readonly class RuntimeArityMessage
         $fnName = $this->calledFnName($e);
         if ($fnName === null) {
             return null;
+        }
+
+        $class = $e->getTrace()[0]['class'] ?? null;
+        if (is_string($class) && class_exists($class) && $this->fnName->isMacro($class)) {
+            return sprintf('%s is a macro and cannot be called as a function. Wrap it: #(%s %%1 %%2)', $fnName, array_last(explode('/', $fnName)));
         }
 
         return sprintf(
