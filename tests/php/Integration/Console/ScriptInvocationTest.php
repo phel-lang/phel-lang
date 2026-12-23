@@ -81,7 +81,9 @@ final class ScriptInvocationTest extends TestCase
         $environment = $this->environment();
         $environment['PATH'] = $this->root . '/bin:' . dirname(PHP_BINARY) . ':' . $environment['PATH'];
 
-        $result = Subprocess::run(['./tool.phel', 'fail', '--flag'], $this->work, env: $environment);
+        // Through a shell, as at a prompt: on macOS 15 proc_open() does not find a
+        // relative program in the working directory it is given.
+        $result = Subprocess::run(['sh', '-c', './tool.phel fail --flag'], $this->work, env: $environment);
 
         self::assertSame(3, $result->exitCode, $result->stderr . $result->stdout);
         self::assertSame("fail,--flag\n", $result->stdout);

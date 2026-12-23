@@ -274,6 +274,9 @@ the `Gacela\` and `Phel\Config\` rows drop out and `Phel\Shared\` falls to 3.
 | Supported | Linux, macOS | Full compiler, core and PHAR suites run in CI on every push. A failure blocks a release. |
 | Best effort | Windows | A reduced suite and the PHAR run in CI. Bugs are fixed, but a Windows-only failure does not block a release. |
 
+On macOS every push runs on Intel machines, and a nightly run repeats the
+compiler and core suites on Apple silicon.
+
 The distinction is about what the project commits to, not about what works. The
 platform-sensitive parts are narrow: path separators, `readline` in the REPL, and
 the `phel watch` backends, which fall back to polling.
