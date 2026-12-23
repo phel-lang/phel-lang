@@ -6,8 +6,11 @@ namespace PhelTest\Unit\Run\Application\Agent;
 
 use Phel\Run\Application\Agent\AgentInstaller;
 use Phel\Run\Application\Agent\AgentManifestStore;
+use Phel\Run\Domain\Agent\AgentDocsManifest;
+use Phel\Run\Domain\Agent\AgentDocsRemoval;
 use Phel\Run\Domain\Agent\AgentDocsSyncResult;
 use PhelTest\Support\RemoveDirTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use function dirname;
@@ -137,7 +140,7 @@ final class AgentDocsSyncTest extends TestCase
 
         $result = $this->sync(force: true);
 
-        self::assertSame(['RULES.md'], $result->backedUp);
+        self::assertSame(['RULES.md' => 'RULES.md.pre-phel.bak'], $result->backedUp);
         self::assertSame([], $result->skipped);
         self::assertSame('rules v2', $this->read('.agents/RULES.md'));
         self::assertSame('my own notes', $this->read('.agents/RULES.md' . AgentInstaller::BACKUP_SUFFIX));
@@ -193,7 +196,7 @@ final class AgentDocsSyncTest extends TestCase
         $this->writeFile($this->projectRoot . '/.agents/my-notes.md', 'mine');
         $this->writeFile($this->projectRoot . '/.agents/tasks/my-task.md', 'mine too');
 
-        self::assertTrue($this->installer->removeDocs($this->projectRoot));
+        self::assertTrue($this->removeDocs()->isKnown);
 
         self::assertFileDoesNotExist($this->projectRoot . '/.agents/RULES.md');
         self::assertFileDoesNotExist($this->projectRoot . '/.agents/tasks/async.md');
@@ -205,7 +208,7 @@ final class AgentDocsSyncTest extends TestCase
     {
         $this->sync();
 
-        self::assertTrue($this->installer->removeDocs($this->projectRoot));
+        self::assertTrue($this->removeDocs()->isKnown);
 
         self::assertDirectoryDoesNotExist($this->projectRoot . '/.agents');
     }
@@ -215,25 +218,82 @@ final class AgentDocsSyncTest extends TestCase
         $this->sync();
         $this->writeFile($this->projectRoot . '/.agents/my-notes.md', 'mine');
 
-        $this->installer->removeDocs($this->projectRoot);
+        $this->removeDocs();
 
         self::assertFileDoesNotExist(
             $this->projectRoot . '/.agents/' . AgentManifestStore::FILENAME,
         );
     }
 
-    public function test_remove_docs_falls_back_to_the_whole_tree_without_a_manifest(): void
+    public function test_remove_docs_leaves_a_tree_without_a_manifest_alone(): void
     {
-        $this->writeFile($this->projectRoot . '/.agents/legacy.md', 'from an old install');
+        $this->writeFile($this->projectRoot . '/.agents/skills/other/SKILL.md', 'from another tool');
 
-        self::assertTrue($this->installer->removeDocs($this->projectRoot));
+        self::assertFalse($this->removeDocs()->isKnown);
 
+        self::assertSame('from another tool', $this->read('.agents/skills/other/SKILL.md'));
+    }
+
+    #[DataProvider('provideManifestPathsOutsideTheTree')]
+    public function test_remove_docs_deletes_nothing_outside_the_tree(string $path): void
+    {
+        $this->writeFile($this->projectRoot . '/outside.txt', 'mine');
+        $this->sync();
+        $this->recordInstalled(str_replace('<project>', $this->projectRoot, $path));
+
+        $this->removeDocs();
+
+        self::assertSame('mine', $this->read('outside.txt'));
         self::assertDirectoryDoesNotExist($this->projectRoot . '/.agents');
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideManifestPathsOutsideTheTree(): iterable
+    {
+        yield 'parent folder' => ['../outside.txt'];
+        yield 'parent folder behind a real folder' => ['tasks/../../outside.txt'];
+        yield 'absolute path behind enough parents' => ['../../../../../../../../../../../../<project>/outside.txt'];
+    }
+
+    public function test_remove_docs_deletes_nothing_behind_a_linked_folder(): void
+    {
+        $this->writeFile($this->projectRoot . '/elsewhere/work.txt', 'mine');
+        $this->sync();
+        $this->link($this->projectRoot . '/elsewhere', $this->projectRoot . '/.agents/linked');
+        $this->recordInstalled('linked/work.txt');
+
+        self::assertTrue($this->removeDocs()->isKnown);
+
+        self::assertSame('mine', $this->read('elsewhere/work.txt'));
+        self::assertFileDoesNotExist($this->projectRoot . '/.agents/RULES.md');
+    }
+
+    public function test_remove_docs_empties_nothing_through_a_linked_tree(): void
+    {
+        $this->writeFile($this->projectRoot . '/elsewhere/work.txt', 'mine');
+        $this->link($this->projectRoot . '/elsewhere', $this->projectRoot . '/.agents');
+
+        $this->removeDocs();
+
+        self::assertSame('mine', $this->read('elsewhere/work.txt'));
+    }
+
+    public function test_remove_docs_works_in_a_linked_tree_it_installed_into(): void
+    {
+        mkdir($this->projectRoot . '/shared');
+        $this->link($this->projectRoot . '/shared', $this->projectRoot . '/.agents');
+        $this->sync();
+
+        self::assertTrue($this->removeDocs()->isKnown);
+
+        self::assertSame(['.', '..'], scandir($this->projectRoot . '/shared'));
     }
 
     public function test_remove_docs_is_a_noop_when_absent(): void
     {
-        self::assertFalse($this->installer->removeDocs($this->projectRoot));
+        self::assertFalse($this->removeDocs()->isKnown);
     }
 
     public function test_the_manifest_is_never_offered_back_as_a_synced_file(): void
@@ -258,6 +318,32 @@ final class AgentDocsSyncTest extends TestCase
             $withExamples,
             $dryRun,
         );
+    }
+
+    private function removeDocs(): AgentDocsRemoval
+    {
+        $plan = $this->installer->docsRemovalPlan($this->projectRoot);
+        $this->installer->removeDocs($this->projectRoot, $plan);
+
+        return $plan;
+    }
+
+    /**
+     * With the right hash, so only the place of the file can protect it.
+     */
+    private function recordInstalled(string $path): void
+    {
+        $store = new AgentManifestStore();
+        $docsDir = $this->projectRoot . '/.agents';
+        $manifest = $store->load($docsDir) ?? AgentDocsManifest::empty();
+        $store->save($docsDir, $manifest->with('1.0.0', [$path => hash('xxh128', 'mine')]));
+    }
+
+    private function link(string $target, string $link): void
+    {
+        if (!@symlink($target, $link)) {
+            self::markTestSkipped('This system does not let the test create a link');
+        }
     }
 
     private function read(string $relative): string

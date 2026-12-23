@@ -16,15 +16,15 @@
 
 With `phel.phar`, run `php phel.phar agent-install` and the same options.
 
-An existing **skill file** backs up to `<path>.pre-phel.bak`; `--force` skips that backup.
+A **skill file** of your own, one you edited, or a link in its place moves to `<path>.pre-phel.bak` first, or to `.pre-phel.bak.1` when that name is taken; `--force` skips that backup.
 
 The `.agents/` docs tree is copied by default; pass `--no-docs` for skill files only. Example apps are excluded by default; add `--with-examples` to include `.agents/examples/`.
 
 ## Re-running is incremental
 
-The docs tree syncs file by file. A re-run writes only what is new or has changed upstream, and leaves alone anything you edited since the last install, so `agent-install` after `composer update phel-lang/phel-lang` pulls new docs without touching your notes. Locally modified files are listed at the end of the run; `--force` overwrites those too, backing each one up to `<file>.pre-phel.bak` first.
+The docs tree syncs file by file. A re-run writes only what is new or has changed upstream, and leaves alone anything you edited since the last install, so `agent-install` after `composer update phel-lang/phel-lang` pulls new docs without touching your notes. Locally modified files are listed at the end of the run; `--force` overwrites those too, after a backup with a name of the same kind.
 
-`.agents/.phel-agent-manifest.json` records the docs version and what was installed. It is what makes the incremental sync and `--check` possible, and it is why `--uninstall` removes only the files we wrote, leaving anything you added to `.agents/` in place.
+`.agents/.phel-agent-manifest.json` records the docs version and each file an install wrote, so it is there under `--no-docs` too. It is what makes the incremental sync and `--check` possible, and it is why `--uninstall` removes only the files we wrote, and only while they are unchanged. Without it `--uninstall` leaves `.agents/` alone, since another tool can own it.
 
 ## Destinations
 
@@ -72,10 +72,10 @@ and `doc` run project code, and a tool such as `claude -p` starts a project serv
 - `--dry-run` prints the change and writes nothing. `--uninstall` removes the entry, and deletes the file only when
   `--mcp` created it and nothing else is in it; removing an entry `--mcp` added gives the file back as it was, except
   that the whitespace inside an emptied `"mcpServers": {}` and a missing final newline in TOML are not restored. A
-  `phel` entry you had before the install stays (with the command `--mcp` wrote into it) unless you also pass `--mcp`.
+  `phel` entry you had before the install stays (with the command `--mcp` wrote into it) unless you also pass `--mcp`,
+  and so does a file that a link puts outside the project.
   `--check` reports a missing or outdated entry that `--mcp` installed, and names a file that no longer parses so you
   can fix it by hand.
-  `.agents/.phel-agent-manifest.json` records each entry, so it is written under `--no-docs` too.
 - Claude Code asks once, in an interactive `claude` session, before it starts a server from `.mcp.json`; `claude mcp
   list` shows it as `Pending approval` until then. Codex reads `.codex/config.toml` only in a trusted project.
 - Gemini CLI and Copilot get no entry: register `php vendor/bin/phel mcp` in their settings, or use the pack below. Aider

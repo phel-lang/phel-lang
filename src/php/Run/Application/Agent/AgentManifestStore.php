@@ -51,8 +51,17 @@ final class AgentManifestStore
         return is_array($decoded) ? AgentDocsManifest::fromArray($decoded) : null;
     }
 
+    /**
+     * A manifest with nothing in it is no manifest: the file goes, and so does
+     * the folder when it holds nothing else.
+     */
     public function save(string $docsDir, AgentDocsManifest $manifest): void
     {
+        if ($manifest->isEmpty()) {
+            $this->delete($docsDir);
+            return;
+        }
+
         AgentFileOperations::ensureDirectory($docsDir);
         AgentFileOperations::write(
             $this->path($docsDir),
@@ -63,12 +72,14 @@ final class AgentManifestStore
         );
     }
 
-    public function delete(string $docsDir): void
+    private function delete(string $docsDir): void
     {
         $path = $this->path($docsDir);
         if (is_file($path)) {
             AgentFileOperations::delete($path);
         }
+
+        AgentFileOperations::deleteEmptyDirectory($docsDir);
     }
 
     private function path(string $docsDir): string

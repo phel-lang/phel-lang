@@ -21,6 +21,7 @@ All notable changes to this project are documented in this file. Releases before
 - Without a `phel-config.php`, a file replaces a library namespace only at its path, such as `src/phel/walk.phel` for `phel.walk`. (#4269)
 - `re-find`, `re-matches`, `re-seq` and replacement functions give a named group once, by its number: `(re-find #"(?<n>\d+)" "a12")` is `["12" "12"]`. Change code that reads the group by its name. (#4324)
 - `get` and `get-in` give a stored `nil` back, as Clojure does: `(get {:a nil} :a :none)` is `nil`, it was `:none`. The default is for a missing key only. Write `(or (get m :a) :none)` where `nil` should take the default, too. (#4340)
+- `phel agent-install --no-docs` creates `.agents/` for its record, `.phel-agent-manifest.json`. Commit it with the skill files, so a later install or `--uninstall` knows which of them you changed. (#4338)
 - `doseq` over a record or struct gives its entries, as `map` does. Use `(doseq [v :in point] ...)` for the values. (#4325)
 
 ### Added
@@ -85,6 +86,7 @@ Tooling:
 - Editor: `defrecord`, `defmulti`, `defonce`, `deftest`, protocol methods and all other definitions have hover, a definition and a place in the outline. Renaming a record `Point` changes `->Point`, `(Point. 1)` and `^Point` as well, and renaming a protocol method changes its implementations. A rename to a name that means something else at one of the places is refused. (#4334)
 - Editor over nREPL: a form runs in the namespace of its buffer, an error names the line in the file, and two sessions no longer move each other. (#4308 #4309)
 - `phel test`: a failed `is` shows the values in the order they were written: `(< 7 3) (which is not truthy)`. With `--parallel`, `--slowest=N` prints its list, and a test namespace can redefine core names such as `get`. (#4225 #4273)
+- `phel agent-install --uninstall` removes only what an install wrote, keeps the docs while another platform needs them, and names what stays. No path or link leads it out of `.agents/`, and an install puts a linked `AGENTS.md` aside instead of writing through it. (#4338)
 - `phel watch` loads every change, finds new files and says why a file fails. A required file that did not change keeps its state. (#4243 #4266)
 - `phel format` keeps everything behind an ignore mark, such as `#_ #_ a b` or a comment after `#_`. A value over several lines is laid out right on the first run. (#4331)
 - `phel lint` counts a use in a set, such as `#{lock}`, and in metadata, such as `^{:check s/blank?}`. It checks the names that `doseq` binds. (#4274 #4325 #4329)

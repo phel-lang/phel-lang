@@ -8,6 +8,7 @@ use Phar;
 use Phel\Run\Application\Agent\AgentInstaller;
 use Phel\Run\Application\Agent\AgentPlatformDetector;
 use Phel\Run\Application\Agent\McpConfigInstaller;
+use Phel\Run\Domain\Agent\AgentDocsRemoval;
 use Phel\Run\Domain\Agent\AgentPlatform;
 use Phel\Run\Domain\Agent\AgentPlatformRegistry;
 use Phel\Run\Domain\Agent\McpConfigChange;
@@ -143,27 +144,35 @@ HELP)
 
         // An install without the skills and docs can still write the --mcp
         // entries; anything else stops.
-        $sourceRoot = $uninstall ? null : $this->installer->findSourceRoot();
+        $sourceRoot = $this->installer->findSourceRoot();
         if (!$uninstall && $sourceRoot === null && !$mcp) {
             $this->installer->locateSourceRoot();
         }
 
         $mcpTargets = $this->mcpTargets($platforms, $projectRoot, $uninstall, $mcp);
-        if (!$this->mcpTargetsAreEditable($output, $projectRoot, $mcpTargets, $uninstall)) {
+        if (!$this->mcpTargetsAreEditable($output, $projectRoot, $mcpTargets, $uninstall, $mcp)) {
             return Command::INVALID;
         }
 
         if ($uninstall) {
+            // Planned before anything goes: the first removal can take the record away.
+            $docs = $this->installer->docsRemovalPlan($projectRoot);
+            $docsUsers = array_filter(
+                array_diff($this->registry->keys(), $platforms),
+                fn(string $key): bool => $this->installer->hasSkill($sourceRoot, $projectRoot, $this->registry->get($key)),
+            );
             foreach ($platforms as $platformKey) {
                 $platform = $this->registry->get($platformKey);
-                $this->renderUninstall($output, $projectRoot, $platform, $dryRun);
+                $this->renderUninstall($output, $sourceRoot, $projectRoot, $platform, $dryRun);
                 if (isset($mcpTargets[$platformKey])) {
                     $this->renderMcpUninstall($output, $projectRoot, $platform, $mcpTargets[$platformKey], $dryRun, $mcp);
                 }
             }
 
-            if ($copyDocs) {
-                $this->renderRemoveDocs($output, $projectRoot, $dryRun);
+            if ($copyDocs && $docs->isKnown && $docsUsers !== []) {
+                $output->writeln(sprintf('%s<comment>Kept the docs in %s/ for the other skill files: %s.</comment>', $dryRun ? '[dry-run] ' : '', AgentInstaller::AGENTS_DIR, implode(', ', $docsUsers)));
+            } elseif ($copyDocs) {
+                $this->renderRemoveDocs($output, $projectRoot, $docs, $dryRun);
             }
 
             return Command::SUCCESS;
@@ -232,14 +241,14 @@ HELP)
      *
      * @param array<string, McpConfigTarget> $targets
      */
-    private function mcpTargetsAreEditable(OutputInterface $output, string $projectRoot, array $targets, bool $uninstall): bool
+    private function mcpTargetsAreEditable(OutputInterface $output, string $projectRoot, array $targets, bool $uninstall, bool $mcp): bool
     {
         $editable = true;
         $stderr = StandardError::of($output);
         foreach ($targets as $target) {
             try {
                 if ($uninstall) {
-                    $this->mcpInstaller->uninstall($projectRoot, $target, true, true);
+                    $this->mcpInstaller->uninstall($projectRoot, $target, true, $mcp);
                 } else {
                     $this->mcpInstaller->install($projectRoot, $target, true);
                 }
@@ -262,17 +271,17 @@ HELP)
     private function renderInstall(OutputInterface $output, string $sourceRoot, string $projectRoot, AgentPlatform $platform, bool $force, bool $dryRun): void
     {
         $dst = $projectRoot . '/' . $platform->target;
+        $backup = $dryRun
+            ? $this->installer->skillBackup($sourceRoot, $projectRoot, $platform, $force)
+            : $this->installer->installSkill($sourceRoot, $projectRoot, $platform, $force);
 
-        if ($dryRun) {
-            $output->writeln(sprintf('[dry-run] %s -> %s', $sourceRoot . '/' . $platform->source, $dst));
-            return;
+        if ($backup !== null) {
+            $output->writeln(sprintf('%sBacked up existing -> %s', $dryRun ? '[dry-run] ' : '', $backup));
         }
 
-        if ($this->installer->installSkill($sourceRoot, $projectRoot, $platform, $force)) {
-            $output->writeln(sprintf('Backed up existing -> %s', $dst . AgentInstaller::BACKUP_SUFFIX));
-        }
-
-        $output->writeln(sprintf('<info>Installed</info> %s skill: %s', $platform->key, $dst));
+        $output->writeln($dryRun
+            ? sprintf('[dry-run] %s -> %s', $sourceRoot . '/' . $platform->source, $dst)
+            : sprintf('<info>Installed</info> %s skill: %s', $platform->key, $dst));
     }
 
     private function renderMcpInstall(OutputInterface $output, string $projectRoot, AgentPlatform $platform, bool $dryRun, bool $force): void
@@ -333,29 +342,24 @@ HELP)
         }
     }
 
-    private function renderUninstall(OutputInterface $output, string $projectRoot, AgentPlatform $platform, bool $dryRun): void
+    private function renderUninstall(OutputInterface $output, ?string $sourceRoot, string $projectRoot, AgentPlatform $platform, bool $dryRun): void
     {
         $dst = $projectRoot . '/' . $platform->target;
+        $outcome = $dryRun
+            ? $this->installer->uninstallPlan($sourceRoot, $projectRoot, $platform)
+            : $this->installer->uninstallSkill($sourceRoot, $projectRoot, $platform);
 
-        if ($dryRun) {
-            if (!is_file($dst)) {
-                $output->writeln(sprintf('  %-8s not installed; skip', $platform->key));
-                return;
-            }
+        $prefix = $dryRun ? '[dry-run] ' : '';
+        $output->writeln(match ($outcome) {
+            AgentInstaller::UNINSTALL_ABSENT => sprintf('  %-8s not installed; skip', $platform->key),
+            AgentInstaller::UNINSTALL_CHANGED => sprintf('%s<comment>Kept %s: it has changed since the install, or Phel did not write it. Delete it yourself if you do not need it.</comment>', $prefix, $dst),
+            AgentInstaller::UNINSTALL_RESTORED => sprintf('%s<info>Removed</info> %s skill and restored your backup: %s', $prefix, $platform->key, $dst),
+            AgentInstaller::UNINSTALL_REMOVED => sprintf('%s<info>Removed</info> %s skill: %s', $prefix, $platform->key, $dst),
+        });
 
-            $output->writeln(sprintf('[dry-run] remove %s', $dst));
-            if (is_file($dst . AgentInstaller::BACKUP_SUFFIX)) {
-                $output->writeln(sprintf('[dry-run] restore %s -> %s', $dst . AgentInstaller::BACKUP_SUFFIX, $dst));
-            }
-
-            return;
+        foreach ($this->installer->remainingBackups($projectRoot, $platform, $outcome) as $backup) {
+            $output->writeln(sprintf('%s  An earlier version stays in %s', $prefix, $backup));
         }
-
-        match ($this->installer->uninstallSkill($projectRoot, $platform)) {
-            AgentInstaller::UNINSTALL_RESTORED => $output->writeln(sprintf('<info>Restored backup</info> %s', $dst)),
-            AgentInstaller::UNINSTALL_REMOVED => $output->writeln(sprintf('<info>Removed</info> %s skill: %s', $platform->key, $dst)),
-            default => $output->writeln(sprintf('  %-8s not installed; skip', $platform->key)),
-        };
     }
 
     private function renderMcpUninstall(OutputInterface $output, string $projectRoot, AgentPlatform $platform, McpConfigTarget $target, bool $dryRun, bool $mcp): void
@@ -367,6 +371,7 @@ HELP)
             McpConfigChange::Deleted => $output->writeln(sprintf('%s<info>Removed</info> %s (it held only the phel MCP server)', $prefix, $target->path)),
             McpConfigChange::Removed => $output->writeln(sprintf('%s<info>Removed</info> the phel MCP server from %s', $prefix, $target->path)),
             McpConfigChange::Kept => $output->writeln(sprintf('%sKept the phel MCP server in %s: a phel entry was there before agent-install --mcp updated it. Add --mcp to remove it too.', $prefix, $target->path)),
+            McpConfigChange::Outside => $output->writeln(sprintf('%sKept %s as it is: a link puts it outside this project. Add --mcp to remove a phel server from it.', $prefix, $target->path)),
             default => $output->writeln(sprintf('  %-8s no phel MCP server in %s; skip', $platform->key, $target->path)),
         };
     }
@@ -477,13 +482,8 @@ HELP)
             count($result->unchanged),
         ));
 
-        foreach ($result->backedUp as $relative) {
-            $output->writeln(sprintf(
-                '%sBacked up your %s -> %s',
-                $prefix,
-                $relative,
-                $relative . AgentInstaller::BACKUP_SUFFIX,
-            ));
+        foreach ($result->backedUp as $relative => $backup) {
+            $output->writeln(sprintf('%sBacked up your %s -> %s', $prefix, $relative, $backup));
         }
 
         if ($result->skipped !== []) {
@@ -492,7 +492,9 @@ HELP)
                 count($result->skipped),
                 implode(', ', $result->skipped),
             ));
-            $output->writeln('<comment>Pass --force to overwrite them (your version is backed up first).</comment>');
+            if (!$force) {
+                $output->writeln('<comment>Pass --force to overwrite them (your version is backed up first).</comment>');
+            }
         }
 
         if (!$withExamples) {
@@ -500,20 +502,37 @@ HELP)
         }
     }
 
-    private function renderRemoveDocs(OutputInterface $output, string $projectRoot, bool $dryRun): void
+    private function renderRemoveDocs(OutputInterface $output, string $projectRoot, AgentDocsRemoval $docs, bool $dryRun): void
     {
         $dst = $projectRoot . '/' . AgentInstaller::AGENTS_DIR;
-
-        if ($dryRun) {
+        $prefix = $dryRun ? '[dry-run] ' : '';
+        if (!$docs->isKnown) {
             if (is_dir($dst)) {
-                $output->writeln(sprintf('[dry-run] remove %s', $dst));
+                $output->writeln(sprintf('%s<comment>Kept %s: it has no record of a Phel install. Delete it yourself if no other tool uses it.</comment>', $prefix, $dst));
             }
 
             return;
         }
 
-        if ($this->installer->removeDocs($projectRoot)) {
-            $output->writeln(sprintf('<info>Removed docs tree</info> %s', $dst));
+        if (!$dryRun) {
+            $this->installer->removeDocs($projectRoot, $docs);
+        }
+
+        if ($docs->removed !== []) {
+            $output->writeln(sprintf('%s<info>Removed</info> %d docs file(s) from %s', $prefix, count($docs->removed), $dst));
+        }
+
+        if ($docs->kept !== []) {
+            $output->writeln(sprintf(
+                '%s<comment>Kept %d docs file(s) changed since the install: %s. Delete them yourself if you do not need them.</comment>',
+                $prefix,
+                count($docs->kept),
+                implode(', ', $docs->kept),
+            ));
+        }
+
+        if ($docs->others > 0) {
+            $output->writeln(sprintf('%sKept %d other file(s) in %s: no install recorded them.', $prefix, $docs->others, $dst));
         }
     }
 

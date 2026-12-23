@@ -43,9 +43,9 @@ final class AgentInstallerTest extends TestCase
 
     public function test_install_skill_copies_file_without_backup_when_target_absent(): void
     {
-        $backedUp = $this->installer->installSkill($this->sourceRoot, $this->projectRoot, $this->platform, false);
+        $backup = $this->installer->installSkill($this->sourceRoot, $this->projectRoot, $this->platform, false);
 
-        self::assertFalse($backedUp);
+        self::assertNull($backup);
         self::assertSame('skill v2', file_get_contents($this->projectRoot . '/.test/SKILL.md'));
         self::assertFileDoesNotExist($this->projectRoot . '/.test/SKILL.md.pre-phel.bak');
     }
@@ -54,9 +54,9 @@ final class AgentInstallerTest extends TestCase
     {
         $this->writeFile($this->projectRoot . '/.test/SKILL.md', 'user v1');
 
-        $backedUp = $this->installer->installSkill($this->sourceRoot, $this->projectRoot, $this->platform, false);
+        $backup = $this->installer->installSkill($this->sourceRoot, $this->projectRoot, $this->platform, false);
 
-        self::assertTrue($backedUp);
+        self::assertSame($this->projectRoot . '/.test/SKILL.md.pre-phel.bak', $backup);
         self::assertSame('user v1', file_get_contents($this->projectRoot . '/.test/SKILL.md.pre-phel.bak'));
         self::assertSame('skill v2', file_get_contents($this->projectRoot . '/.test/SKILL.md'));
     }
@@ -65,9 +65,9 @@ final class AgentInstallerTest extends TestCase
     {
         $this->writeFile($this->projectRoot . '/.test/SKILL.md', 'user v1');
 
-        $backedUp = $this->installer->installSkill($this->sourceRoot, $this->projectRoot, $this->platform, true);
+        $backup = $this->installer->installSkill($this->sourceRoot, $this->projectRoot, $this->platform, true);
 
-        self::assertFalse($backedUp);
+        self::assertNull($backup);
         self::assertFileDoesNotExist($this->projectRoot . '/.test/SKILL.md.pre-phel.bak');
         self::assertSame('skill v2', file_get_contents($this->projectRoot . '/.test/SKILL.md'));
     }
@@ -82,20 +82,47 @@ final class AgentInstallerTest extends TestCase
 
     public function test_uninstall_skill_removes_when_no_backup(): void
     {
-        $this->writeFile($this->projectRoot . '/.test/SKILL.md', 'x');
+        $this->writeFile($this->projectRoot . '/.test/SKILL.md', 'skill v2');
 
-        $result = $this->installer->uninstallSkill($this->projectRoot, $this->platform);
+        $result = $this->installer->uninstallSkill($this->sourceRoot, $this->projectRoot, $this->platform);
 
         self::assertSame(AgentInstaller::UNINSTALL_REMOVED, $result);
         self::assertFileDoesNotExist($this->projectRoot . '/.test/SKILL.md');
     }
 
+    public function test_uninstall_skill_keeps_a_file_that_is_not_as_installed(): void
+    {
+        $this->installer->installSkill($this->sourceRoot, $this->projectRoot, $this->platform, false);
+        $this->writeFile($this->projectRoot . '/.test/SKILL.md', "skill v2\nand a line the user added");
+        $this->writeFile($this->projectRoot . '/.test/SKILL.md.pre-phel.bak', 'an older one');
+
+        foreach ([$this->sourceRoot, null] as $sourceRoot) {
+            self::assertSame(
+                AgentInstaller::UNINSTALL_CHANGED,
+                $this->installer->uninstallSkill($sourceRoot, $this->projectRoot, $this->platform),
+            );
+        }
+
+        self::assertSame("skill v2\nand a line the user added", file_get_contents($this->projectRoot . '/.test/SKILL.md'));
+        self::assertSame('an older one', file_get_contents($this->projectRoot . '/.test/SKILL.md.pre-phel.bak'));
+    }
+
+    public function test_other_line_endings_are_no_change(): void
+    {
+        $this->writeFile($this->sourceRoot . '/skills/test/SKILL.md', "skill\nv2\n");
+        $this->writeFile($this->projectRoot . '/.test/SKILL.md', "skill\r\nv2\r\n");
+
+        $result = $this->installer->uninstallSkill($this->sourceRoot, $this->projectRoot, $this->platform);
+
+        self::assertSame(AgentInstaller::UNINSTALL_REMOVED, $result);
+    }
+
     public function test_uninstall_skill_restores_backup(): void
     {
-        $this->writeFile($this->projectRoot . '/.test/SKILL.md', 'installed');
+        $this->writeFile($this->projectRoot . '/.test/SKILL.md', 'skill v2');
         $this->writeFile($this->projectRoot . '/.test/SKILL.md.pre-phel.bak', 'user original');
 
-        $result = $this->installer->uninstallSkill($this->projectRoot, $this->platform);
+        $result = $this->installer->uninstallSkill($this->sourceRoot, $this->projectRoot, $this->platform);
 
         self::assertSame(AgentInstaller::UNINSTALL_RESTORED, $result);
         self::assertSame('user original', file_get_contents($this->projectRoot . '/.test/SKILL.md'));
@@ -106,7 +133,7 @@ final class AgentInstallerTest extends TestCase
     {
         self::assertSame(
             AgentInstaller::UNINSTALL_ABSENT,
-            $this->installer->uninstallSkill($this->projectRoot, $this->platform),
+            $this->installer->uninstallSkill($this->sourceRoot, $this->projectRoot, $this->platform),
         );
     }
 

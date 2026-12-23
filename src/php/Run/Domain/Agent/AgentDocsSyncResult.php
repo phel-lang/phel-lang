@@ -13,11 +13,11 @@ namespace Phel\Run\Domain\Agent;
 final readonly class AgentDocsSyncResult
 {
     /**
-     * @param list<string> $created   absent locally, now written
-     * @param list<string> $updated   ours and stale, now refreshed
-     * @param list<string> $unchanged already byte-identical to what we ship
-     * @param list<string> $skipped   edited locally since we installed it, left alone
-     * @param list<string> $backedUp  edited locally, overwritten under `--force` after a backup
+     * @param list<string>          $created   absent locally, now written
+     * @param list<string>          $updated   ours and stale, now refreshed
+     * @param list<string>          $unchanged already byte-identical to what we ship
+     * @param list<string>          $skipped   edited locally since we installed it, or a link; left alone
+     * @param array<string, string> $backedUp  edited locally, overwritten under `--force`; the backup by path
      */
     public function __construct(
         public array $created = [],

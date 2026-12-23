@@ -6,7 +6,9 @@ namespace Phel\Run\Application\Agent;
 
 use FilesystemIterator;
 use Phel\Run\Domain\Agent\AgentDocsManifest;
+use Phel\Run\Domain\Agent\AgentDocsRemoval;
 use Phel\Run\Domain\Agent\AgentDocsSyncResult;
+use Phel\Shared\PathContainment;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;
@@ -14,11 +16,17 @@ use SplFileInfo;
 
 use function dirname;
 use function explode;
+use function file_exists;
 use function in_array;
 use function is_file;
+use function is_link;
+use function ksort;
+use function realpath;
 use function sort;
 use function sprintf;
 use function str_replace;
+use function strlen;
+use function substr;
 
 /**
  * Incremental `.agents/` sync.
@@ -40,9 +48,6 @@ final readonly class AgentDocsSynchronizer
      * a copy under `.agents/` would only be a second, stale source.
      */
     private const string PACK_SUBDIR = 'agent-pack';
-
-    /** Change detection only, never a security boundary. */
-    private const string HASH_ALGO = 'xxh128';
 
     public function __construct(
         private AgentManifestStore $manifestStore = new AgentManifestStore(),
@@ -67,25 +72,32 @@ final readonly class AgentDocsSynchronizer
 
         foreach ($this->sourceFiles($sourceRoot, $withExamples) as $relative => $sourcePath) {
             $sourceHash = $this->hash($sourcePath);
-            $shipped[$relative] = $sourceHash;
             $target = $docsDir . '/' . $relative;
 
-            if (!is_file($target)) {
+            if (!$this->isInside($docsDir, $target)) {
+                $skipped[] = $relative;
+                continue;
+            }
+
+            if (!is_file($target) && !is_link($target)) {
                 $created[] = $relative;
+                $shipped[$relative] = $sourceHash;
                 $this->install($sourcePath, $target, $dryRun);
                 continue;
             }
 
-            $targetHash = $this->hash($target);
+            $targetHash = AgentFileOperations::hash($target);
             if ($targetHash === $sourceHash) {
                 $unchanged[] = $relative;
+                $shipped[$relative] = $sourceHash;
                 continue;
             }
 
-            if ($previous->shippedHash($relative) === $targetHash) {
+            if ($targetHash !== null && $previous->shippedHash($relative) === $targetHash) {
                 // Byte-identical to what we last wrote, so nothing of the user's
                 // is at stake: refresh it.
                 $updated[] = $relative;
+                $shipped[$relative] = $sourceHash;
                 $this->install($sourcePath, $target, $dryRun);
                 continue;
             }
@@ -95,15 +107,17 @@ final readonly class AgentDocsSynchronizer
                 continue;
             }
 
-            $backedUp[] = $relative;
+            $backup = AgentFileOperations::freeBackupName($target);
+            $backedUp[$relative] = substr($backup, strlen($docsDir) + 1);
+            $shipped[$relative] = $sourceHash;
             if (!$dryRun) {
-                AgentFileOperations::copy($target, $target . AgentInstaller::BACKUP_SUFFIX);
+                AgentFileOperations::rename($target, $backup);
             }
 
             $this->install($sourcePath, $target, $dryRun);
         }
 
-        if (!$dryRun && $shipped !== []) {
+        if (!$dryRun) {
             $this->manifestStore->save($docsDir, $previous->with($version, $shipped));
         }
 
@@ -111,39 +125,71 @@ final readonly class AgentDocsSynchronizer
         sort($updated);
         sort($unchanged);
         sort($skipped);
-        sort($backedUp);
+        ksort($backedUp);
 
         return new AgentDocsSyncResult($created, $updated, $unchanged, $skipped, $backedUp);
     }
 
     /**
-     * Remove only the paths the manifest claims, then any directory that ends up
-     * empty. Without a manifest we cannot tell our files from the user's, so the
-     * whole tree goes, which is what every release before the manifest did.
+     * What an uninstall removes: the recorded files that are still as the
+     * install wrote them.
      */
-    public function remove(string $docsDir): void
+    public function planRemoval(string $docsDir): AgentDocsRemoval
     {
         $manifest = $this->manifestStore->load($docsDir);
-        if (!$manifest instanceof AgentDocsManifest) {
-            $this->removeTree($docsDir);
-            return;
+        if (!$manifest instanceof AgentDocsManifest || $this->holdsTheProject($docsDir)) {
+            return new AgentDocsRemoval(false);
         }
 
-        foreach ($manifest->paths() as $relative) {
+        $removed = [];
+        $kept = [];
+        foreach ($manifest->files as $relative => $shippedHash) {
             $path = $docsDir . '/' . $relative;
-            if (is_file($path)) {
-                AgentFileOperations::delete($path);
+            if (!is_file($path) || !$this->isInside($docsDir, $path)) {
+                continue;
+            }
+
+            if (AgentFileOperations::hash($path) === $shippedHash) {
+                $removed[] = $relative;
+            } else {
+                $kept[] = $relative;
             }
         }
 
-        if ($manifest->mcp === []) {
-            $this->manifestStore->delete($docsDir);
-        } else {
-            // MCP entries another platform still has must stay removable.
-            $this->manifestStore->save($docsDir, $manifest->withoutDocs());
+        $others = 0;
+        foreach ($this->filesIn($docsDir, skipUnreadable: true) as $relative => $_) {
+            if ($relative !== AgentManifestStore::FILENAME && $manifest->shippedHash($relative) === null) {
+                ++$others;
+            }
         }
 
-        $this->pruneEmptyDirectories($docsDir);
+        return new AgentDocsRemoval(true, $removed, $kept, $others);
+    }
+
+    /**
+     * Removes the files of the plan, the folders that end up empty by it, and
+     * the record of the docs.
+     */
+    public function remove(string $docsDir, AgentDocsRemoval $plan): void
+    {
+        foreach ($plan->removed as $relative) {
+            $path = $docsDir . '/' . $relative;
+            if (!is_file($path)) {
+                // A record written by hand can name one file twice.
+                continue;
+            }
+
+            $parent = (string) realpath(dirname($path));
+            AgentFileOperations::delete($path);
+            while ($parent !== realpath($docsDir) && AgentFileOperations::deleteEmptyDirectory($parent)) {
+                $parent = dirname($parent);
+            }
+        }
+
+        $manifest = $this->manifestStore->load($docsDir);
+        if ($plan->isKnown && $manifest instanceof AgentDocsManifest) {
+            $this->manifestStore->save($docsDir, $manifest->withoutDocs());
+        }
     }
 
     /**
@@ -169,26 +215,31 @@ final readonly class AgentDocsSynchronizer
     {
         $skipTopLevel = $withExamples ? [self::PACK_SUBDIR] : [self::PACK_SUBDIR, self::EXAMPLES_SUBDIR];
 
+        foreach ($this->filesIn($sourceRoot) as $relative => $path) {
+            if (!in_array(explode('/', $relative, 2)[0], $skipTopLevel, true)) {
+                yield $relative => $path;
+            }
+        }
+    }
+
+    /**
+     * Relative path => absolute path, for every file and link below $directory.
+     * No link is followed.
+     *
+     * @return iterable<string, string>
+     */
+    private function filesIn(string $directory, bool $skipUnreadable = false): iterable
+    {
         $iterator = new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator($sourceRoot, FilesystemIterator::SKIP_DOTS),
-            RecursiveIteratorIterator::SELF_FIRST,
+            new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::LEAVES_ONLY,
+            $skipUnreadable ? RecursiveIteratorIterator::CATCH_GET_CHILD : 0,
         );
 
         foreach ($iterator as $item) {
-            if (!$item instanceof SplFileInfo) {
-                continue;
+            if ($item instanceof SplFileInfo) {
+                yield str_replace('\\', '/', $iterator->getSubPathname()) => $item->getPathname();
             }
-
-            if ($item->isDir()) {
-                continue;
-            }
-
-            $relative = str_replace('\\', '/', $iterator->getSubPathname());
-            if (in_array(explode('/', $relative, 2)[0], $skipTopLevel, true)) {
-                continue;
-            }
-
-            yield $relative => $item->getPathname();
         }
     }
 
@@ -204,60 +255,28 @@ final readonly class AgentDocsSynchronizer
 
     private function hash(string $path): string
     {
-        $hash = hash_file(self::HASH_ALGO, $path);
-        if ($hash === false) {
-            throw new RuntimeException(sprintf('Cannot read file: %s', $path));
-        }
-
-        return $hash;
-    }
-
-    private function pruneEmptyDirectories(string $dir): void
-    {
-        foreach ($this->deepestFirst($dir) as $item) {
-            if ($item instanceof SplFileInfo && $item->isDir() && $this->isEmpty($item->getPathname())) {
-                AgentFileOperations::deleteDirectory($item->getPathname());
-            }
-        }
-
-        if ($this->isEmpty($dir)) {
-            AgentFileOperations::deleteDirectory($dir);
-        }
-    }
-
-    private function removeTree(string $dir): void
-    {
-        foreach ($this->deepestFirst($dir) as $item) {
-            if (!$item instanceof SplFileInfo) {
-                continue;
-            }
-
-            if ($item->isDir()) {
-                AgentFileOperations::deleteDirectory($item->getPathname());
-            } else {
-                AgentFileOperations::delete($item->getPathname());
-            }
-        }
-
-        AgentFileOperations::deleteDirectory($dir);
+        return AgentFileOperations::hash($path) ?? throw new RuntimeException(sprintf('Cannot read file: %s', $path));
     }
 
     /**
-     * Children before their parent, so a directory is visited once everything
-     * inside it has already been dealt with.
-     *
-     * @return RecursiveIteratorIterator<RecursiveDirectoryIterator>
+     * Whether $path lies in $docsDir once every link is followed.
      */
-    private function deepestFirst(string $dir): RecursiveIteratorIterator
+    private function isInside(string $docsDir, string $path): bool
     {
-        return new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
-            RecursiveIteratorIterator::CHILD_FIRST,
-        );
+        $parent = dirname($path);
+        while (!file_exists($parent) && $parent !== $docsDir) {
+            $parent = dirname($parent);
+        }
+
+        return !file_exists($docsDir) || new PathContainment()->isUnder((string) realpath($parent), (string) realpath($docsDir));
     }
 
-    private function isEmpty(string $dir): bool
+    /**
+     * True for an `.agents` that links to the project folder or one above it,
+     * where any file of the project could pass for one of the docs.
+     */
+    private function holdsTheProject(string $docsDir): bool
     {
-        return !new FilesystemIterator($dir, FilesystemIterator::SKIP_DOTS)->valid();
+        return new PathContainment()->isUnder((string) realpath(dirname($docsDir)), (string) realpath($docsDir));
     }
 }
