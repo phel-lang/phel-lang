@@ -51,6 +51,9 @@ final class BooleanExprDetector
         '<=',
         '>=',
         'instanceof',
+        'and',
+        'or',
+        'xor',
     ];
 
     public static function isBool(AbstractNode $node): bool

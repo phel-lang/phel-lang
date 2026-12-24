@@ -33,8 +33,9 @@ final class ApplyEmitter implements NodeEmitterInterface
 
         $fnNode = $node->getFn();
 
-        if ($fnNode instanceof PhpVarNode && $fnNode->isInfix()) {
-            $this->phpVarNodeAndFnNodeIsInfix($node, $fnNode);
+        $operator = $fnNode instanceof PhpVarNode ? $fnNode->operatorAsFunction() : null;
+        if ($operator !== null) {
+            $this->operator($node, $operator);
         } elseif ($fnNode instanceof PhpVarNode) {
             $this->phpVarNodeButNoInfix($node, $fnNode);
         } else {
@@ -44,13 +45,11 @@ final class ApplyEmitter implements NodeEmitterInterface
         $this->outputEmitter->emitContextSuffix($node->getEnv(), $node->getStartSourceLocation());
     }
 
-    private function phpVarNodeAndFnNodeIsInfix(ApplyNode $node, PhpVarNode $fnNode): void
+    private function operator(ApplyNode $node, string $operator): void
     {
-        $this->outputEmitter->emitStr('array_reduce([', $node->getStartSourceLocation());
+        $this->outputEmitter->emitStr($operator . '(', $node->getFn()->getStartSourceLocation());
         $this->emitArguments($node);
-        $this->outputEmitter->emitStr('], function($a, $b) { return ($a ', $node->getStartSourceLocation());
-        $this->outputEmitter->emitStr($fnNode->getName(), $fnNode->getStartSourceLocation());
-        $this->outputEmitter->emitStr(' $b); })', $node->getStartSourceLocation());
+        $this->outputEmitter->emitStr(')', $node->getStartSourceLocation());
     }
 
     private function emitArguments(ApplyNode $node): void
