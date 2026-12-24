@@ -13,9 +13,31 @@ use Phel\Interop\Domain\ReadModel\FunctionToExport;
 use Phel\Lang\FnInterface;
 use Phel\Shared\VersionResolver;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 final class WrapperGeneratorTest extends TestCase
 {
+    public function test_two_functions_for_one_method_are_refused(): void
+    {
+        $functions = [
+            new FunctionToExport(new class() implements FnInterface {
+                public const BOUND_TO = 'my_app\\calc\\is_even';
+
+                public function __invoke(): void {}
+            }),
+            new FunctionToExport(new class() implements FnInterface {
+                public const BOUND_TO = 'my_app\\calc\\is_even?';
+
+                public function __invoke(): void {}
+            }),
+        ];
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Cannot export is-even and is-even? of my-app.calc: both become the PHP method isEven().');
+
+        $this->createWrapperGenerator()->generateCompiledPhp('my_app\\calc', $functions);
+    }
+
     public function test_generate_compiled_php(): void
     {
         $generator = $this->createWrapperGenerator();

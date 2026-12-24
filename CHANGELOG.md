@@ -87,6 +87,7 @@ Tooling:
 - Editor over nREPL: a form runs in the namespace of its buffer, an error names the line in the file, and two sessions no longer move each other. (#4308 #4309)
 - `phel test`: a failed `is` shows the values in the order they were written: `(< 7 3) (which is not truthy)`. With `--parallel`, `--slowest=N` prints its list, and a test namespace can redefine core names such as `get`. (#4225 #4273)
 - `phel agent-install --uninstall` removes only what an install wrote, keeps the docs while another platform needs them, and names what stays. No path or link leads it out of `.agents/`, and an install puts a linked `AGENTS.md` aside instead of writing through it. (#4338)
+- `phel export` stops when two functions become one PHP method, as `add` and `add?` do. It wrote a class that PHP cannot load. (#4342)
 - `phel watch` loads every change, finds new files and says why a file fails. A required file that did not change keeps its state. (#4243 #4266)
 - `phel format` keeps everything behind an ignore mark, such as `#_ #_ a b` or a comment after `#_`. A value over several lines is laid out right on the first run. (#4331)
 - `phel lint` counts a use in a set, such as `#{lock}`, and in metadata, such as `^{:check s/blank?}`. It checks the names that `doseq` binds. (#4274 #4325 #4329)
