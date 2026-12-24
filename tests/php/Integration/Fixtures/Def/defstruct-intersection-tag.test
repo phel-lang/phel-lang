@@ -6,7 +6,7 @@ final class wrap extends \Phel\Lang\Collections\Struct\AbstractPersistentStruct 
 
   protected const array ALLOWED_KEYS = ['item'];
 
-  protected Countable&Stringable $item;
+  protected \Countable&\Stringable $item;
 
   public function __construct($item, $meta = null) {
     parent::__construct();

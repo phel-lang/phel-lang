@@ -59,3 +59,28 @@
 (deftest tag-naming-a-type-of-this-namespace
   (is (= 1 (point-x (point 1))) "lower-case struct tag")
   (is (= 2 (:a (pair-a (Pair 2 3)))) "capitalised struct tag, param and return"))
+
+(defn- year-of [^DateTimeImmutable t] (.format t "Y"))
+(defn- ^?DateTimeInterface same-time [^DateTimeInterface|null t] t)
+
+(defstruct Attribute [^?Attribute parent n])
+(defn- size-of [^Directory d] (:n d))
+(defstruct Directory [n])
+
+(deftest test-a-type-of-the-file-wins-over-a-php-class
+  (is (= 1 (:n (:parent (Attribute (Attribute nil 1) 2)))))
+  (is (= 3 (size-of (Directory 3)))))
+
+;; (defstruct DateTimeZone [x]) in a comment declares nothing
+(defn- zone-name [^DateTimeZone z] (.getName z))
+(defn- year-of-string-tag [^"DateTimeImmutable|null" t] (if t (.format t "Y") "none"))
+
+(defn- ^ArrayObject new-object [] (new ArrayObject))
+(defn- new-object-or-nil {:tag "ArrayObject|null"} [] (new ArrayObject))
+
+(deftest test-a-php-class-needs-no-import-in-a-tag
+  (is (= [0 0] [(php/count (new-object)) (php/count (new-object-or-nil))]))
+  (is (= "UTC" (zone-name (DateTimeZone. "UTC"))))
+  (is (= ["2024" "none"] [(year-of-string-tag (DateTimeImmutable. "2024-01-01")) (year-of-string-tag nil)]))
+  (is (= "2024" (year-of (DateTimeImmutable. "2024-01-01"))))
+  (is (nil? (same-time nil))))

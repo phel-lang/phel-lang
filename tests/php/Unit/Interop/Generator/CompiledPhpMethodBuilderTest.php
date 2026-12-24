@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Interop\Generator;
 
+use Countable;
+use DateTimeInterface;
+use Iterator;
 use Phel\Interop\Domain\Generator\Builder\CompiledPhpMethodBuilder;
 use Phel\Interop\Domain\ReadModel\FunctionToExport;
+use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 use Phel\Lang\FnInterface;
 use Phel\Lang\Keyword;
 use Phel\Lang\TypeFactory;
@@ -86,6 +90,25 @@ final class CompiledPhpMethodBuilderTest extends TestCase
         $result = $this->methodBuilder->build('test_ns', $functionToExport);
 
         self::assertStringContainsString(': mixed', $result);
+    }
+
+    public function test_a_class_name_starts_at_the_global_namespace(): void
+    {
+        $functionToExport = new FunctionToExport(new class() implements FnInterface {
+            public const BOUND_TO = 'test_ns\\classes';
+
+            public function __invoke(DateTimeInterface $a, ?DateTimeInterface $b, DateTimeInterface|int|null $c, (Countable&Iterator)|null $d): PersistentVectorInterface
+            {
+                return TypeFactory::getInstance()->emptyPersistentVector();
+            }
+        });
+
+        $result = $this->methodBuilder->build('test_ns', $functionToExport);
+
+        self::assertStringContainsString(
+            'classes(\\DateTimeInterface $a, ?\\DateTimeInterface $b, \\DateTimeInterface|int|null $c, (\\Countable&\\Iterator)|null $d): \\Phel\\Lang\\Collections\\Vector\\PersistentVectorInterface',
+            $result,
+        );
     }
 
     public function test_renders_typed_params_in_signature_and_docblock(): void

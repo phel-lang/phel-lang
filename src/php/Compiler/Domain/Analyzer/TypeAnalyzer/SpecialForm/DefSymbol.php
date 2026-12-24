@@ -96,7 +96,7 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
         [$metaMap, $init] = $this->createMetaMapAndInit($list);
         // Stored as the rooted class so a caller in another namespace reads
         // the type this one imported, not its own `:use` table's.
-        $metaMap = TagCanonicalizer::meta($metaMap, $this->analyzer);
+        $metaMap = TagCanonicalizer::meta($metaMap, $this->analyzer, $nameSymbol->getStartLocation()?->getFile());
 
         if (GlobalVarNode::marksRebindable($metaMap)) {
             // Before its body, so that a recursive call there is looked up, too.

@@ -8,13 +8,17 @@ use Phel\Interop\Domain\ReadModel\FunctionToExport;
 use Phel\Shared\PhpAttributeRenderer;
 use Phel\Shared\ScalarCoercion;
 use ReflectionClass;
+use ReflectionIntersectionType;
 use ReflectionMethod;
+use ReflectionNamedType;
 use ReflectionParameter;
 use ReflectionType;
+use ReflectionUnionType;
 
 use function array_any;
 use function array_map;
 use function implode;
+use function in_array;
 use function sprintf;
 
 /**
@@ -48,6 +52,7 @@ final readonly class CompiledPhpMethodBuilder
             '$METHOD_NAME$',
             '$SIGNATURE_ARGS$',
             '$RETURN_TYPE$',
+            '$RETURN$',
             '$PHEL_NAMESPACE$',
             '$PHEL_FUNCTION_NAME$',
             '$ARGS$',
@@ -57,6 +62,7 @@ final readonly class CompiledPhpMethodBuilder
             $this->buildMethodName($boundTo),
             $this->buildSignatureArgs($refInvoke),
             $this->buildReturnType($refInvoke),
+            in_array($this->typeToString($refInvoke->getReturnType()), ['void', 'never'], true) ? '' : 'return ',
             str_replace(['_', '\\'], ['-', '\\\\'], $phelNs),
             $this->buildPhelFunctionName($boundTo),
             $this->buildArgs($refInvoke),
@@ -123,8 +129,8 @@ final readonly class CompiledPhpMethodBuilder
     private function buildSignatureArgs(ReflectionMethod $refInvoke): string
     {
         $args = array_map(
-            static function (array $p): string {
-                $typePrefix = $p['type'] instanceof ReflectionType ? $p['type']->__toString() . ' ' : '';
+            function (array $p): string {
+                $typePrefix = $p['type'] instanceof ReflectionType ? $this->render($p['type']) . ' ' : '';
                 $variadic = $p['variadic'] ? '...' : '';
 
                 return $typePrefix . $variadic . '$' . $p['name'];
@@ -207,7 +213,30 @@ final readonly class CompiledPhpMethodBuilder
 
     private function typeToString(?ReflectionType $type): string
     {
-        return $type instanceof ReflectionType ? $type->__toString() : 'mixed';
+        return $type instanceof ReflectionType ? $this->render($type) : 'mixed';
+    }
+
+    /**
+     * With a leading `\`, since the wrapper has a namespace of its own.
+     */
+    private function render(ReflectionType $type): string
+    {
+        if ($type instanceof ReflectionUnionType) {
+            return implode('|', array_map(
+                fn(ReflectionType $part): string => $part instanceof ReflectionIntersectionType ? '(' . $this->render($part) . ')' : $this->render($part),
+                $type->getTypes(),
+            ));
+        }
+
+        if ($type instanceof ReflectionIntersectionType) {
+            return implode('&', array_map($this->render(...), $type->getTypes()));
+        }
+
+        if (!$type instanceof ReflectionNamedType || $type->isBuiltin() || in_array($type->getName(), ['self', 'static', 'parent'], true)) {
+            return $type->__toString();
+        }
+
+        return ($type->allowsNull() ? '?' : '') . '\\' . $type->getName();
     }
 
     private function buildPhelFunctionName(string $boundTo): string
@@ -244,7 +273,7 @@ final readonly class CompiledPhpMethodBuilder
             return ': mixed';
         }
 
-        return ': ' . $returnType->__toString();
+        return ': ' . $this->render($returnType);
     }
 
     private function methodTemplate(): string
@@ -253,7 +282,7 @@ final readonly class CompiledPhpMethodBuilder
 
 $DOC_BLOCK$$ATTRIBUTES$    public static function $METHOD_NAME$($SIGNATURE_ARGS$)$RETURN_TYPE$
     {
-        return self::callPhel('$PHEL_NAMESPACE$', '$PHEL_FUNCTION_NAME$', $ARGS$);
+        $RETURN$self::callPhel('$PHEL_NAMESPACE$', '$PHEL_FUNCTION_NAME$', $ARGS$);
     }
 
 TXT;

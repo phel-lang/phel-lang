@@ -74,6 +74,7 @@ Compiler:
 - Types by name: `(new Oops "x")` and `(instance? Oops e)` work for a `defexception`, which can have another one as its parent. Types of another namespace work as `^shapes/Point`, `(:use app.shapes.Point)` and `(extend-type shapes/Point ...)`. (#4336)
 - Definitions: `def` and `defonce` work inside any form, such as `[(def x 1)]`, and at the REPL. `^:by-ref` parameters keep their writes in a function with several arities. Names such as `*opts*`, `-x` and `a$b` work. (#4239 #4242 #4247 #4271 #4272 #4332)
 - Errors: a wrong number of arguments names the function: `Wrong number of args (3) passed to my-app.core/area, expected 1 or 2`. An unknown protocol or multimethod, a form with metadata and a broken `ns` form in a required file are reported at their place. (#4295 #4326 #4328)
+- A PHP class in a type tag needs no import, unless the file declares a type of that name: a function with `^DateTimeImmutable t` ran the first time and failed from the cache. (#4356)
 
 Runtime:
 
@@ -95,6 +96,9 @@ Library:
 
 Tooling:
 
+- `phel export`: a wrapper for a function that returns a vector, a map or a list, or takes an object such as `^DateTimeImmutable`, can be called from PHP. It threw a `TypeError`. (#4356)
+- `phel lint`: a local, a parameter or a method with the name of a function in the file is no wrong call of that function. (#4356)
+- Editor: a new `(:require ...)` counts before the file is saved, a project path can hold a space, and a problem shows once. (#4356)
 - `phel test` and `phel build` fail on a file with a missing `)` in its `ns` form. They skipped the file and passed. (#4357)
 - `phel test`: the JUnit and TAP reports hold a file that does not compile behind its `ns` form and a worker that died, and keep every other message off stdout. A path can be a directory or a namespace, also for `phel bench`. (#4357)
 - `phel format`, `lint` and `test` use the project they are in when they run in a directory below it. `phel init 123app` creates a namespace that works. (#4357)

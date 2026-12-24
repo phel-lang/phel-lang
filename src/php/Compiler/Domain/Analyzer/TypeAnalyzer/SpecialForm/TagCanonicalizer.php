@@ -20,9 +20,14 @@ use Phel\Shared\TagResolver;
 
 use function array_find;
 use function count;
+use function file_get_contents;
 use function in_array;
+use function is_file;
 use function is_string;
 use function ltrim;
+use function preg_match;
+use function preg_quote;
+use function preg_replace;
 use function preg_split;
 use function str_contains;
 use function str_starts_with;
@@ -57,7 +62,7 @@ final class TagCanonicalizer
             return $symbol;
         }
 
-        $canonical = self::meta($meta, $analyzer);
+        $canonical = self::meta($meta, $analyzer, $symbol->getStartLocation()?->getFile());
 
         return $canonical === $meta ? $symbol : $symbol->withMeta($canonical);
     }
@@ -83,7 +88,7 @@ final class TagCanonicalizer
         }
 
         $meta = $params->getMeta();
-        $canonicalMeta = $meta instanceof PersistentMapInterface ? self::meta($meta, $analyzer) : null;
+        $canonicalMeta = $meta instanceof PersistentMapInterface ? self::meta($meta, $analyzer, $params->getStartLocation()?->getFile()) : null;
         if ($result === $params && $canonicalMeta === $meta) {
             return $params;
         }
@@ -96,11 +101,11 @@ final class TagCanonicalizer
      *
      * @return PersistentMapInterface<mixed, mixed>
      */
-    public static function meta(PersistentMapInterface $meta, AnalyzerInterface $analyzer): PersistentMapInterface
+    public static function meta(PersistentMapInterface $meta, AnalyzerInterface $analyzer, ?string $file = null): PersistentMapInterface
     {
         $key = Keyword::create('tag');
         $tag = $meta->find($key);
-        $canonical = self::tag($tag, $analyzer);
+        $canonical = self::tag($tag, $analyzer, $file);
 
         return $canonical === $tag ? $meta : $meta->put($key, $canonical);
     }
@@ -112,14 +117,14 @@ final class TagCanonicalizer
      * the emitter joins those members as written, so an import left bare
      * would name a class in the generated file's own namespace.
      */
-    private static function tag(mixed $tag, AnalyzerInterface $analyzer): mixed
+    private static function tag(mixed $tag, AnalyzerInterface $analyzer, ?string $file): mixed
     {
         if ($tag instanceof PersistentListInterface) {
-            return self::unionTag($tag, $analyzer);
+            return self::unionTag($tag, $analyzer, $file);
         }
 
         if ($tag instanceof PersistentVectorInterface) {
-            return self::intersectionTag($tag, $analyzer);
+            return self::intersectionTag($tag, $analyzer, $file);
         }
 
         $qualified = $tag instanceof Symbol ? self::qualifiedTag($tag, $analyzer) : null;
@@ -132,7 +137,7 @@ final class TagCanonicalizer
             return $tag;
         }
 
-        $expanded = TagResolver::expandImports($name, self::imports($analyzer, $name));
+        $expanded = TagResolver::expandImports($name, self::imports($analyzer, $name, $file ?? ($tag instanceof Symbol ? $tag->getStartLocation()?->getFile() : null)));
         if ($expanded === $name) {
             return $tag;
         }
@@ -166,12 +171,12 @@ final class TagCanonicalizer
      *
      * @return PersistentListInterface<mixed>
      */
-    private static function unionTag(PersistentListInterface $tag, AnalyzerInterface $analyzer): PersistentListInterface
+    private static function unionTag(PersistentListInterface $tag, AnalyzerInterface $analyzer, ?string $file): PersistentListInterface
     {
         $members = $tag->toArray();
         $changed = false;
         foreach ($members as $i => $member) {
-            $canonical = self::tag($member, $analyzer);
+            $canonical = self::tag($member, $analyzer, $file);
             if ($canonical !== $member) {
                 $members[$i] = $canonical;
                 $changed = true;
@@ -192,12 +197,12 @@ final class TagCanonicalizer
      *
      * @return PersistentVectorInterface<mixed>
      */
-    private static function intersectionTag(PersistentVectorInterface $tag, AnalyzerInterface $analyzer): PersistentVectorInterface
+    private static function intersectionTag(PersistentVectorInterface $tag, AnalyzerInterface $analyzer, ?string $file): PersistentVectorInterface
     {
         $result = $tag;
         for ($i = 0, $n = count($tag); $i < $n; ++$i) {
             $member = $tag->get($i);
-            $canonical = self::tag($member, $analyzer);
+            $canonical = self::tag($member, $analyzer, $file);
             if ($canonical !== $member) {
                 $result = $result->update($i, $canonical);
             }
@@ -218,13 +223,29 @@ final class TagCanonicalizer
     }
 
     /**
+     * Whether the file declares a type with this name, further down or in the
+     * form with the tag: `(defstruct Attribute [^?Attribute parent])`.
+     */
+    private static function declaresType(string $file, string $type): bool
+    {
+        $source = is_file($file) ? (string) file_get_contents($file) : '';
+        $code = preg_replace('/(\\\\.)|"(?:[^"\\\\]|\\\\.)*+"|;[^\n]*/s', '$1', $source) ?? $source;
+
+        return preg_match(
+            '/\((?:def(?:struct|record|type|exception|enum|protocol)|definterface)\*?\s+(?:\^\S+\s+)*' . preg_quote($type, '/') . '[\s\[)]/',
+            $code,
+        ) === 1;
+    }
+
+    /**
      * A namespace loaded from the compiled-code cache declares its classes
      * without the analyser seeing them, so a name of `$tag` whose class is
-     * already loaded counts as declared too.
+     * already loaded counts as declared too. A name that is none of these and
+     * names a PHP class is that class, as in `(DateTimeImmutable. "now")`.
      *
      * @return array<string, string>
      */
-    private static function imports(AnalyzerInterface $analyzer, string $tag): array
+    private static function imports(AnalyzerInterface $analyzer, string $tag, ?string $file): array
     {
         $namespace = $analyzer->getNamespace();
         $munge = new Munge();
@@ -250,6 +271,11 @@ final class TagCanonicalizer
             }
 
             $class = array_find([$ownClass($type), $referredClass($type)], static fn(?string $it): bool => $it !== null && PhpClassLike::exists($it));
+            if ($class === null && $file !== null && PhpClassLike::exists($type)) {
+                // The class of a type further down does not exist yet.
+                $class = self::declaresType($file, $type) ? $ownClass($type) : $type;
+            }
+
             if ($class !== null) {
                 $imports[$type] = $class;
             }

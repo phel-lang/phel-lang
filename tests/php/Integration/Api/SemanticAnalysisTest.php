@@ -64,6 +64,29 @@ final class SemanticAnalysisTest extends TestCase
 
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
+    public function test_a_require_that_is_not_saved_yet_is_loaded(): void
+    {
+        $this->bootstrap();
+        $dir = sys_get_temp_dir() . '/phel-unsaved-' . uniqid();
+        mkdir($dir);
+        file_put_contents($dir . '/m.phel', "(ns tt.m)\n(defn add [a b] (+ a b))\n");
+        file_put_contents($dir . '/w.phel', "(ns tt.w)\n");
+        $source = "(ns tt.w (:require tt.none) (:require tt.m :as m))\n(m/add 1 2)\n";
+        $messages = static fn(string $file): array => array_map(
+            static fn(Diagnostic $diagnostic): string => $diagnostic->message,
+            array_filter(new ApiFacade()->analyzeSource($source, $dir . $file), static fn(Diagnostic $d): bool => str_contains($d->message, 'm/add')),
+        );
+
+        try {
+            self::assertSame([], $messages('/w.phel'));
+            self::assertSame([], $messages('/new.phel'), 'a file that is not on disk');
+        } finally {
+            $this->removeDir($dir);
+        }
+    }
+
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
     public function test_it_reports_unresolved_symbol_diagnostic(): void
     {
         $this->bootstrap();

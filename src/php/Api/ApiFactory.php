@@ -111,7 +111,7 @@ final class ApiFactory extends AbstractFactory
         $compilerFacade = $this->getCompilerFacade();
 
         return new SourceAnalyzer([
-            new PreloadDependenciesStage($this->getRunFacade()),
+            new PreloadDependenciesStage($this->getRunFacade(), $compilerFacade),
             new LexAndParseStage($compilerFacade),
             new ReadAndAnalyzeStage($compilerFacade),
         ]);

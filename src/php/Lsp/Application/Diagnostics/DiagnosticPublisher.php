@@ -14,6 +14,8 @@ use Phel\Shared\Api\Diagnostic;
 use Phel\Shared\Facade\ApiFacadeInterface;
 use Throwable;
 
+use function array_values;
+
 /**
  * @internal
  */
@@ -66,12 +68,13 @@ final class DiagnosticPublisher
     public function publish(Document $document, NotificationSink $sink): void
     {
         $this->cancel($document->uri);
-        $diagnostics = $this->apiFacade->analyzeSource($document->text, $document->uri);
-        foreach ($this->lintDiagnostics($document) as $diagnostic) {
-            $diagnostics[] = $diagnostic;
+        // The linter reports most errors of the analyzer too, under its own codes.
+        $diagnostics = [];
+        foreach ([...$this->lintDiagnostics($document), ...$this->apiFacade->analyzeSource($document->text, $this->uris->toFilePath($document->uri))] as $diagnostic) {
+            $diagnostics[$diagnostic->startLine . ':' . $diagnostic->startCol . ':' . $diagnostic->message] ??= $diagnostic;
         }
 
-        $params = $this->converter->toPublishParams($document->uri, $diagnostics);
+        $params = $this->converter->toPublishParams($document->uri, array_values($diagnostics));
         $params['version'] = $document->version;
         $sink->notify('textDocument/publishDiagnostics', $params);
     }

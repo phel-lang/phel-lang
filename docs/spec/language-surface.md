@@ -220,7 +220,7 @@ lower a call on that local: `(:k m)` on a `^map` local is a direct `->find`,
 `(count v)` on a `^vector` local a direct `->count()`, arithmetic on `^int` and
 `^float` locals native operators.
 
-A tag is spelled one of four ways. A dot or a backslash makes it a literal class name; otherwise a lower-case name is a Phel type or PHP scalar and a `CamelCase` name is an import or a type of the program:
+A tag is spelled one of four ways. A dot or a backslash makes it a literal class name; otherwise a lower-case name is a Phel type or PHP scalar and a `CamelCase` name is an import, a type of the program or a PHP class:
 
 | Spelling | Means | Example |
 |---|---|---|
@@ -262,9 +262,10 @@ imported, the `Interface` suffix dropped, so `^PersistentVector v` names
 `Phel\Lang\Keyword` with no `:use`. A `:use` of the same short name replaces the
 default.
 
-A bare `CamelCase` name the namespace never imported is emitted as written, so
-in a file compiled into `user` it names `user\DateTime` and fails at call time.
-Import it or write it dotted.
+A bare name that is none of these but names a loadable PHP class is that class:
+`^DateTimeImmutable t` needs no import. A class that cannot be loaded when the
+file compiles is emitted as written, so in a file compiled into `user` it names
+`user\Mailer` and fails at call time. Import it or write it dotted.
 
 ## 3. The standard library
 
