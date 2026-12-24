@@ -136,7 +136,7 @@ final class CommandFactory extends AbstractFactory
     public function createExceptionPrinter(): ExceptionPrinterInterface
     {
         return new TextExceptionPrinter(
-            new ExceptionArgsPrinter(new Printer(readable: true, realizedOnly: true)),
+            new ExceptionArgsPrinter(new Printer(readable: true, realizedOnly: true, maxValues: self::MAX_REPORTED_VALUES)),
             NoColor::style(),
             new CompiledFnName(new Munge()),
             $this->createFilePositionExtractor(),
