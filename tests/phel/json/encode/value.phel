@@ -144,3 +144,7 @@
 
 (deftest test-json-encode-partial-output-flag-still-wins
   (is (= "{\"a\":0}" (json/encode {:a php/NAN} {:flags php/JSON_PARTIAL_OUTPUT_ON_ERROR}))))
+
+(deftest test-json-encode-uuid
+  (is (= "{\"id\":\"b6883c0a-0342-4007-9966-bc2dfa6b109e\"}"
+         (json/encode {:id (parse-uuid "b6883c0a-0342-4007-9966-bc2dfa6b109e")}))))

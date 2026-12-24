@@ -71,3 +71,8 @@
                   {:name "Bob"   :tags #{:guest}}]}
          (transit/read-string
           "{\"~:users\":[{\"~:name\":\"Alice\",\"~:tags\":[\"~#set\",[\"~:admin\",\"~:active\"]]},{\"~:name\":\"Bob\",\"~:tags\":[\"~#set\",[\"~:guest\"]]}]}"))))
+
+(deftest test-read-objects
+  (is (= {} (transit/read-string "{}")))
+  (is (= [] (transit/read-string "[]")))
+  (is (= #{1 2} (transit/read-string "{\"~#set\":[1,2]}")) "the verbose form of a tagged value"))

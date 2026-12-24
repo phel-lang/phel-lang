@@ -23,8 +23,9 @@
 (defn- coerce-int [value]
   (cond
     (int? value)                                                          value
-    (and (string? value) (php/=== 1 (php/preg_match "/^-?\\d+$/" value)))
-    (php/intval value)
+    ;; Nil for a number that no int can hold, which `intval` would replace by the largest one.
+    (and (string? value) (php/=== 1 (php/preg_match "/^-?\\d+\\z/" value)))
+    (or (parse-long value) value)
     (and (float? value) (= value (php/floatval (php/intval value))))
     (php/intval value)
     (true? value)                                                         1
@@ -38,7 +39,7 @@
     (float? value)                                                                             value
     (int? value)                                                                               (php/floatval value)
     (and (string? value)
-         (php/=== 1 (php/preg_match "/^-?\\d+(?:\\.\\d+)?$/" value)))
+         (php/=== 1 (php/preg_match "/^-?\\d+(?:\\.\\d+)?\\z/" value)))
     (php/floatval value)
     :else                                                                                      value))
 

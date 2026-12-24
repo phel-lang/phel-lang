@@ -27,7 +27,7 @@
   {:none      InputOption/VALUE_NONE
    :required  InputOption/VALUE_REQUIRED
    :optional  InputOption/VALUE_OPTIONAL
-   :array     InputOption/VALUE_IS_ARRAY
+   :array     (bit-or InputOption/VALUE_IS_ARRAY InputOption/VALUE_REQUIRED)
    :negatable InputOption/VALUE_NEGATABLE})
 
 (defn- arg-mode [mode]
@@ -42,13 +42,21 @@
                   (str "phel\\cli: invalid :opts :mode " mode
                        ". Use one of :none :required :optional :array :negatable")))))
 
+(defn- coerce-bool
+  "A flag is a boolean already; `--n=false` arrives as a string."
+  [value]
+  (if (string? value)
+    (not (contains? #{"" "0" "false" "no" "off"} (s/lower-case value)))
+    (boolean value)))
+
 (defn- coerce-value [value coerce-kw]
   (cond
     (nil? coerce-kw)       value
     (nil? value)           value
+    (php-array? value)     (php/array_map (fn [item] (coerce-value item coerce-kw)) value)
     (= coerce-kw :int)     (php/intval value)
     (= coerce-kw :float)   (php/floatval value)
-    (= coerce-kw :bool)    (boolean value)
+    (= coerce-kw :bool)    (coerce-bool value)
     (= coerce-kw :keyword) (keyword value)
     (= coerce-kw :edn)     (read-string value)
     true                   (throw (new InvalidArgumentException
@@ -291,13 +299,18 @@
     (Closure/fromCallable (fn [input] (apply php/array ((get spec :complete) input))))
     (php-indexed-array)))
 
+(defn- default-value
+  "Symfony takes the default of a list as a PHP array."
+  [{:default default, :mode mode}]
+  (if (and (= mode :array) (indexed? default)) (to-array default) default))
+
 (defn- add-args [cmd args]
   (foreach [a args]
     (.addArgument
      cmd             (get a :name)
      (arg-mode (or (get a :mode) :optional))
      (or (get a :doc) "")
-     (get a :default)
+     (default-value a)
      (sugg-array a))))
 
 (defn- add-opts [cmd opts]
@@ -307,7 +320,7 @@
      (get o :short)
      (opt-mode (or (get o :mode) :optional))
      (or (get o :doc) "")
-     (get o :default)
+     (default-value o)
      (sugg-array o))))
 
 (defn- build-ctx [input output spec]
@@ -353,7 +366,7 @@
               returns nil/0 for success, int for exit code.
               Uncaught `Throwable` rendered as `<error>`, mapped to exit 1.
 
-  Modes     :required :optional :array (:args) + :none :negatable (:opts)
+  Modes     :required :optional :array + :none :negatable (:opts)
   Coerce    :int :float :bool :keyword :edn
   Complete  fn `(CompletionInput -> vector<string>)` for shell completion."
   {:see-also ["application" "run"]
@@ -391,10 +404,8 @@
 (def- signal-numbers {:sigint 2, :sigterm 15, :sighup 1, :sigquit 3})
 
 (defn- register-signals [app sig-map]
-  (foreach [entry sig-map]
-    (let [k       (first entry)
-          handler (second entry)
-          num     (or (get signal-numbers k) k)]
+  (foreach [k handler sig-map]
+    (let [num (or (get signal-numbers k) k)]
       (when (fn? handler)
         (.register (.getSignalRegistry app) num
                    (Closure/fromCallable (fn [s] (handler s))))))))

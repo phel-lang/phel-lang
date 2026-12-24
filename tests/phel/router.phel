@@ -264,3 +264,7 @@
         ":not-acceptable handler sees the matched route")
     (is (nil? (get-in @captured-405 [:attributes :route-data]))
         "405 request is not enriched with :route-data (no handler matched)")))
+
+(deftest test-a-uri-without-a-path-is-the-root
+  (let [app (r/handler (r/router [["/" {:get {:handler (fn [_] {:status 200})}}]]))]
+    (is (= 200 (:status (app (h/request-from-map {:method "GET" :uri "https://example.com"})))))))
