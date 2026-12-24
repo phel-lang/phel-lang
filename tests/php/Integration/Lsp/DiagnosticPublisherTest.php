@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PhelTest\Integration\Lsp;
 
 use Phel;
+use Phel\Api\ApiFacade;
 use Phel\Compiler\Infrastructure\GlobalEnvironmentSingleton;
 use Phel\Lint\LintFacade;
 use Phel\Lsp\Application\Convert\DiagnosticConverter;
@@ -34,7 +35,7 @@ final class DiagnosticPublisherTest extends TestCase
         $uri = 'file:///project/buffer.phel';
         $latest = "(ns buffer)\n(def third 3)";
         $api = $this->createMock(ApiFacadeInterface::class);
-        $api->expects(self::once())->method('analyzeSource')->with($latest, $uri)->willReturn([]);
+        $api->expects(self::once())->method('analyzeSource')->with($latest, '/project/buffer.phel')->willReturn([]);
         $publisher = new DiagnosticPublisher($api, new LintFacade(), new DiagnosticConverter(new PositionConverter(), new UriConverter()), 200, static function () use (&$now): float {
             return $now;
         });
@@ -85,6 +86,20 @@ final class DiagnosticPublisherTest extends TestCase
         self::assertCount(2, $notifications);
         self::assertSame([], $notifications[1]['diagnostics']);
         self::assertNull($store->get($document->uri));
+    }
+
+    public function test_a_problem_is_published_once_and_the_path_is_decoded(): void
+    {
+        $api = $this->createMock(ApiFacadeInterface::class);
+        $api->expects(self::once())->method('analyzeSource')
+            ->with(self::anything(), '/pro ject/open.phel')
+            ->willReturnCallback(static fn(string $source, string $path): array => new ApiFacade()->analyzeSource($source, $path));
+        $publisher = new DiagnosticPublisher($api, new LintFacade(), new DiagnosticConverter(new PositionConverter(), new UriConverter()), 200);
+        $notifications = [];
+
+        $publisher->publishNow(new Document('file:///pro%20ject/open.phel', 'phel', 1, "(ns open)\n(bar 1)"), $this->sink($notifications));
+
+        self::assertCount(1, $notifications[0]['diagnostics']);
     }
 
     public function test_documents_have_independent_pending_deadlines(): void

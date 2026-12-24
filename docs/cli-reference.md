@@ -404,7 +404,7 @@ source and test directories, rebuilt when a `.phel` file under them changes.
 | Command | Shape |
 |---|---|
 | `config --format=json` | one object with every `PhelConfig` key, described under [Commands](#commands) |
-| `explain <code> --format=json` | `{"code", "title", "summary", "example", "fix"}`; with no code, a list of `{"code", "title"}`; an unknown code is `{"error": "..."}` |
+| `explain <code> --format=json` | `{"code", "title", "summary", "example", "fix"}`; with no code, a list of `{"code", "title"}`; an unknown code exits 2 and leaves stdout empty |
 | `doc --format=json` | a list of `{"namespace", "name", "requireNs", "require", "signatures", "doc", "description", "example", "githubUrl", "docUrl"}`; `name` is `namespace/name` with the namespace's short label, `requireNs` the namespace to require, `require` the `(:require ...)` form, or `null` when nothing needs requiring. No match is `[]` |
 | `mutate --format=json` | `baselineSeconds`; `coverage` (the driver that matched tests to lines, or `""`); `totals` with `mutants`, `killed`, `survived`, `notCovered`, `errors`, `timeouts`, `msi`, `coveredMsi`; `mutants`, a list of `file`, `line`, `column`, `namespace`, `definition`, `mutator`, `description`, `verdict` (`killed`, `survived`, `error`, `timeout` or `not-covered`), `seconds`, `detail`, `diff` |
 

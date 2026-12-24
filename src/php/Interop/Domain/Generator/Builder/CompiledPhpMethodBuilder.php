@@ -8,9 +8,12 @@ use Phel\Interop\Domain\ReadModel\FunctionToExport;
 use Phel\Shared\PhpAttributeRenderer;
 use Phel\Shared\ScalarCoercion;
 use ReflectionClass;
+use ReflectionIntersectionType;
 use ReflectionMethod;
+use ReflectionNamedType;
 use ReflectionParameter;
 use ReflectionType;
+use ReflectionUnionType;
 
 use function array_any;
 use function array_map;
@@ -123,8 +126,8 @@ final readonly class CompiledPhpMethodBuilder
     private function buildSignatureArgs(ReflectionMethod $refInvoke): string
     {
         $args = array_map(
-            static function (array $p): string {
-                $typePrefix = $p['type'] instanceof ReflectionType ? $p['type']->__toString() . ' ' : '';
+            function (array $p): string {
+                $typePrefix = $p['type'] instanceof ReflectionType ? $this->render($p['type']) . ' ' : '';
                 $variadic = $p['variadic'] ? '...' : '';
 
                 return $typePrefix . $variadic . '$' . $p['name'];
@@ -207,7 +210,30 @@ final readonly class CompiledPhpMethodBuilder
 
     private function typeToString(?ReflectionType $type): string
     {
-        return $type instanceof ReflectionType ? $type->__toString() : 'mixed';
+        return $type instanceof ReflectionType ? $this->render($type) : 'mixed';
+    }
+
+    /**
+     * With a leading `\`, since the wrapper has a namespace of its own.
+     */
+    private function render(ReflectionType $type): string
+    {
+        if ($type instanceof ReflectionUnionType) {
+            return implode('|', array_map(
+                fn(ReflectionType $part): string => $part instanceof ReflectionIntersectionType ? '(' . $this->render($part) . ')' : $this->render($part),
+                $type->getTypes(),
+            ));
+        }
+
+        if ($type instanceof ReflectionIntersectionType) {
+            return implode('&', array_map($this->render(...), $type->getTypes()));
+        }
+
+        if (!$type instanceof ReflectionNamedType || $type->isBuiltin()) {
+            return $type->__toString();
+        }
+
+        return ($type->allowsNull() ? '?' : '') . '\\' . $type->getName();
     }
 
     private function buildPhelFunctionName(string $boundTo): string
@@ -244,7 +270,7 @@ final readonly class CompiledPhpMethodBuilder
             return ': mixed';
         }
 
-        return ': ' . $returnType->__toString();
+        return ': ' . $this->render($returnType);
     }
 
     private function methodTemplate(): string

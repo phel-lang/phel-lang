@@ -102,6 +102,13 @@ PHEL;
         self::assertSame([], $rule->apply($analysis));
     }
 
+    public function test_it_flags_a_call_beside_other_locals_and_inside_a_method(): void
+    {
+        $analysis = $this->buildAnalysis("(ns user)\n(defn parse [x] x)\n(let [y 1] (parse y 2))\n(reify P (m [this] (parse this 2)))\n");
+
+        self::assertCount(2, new ArityMismatchRule()->apply($analysis));
+    }
+
     public function test_it_does_not_flag_a_php_method_sharing_a_local_fn_name(): void
     {
         $rule = new ArityMismatchRule();
@@ -289,6 +296,10 @@ PHEL;
         yield 'user macro passing clauses to fn' => ["(defmacro defn-logged [name & clauses] `(def ~name (fn ~@clauses)))\n(defn-logged f ([x] (prn x) x) ([x y] (prn y) y))"];
         yield 'clauses with tagged and destructured params' => ['(def f (fn ([^int x] (prn x) x) ([{:keys [a] :or {a 1}} [b & c]] a b)))'];
         yield 'vector of symbols, read as params (accepted miss)' => ['(defn f [a b] ([a b] 0 1))'];
+        yield 'a param with the name of a function' => ['(defn parse [x] x) (defn run-with [parse a b] (parse a b)) (def g (fn ([parse] (parse 1 2)) ([a parse] (parse a 2))))'];
+        yield 'a local with the name of a function' => ['(defn parse [x] x) (defn f [g] (let [parse g] (parse 1 2)) (let [{:keys [parse]} g] (parse 1 2)))'];
+        yield 'a letfn function with the name of another' => ['(defn parse [x] x) (defn f [] (letfn [(parse [a b] (parse a b))] (parse 1 2)))'];
+        yield 'a method with the name of a function' => ['(defn getIterator [x] x) (def r (reify IteratorAggregate (getIterator [this] 1 2))) (deftype T [a] P (getIterator [this] a 2))'];
         yield 'comment body' => ['(comment (:k 1 2 3) ([1 2] 0 1) (#{1}))'];
     }
 }

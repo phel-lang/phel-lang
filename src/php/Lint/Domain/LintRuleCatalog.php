@@ -108,7 +108,7 @@ final class LintRuleCatalog implements LintRuleExplainerInterface
             new LintRuleExplanation(
                 code: LintRuleCodes::UNUSED_BINDING,
                 title: 'Unused binding',
-                summary: 'A local bound by let, loop or a fn parameter is never read.',
+                summary: 'A local bound by let, loop, if-let, when-let or a form such as for is never read. A fn parameter does not count.',
                 example: '(let [x 1] 2)',
                 fix: 'Remove the binding, or name it with a leading underscore (_x) to say it is unused on purpose.',
             ),
