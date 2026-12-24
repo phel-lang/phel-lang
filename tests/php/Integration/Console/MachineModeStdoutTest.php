@@ -8,6 +8,7 @@ use PhelTest\Support\Subprocess;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+use function array_slice;
 use function bin2hex;
 use function dirname;
 use function escapeshellarg;
@@ -23,6 +24,7 @@ use function simplexml_load_string;
 use function sprintf;
 use function substr_count;
 use function sys_get_temp_dir;
+
 use function trim;
 
 use const JSON_THROW_ON_ERROR;
@@ -252,23 +254,26 @@ final class MachineModeStdoutTest extends TestCase
      * @param list<string> $extraArgs
      */
     #[DataProvider('provideJunitRuns')]
-    public function test_junit_xml_reports_a_test_file_that_does_not_compile_on_stderr(array $extraArgs): void
+    public function test_junit_xml_reports_a_test_file_that_does_not_compile(array $extraArgs): void
     {
         $result = $this->phel(['test', '--reporter=junit-xml', ...$extraArgs, 'broken/app/passes_test.phel', 'broken/app/broken_test.phel']);
 
         self::assertSame(1, $result->exitCode, $result->stderr . $result->stdout);
         $xml = simplexml_load_string($result->stdout);
         self::assertNotFalse($xml, $result->stdout);
-        self::assertSame('1', (string) $xml['tests']);
+        self::assertSame('2', (string) $xml['tests']);
+        self::assertSame('1', (string) $xml['errors']);
         self::assertMatchesRegularExpression('/Failed to compile \\S*broken/', $result->stderr);
     }
 
-    public function test_tap_reports_a_test_file_that_does_not_compile_on_stderr(): void
+    public function test_tap_reports_a_test_file_that_does_not_compile(): void
     {
         $result = $this->phel(['test', '--reporter=tap', 'broken/app/passes_test.phel', 'broken/app/broken_test.phel']);
 
         self::assertSame(1, $result->exitCode, $result->stderr . $result->stdout);
-        self::assertSame(['TAP version 13', 'ok 1 - passes', '1..1'], explode("\n", trim($result->stdout)));
+        $lines = explode("\n", trim($result->stdout));
+        self::assertSame(['TAP version 13', 'ok 1 - passes', "not ok 2 - app.broken-test: Cannot resolve symbol 'undefined-fn'"], array_slice($lines, 0, 3));
+        self::assertSame('1..2', array_last($lines));
         self::assertStringContainsString('Failed to compile', $result->stderr);
         self::assertStringContainsString('broken_test.phel', $result->stderr);
     }

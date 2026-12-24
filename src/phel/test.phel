@@ -1019,14 +1019,17 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
 
 (def- tap-counter (atom 0))
 
-(defn- tap-description [event]
+(defn- tap-description
+  "One line without a directive: `#` starts one, and `# TODO` makes a failure an expected one."
+  [event]
   (let [tname (:test-name event)
-        msg   (:message event)]
-    (cond
-      (and tname msg) (str tname ": " msg)
-      tname           tname
-      msg             msg
-      :else           "assertion")))
+        msg   (:message event)
+        text  (cond
+                (and tname msg) (str tname ": " msg)
+                tname           tname
+                msg             msg
+                :else           "assertion")]
+    (php/str_replace "#" "\\#" (php/preg_replace "/\\s*\\R\\s*/" " " (str text)))))
 
 (defn- tap-expected-and-actual
   "What a comparison should have been and what it was. Only the first operand of
@@ -1894,6 +1897,11 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
   (dofor [namespace :in namespaces
           :when (not (should-stop?))]
     (run-one-ns! options namespace))
+  (foreach [{:ns ns, :file file, :message message} (or (:load-errors options) [])]
+    (report {:type :begin-test-ns, :ns ns})
+    (report {:type :error, :state :error, :ns ns, :test-name ns, :message message, :location {:file file, :line 1}
+             :exception-symbol "CompileError"})
+    (report {:type :end-test-ns, :ns ns}))
   (emit-summary!)
   (print-slowest! options)
   (when-let [path (:last-failed-file options)]
@@ -1908,8 +1916,10 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
   `:junit-output`, `:list-only`, `:only-tests`, `:last-failed-file`,
   `:slowest`, `:repeat` (run the selected tests N times), `:seed`
   (integer seed for the order RNG), `:random-order` (shuffle tests
-  per namespace), and `:output-to-stderr` (what the tests print goes to
-  stderr, so only the reporters write to stdout)."
+  per namespace), `:output-to-stderr` (what the tests print goes to
+  stderr, so only the reporters write to stdout), and `:load-errors` (maps
+  with `:ns`, `:file` and `:message` of files that did not load, each one
+  reported as an error)."
   {:example "(run-tests {} 'my-app.test)"}
   [options & namespaces]
   (let [run-options (assoc options :seed-resolved (resolve-seed options))

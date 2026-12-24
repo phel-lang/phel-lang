@@ -31,6 +31,7 @@ final class TestCommandParallelSelectionTest extends TestCase
         self::assertSame(0, $exitCode, $output);
         self::assertStringContainsString('Running 2 namespace(s) across 2 parallel worker(s)...', $output);
         self::assertMatchesRegularExpression('/Passed: +2/', $output);
+        self::assertStringNotContainsString('printed while loading', $output, 'a serial run hides it, too');
     }
 
     public function test_a_project_namespace_under_the_library_prefix_still_runs(): void

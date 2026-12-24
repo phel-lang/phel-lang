@@ -35,8 +35,10 @@ final class NamespaceNormalizerTest extends TestCase
         yield 'mixed separators' => ['my-cool_app', 'mycoolapp.main'];
         yield 'uppercase' => ['MyApp', 'myapp.main'];
         yield 'mixed case with hyphens' => ['My-Cool-App', 'mycoolapp.main'];
+        yield 'with a leading digit' => ['123app', 'app123app.main'];
+        yield 'with no latin letter' => ['日本', 'app.main'];
         yield 'with numbers' => ['app123', 'app123.main'];
         yield 'with special chars' => ['my.app!', 'myapp.main'];
-        yield 'empty becomes just main' => ['', '.main'];
+        yield 'empty becomes app' => ['', 'app.main'];
     }
 }

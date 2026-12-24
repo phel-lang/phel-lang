@@ -9,15 +9,19 @@ use Gacela\Framework\ServiceResolverAwareTrait;
 use Phel\Formatter\FormatterConfig;
 use Phel\Formatter\FormatterFacade;
 use Phel\Shared\ExistingPaths;
+use Phel\Shared\ProjectRootResolver;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function array_map;
 use function array_unique;
 use function array_values;
 use function count;
+use function getcwd;
+use function is_dir;
 use function sprintf;
 
 /**
@@ -71,6 +75,10 @@ HELP)
     {
         /** @var list<string> $paths */
         $paths = $input->getArgument('paths');
+        if ($paths === $this->getConfig()->getFormatDirs()) {
+            $paths = $this->fromProjectRoot($paths);
+        }
+
         if (!ExistingPaths::reportMissing($paths, $output)) {
             return self::INVALID;
         }
@@ -108,5 +116,27 @@ HELP)
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * The configured directories start at the project root, also when the
+     * command runs in a directory below it.
+     *
+     * @param list<string> $directories
+     *
+     * @return list<string>
+     */
+    private function fromProjectRoot(array $directories): array
+    {
+        $cwd = (string) getcwd();
+        $root = ProjectRootResolver::resolveFromCwd($cwd);
+        if ($root === $cwd) {
+            return $directories;
+        }
+
+        return array_map(
+            static fn(string $directory): string => is_dir($root . '/' . $directory) ? $root . '/' . $directory : $directory,
+            $directories,
+        );
     }
 }

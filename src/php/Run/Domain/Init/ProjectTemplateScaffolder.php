@@ -125,6 +125,6 @@ final class ProjectTemplateScaffolder
         $kebab = strtolower((string) preg_replace('/[^a-zA-Z0-9]+/', '-', $projectName));
         $kebab = trim($kebab, '-');
 
-        return $kebab === '' ? 'app' : $kebab;
+        return new NamespaceNormalizer()->startingWithALetter($kebab);
     }
 }

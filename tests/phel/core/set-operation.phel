@@ -84,3 +84,15 @@
   (is (= (hash-set 0 1 2 3) (into (hash-set) (concat (hash-set 1 2) [0 3]))) "set concat vector using into")
   (is (= (hash-set 0 1 2 3) (into (hash-set) (concat (hash-set 1 2) [0 1 2 3]))) "set concat vector with common values using into")
   (is (= (hash-set 0 1 2) (into (hash-set) (concat (hash-set 1 2) (hash-set 0 1)))) "set concat using into"))
+
+(deftest test-a-set-keeps-the-element-it-has
+  (let [a       (with-meta [1] {:n 1})
+        b       (with-meta [1] {:n 2})
+        by-size (sorted-set-by (fn [x y] (compare (count x) (count y))) "a" "bb" "c")]
+    (foreach [s [(conj #{a} b) (into #{} [a b]) (hash-set a b) (set [a b])]]
+      (is (= {:n 1} (meta (first s))))
+      (is (= {:n 1} (meta (get s b))) "get gives the stored one"))
+    (is (= ["a" "bb"] (vec by-size)))
+    (is (= "a" (get by-size "z")))
+    (is (= :no (get by-size "zzz" :no)))
+    (is (= [nil false :no] [(get #{nil} nil :no) (get #{false} false :no) (get #{1} nil :no)]))))

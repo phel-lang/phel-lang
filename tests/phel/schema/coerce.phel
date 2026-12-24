@@ -141,3 +141,9 @@
 (deftest test-coerce-non-schema-input-is-identity
   (is (= 42 (s/coerce 99 42)) "numeric schema shape returns value as-is")
   (is (= "x" (s/coerce "schema-string" "x"))))
+
+(deftest test-coerce-leaves-a-number-that-does-not-fit
+  (is (= "9223372036854775808" (s/coerce :int "9223372036854775808")))
+  (is (= 9223372036854775807 (s/coerce :int "9223372036854775807")))
+  (is (= :phel.schema/invalid (s/conform :int "12\n")))
+  (is (= :phel.schema/invalid (s/conform :float "1.5\n"))))

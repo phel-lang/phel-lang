@@ -9,7 +9,11 @@ use Phel\Shared\ScalarCoercion;
 use function htmlspecialchars;
 use function is_array;
 use function is_string;
+use function mb_scrub;
+use function preg_replace;
 use function sprintf;
+use function str_replace;
+use function trim;
 
 use const ENT_QUOTES;
 use const ENT_XML1;
@@ -50,17 +54,25 @@ final readonly class WorkerResult
             $rawCounts = [];
         }
 
+        $ns = ScalarCoercion::toString($frame[FrameKey::NS] ?? null);
+        $outcome = WorkerOutcome::fromFrameValue($frame[FrameKey::OUTCOME] ?? null);
+        $junitXml = ScalarCoercion::toString($frame[FrameKey::JUNIT_XML] ?? null);
+        if ($junitXml === '' && ($outcome === WorkerOutcome::CompileError || $outcome === WorkerOutcome::WorkerError)) {
+            $message = trim(str_replace(['<error>', '</error>'], '', ScalarCoercion::toString($frame[FrameKey::OUTPUT] ?? null)));
+            $junitXml = self::errorJunitXml($ns, '', 0, $message, $outcome === WorkerOutcome::CompileError ? 'CompileError' : 'WorkerError', ScalarCoercion::toString($frame[FrameKey::FILE] ?? null));
+        }
+
         /** @var array<string, mixed> $rawCounts */
         return new self(
             ScalarCoercion::toInt($frame[FrameKey::INDEX] ?? null, -1),
-            ScalarCoercion::toString($frame[FrameKey::NS] ?? null),
+            $ns,
             (bool) ($frame[FrameKey::OK] ?? false),
             ScalarCoercion::toString($frame[FrameKey::OUTPUT] ?? null),
             self::extractStringList($frame[FrameKey::FAILED_TESTS] ?? null),
             Counts::fromArray($rawCounts),
-            WorkerOutcome::fromFrameValue($frame[FrameKey::OUTCOME] ?? null),
+            $outcome,
             (bool) ($frame[FrameKey::FOCUSED] ?? false),
-            ScalarCoercion::toString($frame[FrameKey::JUNIT_XML] ?? null),
+            $junitXml,
             ScalarCoercion::toFloat($frame[FrameKey::SECONDS] ?? null),
             SlowestTests::fromFrameValue($frame[FrameKey::SLOWEST_TESTS] ?? null),
         );
@@ -80,6 +92,7 @@ final readonly class WorkerResult
             [],
             new Counts(error: 1, total: 1),
             WorkerOutcome::WorkerDied,
+            junitXml: self::errorJunitXml($ns, '', 0, 'The worker died' . ($exitStatus === '' ? '' : ' (' . $exitStatus . ')'), 'WorkerDied'),
         );
     }
 
@@ -104,7 +117,7 @@ final readonly class WorkerResult
             $lastTest === '' ? [] : [$ns . '/' . $lastTest],
             new Counts(error: 1, total: 1),
             WorkerOutcome::TimedOut,
-            junitXml: self::timeoutJunitXml($ns, $lastTest, $seconds, $message),
+            junitXml: self::errorJunitXml($ns, $lastTest, $seconds, $message, 'Timeout'),
             seconds: (float) $seconds,
         );
     }
@@ -119,16 +132,20 @@ final readonly class WorkerResult
         return $this->outcome->isRetryable();
     }
 
-    private static function timeoutJunitXml(string $ns, string $lastTest, int $seconds, string $message): string
+    private static function errorJunitXml(string $ns, string $lastTest, int $seconds, string $message, string $type, string $file = ''): string
     {
-        $attr = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_XML1);
+        // XML has no form for most control characters, such as the ESC of coloured text.
+        $attr = static fn(string $value): string => htmlspecialchars(
+            (string) preg_replace('/[^\x{9}\x{A}\x{D}\x{20}-\x{D7FF}\x{E000}-\x{FFFD}\x{10000}-\x{10FFFF}]/u', "\u{FFFD}", mb_scrub($value, 'UTF-8')),
+            ENT_QUOTES | ENT_XML1,
+        );
         $time = (string) $seconds;
 
         return '<?xml version="1.0" encoding="UTF-8"?>'
             . '<testsuites tests="1" failures="0" errors="1" skipped="0" time="' . $time . '">'
             . '<testsuite name="' . $attr($ns) . '" tests="1" failures="0" errors="1" skipped="0" time="' . $time . '">'
-            . '<testcase name="' . $attr($lastTest === '' ? $ns : $lastTest) . '" classname="' . $attr($ns) . '" file="" line="0">'
-            . '<error message="' . $attr($message) . '" type="Timeout"></error>'
+            . '<testcase name="' . $attr($lastTest === '' ? $ns : $lastTest) . '" classname="' . $attr($ns) . '" file="' . $attr($file) . '" line="' . ($file === '' ? '0' : '1') . '">'
+            . '<error message="' . $attr($message) . '" type="' . $type . '"></error>'
             . '</testcase></testsuite></testsuites>';
     }
 

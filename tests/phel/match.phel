@@ -306,3 +306,6 @@
            (let [classify (fn [v] (match [v] [0] :zero [_] :nonzero))]
              (is (= :zero (classify 0)))
              (is (= :nonzero (classify 42))))))
+
+(deftest test-else-can-be-nil
+  (is (nil? (match [1] [2] :two :else nil))))

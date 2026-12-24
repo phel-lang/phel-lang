@@ -196,9 +196,11 @@
      ;; `php/instanceof` tested the identical thing twice per lookup.
      (or (set? ds)
          (php/instanceof ds TransientHashSetInterface))
-     (if (.contains ds k)
-       k
-       opt)
+     ;; The stored element, which can carry other metadata than `k`.
+     (let [res (.__invoke ds k)]
+       (if (nil? res)
+         (if (.contains ds k) nil opt)
+         res))
 
     ;; Sequences index by int only; a non-integer key is simply absent
     ;; (Clojure returns the default). Guard before the loop's `php/<` /

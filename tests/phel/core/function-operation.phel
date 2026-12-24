@@ -327,3 +327,8 @@
 (deftest test-short-fn-argument-index-is-capped
   (is (= 3 (count (second (read-string "#(%3)")))))
   (is (thrown? \Exception (read-string "#(%99999999999)"))))
+
+(deftest test-when-first-with-a-nil-element
+  (is (= [:x nil] (when-first [x [nil 1]] [:x x])))
+  (is (nil? (when-first [x []] :body)))
+  (is (= [:k 1] (when-first [[k v] {:k 1}] [k v]))))

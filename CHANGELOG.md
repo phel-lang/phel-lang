@@ -73,17 +73,30 @@ Compiler:
 
 Runtime:
 
+- `isa?` compares two vectors element by element, so a multimethod that dispatches on `[a b]` finds the method for their parents. (#4355)
+- A set keeps the element it has when an equal one is added, and `get` gives the stored one, as in Clojure. (#4355)
+- `#(php/% %1 3)` calls the operator; the name counted as the argument. `when-first` takes a first element that is `nil`, and `match` takes `:else nil`. (#4355)
 - Protocols: `(extend-type :string shapes/Shape ...)` works in any namespace, as do `extend-protocol`, `defrecord`, `deftype` and `reify`. A method takes its arities in one list, as in Clojure. `defmethod` works for a multimethod that the `ns` form refers. (#4276 #4277 #4328)
 - Collections: `last` of a set, `into` a map from maps, `rename-keys` onto a name in use, and `nil` in `merge-with` and the set functions give the result of Clojure. Any value can be a default, as in `(:format opts str)`. A map keeps its metadata when it grows, and in `update-vals`, `update-keys` and `rename-keys`. (#4324 #4339)
 - A keyword out of a PHP session or a cache equals its literal: `(= (:role user) :admin)` was false after `unserialize`. (#4339)
 - Numbers: `<` and `>` with NaN are false for ratios and big numbers, and `gcd`, `lcm` and `macroexpand` end when one is involved. Large results stay exact: `(/ php/PHP_INT_MIN -1)`, `(+ (php/pow 2 62) (php/pow 2 62))`. (#4324 #4330 #4334)
 - Strings: `phel.string/join` and `format` write `1.0` and `true` as `str` does, `str` of a var gives `#'my-app.core/f`, and `replace` keeps characters such as `ä` whole. `re-matches` finds a match with a named group. (#4296 #4324)
 
+Library:
+
+- `phel.html`: an expression inside an attribute map, such as `[:div.a {:class c}]` or `{:style {:color c}}`, gives its value; its source text was printed. A lazy seq of children, such as `(map row xs)`, renders. (#4354)
+- `phel.transit`: every map with string keys, `{}`, the infinities and `NaN` survive a round trip. Text that is not valid UTF-8 throws, where `write-string` returned `false`. (#4354)
+- `phel.cli`: `:mode :array` works for options and `:coerce` for lists, `--flag=false` with `:coerce :bool` is `false`, and `:on-signal` takes its map. (#4354)
+- `phel.json` writes a UUID as a string. `phel.schema` refuses an integer that does not fit instead of changing it. `phel.router` matches a URI without a path as `/`. (#4354)
+
 Tooling:
 
 - `phel export`: a wrapper for a function that returns a vector, a map or a list, or takes an object such as `^DateTimeImmutable`, can be called from PHP. It threw a `TypeError`. (#4356)
 - `phel lint`: a local, a parameter or a method with the name of a function in the file is no wrong call of that function. (#4356)
 - Editor: a new `(:require ...)` counts before the file is saved, a project path can hold a space, and a problem shows once. (#4356)
+- `phel test` and `phel build` fail on a file with a missing `)` in its `ns` form. They skipped the file and passed. (#4357)
+- `phel test`: the JUnit and TAP reports hold a file that does not compile behind its `ns` form and a worker that died, and keep every other message off stdout. A path can be a directory or a namespace, also for `phel bench`. (#4357)
+- `phel format`, `lint` and `test` use the project they are in when they run in a directory below it. `phel init 123app` creates a namespace that works. (#4357)
 - `phel.phar`: the REPL and `phel eval` have `doc`, `require`, `pprint` and completion, and `agent-install` works. One line says what the platform lacks, such as an extension. (#4224 #4255)
 - `phel eval`, the REPL and scripts always use their own library, and `phel run <file>` runs the file you name, whatever else the folder holds. In a folder with many projects, `phel eval '(+ 1 2)'` takes 0.2 s instead of 9 s. Two users can work in one project. (#4250 #4251 #4254 #4268 #4269 #4270 #4327)
 - Prompt: after an error you are still in your namespace, and `require` loads the fixed file. `require`, `doc` and `dir` work in every namespace, completion offers its names, and `(in-ns 'my-app.core)` takes the quote. (#4308 #4309 #4310 #4311 #4313)
@@ -92,7 +105,8 @@ Tooling:
 - nREPL: a form runs in the namespace of its buffer, an error names the line in the file, and two sessions no longer move each other. A stop signal ends `phel nrepl` with exit code 0 as soon as it listens. (#4308 #4309 #4345)
 - An error report prints at most 2000 values of a piece of data, so `phel run` ends when the data of an `ex-info` holds PHP arrays that refer to each other. (#4349)
 - `phel test` names the lines of your code that an error passed through, such as `at: src/users.phel:7`, shows the data of an `ex-info`, and says `Wrong number of args (1) passed to app.core/add, expected 2`. Paths start at the working directory, so a terminal can open them. (#4349)
-- `phel test --parallel` with a filter that matches no test ends with exit code 1, as without `--parallel`. (#4350)
+- `phel test --parallel` with a filter that matches no test ends with exit code 1, and hides what a test file prints while it loads, both as without `--parallel`. (#4350 #4353)
+- `phel run missing.phel` says `Path not found: missing.phel`. It spoke of a namespace. (#4353)
 - `phel test`: a failed `is` shows the values in the order they were written: `(< 7 3) (which is not truthy)`. With `--parallel`, `--slowest=N` prints its list, and a test namespace can redefine core names such as `get`. (#4225 #4273)
 - `phel watch` loads every change, finds new files and says why a file fails. A required file that did not change keeps its state. (#4243 #4266)
 - `phel format` keeps everything behind an ignore mark, such as `#_ #_ a b`, and lays out a value over several lines right on the first run. `phel lint` counts a use in a set and in metadata, and checks the names that `doseq` binds. Both read a keyword behind an alias, such as `::s/key`, as do `analyze`, `mutate` and the editor. (#4274 #4325 #4329 #4331)

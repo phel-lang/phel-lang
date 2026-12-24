@@ -281,6 +281,12 @@ Because compilation runs during macro expansion, `raw-routes` must be a literal 
         compiled-generator-routes (.getCompiledRoutes (new CompiledUrlGeneratorDumper route-collection))]
     `(build-compiled-router ~raw-routes ~options ~compiled-matcher-routes ~compiled-generator-routes)))
 
+(defn- request-path
+  "The path of a request. `https://example.com` has none and means `/`."
+  [request]
+  (let [path (get-in request [:uri :path])]
+    (if (or (nil? path) (= "" path)) "/" path)))
+
 (defn handler
   "Builds a `request -> response` function from a router.
 
@@ -319,7 +325,7 @@ Because compilation runs during macro expansion, `raw-routes` must be a literal 
         not-acceptable                                                                                                                                                                                                                                (or not-acceptable     default-handler (default-response 406 "Not acceptable"))
         dispatch                                                                                                                                                                                                                                      (compile-dispatch (routes router) middleware)]
     (fn [request]
-      (if-let [match (match-by-path router (get-in request [:uri :path]))]
+      (if-let [match (match-by-path router (request-path request))]
         (let [method          (-> request :method name s/lower-case keyword)
               matched-request (assoc-in request [:attributes :match] match)]
           (if-let [[handler route-data] (dispatch-lookup dispatch (:route-name match) method)]
