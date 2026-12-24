@@ -64,6 +64,7 @@ final readonly class WorkRequest
             FrameKey::TYPE => FrameKey::TYPE_RESULT,
             FrameKey::INDEX => $this->index,
             FrameKey::NS => $this->ns,
+            FrameKey::FILE => $this->file,
         ];
     }
 

@@ -89,6 +89,11 @@ final readonly class FixtureProjectHelper
         file_put_contents($this->projectDir . '/' . $relativePath, $contents);
     }
 
+    public function delete(string $relativePath): void
+    {
+        unlink($this->projectDir . '/' . $relativePath);
+    }
+
     public function has(string $relativePath): bool
     {
         return file_exists($this->projectDir . '/' . $relativePath);

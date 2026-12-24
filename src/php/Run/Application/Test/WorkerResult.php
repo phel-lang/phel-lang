@@ -9,8 +9,10 @@ use Phel\Shared\ScalarCoercion;
 use function htmlspecialchars;
 use function is_array;
 use function is_string;
+use function mb_scrub;
+use function preg_replace;
 use function sprintf;
-use function strip_tags;
+use function str_replace;
 use function trim;
 
 use const ENT_QUOTES;
@@ -56,8 +58,8 @@ final readonly class WorkerResult
         $outcome = WorkerOutcome::fromFrameValue($frame[FrameKey::OUTCOME] ?? null);
         $junitXml = ScalarCoercion::toString($frame[FrameKey::JUNIT_XML] ?? null);
         if ($junitXml === '' && ($outcome === WorkerOutcome::CompileError || $outcome === WorkerOutcome::WorkerError)) {
-            $message = trim(strip_tags(ScalarCoercion::toString($frame[FrameKey::OUTPUT] ?? null)));
-            $junitXml = self::errorJunitXml($ns, '', 0, $message, $outcome === WorkerOutcome::CompileError ? 'CompileError' : 'WorkerError');
+            $message = trim(str_replace(['<error>', '</error>'], '', ScalarCoercion::toString($frame[FrameKey::OUTPUT] ?? null)));
+            $junitXml = self::errorJunitXml($ns, '', 0, $message, $outcome === WorkerOutcome::CompileError ? 'CompileError' : 'WorkerError', ScalarCoercion::toString($frame[FrameKey::FILE] ?? null));
         }
 
         /** @var array<string, mixed> $rawCounts */
@@ -130,15 +132,19 @@ final readonly class WorkerResult
         return $this->outcome->isRetryable();
     }
 
-    private static function errorJunitXml(string $ns, string $lastTest, int $seconds, string $message, string $type): string
+    private static function errorJunitXml(string $ns, string $lastTest, int $seconds, string $message, string $type, string $file = ''): string
     {
-        $attr = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_XML1);
+        // XML has no form for most control characters, such as the ESC of coloured text.
+        $attr = static fn(string $value): string => htmlspecialchars(
+            (string) preg_replace('/[^\x{9}\x{A}\x{D}\x{20}-\x{D7FF}\x{E000}-\x{FFFD}\x{10000}-\x{10FFFF}]/u', "\u{FFFD}", mb_scrub($value, 'UTF-8')),
+            ENT_QUOTES | ENT_XML1,
+        );
         $time = (string) $seconds;
 
         return '<?xml version="1.0" encoding="UTF-8"?>'
             . '<testsuites tests="1" failures="0" errors="1" skipped="0" time="' . $time . '">'
             . '<testsuite name="' . $attr($ns) . '" tests="1" failures="0" errors="1" skipped="0" time="' . $time . '">'
-            . '<testcase name="' . $attr($lastTest === '' ? $ns : $lastTest) . '" classname="' . $attr($ns) . '" file="" line="0">'
+            . '<testcase name="' . $attr($lastTest === '' ? $ns : $lastTest) . '" classname="' . $attr($ns) . '" file="' . $attr($file) . '" line="' . ($file === '' ? '0' : '1') . '">'
             . '<error message="' . $attr($message) . '" type="' . $type . '"></error>'
             . '</testcase></testsuite></testsuites>';
     }

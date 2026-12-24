@@ -79,7 +79,7 @@ final readonly class NamespaceCollector
         $allInfos = $this->buildFacade->getNamespaceFromDirectories($allDirs);
 
         $pathInfos = $this->resolvePathInfos($paths, $allInfos);
-        $userNamespaces = $this->resolveUserNamespaces($pathInfos);
+        $userNamespaces = $paths !== [] && $pathInfos === [] ? [] : $this->resolveUserNamespaces($pathInfos);
         if ($userNamespaces === []) {
             throw CannotFindAnyTestsException::inPaths($paths);
         }

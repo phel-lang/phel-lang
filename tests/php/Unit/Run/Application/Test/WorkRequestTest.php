@@ -65,6 +65,7 @@ final class WorkRequestTest extends TestCase
                 FrameKey::TYPE => FrameKey::TYPE_RESULT,
                 FrameKey::INDEX => 3,
                 FrameKey::NS => 'phel.x',
+                FrameKey::FILE => '/x.phel',
             ],
             $request->baseResponse(),
         );

@@ -114,4 +114,39 @@ final class TestCommandBrokenFileTest extends TestCase
         self::assertFalse($this->project->has('Fixtures/.phel'));
         self::assertTrue($this->project->has('.phel/last-failed.txt'));
     }
+
+    public function test_a_directory_without_a_test_file_is_not_the_whole_suite(): void
+    {
+        $this->project->write('Fixtures/more/.keep', '');
+        $this->project->delete('Fixtures/more/unresolved.phel');
+
+        [$exitCode, $output] = $this->project->runPhelTest(['Fixtures/more']);
+
+        self::assertNotSame(0, $exitCode, $output);
+        self::assertStringNotContainsString('Passed: 1', $output);
+    }
+
+    public function test_the_parallel_report_stays_valid_and_keeps_the_message(): void
+    {
+        $this->project->write('Fixtures/more/unresolved.phel', "(ns test-cmd-broken-file.more.unresolved)\n(throw (new RuntimeException (str (php/chr 27) \"[31m limit 1 <2 lost tail\")))\n");
+
+        $process = $this->project->runWithSeparateStreams('test', '--parallel=2', '--reporter=junit-xml');
+
+        $xml = simplexml_load_string($process->stdout);
+        self::assertNotFalse($xml, $process->stdout);
+        $case = $xml->xpath('//testcase[@classname="test-cmd-broken-file.more.unresolved"]')[0] ?? null;
+        self::assertNotNull($case, $process->stdout);
+        self::assertStringContainsString('limit 1 <2 lost tail', (string) $case->error['message']);
+        self::assertStringEndsWith('unresolved.phel', (string) $case['file']);
+    }
+
+    public function test_a_build_passes_over_a_file_that_is_no_phel(): void
+    {
+        $this->project->write('Fixtures/odd.cljc', "(def m #js {:a 1})\n");
+        $this->project->delete('Fixtures/more/unresolved.phel');
+
+        [$exitCode, $output] = $this->project->runPhelTest([]);
+
+        self::assertSame(0, $exitCode, $output);
+    }
 }

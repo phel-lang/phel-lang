@@ -417,7 +417,8 @@ reporters (`default`, `testdox`, `dot`) are human text.
 `--parallel` gives the same JUnit XML document a serial run gives; `tap` and
 a custom reporter run serially. A file that does not compile is an error in
 both formats, `<error type="CompileError">` in JUnit XML, and a worker that died
-is `<error type="WorkerDied">`.
+is `<error type="WorkerDied">`. With an `ns` form that does not compile nothing
+runs: stdout stays empty and the exit code is 1.
 
 `test --parallel` starts the longest namespace first, from the times the last
 parallel run left in `.phel/test-timings.json`. Keep that file between CI runs
