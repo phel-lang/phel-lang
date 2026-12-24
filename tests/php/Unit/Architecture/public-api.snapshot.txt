@@ -2264,8 +2264,8 @@ final class Phel\Shared\PhelProjectDirectory
 final class Phel\Shared\PhpAttributeRenderer
   public function render(mixed $specs): array
 
-final readonly class Phel\Shared\Printer\Printer implements Phel\Shared\Printer\PrinterInterface
-  public function __construct(bool $readable, bool $withColor = false, bool $realizedOnly = false)
+final class Phel\Shared\Printer\Printer implements Phel\Shared\Printer\PrinterInterface
+  public function __construct(bool $readable, bool $withColor = false, bool $realizedOnly = false, ?int $maxValues = null)
   public function print(mixed $form): string
   public static function nonReadable(): Phel\Shared\Printer\Printer
   public static function readable(): Phel\Shared\Printer\Printer
@@ -2278,7 +2278,7 @@ final class Phel\Shared\Printer\TypePrinter\AnonymousClassPrinter implements Phe
   public function print(mixed $form): string
 
 final readonly class Phel\Shared\Printer\TypePrinter\ArrayPrinter implements Phel\Shared\Printer\TypePrinter\TypePrinterInterface
-  public function __construct(Phel\Shared\Printer\PrinterInterface $printer, bool $withColor = false, ArrayObject $openReferences = object(ArrayObject))
+  public function __construct(Phel\Shared\Printer\PrinterInterface $printer, bool $withColor = false)
   public function print(mixed $form): string
 
 final readonly class Phel\Shared\Printer\TypePrinter\AtomPrinter implements Phel\Shared\Printer\TypePrinter\TypePrinterInterface

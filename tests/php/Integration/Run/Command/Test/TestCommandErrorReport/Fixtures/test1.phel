@@ -26,7 +26,7 @@
     (throw (ex-info "bad" {:handle handle}))))
 
 (deftest data-that-contains-itself
-  (php/eval "function phel_test_loop(): array { $a = [1]; $a['self'] = &$a; return $a; }")
+  (php/eval "function phel_test_loop(): array { $a = ['n' => 'a']; $b = ['n' => 'b']; $a['b'] = &$b; $b['a'] = &$a; return $a; }")
   (throw (ex-info "bad" {:nested {:loop (php/phel_test_loop)}})))
 
 (deftest a-cause-of-its-own

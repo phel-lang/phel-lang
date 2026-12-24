@@ -53,7 +53,7 @@ final class TestCommandErrorReportTest extends TestCase
         self::assertSame(1, $exitCode, $output);
         self::assertMatchesRegularExpression('/Error: +8\b/', $output);
         self::assertStringContainsString('#<unprintable: RuntimeException>', $output);
-        self::assertStringContainsString('data: {:nested {:loop <PHP-Array [0:1, "self":<PHP-Array [0:1, "self":#<cycle>', $output);
+        self::assertStringContainsString('data: {:nested {:loop <PHP-Array ["n":"a", "b":<PHP-Array ["n":"b", "a":<PHP-Array [', $output);
         self::assertStringContainsString('with message: Could not save the user', $output);
         self::assertMatchesRegularExpression('/data: \{:v .{990,1010}\.\.\.\n/', $output);
         self::assertMatchesRegularExpression('#ERROR in-the-library \((\S*test1\.phel):11\)\n.*\n.*\n +with message: .*nil values\n +at: \1:5\n~~~#', $output);
