@@ -39,11 +39,8 @@ final readonly class CompiledPhpMethodBuilder
      */
     public function build(string $phelNs, FunctionToExport $functionToExport): string
     {
-        $ref = new ReflectionClass($functionToExport->fn());
-        $boundTo = $ref->hasConstant('BOUND_TO')
-            ? ScalarCoercion::toString($ref->getConstant('BOUND_TO'))
-            : '';
-        $refInvoke = $ref->getMethod('__invoke');
+        $boundTo = $this->boundTo($functionToExport);
+        $refInvoke = new ReflectionClass($functionToExport->fn())->getMethod('__invoke');
 
         return str_replace([
             '$DOC_BLOCK$',
@@ -64,6 +61,23 @@ final readonly class CompiledPhpMethodBuilder
             $this->buildPhelFunctionName($boundTo),
             $this->buildArgs($refInvoke),
         ], $this->methodTemplate());
+    }
+
+    public function methodName(FunctionToExport $functionToExport): string
+    {
+        return $this->buildMethodName($this->boundTo($functionToExport));
+    }
+
+    public function phelName(FunctionToExport $functionToExport): string
+    {
+        return $functionToExport->definedAs() ?? $this->buildPhelFunctionName($this->boundTo($functionToExport));
+    }
+
+    private function boundTo(FunctionToExport $functionToExport): string
+    {
+        $ref = new ReflectionClass($functionToExport->fn());
+
+        return $ref->hasConstant('BOUND_TO') ? ScalarCoercion::toString($ref->getConstant('BOUND_TO')) : '';
     }
 
     /**
