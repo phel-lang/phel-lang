@@ -101,6 +101,7 @@ final readonly class FunctionsToExportFinder implements FunctionsToExportFinderI
                         $fn,
                         $meta->find(Keyword::create('attr', 'php')),
                         $this->returnTag($meta),
+                        $fnName,
                     );
                 }
             }

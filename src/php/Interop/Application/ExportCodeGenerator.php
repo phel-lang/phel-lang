@@ -32,8 +32,9 @@ final readonly class ExportCodeGenerator
      */
     public function generateExportCode(): array
     {
-        $this->directoryRemover->removeDir();
+        // First, so an export that fails leaves the last one in place.
         $wrappers = $this->generateWrappers();
+        $this->directoryRemover->removeDir();
 
         foreach ($wrappers as $wrapper) {
             $this->fileCreator->createFromWrapper($wrapper);
