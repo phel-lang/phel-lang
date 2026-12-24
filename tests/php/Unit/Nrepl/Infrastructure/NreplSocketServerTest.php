@@ -42,6 +42,21 @@ final class NreplSocketServerTest extends TestCase
         self::assertSame(0, $server->port());
     }
 
+    public function test_run_returns_when_the_stop_came_before_the_start(): void
+    {
+        $server = new NreplSocketServer(new OpDispatcher(), 0);
+        $server->stop();
+        $server->start();
+
+        try {
+            $server->run();
+        } finally {
+            $server->stop();
+        }
+
+        self::assertSame(0, $server->port());
+    }
+
     public function test_run_without_a_start_is_an_error(): void
     {
         $this->expectExceptionMessage('Server not started.');

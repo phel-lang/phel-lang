@@ -113,10 +113,10 @@ HELP)
                     $output->writeln($line);
                 },
             );
+            // First, so a signal at any point after the start is a clean stop.
+            $this->registerSignalHandlers($server);
             $server->start();
 
-            // Register cleanup before writing the file, so a signal landing
-            // at any point afterwards takes the graceful path.
             // getcwd() fails only when the working directory has been removed
             // from under the process; `.` still names it for file_put_contents.
             $cwd = getcwd();
@@ -127,7 +127,6 @@ HELP)
             register_shutdown_function(static function () use ($portFile): void {
                 $portFile->delete();
             });
-            $this->registerSignalHandlers($server);
 
             $output->writeln(sprintf('nREPL server started on %s:%d', $host, $server->port()));
 

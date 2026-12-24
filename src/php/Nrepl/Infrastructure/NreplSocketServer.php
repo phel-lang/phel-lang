@@ -98,7 +98,6 @@ final class NreplSocketServer
         stream_set_blocking($server, false);
         $this->server = $server;
         $this->running = true;
-        $this->wasStopped = false;
         $this->log(sprintf('nREPL server listening on %s:%d', $this->host, $this->port()));
     }
 
@@ -117,22 +116,24 @@ final class NreplSocketServer
     }
 
     /**
-     * Run the accept loop. Terminates when stop() is called or the socket
-     * is closed, also when that was before the call. `$maxIterations` bounds test-driven runs; 0 means unbounded.
+     * Run the accept loop. Terminates when stop() is called, also when that
+     * was before this call, or the socket is closed. `$maxIterations` bounds
+     * test-driven runs; 0 means unbounded.
      */
     public function run(int $maxIterations = 0): void
     {
-        if ($this->wasStopped) {
-            return;
-        }
-
-        if (!is_resource($this->server)) {
-            throw new RuntimeException('Server not started.');
-        }
-
         $iter = 0;
-        $this->inRun = true;
         try {
+            // First, so stop() leaves the socket open from here on.
+            $this->inRun = true;
+            if ($this->wasStopped) {
+                return;
+            }
+
+            if (!is_resource($this->server)) {
+                throw new RuntimeException('Server not started.');
+            }
+
             /** @psalm-suppress RedundantConditionGivenDocblockType */
             while ($this->running && is_resource($this->server)) {
                 $this->acceptOnce();
