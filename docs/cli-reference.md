@@ -415,7 +415,9 @@ XML document (a `<testsuite>` per namespace, a `<testcase>` per assertion with
 `file` and `line`), and `--reporter=github` GitHub workflow commands. The other
 reporters (`default`, `testdox`, `dot`) are human text.
 `--parallel` gives the same JUnit XML document a serial run gives; `tap` and
-a custom reporter run serially.
+a custom reporter run serially. A file that does not compile is an error in
+both formats, `<error type="CompileError">` in JUnit XML, and a worker that died
+is `<error type="WorkerDied">`.
 
 `test --parallel` starts the longest namespace first, from the times the last
 parallel run left in `.phel/test-timings.json`. Keep that file between CI runs
