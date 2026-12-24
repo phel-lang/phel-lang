@@ -10,6 +10,7 @@ use Gacela\Framework\ServiceResolver\ServiceMap;
 use Phel\Shared\Exceptions\AbstractLocatedException;
 use Phel\Shared\Exceptions\ExceptionPrinterInterface;
 use Phel\Shared\Exceptions\Hint\ExceptionHintResolver;
+use Phel\Shared\Exceptions\RuntimeErrorDetails;
 use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\Parser\ReadModel\CodeSnippet;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -43,6 +44,13 @@ final class CommandFacade extends AbstractFacade implements CommandFacadeInterfa
         return $this->getFactory()
             ->createCommandExceptionWriter()
             ->getRuntimeErrorReport($e, $showInternalFrames);
+    }
+
+    public function getRuntimeErrorDetails(Throwable $e): RuntimeErrorDetails
+    {
+        return $this->getFactory()
+            ->createRuntimeErrorReportFormatter()
+            ->details($e);
     }
 
     public function getExceptionString(AbstractLocatedException $e, CodeSnippet $codeSnippet): string

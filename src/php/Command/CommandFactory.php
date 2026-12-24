@@ -51,6 +51,8 @@ use function implode;
 #[ServiceMap(method: 'getConfig', className: CommandConfig::class)]
 final class CommandFactory extends AbstractFactory
 {
+    private const int MAX_REPORTED_VALUES = 2000;
+
     public function createCommandExceptionWriter(): CommandExceptionWriterInterface
     {
         return new CommandExceptionWriter(
@@ -96,14 +98,17 @@ final class CommandFactory extends AbstractFactory
 
     public function createRuntimeErrorReportFormatter(): RuntimeErrorReportFormatter
     {
+        $vendorDir = $this->getConfig()->getVendorDir();
+
         return new RuntimeErrorReportFormatter(
             $this->createExceptionPrinter(),
             $this->createFilePositionExtractor(),
             $this->createInternalPathDetector(),
             $this->createExceptionHintResolver(),
-            new Printer(readable: true, realizedOnly: true),
+            new Printer(readable: true, realizedOnly: true, maxValues: self::MAX_REPORTED_VALUES),
             new RuntimeArityMessage(new CompiledFnName(new Munge())),
             $this->getConfig()->getStaleOutputHint(),
+            $vendorDir === '' ? '' : $this->getConfig()->getAppRootDir() . '/' . $vendorDir,
         );
     }
 
@@ -131,7 +136,7 @@ final class CommandFactory extends AbstractFactory
     public function createExceptionPrinter(): ExceptionPrinterInterface
     {
         return new TextExceptionPrinter(
-            new ExceptionArgsPrinter(new Printer(readable: true, realizedOnly: true)),
+            new ExceptionArgsPrinter(new Printer(readable: true, realizedOnly: true, maxValues: self::MAX_REPORTED_VALUES)),
             NoColor::style(),
             new CompiledFnName(new Munge()),
             $this->createFilePositionExtractor(),

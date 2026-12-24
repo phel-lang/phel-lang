@@ -10,6 +10,8 @@ use Phel\Command\Domain\Exceptions\Extractor\FilePositionExtractorInterface;
 use Phel\Command\Domain\Exceptions\Extractor\ReadModel\FilePosition;
 use Phel\Command\Domain\Exceptions\InternalPathDetector;
 use Phel\Command\Domain\Exceptions\RuntimeArityMessage;
+use Phel\Compiler\Domain\Evaluator\Exceptions\EvaluatedCodeException;
+use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\ExceptionInfo;
 use Phel\Shared\Exceptions\AbstractLocatedException;
 use Phel\Shared\Exceptions\ErrorCode;
@@ -17,17 +19,22 @@ use Phel\Shared\Exceptions\ExceptionPrinterInterface;
 use Phel\Shared\Exceptions\Hint\ExceptionHintResolver;
 use Phel\Shared\Exceptions\Hint\PhpArrayArgumentHint;
 use Phel\Shared\Exceptions\RuntimeErrorCodeResolver;
+use Phel\Shared\Exceptions\RuntimeErrorDetails;
+use Phel\Shared\PathContainment;
 use Phel\Shared\Printer\PrinterInterface;
 use Throwable;
 
+use function array_keys;
 use function count;
 use function implode;
 use function is_string;
+use function mb_strcut;
 use function preg_replace;
 use function preg_replace_callback;
 use function rtrim;
 use function sprintf;
 use function str_ends_with;
+use function strlen;
 use function trim;
 
 use const PHP_EOL;
@@ -51,6 +58,10 @@ use const PHP_EOL;
  */
 final readonly class RuntimeErrorReportFormatter
 {
+    private const int MAX_LOCATIONS = 5;
+
+    private const int MAX_DATA_LENGTH = 1000;
+
     public function __construct(
         private ExceptionPrinterInterface $exceptionPrinter,
         private FilePositionExtractorInterface $filePositionExtractor,
@@ -59,6 +70,7 @@ final readonly class RuntimeErrorReportFormatter
         private PrinterInterface $printer,
         private RuntimeArityMessage $arityMessage,
         private string $staleOutputHint,
+        private string $vendorDir = '',
     ) {}
 
     public function format(Throwable $e, bool $showInternalFrames = false): string
@@ -71,9 +83,9 @@ final readonly class RuntimeErrorReportFormatter
             $this->anchorLine($anchor),
         ];
 
-        $data = $this->dataLine($e);
+        $data = $this->data($e);
         if ($data !== null) {
-            $sections[] = $data;
+            $sections[] = '  data: ' . $data;
         }
 
         $trace = rtrim($this->exceptionPrinter->getUserFacingTraceString($cause, $showInternalFrames));
@@ -87,6 +99,28 @@ final readonly class RuntimeErrorReportFormatter
         }
 
         return implode(PHP_EOL, $sections);
+    }
+
+    /**
+     * Unlike the report, it is about the exception as thrown: an exception with
+     * a cause of its own keeps its message, and takes no code or hint from the
+     * cause.
+     */
+    public function details(Throwable $e): RuntimeErrorDetails
+    {
+        $thrown = $e instanceof EvaluatedCodeException ? $e->getOriginalException() : $e;
+        $hasCause = $thrown->getPrevious() instanceof Throwable;
+        $data = $this->data($thrown);
+        if ($data !== null && strlen($data) > self::MAX_DATA_LENGTH) {
+            $data = mb_strcut($data, 0, self::MAX_DATA_LENGTH, 'UTF-8') . '...';
+        }
+
+        return new RuntimeErrorDetails(
+            $hasCause && $thrown->getMessage() !== '' ? $thrown->getMessage() : $this->messageLine($thrown),
+            $this->userCodeLocations($thrown),
+            $data,
+            $hasCause ? null : $this->hintResolver->hintFor($thrown),
+        );
     }
 
     /**
@@ -233,6 +267,61 @@ final readonly class RuntimeErrorReportFormatter
     }
 
     /**
+     * A value's own `__toString` can throw and a closed handle has no printed
+     * form. The report must survive both.
+     *
+     * @param PersistentMapInterface<mixed, mixed> $data
+     */
+    private function printData(PersistentMapInterface $data): string
+    {
+        try {
+            return $this->printer->print($data);
+        } catch (Throwable $throwable) {
+            return '#<unprintable: ' . $throwable::class . '>';
+        }
+    }
+
+    /**
+     * Where the error passed through the user's own files, innermost first.
+     * Each line counts once, so a recursion does not fill the list.
+     *
+     * @return list<string>
+     */
+    private function userCodeLocations(Throwable $thrown): array
+    {
+        $locations = [];
+        $seen = [];
+        foreach ([['file' => $thrown->getFile(), 'line' => $thrown->getLine()], ...$thrown->getTrace()] as $frame) {
+            $file = $frame['file'] ?? null;
+            $line = $frame['line'] ?? 0;
+            if (!is_string($file) || isset($seen[$file . ':' . $line])) {
+                continue;
+            }
+
+            $seen[$file . ':' . $line] = true;
+            $position = $this->filePositionExtractor->getOriginal($file, $line);
+            if (!str_ends_with($position->filename(), '.phel')
+                || $this->isInternalPosition($position)
+                || $this->isInstalledPackage($position->filename())
+            ) {
+                continue;
+            }
+
+            $locations[sprintf('%s:%d', $position->filename(), $position->line())] = true;
+            if (count($locations) === self::MAX_LOCATIONS) {
+                break;
+            }
+        }
+
+        return array_keys($locations);
+    }
+
+    private function isInstalledPackage(string $file): bool
+    {
+        return $this->vendorDir !== '' && new PathContainment()->isUnder($file, $this->vendorDir);
+    }
+
+    /**
      * A file of the user's own project, or the prompt they typed the form at:
      * the two places a Phel user can act on.
      */
@@ -251,14 +340,14 @@ final readonly class RuntimeErrorReportFormatter
     }
 
     /**
-     * Prints the data map carried by an `ex-info`, which otherwise has to be
+     * The data map carried by an `ex-info`, which otherwise has to be
      * inferred from the arguments of an `ex-info` frame in the trace.
      */
-    private function dataLine(Throwable $e): ?string
+    private function data(Throwable $e): ?string
     {
         for ($current = $e; $current instanceof Throwable; $current = $current->getPrevious()) {
             if ($current instanceof ExceptionInfo && count($current->getData()) > 0) {
-                return '  data: ' . $this->printer->print($current->getData());
+                return $this->printData($current->getData());
             }
         }
 

@@ -544,6 +544,17 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
 ;; Built-in reporters
 ;; ---------------------
 
+(defn- relative-path
+  "`file` from the working directory when it lies below it, so a terminal can open it."
+  [file]
+  (let [root (str (php/getcwd) php/DIRECTORY_SEPARATOR)]
+    (if (s/starts-with? file root)
+      (php/substr file (php/strlen root))
+      file)))
+
+(defn- location-str [{:file file, :line line}]
+  (str (relative-path file) ":" line))
+
 (defn- print-headline [prefix {:test-name test-name, :message message, :location location}]
   (print prefix)
   (when test-name
@@ -551,7 +562,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
   (when message
     (print (str " '" message "'")))
   (when location
-    (print (str " (" (php/basename (get location :file)) ":" (get location :line) ")")))
+    (print (str " (" (location-str location) ")")))
   (println))
 
 (defn- print-failure-headline [data]
@@ -759,11 +770,27 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
       (println (str "    actual:   " act-line))
       (println (str (s/repeat " " (+ 14 caret)) "^")))))
 
-(defn- print-error-details [{:exception exception, :form form}]
+(defn- error-locations
+  "The lines of the user's code the error passed through, up to the one the headline names."
+  [details location]
+  (let [headline (when location (location-str location))]
+    (->> (php->phel (.-locations details))
+         (map relative-path)
+         (take-while (fn [line] (not= line headline))))))
+
+(defn- print-error-details [{:exception exception, :form form, :location location}]
   (print-label "              Form" form)
   (println "             threw:" (php/get_class exception))
-  (when-let [exception-message (ex-message exception)]
-    (println "      with message:" exception-message))
+  (let [details   (.getRuntimeErrorDetails (new CommandFacade) exception)
+        locations (error-locations details location)]
+    (when-not (= "" (ex-message exception))
+      (println "      with message:" (.-message details)))
+    (when-not (empty? locations)
+      (println "                at:" (s/join "\n                    " locations)))
+    (when-let [data (.-data details)]
+      (println "              data:" data))
+    (when-let [hint (.-hint details)]
+      (println "              hint:" hint)))
   (when (deref print-stack-trace?)
     (.printStackTrace (.getExceptionPrinter (new CommandFacade)) exception)))
 
@@ -1109,7 +1136,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
                   (->> (s/split-lines (with-output-buffer (print-failure-details event)))
                        (map s/trim)
                        (remove s/blank?))
-                  (if (php/instanceof ex \Throwable) [(ex-message ex)] []))
+                  (if (php/instanceof ex \Throwable) [(.-message (.getRuntimeErrorDetails (new CommandFacade) ex))] []))
         lines   (if (:message event) (cons (:message event) details) details)]
     (s/join "; " lines)))
 
@@ -1269,14 +1296,6 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
 (defn- github-escape-property [text]
   (php/strtr (str text) github-property-escapes))
 
-(defn- github-relative-file
-  "The path GitHub matches against the checkout: relative to the working directory when the file sits under it."
-  [file]
-  (let [root (str (php/getcwd) "/")]
-    (if (s/starts-with? file root)
-      (php/substr file (php/strlen root))
-      file)))
-
 ;; The namespace being run and whether its `::group::` is open. A group opens
 ;; at the first test-level event, so a namespace that runs no test (a loaded
 ;; dependency, a namespace `--filter` emptied) leaves no empty group behind.
@@ -1311,7 +1330,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
 (defn- github-annotation [event]
   (let [loc        (:location event)
         properties (->> [(when-let [file (and loc (get loc :file))]
-                           (str "file=" (github-escape-property (github-relative-file file))))
+                           (str "file=" (github-escape-property (relative-path file))))
                          (when-let [line (and loc (get loc :line))]
                            (str "line=" line))
                          (str "title=" (github-escape-property (github-title event)))]

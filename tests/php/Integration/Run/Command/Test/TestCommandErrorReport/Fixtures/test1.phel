@@ -1,0 +1,36 @@
+(ns test-cmd-error-report.test1
+  (:require phel.test :refer [deftest is]))
+
+(defn- add [a b]
+  (+ a b))
+
+(defn- load-user [id]
+  (throw (ex-info "User not found" {:id id})))
+
+(deftest in-the-library
+  (is (= 1 (add 1 nil))))
+
+(deftest with-data
+  (is (= 1 (load-user 7))))
+
+(deftest wrong-number-of-arguments
+  (is (= 1 (apply add [1]))))
+
+(deftest outside-an-assertion
+  (let [user (load-user 9)]
+    (is (= 1 user))))
+
+(deftest data-that-cannot-be-printed
+  (let [handle (php/fopen "php://memory" "r")]
+    (php/fclose handle)
+    (throw (ex-info "bad" {:handle handle}))))
+
+(deftest data-that-contains-itself
+  (php/eval "function phel_test_loop(): array { $a = ['n' => 'a']; $b = ['n' => 'b']; $a['b'] = &$b; $b['a'] = &$a; return $a; }")
+  (throw (ex-info "bad" {:nested {:loop (php/phel_test_loop)}})))
+
+(deftest a-cause-of-its-own
+  (throw (LogicException. "Could not save the user" 0 (DivisionByZeroError. "Division by zero"))))
+
+(deftest much-data
+  (throw (ex-info "bad" {:v (vec (range 5000))})))

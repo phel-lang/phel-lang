@@ -38,8 +38,10 @@ use Throwable;
 use function array_filter;
 use function array_values;
 use function count;
+use function filesize;
 use function getcwd;
 use function is_array;
+use function is_file;
 use function is_string;
 use function sprintf;
 
@@ -187,7 +189,7 @@ HELP);
                     return self::FAILURE;
                 }
 
-                return $outcome->ok ? self::SUCCESS : self::FAILURE;
+                return $outcome->ok ? self::SUCCESS : $this->failedRun($output, $options);
             }
 
             [$filteredNamespaces, $compileErrors] = $this->loadTestNamespaces(
@@ -259,7 +261,7 @@ HELP);
                 return self::FAILURE;
             }
 
-            return $successful ? self::SUCCESS : self::FAILURE;
+            return $successful ? self::SUCCESS : $this->failedRun($output, $options);
         } catch (GitUnavailableException|JunitOutputException $e) {
             return InvocationError::report($output, $e->getMessage());
         } catch (CompilerException $e) {
@@ -271,6 +273,23 @@ HELP);
             }
 
             $this->getFacade()->writeStackTrace($output, $e, StackTraceOption::isEnabled($input));
+        }
+
+        return self::FAILURE;
+    }
+
+    /**
+     * Names the way to run only the failed tests again. A CI runner starts
+     * without the list, so the line has no use there.
+     *
+     * @param array<string, mixed> $options
+     */
+    private function failedRun(OutputInterface $output, array $options): int
+    {
+        $list = $options[TestCommandOptions::LAST_FAILED_FILE] ?? null;
+        if (is_string($list) && is_file($list) && filesize($list) > 0 && !EnvVar::isOn('CI')) {
+            $this->outsideReport($output, $options)
+                ->writeln('<comment>Add --last-failed to run only the failed tests again.</comment>');
         }
 
         return self::FAILURE;

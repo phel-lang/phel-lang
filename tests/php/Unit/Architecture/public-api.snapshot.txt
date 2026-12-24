@@ -78,6 +78,7 @@ final class Phel\Command\CommandFacade extends Gacela\Framework\AbstractFacade i
   public function getExceptionString(Phel\Shared\Exceptions\AbstractLocatedException $e, Phel\Shared\Parser\ReadModel\CodeSnippet $codeSnippet): string
   public function getOutputDirectory(): string
   public function getProjectSourceDirectories(): array
+  public function getRuntimeErrorDetails(Throwable $e): Phel\Shared\Exceptions\RuntimeErrorDetails
   public function getRuntimeErrorReport(Throwable $e, bool $showInternalFrames = false): string
   public function getSourceDirectories(): array
   public function getStackTraceString(Throwable $e): string
@@ -1915,6 +1916,13 @@ final class Phel\Shared\Exceptions\MissingNsFormException extends RuntimeExcepti
 final readonly class Phel\Shared\Exceptions\RuntimeErrorCodeResolver
   public static function codeFor(Throwable $e): ?Phel\Shared\Exceptions\ErrorCode
 
+final readonly class Phel\Shared\Exceptions\RuntimeErrorDetails
+  public readonly ?string $data
+  public readonly ?string $hint
+  public readonly array $locations
+  public readonly string $message
+  public function __construct(string $message, array $locations, ?string $data, ?string $hint)
+
 final class Phel\Shared\ExistingPaths
   public static function filter(array $paths): array
 
@@ -1936,6 +1944,7 @@ interface Phel\Shared\Facade\CommandFacadeInterface
   public function getExceptionString(Phel\Shared\Exceptions\AbstractLocatedException $e, Phel\Shared\Parser\ReadModel\CodeSnippet $codeSnippet): string
   public function getOutputDirectory(): string
   public function getProjectSourceDirectories(): array
+  public function getRuntimeErrorDetails(Throwable $e): Phel\Shared\Exceptions\RuntimeErrorDetails
   public function getRuntimeErrorReport(Throwable $e, bool $showInternalFrames = false): string
   public function getSourceDirectories(): array
   public function getStackTraceString(Throwable $e): string
@@ -2255,8 +2264,8 @@ final class Phel\Shared\PhelProjectDirectory
 final class Phel\Shared\PhpAttributeRenderer
   public function render(mixed $specs): array
 
-final readonly class Phel\Shared\Printer\Printer implements Phel\Shared\Printer\PrinterInterface
-  public function __construct(bool $readable, bool $withColor = false, bool $realizedOnly = false)
+final class Phel\Shared\Printer\Printer implements Phel\Shared\Printer\PrinterInterface
+  public function __construct(bool $readable, bool $withColor = false, bool $realizedOnly = false, ?int $maxValues = null)
   public function print(mixed $form): string
   public static function nonReadable(): Phel\Shared\Printer\Printer
   public static function readable(): Phel\Shared\Printer\Printer

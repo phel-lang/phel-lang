@@ -7,6 +7,7 @@ namespace Phel\Shared\Facade;
 use Phel\Shared\Exceptions\AbstractLocatedException;
 use Phel\Shared\Exceptions\ExceptionPrinterInterface;
 use Phel\Shared\Exceptions\Hint\ExceptionHintResolver;
+use Phel\Shared\Exceptions\RuntimeErrorDetails;
 use Phel\Shared\Parser\ReadModel\CodeSnippet;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
@@ -29,6 +30,11 @@ interface CommandFacadeInterface
      * text goes (the REPL and `phel eval` print to their own stream).
      */
     public function getRuntimeErrorReport(Throwable $e, bool $showInternalFrames = false): string;
+
+    /**
+     * The parts of that report, for callers with a layout of their own.
+     */
+    public function getRuntimeErrorDetails(Throwable $e): RuntimeErrorDetails;
 
     public function getExceptionString(AbstractLocatedException $e, CodeSnippet $codeSnippet): string;
 

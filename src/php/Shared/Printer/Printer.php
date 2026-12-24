@@ -56,19 +56,26 @@ use WeakMap;
 use function gettype;
 use function is_object;
 
-final readonly class Printer implements PrinterInterface
+final class Printer implements PrinterInterface
 {
     /** @var WeakMap<object, mixed> */
     private WeakMap $printingAtoms;
 
+    private int $depth = 0;
+
+    private int $printedValues = 0;
+
     /**
-     * @param bool $realizedOnly print only the realized part of a lazy seq, as
-     *                           an error report does, so printing runs no user code
+     * @param bool     $realizedOnly print only the realized part of a lazy seq, as
+     *                               an error report does, so printing runs no user code
+     * @param int|null $maxValues    stop following values after this many and print `...` for the rest,
+     *                               for data that can be endless, such as PHP arrays that refer to each other
      */
     public function __construct(
-        private bool $readable,
-        private bool $withColor = false,
-        private bool $realizedOnly = false,
+        private readonly bool $readable,
+        private readonly bool $withColor = false,
+        private readonly bool $realizedOnly = false,
+        private readonly ?int $maxValues = null,
     ) {
         $this->printingAtoms = new WeakMap();
     }
@@ -89,6 +96,28 @@ final readonly class Printer implements PrinterInterface
     }
 
     public function print(mixed $form): string
+    {
+        if ($this->maxValues === null) {
+            return $this->printValue($form);
+        }
+
+        if ($this->depth === 0) {
+            $this->printedValues = 0;
+        }
+
+        if (++$this->printedValues > $this->maxValues) {
+            return '...';
+        }
+
+        ++$this->depth;
+        try {
+            return $this->printValue($form);
+        } finally {
+            --$this->depth;
+        }
+    }
+
+    private function printValue(mixed $form): string
     {
         if (!$form instanceof Atom) {
             return $this->createTypePrinter($form)->print($form);
