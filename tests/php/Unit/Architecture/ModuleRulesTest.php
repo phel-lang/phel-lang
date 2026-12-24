@@ -11,7 +11,7 @@ use PHPUnit\Framework\TestCase;
 use function dirname;
 
 /**
- * `module-rules.json` is read by PHPStan (`DeclaredModuleDependencyRule`) and
+ * `module-rules.json` is read by PHPStan (`gacelaModules.rulesFile`) and
  * Psalm (`<moduleRules>`), which run over `src/` in the quality gate. This is
  * the same file judged by the same graph builder inside the unit suite, so a
  * boundary written there holds in `composer test-compiler` too, or in neither.

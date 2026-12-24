@@ -550,34 +550,37 @@ final readonly class JsonMcpConfigEditor implements McpConfigEditorInterface
     private function renderInline(mixed $value): string
     {
         // A decoded object stays an object even when its keys are "0", "1".
-        $isObject = $value instanceof stdClass || (is_array($value) && !array_is_list($value));
         if ($value instanceof stdClass) {
-            $value = get_object_vars($value);
+            return $this->renderInlineObject(get_object_vars($value));
         }
 
-        if ($isObject && is_array($value)) {
-            if ($value === []) {
-                return '{}';
-            }
-
-            $members = [];
-            foreach ($value as $key => $member) {
-                $members[] = $this->renderInlineMember((string) $key, $member);
-            }
-
-            return '{' . implode(', ', $members) . '}';
+        if (!is_array($value)) {
+            return $this->encodeScalar($value);
         }
 
-        if (is_array($value)) {
-            $items = [];
-            foreach ($value as $item) {
-                $items[] = $this->renderInline($item);
-            }
-
-            return '[' . implode(', ', $items) . ']';
+        if (!array_is_list($value)) {
+            return $this->renderInlineObject($value);
         }
 
-        return $this->encodeScalar($value);
+        $items = [];
+        foreach ($value as $item) {
+            $items[] = $this->renderInline($item);
+        }
+
+        return '[' . implode(', ', $items) . ']';
+    }
+
+    /**
+     * @param array<array-key, mixed> $members
+     */
+    private function renderInlineObject(array $members): string
+    {
+        $rendered = [];
+        foreach ($members as $key => $member) {
+            $rendered[] = $this->renderInlineMember((string) $key, $member);
+        }
+
+        return '{' . implode(', ', $rendered) . '}';
     }
 
     private function encodeScalar(mixed $value): string

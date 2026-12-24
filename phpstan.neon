@@ -5,55 +5,6 @@ includes:
     - vendor/phpstan/phpstan-deprecation-rules/rules.neon
 
 services:
-    # Modules may only reach each other through a Facade. `.claude/rules/php.md`
-    # has said so for a long time; until now only hand-rolled architecture tests
-    # enforced parts of it, and they check Factories, not Application classes.
-    #
-    # `Phel\Shared`, `Phel\Lang` and `Phel\Config` are shared kernels: they are
-    # the namespaces every module is *supposed* to reach into (the values that
-    # cross a facade boundary, the contracts facades speak in, and the config
-    # object). See docs/stability.md.
-    -
-        class: Gacela\PHPStan\Rules\CrossModuleViaFacadeRule
-        tags: [phpstan.rules.rule]
-        arguments:
-            rootNamespace: Phel
-            modulePathSegments: 1
-            sharedNamespaces:
-                - Phel\Shared
-                - Phel\Lang
-                - Phel\Config
-
-    # Which module may reach which, from `module-rules.json`. Until now that
-    # decision lived only in prose: the Console module rule
-    # (`.agnostic-ai/rules/module-console.md`) says nothing may import Console,
-    # and the Filesystem and Fiber rules call those modules leaves. Prose cannot
-    # see a new import in a diff. Every rule in the file is one of those
-    # sentences, and each one held when it was added.
-    #
-    # `sharedNamespaces` must stay identical to the list above. It exempts the
-    # namespaces Gacela's CLI graph cannot see at all (Lang, Shared and Config
-    # have no Gacela pillars), which is what makes one file mean the same thing
-    # to `debug:graph --check --rules` and to the analysers.
-    #
-    # GOTCHA: phpstan's result cache is not keyed on `module-rules.json`, so
-    # editing the file alone will not re-analyse, and a cached finding keeps the
-    # `reason` string it was written with. `--clear-cache` does NOT help, it
-    # clears a different cache; run `phpstan clear-result-cache`. Verified by
-    # watching a stale reason survive `--clear-cache` and disappear only after
-    # the result cache went. CI always starts cold, so this bites locally only.
-    -
-        class: Gacela\PHPStan\Rules\DeclaredModuleDependencyRule
-        tags: [phpstan.rules.rule]
-        arguments:
-            rootNamespace: Phel
-            rulesFile: %currentWorkingDirectory%/module-rules.json
-            modulePathSegments: 1
-            sharedNamespaces:
-                - Phel\Shared
-                - Phel\Lang
-                - Phel\Config
-
     # Every pillar accessor carries `#[ServiceMap]` (the `@method` docblock stays
     # for IDEs); the docblock fallback is what gacela 3.0 removes, so a class
     # that forgets the attribute fails here rather than at the upgrade.
@@ -61,23 +12,25 @@ services:
         class: Gacela\PHPStan\Rules\ServiceMapMissingRule
         tags: [phpstan.rules.rule]
 
-    # The other half of the check above: a boundary crossed through a *typed
-    # receiver* rather than a name written at the call site, which is how it
-    # happens once dependencies arrive through Providers. What a module hands out
-    # beside its facade, such as the exceptions it throws, has `#[PublicApi]`.
-    # Anything else from another module's `Domain`/`Application` is reported.
-    -
-        class: Gacela\PHPStan\Rules\CrossModuleMethodCallRule
-        tags: [phpstan.rules.rule]
-        arguments:
-            rootNamespace: Phel
-            modulePathSegments: 1
-            sharedNamespaces:
-                - Phel\Shared
-                - Phel\Lang
-                - Phel\Config
-
 parameters:
+    # Modules may only reach each other through a Facade, whether the other
+    # module is named at the call site or arrives as a typed receiver. What a
+    # module hands out beside its facade, such as the exceptions it throws, has
+    # `#[PublicApi]`.
+    gacelaModules:
+        rootNamespace: Phel
+        # Shared kernels: the namespaces every module is *supposed* to reach
+        # into (the values that cross a facade boundary, the contracts facades
+        # speak in, and the config object). See docs/stability.md.
+        sharedNamespaces:
+            - Phel\Shared
+            - Phel\Lang
+            - Phel\Config
+        # Which module may reach which. Every rule in the file is a sentence of
+        # a module rule in `.agnostic-ai/rules/`, such as "nothing may import
+        # Console".
+        rulesFile: %currentWorkingDirectory%/module-rules.json
+
     level: 10
     parallel:
         maximumNumberOfProcesses: 4
