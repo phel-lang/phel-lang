@@ -50,7 +50,7 @@ A module's public surface is its `Facade`.
 
 ## Enforcement
 
-- `phpstan.neon`: `Gacela\PHPStan\Rules\CrossModuleViaFacadeRule`, with
+- `phpstan.neon`: Gacela's module rules (`parameters.gacelaModules`), with
   `Phel\Shared`, `Phel\Lang`, `Phel\Config` as shared namespaces
 - `FactoryModuleBoundaryTest`: the factory `new` rule
 - `SatelliteFactoryFacadeInjectionTest`: fails on a second concrete-facade injection
