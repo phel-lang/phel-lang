@@ -70,7 +70,7 @@ final readonly class CompiledPhpMethodBuilder
 
     public function phelName(FunctionToExport $functionToExport): string
     {
-        return $this->buildPhelFunctionName($this->boundTo($functionToExport));
+        return $functionToExport->definedAs() ?? $this->buildPhelFunctionName($this->boundTo($functionToExport));
     }
 
     private function boundTo(FunctionToExport $functionToExport): string
