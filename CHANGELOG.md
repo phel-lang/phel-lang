@@ -22,6 +22,7 @@ All notable changes to this project are documented in this file. Releases before
 - `load-file` at a prompt keeps you in your namespace. Use `(in-ns other.file)` to go to the one of the file. (#4297)
 - Without a `phel-config.php`, a file replaces a library namespace only at its path, such as `src/phel/walk.phel` for `phel.walk`. (#4269)
 - Outside a project, `phel eval`, `phel doc` and scripts keep their state in `~/.cache/phel` (`~/Library/Caches/phel` on macOS) and leave no `.phel/` behind. (#4224)
+- `phel cache:warm` ends with exit code 1 when a Facade of the project has a syntax error, and names the file. It said nothing. (#4346)
 - `phel agent-install --no-docs` creates `.agents/` for its record, `.phel-agent-manifest.json`. Commit it with the skill files, so a later install or `--uninstall` knows which of them you changed. (#4338)
 
 ### Added
@@ -55,7 +56,7 @@ All notable changes to this project are documented in this file. Releases before
 Compiler:
 
 - Wrong results: a call among the arguments runs, and it runs once. `(vector? (f))`, `(first (str (f)))` and `(< a (f) b)` could call `f` twice or more, `(count [(f)])` did not call it. `(zero? x)` is true for a local that holds `0.0`. (#4330)
-- Types: a function gets the value that the call passes. The compiler guessed a type from the use of a parameter, so `(defn f [x] (if (php/< x 10) x :big))` gave `1` for `1.5`. Write `^int x` where you want PHP to check the type. `with-redefs`, `mock` and `alter-var-root` accept a function that returns something else, unless you wrote its return type. Then mark the replaced function `^:redef`. (#4335)
+- Types: a function gets the value that the call passes. The compiler guessed a type from the use of a parameter, so `(defn f [x] (if (php/< x 10) x :big))` gave `1` for `1.5`. Write `^int x` where you want PHP to check the type. `with-redefs`, `mock` and `alter-var-root` accept a function that returns something else. Mark the replaced function `^:redef` when you wrote its return type, and always at optimization level 2. (#4335)
 - At optimization level 2, which `phel init` sets, a call that is replaced by the body of its function gives the same result as the call. `(sub b (or a 5))` could read the wrong local or never finish compiling, and an argument could be skipped, run late or lose its error. At every level, `(php/** -2 2)` is `4`; it was `-4`. (#4344)
 - Metadata of a literal is read anew each time: `(let [a 1] (meta ^{:b a} [1]))` is `{:b 1}`. (#4330)
 - Cache: a run always uses the current sources, also after a change in a file that `load` pulls in, after a macro typed at the REPL, and with a CI cache restored in part. (#4248 #4263)
