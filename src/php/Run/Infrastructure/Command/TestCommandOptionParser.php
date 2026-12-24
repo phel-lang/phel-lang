@@ -12,6 +12,7 @@ use Phel\Run\Domain\Test\TestCommandOptions;
 use Phel\Shared\NumericOption;
 use Phel\Shared\PhelProjectDirectory;
 use Phel\Shared\Process\CpuCountDetector;
+use Phel\Shared\ProjectRootResolver;
 use Phel\Shared\ScalarCoercion;
 use Phel\Shared\StandardError;
 use Symfony\Component\Console\Command\Command;
@@ -229,7 +230,7 @@ final readonly class TestCommandOptionParser
         $lastFailedFile = $this->lastFailedFilePath();
 
         if (!$listOnly && $lastFailedFile !== null) {
-            PhelProjectDirectory::ensure((string) getcwd());
+            PhelProjectDirectory::ensure(ProjectRootResolver::resolveFromCwd((string) getcwd()));
         }
 
         return [
@@ -376,7 +377,7 @@ final readonly class TestCommandOptionParser
             return null;
         }
 
-        return PhelProjectDirectory::path($cwd, self::LAST_FAILED_FILENAME);
+        return PhelProjectDirectory::path(ProjectRootResolver::resolveFromCwd($cwd), self::LAST_FAILED_FILENAME);
     }
 
     private function parseSeed(InputInterface $input): ?int

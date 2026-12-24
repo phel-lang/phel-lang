@@ -1,0 +1,5 @@
+(ns test-cmd-broken-file.open-ns
+  (:require phel.test :refer [deftest is])
+
+(deftest never-runs
+  (is (= 1 2)))

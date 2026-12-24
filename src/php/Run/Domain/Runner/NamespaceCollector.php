@@ -9,10 +9,12 @@ use Phel\Shared\CompilerConstants;
 use Phel\Shared\Facade\BuildFacadeInterface;
 use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\FrameworkNamespaces;
+use Phel\Shared\Munge;
 use Phel\Shared\NamespaceInformation;
 use Phel\Shared\PathContainment;
 
 use function array_fill_keys;
+use function array_find;
 use function array_intersect_key;
 use function array_keys;
 use function array_map;
@@ -21,6 +23,8 @@ use function array_push;
 use function array_unique;
 use function array_values;
 use function file_get_contents;
+use function is_dir;
+use function is_file;
 use function realpath;
 use function str_starts_with;
 
@@ -74,7 +78,7 @@ final readonly class NamespaceCollector
         // single filesystem traversal.
         $allInfos = $this->buildFacade->getNamespaceFromDirectories($allDirs);
 
-        $pathInfos = $this->resolvePathInfos($paths);
+        $pathInfos = $this->resolvePathInfos($paths, $allInfos);
         $userNamespaces = $this->resolveUserNamespaces($pathInfos);
         if ($userNamespaces === []) {
             throw CannotFindAnyTestsException::inPaths($paths);
@@ -205,16 +209,37 @@ final readonly class NamespaceCollector
      * The namespace information of every explicit path, read once and shared
      * by the seeding, the dependency seeding and the final append.
      *
-     * @param list<string> $paths
+     * A path is a file, a directory with files or the name of a namespace.
+     *
+     * @param list<string>               $paths
+     * @param list<NamespaceInformation> $allInfos
      *
      * @return list<NamespaceInformation>
      */
-    private function resolvePathInfos(array $paths): array
+    private function resolvePathInfos(array $paths, array $allInfos): array
     {
-        return array_map(
-            $this->buildFacade->getNamespaceFromFile(...),
-            $paths,
-        );
+        $infos = [];
+        foreach ($paths as $path) {
+            if (is_dir($path)) {
+                $root = realpath($path);
+                foreach ($this->buildFacade->getNamespaceFromDirectories([$path], failOnInvalidNsForm: true) as $info) {
+                    if ($root !== false && $this->paths->isUnder($info->getFile(), $root)) {
+                        $infos[$info->getFile()] = $info;
+                    }
+                }
+
+                continue;
+            }
+
+            $named = is_file($path) ? null : array_find(
+                $allInfos,
+                static fn(NamespaceInformation $info): bool => $info->isPrimaryDefinition() && $info->getNamespace() === Munge::canonicalNs($path),
+            );
+            $info = $named ?? $this->buildFacade->getNamespaceFromFile($path);
+            $infos[$info->getFile()] = $info;
+        }
+
+        return array_values($infos);
     }
 
     /**

@@ -16,7 +16,6 @@ use Phel\Run\Domain\QuotedNamespaceList;
 use Phel\Run\RunFacade;
 use Phel\Shared\CompileOptions;
 use Phel\Shared\Exceptions\CompilerException;
-use Phel\Shared\ExistingPaths;
 use Phel\Shared\InvocationError;
 use Phel\Shared\NamespaceInformation;
 use Phel\Shared\NumericOption;
@@ -156,7 +155,7 @@ final class BenchCommand extends Command
     {
         /** @var list<string> $requestedPaths */
         $requestedPaths = (array) $input->getArgument(self::ARG_PATHS);
-        if (!ExistingPaths::reportMissing($requestedPaths, $output)) {
+        if (!RequestedPaths::reportMissing($requestedPaths, $this->getFacade(), $output)) {
             return self::INVALID;
         }
 

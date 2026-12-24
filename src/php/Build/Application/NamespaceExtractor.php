@@ -238,7 +238,12 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
             foreach (SourcePathResolver::inOrder($files) as $file) {
                 try {
                     $result[] = $this->getNamespaceFromFile($file);
-                } catch (AnalyzerException|ExtractorException|MissingNsFormException) {
+                } catch (AnalyzerException|ExtractorException|MissingNsFormException $exception) {
+                    // A missing `)` in the first form is an ns form that does not compile.
+                    if ($failOnInvalidNsForm && $exception->getPrevious() instanceof CompilerException) {
+                        throw $exception->getPrevious();
+                    }
+
                     // Skip files that cannot be parsed/lexed, or whose first
                     // form is not ns and does not analyse, so one stray file
                     // in a scanned directory does not abort the whole scan

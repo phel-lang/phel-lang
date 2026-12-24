@@ -8,6 +8,8 @@ use ArrayAccess;
 use Gacela\Framework\ServiceResolver\ServiceMap;
 use Gacela\Framework\ServiceResolverAwareTrait;
 use InvalidArgumentException;
+use Phel;
+use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Run\Application\Test\Coverage\CoverageDriver;
 use Phel\Run\Application\Test\Coverage\PerTestCoverageCollector;
 use Phel\Run\Application\Test\JunitOutput;
@@ -22,10 +24,10 @@ use Phel\Run\RunFacade;
 use Phel\Shared\CompileOptions;
 use Phel\Shared\EnvVar;
 use Phel\Shared\Exceptions\CompilerException;
-use Phel\Shared\ExistingPaths;
 use Phel\Shared\InvocationError;
 use Phel\Shared\NamespaceInformation;
 use Phel\Shared\PathContainment;
+use Phel\Shared\Printer\Printer;
 use Phel\Shared\Process\GitUnavailableException;
 use Phel\Shared\ResourceUsageFormatter;
 use Phel\Shared\ScalarCoercion;
@@ -36,6 +38,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
 use function array_filter;
+use function array_map;
 use function array_values;
 use function count;
 use function filesize;
@@ -88,7 +91,7 @@ HELP);
 
         /** @var list<string> $requestedPaths */
         $requestedPaths = (array) $input->getArgument(TestCommandOptionParser::ARG_PATHS);
-        if (!ExistingPaths::reportMissing($requestedPaths, $output)) {
+        if (!RequestedPaths::reportMissing($requestedPaths, $this->getFacade(), $output)) {
             return self::INVALID;
         }
 
@@ -200,11 +203,12 @@ HELP);
 
             $this->reportCompileErrors($this->outsideReport($output, $options), $compileErrors);
 
-            if ($filteredNamespaces === []) {
+            $reportsLoadErrors = $testOptions->hasReporter('junit-xml') || $testOptions->hasReporter('tap');
+            if ($filteredNamespaces === [] && !$reportsLoadErrors) {
                 return ($compileErrors === []) ? self::SUCCESS : self::FAILURE;
             }
 
-            $phelCode = $this->generatePhelTestCodeFromOptions($options, $filteredNamespaces);
+            $phelCode = $this->generatePhelTestCodeFromOptions($options, $filteredNamespaces, $reportsLoadErrors ? $compileErrors : []);
             $compileOptions = new CompileOptions()->setIsEnabledSourceMaps(false);
             $coverageFormat = ScalarCoercion::toString($input->getOption(TestCommandOptionParser::OPT_COVERAGE));
 
@@ -265,14 +269,14 @@ HELP);
         } catch (GitUnavailableException|JunitOutputException $e) {
             return InvocationError::report($output, $e->getMessage());
         } catch (CompilerException $e) {
-            $this->getFacade()->writeLocatedException($output, $e);
+            $this->getFacade()->writeLocatedException($this->outsideReport($output, $options), $e);
         } catch (Throwable $e) {
             // Evaluated code wraps what the generated test form throws.
             if ($e->getPrevious() instanceof UnknownReporterException || $e->getPrevious() instanceof JunitOutputException) {
                 return InvocationError::report($output, $e->getPrevious()->getMessage());
             }
 
-            $this->getFacade()->writeStackTrace($output, $e, StackTraceOption::isEnabled($input));
+            $this->getFacade()->writeStackTrace($this->outsideReport($output, $options), $e, StackTraceOption::isEnabled($input));
         }
 
         return self::FAILURE;
@@ -527,13 +531,27 @@ HELP);
     }
 
     /**
-     * @param array<string, mixed>       $options
-     * @param list<NamespaceInformation> $namespacesInformation
+     * @param array<string, mixed>                               $options
+     * @param list<NamespaceInformation>                         $namespacesInformation
+     * @param list<array{0: NamespaceInformation, 1: Throwable}> $loadErrors            for the reports that a machine reads
      */
-    private function generatePhelTestCodeFromOptions(array $options, array $namespacesInformation): string
+    private function generatePhelTestCodeFromOptions(array $options, array $namespacesInformation, array $loadErrors): string
     {
         $testOptions = TestCommandOptions::fromArray($options);
         $phelOptions = $testOptions->asPhelHashMap();
+        if ($loadErrors !== []) {
+            $phelOptions = sprintf('(phel.core/assoc %s :load-errors %s)', $phelOptions, Printer::readable()->print(Phel::vector(array_map(
+                static fn(array $error): PersistentMapInterface => Phel::map(
+                    Phel::keyword('ns'),
+                    $error[0]->getNamespace(),
+                    Phel::keyword('file'),
+                    $error[0]->getFile(),
+                    Phel::keyword('message'),
+                    $error[1]->getMessage(),
+                ),
+                $loadErrors,
+            ))));
+        }
 
         // Runs in the namespace loaded last, which can have excluded or
         // redefined any core name, so every one is qualified.

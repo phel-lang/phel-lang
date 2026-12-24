@@ -80,6 +80,9 @@ Runtime:
 
 Tooling:
 
+- `phel test` and `phel build` fail on a file with a missing `)` in its `ns` form. They skipped the file and passed. (#4357)
+- `phel test`: the JUnit and TAP reports hold a file that does not compile and a worker that died, and keep every other message off stdout. A path can be a directory or a namespace, also for `phel bench`. (#4357)
+- `phel format`, `lint` and `test` use the project they are in when they run in a directory below it. `phel init 123app` creates a namespace that works. (#4357)
 - `phel.phar`: the REPL and `phel eval` have `doc`, `require`, `pprint` and completion, and `agent-install` works. One line says what the platform lacks, such as an extension. (#4224 #4255)
 - `phel eval`, the REPL and scripts always use their own library, and `phel run <file>` runs the file you name, whatever else the folder holds. In a folder with many projects, `phel eval '(+ 1 2)'` takes 0.2 s instead of 9 s. Two users can work in one project. (#4250 #4251 #4254 #4268 #4269 #4270 #4327)
 - Prompt: after an error you are still in your namespace, and `require` loads the fixed file. `require`, `doc` and `dir` work in every namespace, completion offers its names, and `(in-ns 'my-app.core)` takes the quote. (#4308 #4309 #4310 #4311 #4313)
