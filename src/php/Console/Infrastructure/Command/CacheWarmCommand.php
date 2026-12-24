@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Phel\Console\Infrastructure\Command;
 
 use Gacela\Console\Infrastructure\Command\CacheWarmCommand as GacelaCacheWarmCommand;
-use Gacela\Framework\ClassResolver\Cache\AbstractPhpFileCache;
 use Override;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -67,18 +66,8 @@ final class CacheWarmCommand extends Command
     #[Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $clear = $input->getOption('clear') === true;
-        if ($clear) {
-            // Gacela writes the file of class names when it finds a new one,
-            // and takes a missing file for a failed write. So it has to find
-            // those again that this process has read from the old file, and
-            // it offers no public call for that.
-            /** @psalm-suppress InternalMethod */
-            AbstractPhpFileCache::resetCache();
-        }
-
         return new GacelaCacheWarmCommand()->run(
-            new ArrayInput(['--clear' => $clear, '--attributes' => $input->getOption('attributes') === true]),
+            new ArrayInput(['--clear' => $input->getOption('clear') === true, '--attributes' => $input->getOption('attributes') === true]),
             $output,
         );
     }
