@@ -334,7 +334,7 @@ PHP,
 PHEL);
         $failure = $this->runPharInDir($app, ['test', ...$options]);
         self::assertSame(1, $failure['exit'], $failure['stderr']);
-        self::assertStringContainsString('FAIL expected-failure (failure_test.phel:2)', $failure['stdout']);
+        self::assertStringContainsString('FAIL expected-failure (tests/failure_test.phel:2)', $failure['stdout']);
         self::assertMatchesRegularExpression('/Passed:\s+2\b/', $failure['stdout']);
         self::assertMatchesRegularExpression('/Failed:\s+1\b/', $failure['stdout']);
     }

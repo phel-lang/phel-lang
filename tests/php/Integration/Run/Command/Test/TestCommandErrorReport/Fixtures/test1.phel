@@ -19,3 +19,18 @@
 (deftest outside-an-assertion
   (let [user (load-user 9)]
     (is (= 1 user))))
+
+(deftest data-that-cannot-be-printed
+  (let [handle (php/fopen "php://memory" "r")]
+    (php/fclose handle)
+    (throw (ex-info "bad" {:handle handle}))))
+
+(deftest data-that-contains-itself
+  (php/eval "function phel_test_loop(): array { $a = [1]; $a['self'] = &$a; return $a; }")
+  (throw (ex-info "bad" {:loop (php/phel_test_loop)})))
+
+(deftest a-cause-of-its-own
+  (throw (LogicException. "Could not save the user" 0 (DivisionByZeroError. "Division by zero"))))
+
+(deftest much-data
+  (throw (ex-info "bad" {:v (vec (range 5000))})))

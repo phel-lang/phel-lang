@@ -10,6 +10,8 @@ use Phel\Command\Domain\Exceptions\Extractor\FilePositionExtractorInterface;
 use Phel\Command\Domain\Exceptions\Extractor\ReadModel\FilePosition;
 use Phel\Command\Domain\Exceptions\InternalPathDetector;
 use Phel\Command\Domain\Exceptions\RuntimeArityMessage;
+use Phel\Compiler\Domain\Evaluator\Exceptions\EvaluatedCodeException;
+use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\ExceptionInfo;
 use Phel\Shared\Exceptions\AbstractLocatedException;
 use Phel\Shared\Exceptions\ErrorCode;
@@ -18,20 +20,28 @@ use Phel\Shared\Exceptions\Hint\ExceptionHintResolver;
 use Phel\Shared\Exceptions\Hint\PhpArrayArgumentHint;
 use Phel\Shared\Exceptions\RuntimeErrorCodeResolver;
 use Phel\Shared\Exceptions\RuntimeErrorDetails;
+use Phel\Shared\PathContainment;
 use Phel\Shared\Printer\PrinterInterface;
 use Throwable;
 
+use function array_keys;
 use function count;
-use function end;
+use function getcwd;
 use function implode;
+use function is_array;
 use function is_string;
+use function mb_strcut;
 use function preg_replace;
 use function preg_replace_callback;
+use function restore_error_handler;
 use function rtrim;
+use function set_error_handler;
 use function sprintf;
 use function str_ends_with;
+use function strlen;
 use function trim;
 
+use const COUNT_RECURSIVE;
 use const PHP_EOL;
 
 /**
@@ -53,6 +63,10 @@ use const PHP_EOL;
  */
 final readonly class RuntimeErrorReportFormatter
 {
+    private const int MAX_LOCATIONS = 5;
+
+    private const int MAX_DATA_LENGTH = 1000;
+
     public function __construct(
         private ExceptionPrinterInterface $exceptionPrinter,
         private FilePositionExtractorInterface $filePositionExtractor,
@@ -91,15 +105,25 @@ final readonly class RuntimeErrorReportFormatter
         return implode(PHP_EOL, $sections);
     }
 
+    /**
+     * Unlike the report, it is about the exception as thrown: an exception with
+     * a cause of its own keeps its message, and takes no code or hint from the
+     * cause.
+     */
     public function details(Throwable $e): RuntimeErrorDetails
     {
-        $cause = $this->rootCause($e);
+        $thrown = $e instanceof EvaluatedCodeException ? $e->getOriginalException() : $e;
+        $hasCause = $thrown->getPrevious() instanceof Throwable;
+        $data = $this->data($thrown);
+        if ($data !== null && strlen($data) > self::MAX_DATA_LENGTH) {
+            $data = mb_strcut($data, 0, self::MAX_DATA_LENGTH, 'UTF-8') . '...';
+        }
 
         return new RuntimeErrorDetails(
-            $this->messageLine($cause),
-            $this->userCodeLocations($cause),
-            $this->data($e),
-            $this->hint($e, $this->anchorFrame($cause)),
+            $hasCause && $thrown->getMessage() !== '' ? $thrown->getMessage() : $this->messageLine($thrown),
+            $this->userCodeLocations($thrown),
+            $data,
+            $hasCause ? null : $this->hintResolver->hintFor($thrown),
         );
     }
 
@@ -247,32 +271,85 @@ final readonly class RuntimeErrorReportFormatter
     }
 
     /**
-     * Where the error passed through the user's own files, innermost first. A
-     * recursive call that repeats a line counts once.
+     * A value's own `__toString` can throw, a closed handle has no printed form
+     * and a PHP array that holds itself never ends. The report must survive all.
      *
-     * @return list<string>
+     * @param PersistentMapInterface<mixed, mixed> $data
      */
-    private function userCodeLocations(Throwable $cause): array
+    private function printData(PersistentMapInterface $data): string
     {
-        $locations = [];
-        foreach ([['file' => $cause->getFile(), 'line' => $cause->getLine()], ...$cause->getTrace()] as $frame) {
-            $file = $frame['file'] ?? null;
-            if (!is_string($file)) {
-                continue;
-            }
-
-            $position = $this->filePositionExtractor->getOriginal($file, $frame['line'] ?? 0);
-            if (EvaluatedCodeLocation::matches($position->filename()) || !$this->isUserCode($position)) {
-                continue;
-            }
-
-            $location = sprintf('%s:%d', $position->filename(), $position->line());
-            if (end($locations) !== $location) {
-                $locations[] = $location;
+        foreach ($data as $value) {
+            if (is_array($value) && $this->holdsItself($value)) {
+                return '#<unprintable: an array that contains itself>';
             }
         }
 
-        return $locations;
+        try {
+            return $this->printer->print($data);
+        } catch (Throwable $throwable) {
+            return '#<unprintable: ' . $throwable::class . '>';
+        }
+    }
+
+    /**
+     * @param array<array-key, mixed> $array
+     */
+    private function holdsItself(array $array): bool
+    {
+        $recursive = false;
+        set_error_handler(static function () use (&$recursive): bool {
+            $recursive = true;
+
+            return true;
+        });
+
+        try {
+            $elements = count($array, COUNT_RECURSIVE);
+        } finally {
+            restore_error_handler();
+        }
+
+        return $recursive && $elements > 0;
+    }
+
+    /**
+     * Where the error passed through the user's own files, innermost first.
+     * Each line counts once, so a recursion does not fill the list.
+     *
+     * @return list<string>
+     */
+    private function userCodeLocations(Throwable $thrown): array
+    {
+        $locations = [];
+        $seen = [];
+        foreach ([['file' => $thrown->getFile(), 'line' => $thrown->getLine()], ...$thrown->getTrace()] as $frame) {
+            $file = $frame['file'] ?? null;
+            $line = $frame['line'] ?? 0;
+            if (!is_string($file) || isset($seen[$file . ':' . $line])) {
+                continue;
+            }
+
+            $seen[$file . ':' . $line] = true;
+            $position = $this->filePositionExtractor->getOriginal($file, $line);
+            if (!str_ends_with($position->filename(), '.phel')
+                || $this->isInternalPosition($position)
+                || $this->isInstalledPackage($position->filename())
+            ) {
+                continue;
+            }
+
+            $locations[sprintf('%s:%d', $position->filename(), $position->line())] = true;
+            if (count($locations) === self::MAX_LOCATIONS) {
+                break;
+            }
+        }
+
+        return array_keys($locations);
+    }
+
+    private function isInstalledPackage(string $file): bool
+    {
+        return new PathContainment()->isUnder($file, (getcwd() ?: '.') . '/vendor');
     }
 
     /**
@@ -301,7 +378,7 @@ final readonly class RuntimeErrorReportFormatter
     {
         for ($current = $e; $current instanceof Throwable; $current = $current->getPrevious()) {
             if ($current instanceof ExceptionInfo && count($current->getData()) > 0) {
-                return $this->printer->print($current->getData());
+                return $this->printData($current->getData());
             }
         }
 

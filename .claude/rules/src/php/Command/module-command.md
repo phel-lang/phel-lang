@@ -13,7 +13,7 @@ Error reporting, exception formatting, hints, error log and directory discovery 
 
 ## Facade notes
 
-- `writeStackTrace()` prints the runtime error report and sends the full trace to the error log. `getRuntimeErrorReport()` returns the same report as a string (REPL, `eval`); pair it with `logStackTrace()`. `getRuntimeErrorDetails()` returns its parts for `phel test`, which has a layout of its own.
+- `writeStackTrace()` prints the runtime error report and sends the full trace to the error log. `getRuntimeErrorReport()` returns the same report as a string (REPL, `eval`); pair it with `logStackTrace()`. `getRuntimeErrorDetails()` returns its parts for `phel test`, which has a layout of its own. They are about the exception as thrown, not its cause, and nothing in it may make the reporter fail: data that cannot be printed becomes a placeholder.
 - `getCompiledFileLineMap()` returns `[phpLine => phelLine]` plus the originating `.phel` filename; `phel test --coverage` depends on that shape.
 - Directory getters are `#[Cacheable]`. `getAllPhelDirectories()` is internal + project + vendor, `getSourceDirectories()` project + vendor, `getProjectSourceDirectories()` user-configured only.
 - `reportWarningsAtPhelSource()` installs `Shared\Exceptions\SourceMappedErrorHandler`, so a PHP warning from the eval temp file or compiled cache names the `.phel` line. `bin/phel` calls it once.

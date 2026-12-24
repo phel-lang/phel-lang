@@ -547,7 +547,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
 (defn- relative-path
   "`file` from the working directory when it lies below it, so a terminal can open it."
   [file]
-  (let [root (str (php/getcwd) "/")]
+  (let [root (str (php/getcwd) php/DIRECTORY_SEPARATOR)]
     (if (s/starts-with? file root)
       (php/substr file (php/strlen root))
       file)))
@@ -770,16 +770,13 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
       (println (str "    actual:   " act-line))
       (println (str (s/repeat " " (+ 14 caret)) "^")))))
 
-(def- max-error-locations 5)
-
 (defn- error-locations
   "The lines of the user's code the error passed through, up to the one the headline names."
   [details location]
   (let [headline (when location (location-str location))]
     (->> (php->phel (.-locations details))
          (map relative-path)
-         (take-while (fn [line] (not= line headline)))
-         (take max-error-locations))))
+         (take-while (fn [line] (not= line headline))))))
 
 (defn- print-error-details [{:exception exception, :form form, :location location}]
   (print-label "              Form" form)

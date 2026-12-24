@@ -393,7 +393,9 @@ final class RuntimeErrorReportFormatterTest extends TestCase
             new FilePosition('/proj/src/app/main.phel', 10),
         ]));
 
-        $details = $this->createFormatter($extractor)->details($this->errorAt('Boom', '/tmp/__phel_a.php', 1));
+        $details = $this->createFormatter($extractor)->details(
+            $this->errorAt('Boom', '/tmp/__phel_a.php', 1)->getPrevious() ?? self::fail('no cause'),
+        );
 
         self::assertSame('Boom', $details->message);
         self::assertSame(['/proj/src/app/main.phel:4', '/proj/src/app/main.phel:10'], $details->locations);

@@ -286,7 +286,7 @@ HELP);
         $list = $options[TestCommandOptions::LAST_FAILED_FILE] ?? null;
         if (is_string($list) && is_file($list) && filesize($list) > 0 && !EnvVar::isOn('CI')) {
             $this->outsideReport($output, $options)
-                ->writeln('<comment>Run only the failed tests again with --last-failed.</comment>');
+                ->writeln('<comment>Add --last-failed to run only the failed tests again.</comment>');
         }
 
         return self::FAILURE;

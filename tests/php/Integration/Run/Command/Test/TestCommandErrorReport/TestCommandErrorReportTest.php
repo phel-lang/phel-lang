@@ -51,11 +51,16 @@ final class TestCommandErrorReportTest extends TestCase
         [$exitCode, $output] = $this->project->runPhelTest($arguments);
 
         self::assertSame(1, $exitCode, $output);
+        self::assertMatchesRegularExpression('/Error: +8\b/', $output);
+        self::assertStringContainsString('#<unprintable: RuntimeException>', $output);
+        self::assertStringContainsString('#<unprintable: an array that contains itself>', $output);
+        self::assertStringContainsString('with message: Could not save the user', $output);
+        self::assertMatchesRegularExpression('/data: \{:v .{990,1010}\.\.\.\n/', $output);
         self::assertMatchesRegularExpression('#ERROR in-the-library \((\S*test1\.phel):11\)\n.*\n.*\n +with message: .*nil values\n +at: \1:5\n~~~#', $output);
         self::assertMatchesRegularExpression('#ERROR with-data .*\n.*\n.*\n +with message: User not found\n +at: \S*test1\.phel:8\n +data: \{:id 7\}\n#', $output);
         self::assertStringContainsString('with message: [PHEL401] Wrong number of args (1) passed to test-cmd-error-report.test1/add, expected 2', $output);
         self::assertMatchesRegularExpression('#ERROR outside-an-assertion \(\S*test1\.phel:19\)\n.*\n.*\n.*\n +at: (\S*test1\.phel):8\n +\1:20\n#', $output);
-        self::assertStringContainsString('Run only the failed tests again with --last-failed.', $output);
+        self::assertStringContainsString('Add --last-failed to run only the failed tests again.', $output);
     }
 
     public function test_a_ci_runner_gets_no_hint_about_the_last_run(): void
