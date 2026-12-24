@@ -1,5 +1,6 @@
 (ns phel-test.core.quoted-metadata
   (:require phel.test :refer [deftest is thrown?])
+  (:require phel-test.core.quoted-metadata-lib :as lib)
   (:use DateTimeImmutable :as Moment))
 
 ;; Every result here is that of Clojure 1.12, apart from how a tag names a class.
@@ -13,7 +14,8 @@
 (deftest test-quote-keeps-metadata
   (is (= {:k true} (meta '^:k [1])))
   (is (= {:k true} (meta (first '(^:k [1])))))
-  (is (= '{:a b} (let [s '^{:a b} s] (meta s))))
+  (is (= ['{:a b} '{:a b}] [(meta '^{:a b} s) (let [s '^{:a b} s] (meta s))]))
+  (is (string? (:doc (meta 'phel.core/inc))) "a bare one names a definition")
   (is (= [{:k true} {:k true} {:k true}] [(meta '^:k {:a 1}) (meta '^:k #{1}) (meta '^:k ())]))
   (is (nil? (meta '[1])))
   (is (= '^:k [1] '[1])))
@@ -47,3 +49,36 @@
   (is (= 3 (text-length "abc")))
   (is (= "Doc." (:doc (meta #'text-length))))
   (is (= 1 (count (:arglists (meta #'text-length))))))
+
+;; The macros of another namespace: nothing here knows its types.
+(deftest test-a-tag-names-the-type-where-the-template-stands
+  (let [day (new DateTimeImmutable "2024-01-01")
+        rec (lib/->Rec 1)]
+    (foreach [f [(lib/moment-fn) (lib/maybe-moment-fn) (lib/moment-or-nil-fn) (lib/text-tag-fn) (lib/maybe-text-tag-fn)]]
+      (is (= day (f day))))
+    (foreach [f [(lib/rec-fn) (lib/maybe-rec-fn) (lib/rec-or-int-fn) (lib/rec-text-tag-fn)]]
+      (is (= rec (f rec))))
+    (is (nil? ((lib/maybe-moment-fn) nil)))
+    (is (nil? ((lib/maybe-string-fn) nil)) "`string` is a function there, too")
+    (is (thrown? TypeError ((lib/rec-fn) 1)))))
+
+(defmacro ^:private java-hint-fn [] `(fn [^String s# ^Object o# ^?String t#] [s# o# t#]))
+(defmacro ^:private def-record-and-fn [r f] `(do (defrecord ~r [n]) (defn ~f [^FromTemplate x#] (:n x#))))
+(defmacro ^:private def-node [] `(defstruct TemplateNode [v ^?TemplateNode nx]))
+(def-record-and-fn FromTemplate n-of)
+(def-node)
+
+(deftest test-a-tag-that-names-nothing-here-stays-as-written
+  (is (= ["a" 1 nil] ((java-hint-fn) "a" 1 nil)) "the hints of Clojure code")
+  (is (= 1 (n-of (->FromTemplate 1))) "a type that the template defines")
+  (is (= 2 (:v (:nx (TemplateNode 1 (TemplateNode 2 nil)))))))
+
+(defn- schema [] (with-meta [:map] {:validator (fn [x] x) :n 1}))
+(defmacro ^:private quoted-schema [] `(quote ~(schema)))
+
+(deftest test-metadata-that-code-cannot-hold-is-left-out
+  (is (= [[:map] {:n 1}] [(quoted-schema) (meta (quoted-schema))])))
+
+(deftest test-a-date-in-a-template
+  (is (= 2020 (php/intval (.format (:since (meta (first `(^{:since #inst "2020-01-01"} x)))) "Y"))))
+  (is (= 2020 (php/intval (.format (first `(#inst "2020-01-01")) "Y")))))

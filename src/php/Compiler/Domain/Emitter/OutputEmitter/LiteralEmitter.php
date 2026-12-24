@@ -29,6 +29,7 @@ use function is_float;
 use function is_infinite;
 use function is_int;
 use function is_nan;
+use function is_scalar;
 use function is_string;
 use function str_replace;
 
@@ -99,13 +100,62 @@ final readonly class LiteralEmitter
      */
     private function emitMeta(?PersistentMapInterface $meta): void
     {
-        if (!$meta instanceof PersistentMapInterface || count($meta) === 0) {
+        if (!$meta instanceof PersistentMapInterface) {
+            return;
+        }
+
+        // Code cannot hold a function or an atom. The form is still worth having without it.
+        $literal = $meta;
+        foreach ($meta as $key => $value) {
+            if (!$this->isLiteral($key) || !$this->isLiteral($value)) {
+                $literal = $literal->remove($key);
+            }
+        }
+
+        if (count($literal) === 0) {
             return;
         }
 
         $this->outputEmitter->emitStr('->withMeta(');
-        $this->outputEmitter->emitLiteral($meta);
+        $this->outputEmitter->emitLiteral($literal);
         $this->outputEmitter->emitStr(')');
+    }
+
+    private function isLiteral(mixed $x): bool
+    {
+        if (is_array($x)
+            || $x instanceof PersistentHashSetInterface
+            || $x instanceof PersistentVector
+            || $x instanceof PersistentListInterface
+        ) {
+            foreach ($x as $value) {
+                if (!$this->isLiteral($value)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        if ($x instanceof PersistentMapInterface) {
+            foreach ($x as $key => $value) {
+                if (!$this->isLiteral($key) || !$this->isLiteral($value)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        return $x === null
+            || is_scalar($x)
+            || $x instanceof Keyword
+            || $x instanceof Symbol
+            || $x instanceof DateTimeImmutable
+            || $x instanceof Ratio
+            || $x instanceof BigInt
+            || $x instanceof BigDecimal
+            || $x instanceof UUID;
     }
 
     private function emitDateTime(DateTimeImmutable $x): void

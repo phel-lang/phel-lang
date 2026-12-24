@@ -23,7 +23,7 @@
 (declare conj)
 
 (def meta
-  {:doc "Returns the metadata of a value, or nil. A quoted symbol in the call stands for the definition of that name: `(meta 'foo)` is what `def` registered."
+  {:doc "Returns the metadata of a value, or nil. A quoted symbol in the call stands for the definition of that name: `(meta 'foo)` is what `def` registered. With metadata of its own, as in `(meta '^:k foo)`, it stands for itself."
    :example "(meta (with-meta [1] {:a 1})) ; => {:a 1}\n(map meta [(with-meta [1] {:a 1}) [2]]) ; => ({:a 1} nil)"
    :see-also ["with-meta" "vary-meta"]
    :inline-arity (fn [n] (php/=== n 1))
@@ -41,7 +41,7 @@
                             nil)
                           nil)
                         nil)]
-       (if quoted-sym
+       (if (if quoted-sym (php/=== nil (.getMeta quoted-sym)) false)
          (let [ns (.getNamespace quoted-sym)]
            (if ns
              `(Phel/getDefinitionMetaData ~ns ~(.getName quoted-sym))

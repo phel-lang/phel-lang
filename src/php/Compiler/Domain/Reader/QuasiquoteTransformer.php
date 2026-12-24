@@ -6,7 +6,6 @@ namespace Phel\Compiler\Domain\Reader;
 
 use Phel;
 use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
-use Phel\Compiler\Domain\Analyzer\Ast\PhpClassNameNode;
 use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Reader\Exceptions\SpliceNotInListException;
@@ -20,16 +19,15 @@ use Phel\Lang\MetaInterface;
 use Phel\Lang\Symbol;
 use Phel\Lang\TypeInterface;
 use Phel\Shared\CompilerConstants;
-use Phel\Shared\TagResolver;
 
+use function array_any;
 use function count;
 use function is_bool;
 use function is_float;
 use function is_int;
+use function is_object;
 use function is_string;
 use function str_ends_with;
-use function str_starts_with;
-use function strlen;
 use function substr;
 
 /**
@@ -120,10 +118,10 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
     {
         $tagKey = Keyword::create('tag');
         $tag = $meta->find($tagKey);
-        if ($tag instanceof Symbol) {
+        if ($tag !== null && !$this->holdsUnquote($tag)) {
             $meta = $meta->put($tagKey, Phel::list([
                 Symbol::create(Symbol::NAME_UNQUOTE),
-                Phel::list([Symbol::create(Symbol::NAME_QUOTE), $this->qualifiedTag($tag)]),
+                Phel::list([Symbol::create(Symbol::NAME_QUOTE), new TemplateTag($this->env)->resolve($tag)]),
             ]));
         }
 
@@ -134,40 +132,23 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
         ]);
     }
 
-    /**
-     * A type of the namespace of the template, or one that it imports, is not
-     * known where the macro is used.
-     */
-    private function qualifiedTag(Symbol $tag): Symbol
+    private function holdsUnquote(mixed $form): bool
     {
-        $fullName = $tag->getFullName();
-        $prefix = str_starts_with($fullName, '?') ? '?' : '';
-        $name = substr($fullName, strlen($prefix));
-        if (isset(TagResolver::TYPE_ALIASES[$name])) {
-            return $tag;
+        if (!$form instanceof PersistentListInterface && !$form instanceof PersistentVector) {
+            return false;
         }
 
-        $node = $this->env->resolve(Symbol::create($name), NodeEnvironment::empty());
-
-        return match (true) {
-            $node instanceof PhpClassNameNode => Symbol::create($prefix . $node->getAbsolutePhpName()),
-            $node instanceof GlobalVarNode && $node->getNamespace() !== CompilerConstants::PHEL_CORE_NAMESPACE => Symbol::create($prefix . $node->getNamespace() . '/' . $node->getName()->getName()),
-            default => $tag,
-        };
+        return $this->isCallOf(Symbol::NAME_UNQUOTE, $form)
+            || $this->isCallOf(Symbol::NAME_UNQUOTE_SPLICING, $form)
+            || array_any($form->toArray(), $this->holdsUnquote(...));
     }
 
-    /**
-     * @param bool|float|int|string|TypeInterface|null $form
-     */
-    private function isUnquote($form): bool
+    private function isUnquote(mixed $form): bool
     {
         return $this->isCallOf(Symbol::NAME_UNQUOTE, $form);
     }
 
-    /**
-     * @param bool|float|int|string|TypeInterface|null $form
-     */
-    private function isUnquoteSplicing($form): bool
+    private function isUnquoteSplicing(mixed $form): bool
     {
         return $this->isCallOf(Symbol::NAME_UNQUOTE_SPLICING, $form);
     }
@@ -262,7 +243,7 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
     {
         $xs = [];
         foreach ($seq as $item) {
-            /** @var bool|float|int|string|TypeInterface|null $item */
+            /** @var bool|float|int|object|string|null $item */
             if ($this->isUnquote($item)) {
                 /** @var PersistentListInterface<mixed> $item */
                 $xs[] = Phel::list([
@@ -272,6 +253,12 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
             } elseif ($this->isUnquoteSplicing($item)) {
                 /** @var PersistentListInterface<mixed> $item */
                 $xs[] = $item->get(1);
+            } elseif (is_object($item) && !$item instanceof TypeInterface) {
+                // A value that the reader made, such as `#inst "2024-01-01"`.
+                $xs[] = Phel::list([
+                    Symbol::createForNamespace(CompilerConstants::PHEL_CORE_NAMESPACE, Symbol::NAME_LIST),
+                    Phel::list([Symbol::create(Symbol::NAME_QUOTE), $item]),
+                ]);
             } else {
                 $xs[] = Phel::list([
                     (Symbol::createForNamespace(CompilerConstants::PHEL_CORE_NAMESPACE, Symbol::NAME_LIST))->copyLocationFrom($item),
