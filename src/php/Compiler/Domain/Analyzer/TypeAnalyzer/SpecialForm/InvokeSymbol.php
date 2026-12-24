@@ -151,7 +151,7 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
             }
 
             $tag = $this->tagAt($paramTags, $i);
-            if ($tag !== null) {
+            if ($tag !== null && !TagCompatibility::isInlinedCall($list->get($i + 1), $this->analyzer->getOptimizationLevel())) {
                 $this->ensureLiteralMatchesTag($f, $list, $i, $arg, $tag);
             }
         }

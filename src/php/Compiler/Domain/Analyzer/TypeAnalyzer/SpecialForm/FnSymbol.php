@@ -205,7 +205,7 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
 
         $declaredReturnType = $this->extractReturnType($paramVector);
         $body = $this->analyzeBody($fnSymbolTuple, $recurFrame, $env, $declaredReturnType === 'void', $effectiveName, $selfBinding);
-        if ($declaredReturnType !== null) {
+        if ($declaredReturnType !== null && !TagCompatibility::isInlinedCall(array_last($fnSymbolTuple->parentListBody()), $this->analyzer->getOptimizationLevel())) {
             $tailType = TagCompatibility::tailLiteralType($body);
             // A `void` call answers nil, so a nil tail (an empty body included)
             // contradicts nothing; a no-op interface method is written that way.

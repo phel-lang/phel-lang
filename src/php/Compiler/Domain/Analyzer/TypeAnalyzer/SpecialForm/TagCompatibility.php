@@ -12,6 +12,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
 use Phel\Compiler\Domain\Analyzer\Ast\MapNode;
 use Phel\Compiler\Domain\Analyzer\Ast\SetNode;
 use Phel\Compiler\Domain\Analyzer\Ast\VectorNode;
+use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
 use Phel\Shared\TagResolver;
@@ -46,6 +47,15 @@ final class TagCompatibility
     public static function extractParamTag(Symbol $param): ?string
     {
         return TagResolver::fromMeta($param->getMeta());
+    }
+
+    /**
+     * From level 2 on, a call can be analysed to the literal that its function
+     * gives. The call converts that value, so its type is no error in the source.
+     */
+    public static function isInlinedCall(mixed $form, int $optimizationLevel): bool
+    {
+        return $optimizationLevel >= 2 && $form instanceof PersistentListInterface;
     }
 
     public static function literalTypeOf(AbstractNode $node): ?string

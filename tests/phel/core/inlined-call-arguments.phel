@@ -61,6 +61,28 @@
   (is (thrown? \TypeError (half 5)))
   (is (= ["6"] (let [x 5] [(text x)]))))
 
+(defn- area [w h] (* w (+ h 1)))
+(defn- label ^string [] (area 3 4))
+(defn- shout [^string s] (str s "!"))
+(def ^:private ^int text-of (partial str))
+(defn- ^:pure tagged-text ^int [x] (text-of x))
+
+(deftest test-an-inlined-call-is-no-literal-for-the-type-check
+  (is (= "15" (label)))
+  (is (= "15!" (shout (area 3 4)))))
+
+(deftest test-a-tag-that-php-does-not-check
+  (is (= [5] (let [s 5] [(tagged-text s)]))))
+
+(defn- square [x] (php/** x 2))
+(defn- ^:pure count-args [_x _y] (php/func_num_args))
+
+(deftest test-a-negative-base
+  (is (= [9 4 -8 2] [(square -3) (php/** -2 2) (php/** -2 3) (php/- 0 -2)])))
+
+(deftest test-a-function-that-reads-its-own-call
+  (is (= [2] (let [a 1] [(count-args a 1)]))))
+
 (deftest test-metadata
   (is (= {:unit :m} (let [x 1] (meta (tagged x)))))
   (is (= 5 (let [x 5] (k x ^{:m (bump! x)} [1])))))

@@ -100,7 +100,7 @@ final class RecurSymbol implements SpecialFormAnalyzerInterface
             }
 
             $arg = $expressions[$i] ?? null;
-            if ($arg === null) {
+            if ($arg === null || TagCompatibility::isInlinedCall($list->get($i + 1), $this->analyzer->getOptimizationLevel())) {
                 continue;
             }
 

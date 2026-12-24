@@ -18,6 +18,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\SetNode;
 use Phel\Compiler\Domain\Analyzer\Ast\VectorNode;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm\ReturnTypeInferrer;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
+use Phel\Shared\CompilerConstants;
 use Phel\Shared\TagResolver;
 use ReflectionFunction;
 use ReflectionParameter;
@@ -27,6 +28,7 @@ use function array_push;
 use function count;
 use function function_exists;
 use function in_array;
+use function strtolower;
 
 /**
  * What {@see CallInliner} can splice of a function: the single pure expression
@@ -45,6 +47,11 @@ final readonly class InlinableBody
      * call costs little next to a body of this size.
      */
     private const int MAX_NODES = 100;
+
+    /** They read the frame of the function that calls them. */
+    private const array FRAME_FUNCTIONS = [
+        'compact', 'extract', 'func_get_arg', 'func_get_args', 'func_num_args', 'get_defined_vars',
+    ];
 
     public function __construct(
         private SymbolicPurityDetector $purity = new SymbolicPurityDetector(),
@@ -99,7 +106,7 @@ final readonly class InlinableBody
                 return false;
             }
 
-            if (!$isPure && $node instanceof CallNode && $this->mayWriteToAnArgument($node->getFn())) {
+            if (!$isPure && $node instanceof CallNode && $this->dependsOnItsFrame($node->getFn())) {
                 return false;
             }
 
@@ -125,14 +132,16 @@ final readonly class InlinableBody
      * An argument is a copy inside the function, so `^:pure` is right even when
      * the body writes to it. At the place of the call it is the caller's local.
      */
-    private function mayWriteToAnArgument(AbstractNode $fn): bool
+    private function dependsOnItsFrame(AbstractNode $fn): bool
     {
         return match (true) {
             $fn instanceof LiteralNode => false,
             $fn instanceof GlobalVarNode => $this->spliceableBody->takesAReference($fn),
             $fn instanceof PhpVarNode => $fn->isInfix()
                 ? in_array($fn->getName(), ['=', '=&'], true)
-                : !function_exists($fn->getName()) || $this->hasReferenceParameter(new ReflectionFunction($fn->getName())),
+                : !function_exists($fn->getName())
+                    || in_array(strtolower($fn->getName()), self::FRAME_FUNCTIONS, true)
+                    || $this->hasReferenceParameter(new ReflectionFunction($fn->getName())),
             default => true,
         };
     }
@@ -151,6 +160,19 @@ final readonly class InlinableBody
         $declared = TagResolver::fromMeta($function->getSourceParams()?->getMeta());
 
         return $declared !== null
-            && new ReturnTypeInferrer()->infer($function->getBody(), $function->getParams()) !== $declared;
+            && ($this->callsAnUnknownFunction($function->getBody())
+                || new ReturnTypeInferrer()->infer($function->getBody(), $function->getParams()) !== $declared);
+    }
+
+    /**
+     * The tag of a definition such as `(def ^int g (partial f))` is a promise
+     * that PHP does not check.
+     */
+    private function callsAnUnknownFunction(AbstractNode $node): bool
+    {
+        $fn = $node instanceof CallNode ? $node->getFn() : null;
+
+        return ($fn instanceof GlobalVarNode && $fn->getNamespace() !== CompilerConstants::PHEL_CORE_NAMESPACE)
+            || array_any(ChildNodes::of($node) ?? [], $this->callsAnUnknownFunction(...));
     }
 }
