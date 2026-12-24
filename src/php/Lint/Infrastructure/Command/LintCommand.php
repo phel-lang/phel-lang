@@ -16,6 +16,7 @@ use Phel\Lint\LintFactory;
 use Phel\Shared\ExistingPaths;
 use Phel\Shared\InvocationError;
 use Phel\Shared\PhelProjectDirectory;
+use Phel\Shared\ProjectRootResolver;
 use Phel\Shared\ScalarCoercion;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -28,7 +29,6 @@ use function getcwd;
 use function implode;
 use function is_file;
 use function is_string;
-use function rtrim;
 use function sprintf;
 
 /**
@@ -191,7 +191,9 @@ HELP)
             return LintConfig::defaultConfigFilename();
         }
 
-        return rtrim($cwd, '/') . '/' . LintConfig::defaultConfigFilename();
+        $file = '/' . LintConfig::defaultConfigFilename();
+
+        return is_file($cwd . $file) ? $cwd . $file : ProjectRootResolver::resolveFromCwd($cwd) . $file;
     }
 
     private function maybeCache(InputInterface $input, RuleSettings $settings): ?LintCache
@@ -205,8 +207,9 @@ HELP)
             return null;
         }
 
-        PhelProjectDirectory::ensure($cwd);
-        $cacheDir = PhelProjectDirectory::path($cwd, LintConfig::CACHE_SUBPATH);
+        $root = ProjectRootResolver::resolveFromCwd($cwd);
+        PhelProjectDirectory::ensure($root);
+        $cacheDir = PhelProjectDirectory::path($root, LintConfig::CACHE_SUBPATH);
 
         return $this->getFacade()->createCache($cacheDir, $settings);
     }

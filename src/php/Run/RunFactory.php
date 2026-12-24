@@ -319,7 +319,7 @@ class RunFactory extends AbstractFactory
             PHP_BINARY,
             PhelBinaryLocator::locate(),
             $this->resolveOpcacheWorkerFlags(),
-            new TestTimings(PhelProjectDirectory::path((string) getcwd(), TestTimings::FILENAME)),
+            new TestTimings(PhelProjectDirectory::path($this->getConfig()->getAppRootDir(), TestTimings::FILENAME)),
         );
     }
 

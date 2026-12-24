@@ -1,0 +1,6 @@
+(ns test-cmd-broken-file.good
+  (:require phel.test :refer [deftest is testing]))
+
+(deftest passes
+  (testing "ctx # todo"
+    (is (= 1 1) "line1\nline2")))

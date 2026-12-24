@@ -84,6 +84,26 @@ final readonly class FixtureProjectHelper
         return (string) file_get_contents($this->projectDir . '/' . $relativePath);
     }
 
+    public function write(string $relativePath, string $contents): void
+    {
+        file_put_contents($this->projectDir . '/' . $relativePath, $contents);
+    }
+
+    public function delete(string $relativePath): void
+    {
+        unlink($this->projectDir . '/' . $relativePath);
+    }
+
+    public function has(string $relativePath): bool
+    {
+        return file_exists($this->projectDir . '/' . $relativePath);
+    }
+
+    public function runIn(string $directory, string ...$arguments): Subprocess
+    {
+        return Subprocess::run([PHP_BINARY, $this->repoRoot . '/bin/phel', ...$arguments], $this->projectDir . '/' . $directory);
+    }
+
     public function runWithSeparateStreams(string ...$arguments): Subprocess
     {
         return Subprocess::run([PHP_BINARY, $this->repoRoot . '/bin/phel', ...$arguments], $this->projectDir);
