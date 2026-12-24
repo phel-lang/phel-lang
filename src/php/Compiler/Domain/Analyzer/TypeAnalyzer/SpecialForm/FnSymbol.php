@@ -17,6 +17,7 @@ use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\InlinedCalls;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\TailCallRewriter;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm\ReadModel\FnSymbolTuple;
+use Phel\Compiler\Domain\Emitter\OutputEmitter\YieldDetector;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 use Phel\Lang\Keyword;
@@ -232,7 +233,8 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
             && $selfNameStr !== null
             && !$fnSymbolTuple->isVariadic()
             && !$name instanceof Symbol
-            && !array_any($fnSymbolTuple->params(), static fn(Symbol $param): bool => in_array(TagResolver::fromMeta($param->getMeta()), ['int', 'float'], true))
+            && !array_any($fnSymbolTuple->params(), $this->needsARealCall(...))
+            && !new YieldDetector(failClosed: false)->containsYield($body)
         ) {
             [$body] = $this->tailCallRewriter->rewrite(
                 $body,
@@ -282,6 +284,16 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
             $returnType,
             $paramVector,
         );
+    }
+
+    /**
+     * A jump assigns the arguments: PHP checks no type then, and writes through
+     * a `^:by-ref` parameter into the variable of the caller.
+     */
+    private function needsARealCall(Symbol $param): bool
+    {
+        return TagResolver::fromMeta($param->getMeta()) !== null
+            || $param->getMeta()?->find(Keyword::create('by-ref')) === true;
     }
 
     /**

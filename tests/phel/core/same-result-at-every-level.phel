@@ -1,0 +1,96 @@
+(ns phel-test.core.same-result-at-every-level
+  (:require phel.test :refer [deftest is]))
+
+;; Programs that gave another result at one optimization level, or broken PHP.
+;; The core suite runs at level 0 and at level 2.
+
+(deftest test-a-let-that-ends-in-a-literal-keeps-its-side-effect
+  (let [seen (atom [])]
+    (is (= 1 (let [_ (swap! seen conj :side) x 1] x)))
+    (is (= [:side] @seen))))
+
+(defn- next-id [^string s]
+  (if (= s "3") s (next-id (inc (php/intval s)))))
+
+(defn- still-on? [^bool on n]
+  (if (= n 0) (= on true) (still-on? 1 (dec n))))
+
+(deftest test-a-tail-call-checks-the-type-of-its-argument
+  (is (= "3" (next-id "1")))
+  (is (true? (still-on? true 1))))
+
+(defn- fill-another [^:by-ref a n]
+  (if (= n 0)
+    (count a)
+    (let [b (php/array 7 8 9)]
+      (fill-another b (dec n)))))
+
+(deftest test-a-tail-call-leaves-the-array-of-the-caller
+  (let [a (php/array 1)]
+    (is (= 3 (fill-another a 1)))
+    (is (= 1 (count a)))))
+
+(defn- count-down [n]
+  (when (> n 0)
+    (php/yield n)
+    (count-down (dec n))))
+
+(deftest test-a-generator-that-calls-itself-last
+  (is (= [3] (vec (php/iterator_to_array (count-down 3) false)))))
+
+(defn- with-meta-first [] [(meta ^{:a 2} [1]) (meta [1])])
+(defn- with-meta-last [] [(meta [1]) (meta ^{:a 2} [1])])
+(defn- maps-with-meta [] [(meta {:k 1}) (meta ^:x {:k 1}) (meta #{1}) (meta ^:y #{1})])
+
+(deftest test-equal-literals-keep-their-own-metadata
+  (is (= [{:a 2} nil] (with-meta-first)))
+  (is (= [nil {:a 2}] (with-meta-last)))
+  (is (= [nil {:x true} nil {:y true}] (maps-with-meta))))
+
+(defn- append! [^:by-ref a x] (php/apush a x))
+
+(deftest test-a-write-to-an-array-inside-an-expression
+  (let [a (php/array)]
+    (is (= [5 1] [(do (php/apush a 2) 5) (count a)])))
+  (let [a (php/array)
+        r (when true (aset a "k" 1) :ok)]
+    (is (= [:ok 1] [r (count a)])))
+  (let [a (php/array (php/array))]
+    (is (= [:ok 1] [(do (php/apush-in a [0] 1) :ok) (count (php/aget a 0))])))
+  (let [a (php/array)]
+    (is (= [:ok 1] [(do (append! a 1) :ok) (count a)])))
+  (let [a (php/array 3 1 2)]
+    (is (= [:ok 1] [(do (php/sort a) :ok) (php/aget a 0)]))))
+
+(deftest test-an-output-parameter-takes-another-type
+  (let [out [] n (php/preg_match "/(a)(b)/" "ab" (php/ref out))]
+    (is (= 1 n))
+    (is (= 3 (count out))))
+  (let [out ""]
+    (php/preg_match "/a/" "a" out)
+    (is (= 1 (count out)))
+    (is (= "a" (first out))))
+  (is (= 1 (loop [out {} n 0]
+             (if (= n 1)
+               (count out)
+               (do (php/preg_match "/a/" "a" (php/ref out)) (recur out 1)))))))
+
+(defn- ^:redef replaceable [n]
+  (if (= n 0) :real (replaceable (dec n))))
+
+(def ^:dynamic *depth* (fn [n] (if (= n 0) :real (*depth* (dec n)))))
+
+(deftest test-a-recursive-call-sees-a-replaced-function
+  (let [original replaceable]
+    (is (= :fake (with-redefs [replaceable (fn [n] (if (= n 1) :fake (original n)))]
+                   (replaceable 3)))))
+  (let [original *depth*]
+    (is (= :fake (binding [*depth* (fn [n] (if (= n 1) :fake (original n)))]
+                   (*depth* 3))))))
+
+(deftest test-one-argument-minus-negates
+  (is (= -5 (php/- 5)))
+  (is (= 5 (php/- -5)))
+  (is (= -5 (apply php/- [5])))
+  (is (= [-1 -2] (vec (map php/- [1 2]))))
+  (is (= 1 (apply php/- [5 4]))))

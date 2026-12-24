@@ -47,13 +47,15 @@ final class BindingTypeInferrer
      * {@see self::graftLetConstructorTypes}: only the body shows whether PHP
      * can overwrite the object.
      *
-     * @param list<BindingNode> $bindings
+     * @param list<BindingNode>   $bindings
+     * @param array<string, true> $byReference names whose value PHP can replace
      */
-    public function graftLetBindings(array $bindings, string $boundTo = ''): void
+    public function graftLetBindings(array $bindings, string $boundTo = '', array $byReference = []): void
     {
         $typer = new BindingInitTyper(...$this->splitBoundTo($boundTo));
         foreach ($bindings as $binding) {
-            $this->graftBinding($binding, $typer->typeOf($binding->getInitExpr()));
+            $isReplaceable = isset($byReference[$binding->getSymbol()->getName()]);
+            $this->graftBinding($binding, $isReplaceable ? null : $typer->typeOf($binding->getInitExpr()));
         }
     }
 
@@ -92,9 +94,10 @@ final class BindingTypeInferrer
      * there. The copied symbol replaces the binding's symbol for emission; an
      * environment fact publishes the type to already-built local references.
      *
-     * @param list<BindingNode> $bindings
+     * @param list<BindingNode>   $bindings
+     * @param array<string, true> $byReference names whose value PHP can replace
      */
-    public function graftLoopBindings(array $bindings, AbstractNode $body, string $boundTo = ''): void
+    public function graftLoopBindings(array $bindings, AbstractNode $body, string $boundTo = '', array $byReference = []): void
     {
         $typer = new BindingInitTyper(...$this->splitBoundTo($boundTo));
 
@@ -107,7 +110,7 @@ final class BindingTypeInferrer
         foreach ($bindings as $i => $binding) {
             $declared = $this->declaredTag($binding->getSymbol());
             [$type, $constructor] = $declared === null
-                ? $this->loopInitType($typer, $binding, $bindings, $i, $body)
+                ? isset($byReference[$binding->getSymbol()->getName()]) ? [null, false] : $this->loopInitType($typer, $binding, $bindings, $i, $body)
                 : [$declared, false];
             if ($type !== null) {
                 $name = $binding->getShadow()->getName();

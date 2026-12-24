@@ -192,11 +192,12 @@ final readonly class LetSimplifier
             return $node;
         }
 
-        $rebased = new LiteralNode($node->getEnv(), $init->getValue(), $node->getStartSourceLocation());
-
         if ($remaining === []) {
-            return $rebased;
+            return new LiteralNode($node->getEnv(), $init->getValue(), $node->getStartSourceLocation());
         }
+
+        // The literal takes the place of the tail, in the body that stays.
+        $rebased = new LiteralNode($tail->getEnv(), $init->getValue(), $node->getStartSourceLocation());
 
         return new LetNode(
             $node->getEnv(),

@@ -149,6 +149,11 @@ final readonly class CallEmitter implements NodeEmitterInterface
         $this->outputEmitter->emitStr('(', $node->getStartSourceLocation());
         $arguments = $node->getArguments();
         $argumentCount = count($arguments);
+        if ($argumentCount === 1 && $fnNode->getName() === '-') {
+            // The space keeps `-` and a negative number from reading as `--`.
+            $this->outputEmitter->emitStr('- ', $node->getStartSourceLocation());
+        }
+
         foreach ($arguments as $i => $argument) {
             // PHP reads `-2 ** 2` as `-(2 ** 2)`.
             $isNegativeBase = $fnNode->getName() === '**' && $i < $argumentCount - 1 && $this->isNegativeNumber($argument);

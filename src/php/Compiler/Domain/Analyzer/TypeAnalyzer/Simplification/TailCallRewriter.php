@@ -133,7 +133,8 @@ final readonly class TailCallRewriter
             return false;
         }
 
-        return $fn->getNamespace() === $selfNs
+        return !$fn->isRebindable()
+            && $fn->getNamespace() === $selfNs
             && $fn->getName()->getName() === $selfName;
     }
 }

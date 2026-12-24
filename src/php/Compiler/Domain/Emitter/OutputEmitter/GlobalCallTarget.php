@@ -70,11 +70,13 @@ final readonly class GlobalCallTarget
 
     /**
      * Matches {@see CallEmitter::isSelfCall()}: a global resolves to `$this`
-     * when its `<ns>\<name>` is the def whose fn owns the current `$this`.
+     * when its `<ns>\<name>` is the def whose fn owns the current `$this`. One
+     * that `binding` or `with-redefs` can replace is looked up on every call.
      */
     public static function isSelfCall(GlobalVarNode $fn, CallNode $node): bool
     {
-        return $node->getEnv()->getSelfCallTarget() === $fn->getNamespace() . '\\' . $fn->getName()->getName();
+        return !$fn->isRebindable()
+            && $node->getEnv()->getSelfCallTarget() === $fn->getNamespace() . '\\' . $fn->getName()->getName();
     }
 
 }

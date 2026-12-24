@@ -7,7 +7,7 @@
   (is (= [6 1 nil] [(apply php/+ 1 2 [3]) (apply php/+ [1]) (apply php/+ [])])))
 
 (deftest test-a-single-argument
-  (is (= ["5" "" 5 0 5] [(apply php/. [5]) (apply php/. [nil]) (apply php/+ ["5"]) (apply php/+ [nil]) (apply php/- [5])])))
+  (is (= ["5" "" 5 0 -5] [(apply php/. [5]) (apply php/. [nil]) (apply php/+ ["5"]) (apply php/+ [nil]) (apply php/- [5])])))
 
 (deftest test-plus-joins-php-arrays
   (is (= [1 2] (vec (reduce php/+ [(php/array 1) (php/array 1 2)]))))

@@ -98,6 +98,11 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
         // the type this one imported, not its own `:use` table's.
         $metaMap = TagCanonicalizer::meta($metaMap, $this->analyzer);
 
+        if (GlobalVarNode::marksRebindable($metaMap)) {
+            // Before its body, so that a recursive call there is looked up, too.
+            $this->analyzer->setCompileTimeMeta($namespace, $nameSymbol, $metaMap);
+        }
+
         $rewriter = new MacroFormRewriter();
         $isMacro = $metaMap[Keyword::create('macro')] === true;
         if ($isMacro) {
