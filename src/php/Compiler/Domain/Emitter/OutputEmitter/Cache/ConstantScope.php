@@ -190,15 +190,15 @@ final class ConstantScope
     private function valueKey(AbstractNode $node): ?string
     {
         if ($node instanceof VectorNode) {
-            return $this->collectionValueKey('vec', $node->getArgs());
+            return $this->withMetaKey($this->collectionValueKey('vec', $node->getArgs()), $node->getMeta());
         }
 
         if ($node instanceof SetNode) {
-            return $this->collectionValueKey('set', $node->getValues());
+            return $this->withMetaKey($this->collectionValueKey('set', $node->getValues()), $node->getMeta());
         }
 
         if ($node instanceof MapNode) {
-            return $this->mapValueKey($node->getKeyValues());
+            return $this->withMetaKey($this->mapValueKey($node->getKeyValues()), $node->getLiteralMeta());
         }
 
         if (!$node instanceof LiteralNode) {
@@ -240,6 +240,20 @@ final class ConstantScope
         }
 
         return null;
+    }
+
+    /**
+     * Equal literals with other metadata are not the same value.
+     */
+    private function withMetaKey(?string $key, ?MapNode $meta): ?string
+    {
+        if ($key === null || !$meta instanceof MapNode) {
+            return $key;
+        }
+
+        $metaKey = $this->valueKey($meta);
+
+        return $metaKey === null ? null : $key . '^' . $metaKey;
     }
 
     private function keywordValueKey(Keyword $keyword): string

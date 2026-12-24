@@ -13,6 +13,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\IfNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LetNode;
 use Phel\Compiler\Domain\Analyzer\Ast\RecurNode;
 use Phel\Compiler\Domain\Analyzer\Ast\Reference\LocalVarReferences;
+use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
 use Phel\Shared\TagResolver;
@@ -47,13 +48,22 @@ final class BindingTypeInferrer
      * {@see self::graftLetConstructorTypes}: only the body shows whether PHP
      * can overwrite the object.
      *
-     * @param list<BindingNode> $bindings
+     * @param list<BindingNode>               $bindings
+     * @param ?PersistentListInterface<mixed> $form     the `let`, to find the names whose value PHP can replace
      */
-    public function graftLetBindings(array $bindings, string $boundTo = ''): void
+    public function graftLetBindings(array $bindings, string $boundTo = '', ?PersistentListInterface $form = null): void
     {
         $typer = new BindingInitTyper(...$this->splitBoundTo($boundTo));
+        $byReference = null;
         foreach ($bindings as $binding) {
-            $this->graftBinding($binding, $typer->typeOf($binding->getInitExpr()));
+            $type = $typer->typeOf($binding->getInitExpr());
+            if ($type !== null) {
+                // Only now: the walk through the form is not free, and `let`s nest.
+                $byReference ??= NamesTakenByReference::in($form);
+                $type = isset($byReference[$binding->getSymbol()->getName()]) ? null : $type;
+            }
+
+            $this->graftBinding($binding, $type);
         }
     }
 
@@ -92,9 +102,10 @@ final class BindingTypeInferrer
      * there. The copied symbol replaces the binding's symbol for emission; an
      * environment fact publishes the type to already-built local references.
      *
-     * @param list<BindingNode> $bindings
+     * @param list<BindingNode>   $bindings
+     * @param array<string, true> $byReference names whose value PHP can replace
      */
-    public function graftLoopBindings(array $bindings, AbstractNode $body, string $boundTo = ''): void
+    public function graftLoopBindings(array $bindings, AbstractNode $body, string $boundTo = '', array $byReference = []): void
     {
         $typer = new BindingInitTyper(...$this->splitBoundTo($boundTo));
 
@@ -107,7 +118,7 @@ final class BindingTypeInferrer
         foreach ($bindings as $i => $binding) {
             $declared = $this->declaredTag($binding->getSymbol());
             [$type, $constructor] = $declared === null
-                ? $this->loopInitType($typer, $binding, $bindings, $i, $body)
+                ? isset($byReference[$binding->getSymbol()->getName()]) ? [null, false] : $this->loopInitType($typer, $binding, $bindings, $i, $body)
                 : [$declared, false];
             if ($type !== null) {
                 $name = $binding->getShadow()->getName();

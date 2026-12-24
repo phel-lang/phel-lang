@@ -57,6 +57,11 @@ All notable changes to this project are documented in this file. Releases before
 
 Compiler:
 
+- A write to a PHP array, such as `(php/apush a x)`, inside a `do`, `let` or `when` that gives a value reaches the array. (#4358)
+- Two equal literals with different metadata in one function keep their own: `[(meta ^:a [1]) (meta [1])]`. (#4358)
+- A recursive call sees `with-redefs` and `binding` of a function with `^:redef` or `^:dynamic`. (#4358)
+- An output parameter of PHP can change its type: `(let [out []] (php/preg_match re s (php/ref out)) (count out))`. `(php/- x)` negates. A `let` with a side effect and a literal at the end compiles. (#4358)
+- At optimization level 2, a function that calls itself last checks the types of its arguments and leaves the array of its caller alone. With a parameter that has a tag and changes, it is a real call again and takes memory: use `recur` for a deep recursion. (#4358)
 - Wrong results: a call among the arguments runs, and it runs once. `(vector? (f))`, `(first (str (f)))` and `(< a (f) b)` could call `f` twice or more, `(count [(f)])` did not call it. `(zero? x)` is true for a local that holds `0.0`. (#4330)
 - Types: a function gets the value that the call passes. The compiler guessed a type from the use of a parameter, so `(defn f [x] (if (php/< x 10) x :big))` gave `1` for `1.5`. Write `^int x` where you want PHP to check the type. `with-redefs`, `mock` and `alter-var-root` accept a function that returns something else. Mark the replaced function `^:redef` when you wrote its return type, and always at optimization level 2. (#4335)
 - At optimization level 2, which `phel init` sets, a call that is replaced by the body of its function gives the same result as the call. `(sub b (or a 5))` could read the wrong local or never finish compiling, and an argument could be skipped, run late or lose its error. At every level, `(php/** -2 2)` is `4`; it was `-4`. (#4344)

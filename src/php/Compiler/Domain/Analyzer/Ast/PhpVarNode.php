@@ -120,6 +120,10 @@ final class PhpVarNode extends AbstractNode
 
         $fold = sprintf('\array_reduce(\array_slice($args, 1), static fn($a, $b) => ($a %s $b), $args[0] ?? null)', $this->name);
 
+        if ($this->name === '-') {
+            return sprintf('(static fn(...$args) => \count($args) === 1 ? -$args[0] : %s)', $fold);
+        }
+
         // `.` and `+` convert a single argument: `(apply php/. [5])` is "5".
         return in_array($this->name, ['.', '+'], true)
             ? sprintf('(static fn(...$args) => \count($args) === 1 ? null %s $args[0] : %s)', $this->name, $fold)

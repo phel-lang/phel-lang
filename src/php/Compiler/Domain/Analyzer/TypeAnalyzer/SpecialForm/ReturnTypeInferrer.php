@@ -20,6 +20,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\SetNode;
 use Phel\Compiler\Domain\Analyzer\Ast\ThrowNode;
 use Phel\Compiler\Domain\Analyzer\Ast\VectorNode;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\PhpFunctionReturnTypes;
+use Phel\Compiler\Domain\Emitter\OutputEmitter\ByRefLocalCollector;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\YieldDetector;
 use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
@@ -30,6 +31,8 @@ use Phel\Lang\Symbol;
 use Phel\Shared\CompilerConstants;
 use Phel\Shared\TagResolver;
 
+use function array_diff_key;
+use function array_flip;
 use function array_map;
 use function count;
 use function in_array;
@@ -124,6 +127,9 @@ final class ReturnTypeInferrer
      */
     private bool $sawOperator = false;
 
+    /** @var array<string, int> locals whose value PHP can replace by one of another type */
+    private array $replaceable = [];
+
     private ?string $selfNamespace = null;
 
     private ?string $selfName = null;
@@ -154,7 +160,8 @@ final class ReturnTypeInferrer
             return null;
         }
 
-        $paramTypes = $this->collectParamTypes($params, $isVariadic);
+        $this->replaceable = array_flip(new ByRefLocalCollector()->collect($body));
+        $paramTypes = array_diff_key($this->collectParamTypes($params, $isVariadic), $this->replaceable);
         $paramTypes = new BindingTypeInferrer()->stableRecurTypes($body, $params, $paramTypes);
 
         $this->sawOperator = false;
@@ -283,7 +290,7 @@ final class ReturnTypeInferrer
             }
 
             $type = $this->inferNode($binding->getInitExpr(), $locals);
-            if ($type !== null && $type !== self::BOTTOM) {
+            if ($type !== null && $type !== self::BOTTOM && !isset($this->replaceable[$name])) {
                 $locals[$name] = $type;
             }
         }

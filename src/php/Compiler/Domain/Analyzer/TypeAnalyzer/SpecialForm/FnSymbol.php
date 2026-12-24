@@ -17,6 +17,8 @@ use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\InlinedCalls;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\TailCallRewriter;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm\ReadModel\FnSymbolTuple;
+use Phel\Compiler\Domain\Emitter\OutputEmitter\ByRefLocalCollector;
+use Phel\Compiler\Domain\Emitter\OutputEmitter\YieldDetector;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 use Phel\Lang\Keyword;
@@ -27,6 +29,7 @@ use Phel\Shared\TagResolver;
 use function array_any;
 use function array_filter;
 use function array_flip;
+use function array_intersect;
 use function count;
 use function in_array;
 use function sprintf;
@@ -233,6 +236,8 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
             && !$fnSymbolTuple->isVariadic()
             && !$name instanceof Symbol
             && !array_any($fnSymbolTuple->params(), static fn(Symbol $param): bool => in_array(TagResolver::fromMeta($param->getMeta()), ['int', 'float'], true))
+            && !new YieldDetector(failClosed: false)->containsYield($body)
+            && array_intersect($this->paramsCheckedOnACall($fnSymbolTuple->params()), new ByRefLocalCollector()->collect($body)) === []
         ) {
             [$body] = $this->tailCallRewriter->rewrite(
                 $body,
@@ -241,6 +246,7 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
                 $selfNameStr,
                 count($fnSymbolTuple->params()),
                 $fnSymbolTuple->isVariadic(),
+                $this->paramsCheckedOnACall($fnSymbolTuple->params()),
             );
         }
 
@@ -282,6 +288,26 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
             $returnType,
             $paramVector,
         );
+    }
+
+    /**
+     * A jump assigns the arguments: PHP checks no type then, and writes through
+     * a `^:by-ref` parameter into the variable of the caller.
+     *
+     * @param list<Symbol> $params
+     *
+     * @return array<int, string>
+     */
+    private function paramsCheckedOnACall(array $params): array
+    {
+        $checked = [];
+        foreach ($params as $i => $param) {
+            if (TagResolver::fromMeta($param->getMeta()) !== null || $param->getMeta()?->find(Keyword::create('by-ref')) === true) {
+                $checked[$i] = $param->getName();
+            }
+        }
+
+        return $checked;
     }
 
     /**
