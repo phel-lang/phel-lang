@@ -25,7 +25,7 @@
   "Escapes HTML special characters to prevent XSS."
   {:example "(escape-html \"<div>\") ; => \"&lt;div&gt;\""}
   [s]
-  (php/htmlspecialchars s escape-flags))
+  (php/htmlspecialchars (or s "") escape-flags))
 
 (defn- ^string to-str [x]
   (cond
@@ -122,11 +122,16 @@
      (when class-index
        (php/str_replace "." " " (php/substr tag (inc class-index))))]))
 
+(defn- items?
+  "A vector, a list or a lazy seq: what `map` and `filter` give renders like what `for` gives."
+  [value]
+  (or (indexed? value) (seq? value)))
+
 (defn- class-value-to-str [value]
   (cond
     (map? value)
     (php/implode " " (to-array (for [[k v] :pairs value :when v] (to-str k))))
-    (indexed? value)
+    (items? value)
     (php/implode " " (to-array (map to-str value)))
     (to-str value)))
 
@@ -160,15 +165,13 @@
         tag         (element-tag (get element 0))
         attrs       (element-attrs element)
         parsed-tag  (when-not (php/=== false (php/strpbrk tag "#.")) (parse-tag tag))
-        attrs       (if parsed-tag
-                      (merge-tag-attrs attrs (get parsed-tag 1) (get parsed-tag 2))
-                      attrs)
         tag-name    (if parsed-tag (get parsed-tag 0) tag)
         ^string tag (if (php/array_key_exists tag-name checked-tag-names)
                       tag-name
                       (checked-tag-name (get element 0) tag-name))]
     [tag
      attrs
+     parsed-tag
      (if (php/< start n) (slice element start) nil)]))
 
 ;;---------------
@@ -190,7 +193,7 @@
     (render-style-table value)
     (map? value)
     (render-attr-table value)
-    (indexed? value)
+    (items? value)
     (escape-html (php/implode " " (to-array (map to-str value))))
     (escape-html (to-str value))))
 
@@ -268,7 +271,7 @@
 (defn- ^string render-html [element]
   (cond
     (vector? element)         (render-element element)
-    (indexed? element)        (render-children element)
+    (items? element)          (render-children element)
     ;; `str`, not the wrapped value itself. Every caller joins these with
     ;; `php/implode`, which casts with PHP's rules, and a raw string may hold
     ;; any value: `(raw-string true)` came out as "1" rather than Phel's
@@ -288,30 +291,36 @@
 (declare compile-seq)
 (declare compile-html)
 
-(defn- unevaluated?
-  "An expression is unevaluated if it is a symbol or it is not quoted."
+(defn- literal?
+  "Whether `expr` is its own value, at every level, so that it can render at compile time."
   [expr]
-  (or
-   (symbol? expr)
-   (and
-    (indexed? expr)
-    (not= (first expr) `quote))))
+  (cond
+    (symbol? expr)                  false
+    (map? expr)                     (every? literal? (kvs expr))
+    (or (vector? expr) (set? expr)) (every? literal? expr)
+    (not (seq? expr))))
 
-(defn- compile-attrs [attrs]
-  (if (some? unevaluated? (kvs attrs))
-    `(render-attrs ~attrs)
-    (render-attrs attrs)))
+(defn- compile-attrs
+  "Attributes with an expression in them, however deep, wait for its value, and
+  so does the merge with the id and the classes of the tag."
+  [attrs parsed-tag]
+  (let [id      (get parsed-tag 1)
+        classes (get parsed-tag 2)]
+    (cond
+      (literal? attrs)       (render-attrs (if parsed-tag (merge-tag-attrs attrs id classes) attrs))
+      (or id classes)        `(render-attrs (merge-tag-attrs ~attrs ~id ~classes))
+      `(render-attrs ~attrs))))
 
 (defn- compile-element
   "Compiles a element."
   [element]
-  (let [[tag attrs content] (normalize-element element)]
+  (let [[tag attrs parsed-tag content] (normalize-element element)]
     (if (container-tag? tag)
       `(str
-        ~(str "<" tag) ~(compile-attrs attrs) ">"
+        ~(str "<" tag) ~(compile-attrs attrs parsed-tag) ">"
         ~@(compile-seq content)
         ~(str "</" tag ">"))
-      `(str ~(str "<" tag) ~(compile-attrs attrs) " />"))))
+      `(str ~(str "<" tag) ~(compile-attrs attrs parsed-tag) " />"))))
 
 (defn- compile-form [form]
   (let [form-name (if (and (list? form) (symbol? (first form)))

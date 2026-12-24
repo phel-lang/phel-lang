@@ -177,3 +177,18 @@
     (is (= "<div>ab</div>" (html [:div xs])))
     (is (= "<div>foo</div>" (html el)))
     (is (= "<p>&lt;b&gt;</p>" (let [k (keyword "<b>")] (html [:p k]))) "escaped")))
+
+(deftest test-an-expression-anywhere-in-the-attributes-is-evaluated
+  (let [c "red" on false xs ["p" "q"]]
+    (is (= "<div class=\"a red\">x</div>" (html [:div.a {:class c} "x"])))
+    (is (= "<div class=\"k ared\"></div>" (html [:div.k {:class (str "a" c)}])))
+    (is (= "<div class=\"\"></div>" (html [:div {:class {:active on}}])))
+    (is (= "<div style=\"color:red;\"></div>" (html [:div {:style {:color c}}])))
+    (is (= "<div class=\"b p q\" id=\"i\"></div>" (html [:div#i.b {:class xs :id nil}])))
+    (is (= "<div class=\"b z\" id=\"i\"></div>" (html [:div#i.b {:class ["z"]}])) "a literal")))
+
+(deftest test-a-lazy-seq-renders-its-elements
+  (is (= "<ul><li>1</li><li>2</li></ul>" (html [:ul (map (fn [x] [:li x]) [1 2])])))
+  (is (= "<ul><li>0</li><li>1</li></ul>" (html [:ul (cons [:li 0] (filter some? [[:li 1]]))])))
+  (is (= "<ul></ul>" (html [:ul (lazy-seq nil)])))
+  (is (= "<p class=\"a b\"></p>" (html [:p {:class (map name [:a :b])}]))))

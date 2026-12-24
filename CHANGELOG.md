@@ -78,6 +78,13 @@ Runtime:
 - Numbers: `<` and `>` with NaN are false for ratios and big numbers, and `gcd`, `lcm` and `macroexpand` end when one is involved. Large results stay exact: `(/ php/PHP_INT_MIN -1)`, `(+ (php/pow 2 62) (php/pow 2 62))`. (#4324 #4330 #4334)
 - Strings: `phel.string/join` and `format` write `1.0` and `true` as `str` does, `str` of a var gives `#'my-app.core/f`, and `replace` keeps characters such as `ä` whole. `re-matches` finds a match with a named group. (#4296 #4324)
 
+Library:
+
+- `phel.html`: an expression inside an attribute map, such as `[:div.a {:class c}]` or `{:style {:color c}}`, gives its value; its source text was printed. A lazy seq of children, such as `(map row xs)`, renders. (#4354)
+- `phel.transit`: every map with string keys, `{}`, the infinities and `NaN` survive a round trip. Text that is not valid UTF-8 throws, where `write-string` returned `false`. (#4354)
+- `phel.cli`: `:mode :array` works for options and `:coerce` for lists, `--flag=false` with `:coerce :bool` is `false`, and `:on-signal` takes its map. (#4354)
+- `phel.json` writes a UUID as a string. `phel.schema` refuses an integer that does not fit instead of changing it. `phel.router` matches a URI without a path as `/`. (#4354)
+
 Tooling:
 
 - `phel.phar`: the REPL and `phel eval` have `doc`, `require`, `pprint` and completion, and `agent-install` works. One line says what the platform lacks, such as an extension. (#4224 #4255)

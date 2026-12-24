@@ -58,6 +58,7 @@
     (php/is_iterable x)       (encode-value-iterable x)
     (symbol? x)               (.getFullName x)
     (keyword? x)              (.getFullName x)
+    (uuid? x)                 (str x)
     ;; `is_object` first keeps the three predicates off the scalar path.
     (and (php/is_object x)
          (or (bigint? x) (ratio? x) (decimal? x)))

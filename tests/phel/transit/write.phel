@@ -95,3 +95,17 @@
       (is (float? (rt v)) (str "stays float " v)))
     ;; -0.0 keeps its negative sign through the round-trip
     (is (= "-0.0" (transit/write-string (rt -0.0))))))
+
+(deftest test-round-trip-maps-with-any-string-key
+  (foreach [v [{"0" "a"} {"0" 1 "1" 2} {"a" {}} {"~a" 1} {"~:a" 1} {"^x" "^y"} {"" 1}]]
+    (is (= v (transit/read-string (transit/write-string v))) (pr-str v)))
+  (is (= "{\"0\":\"a\"}" (transit/write-string {"0" "a"})))
+  (is (= "{\"~~:a\":1}" (transit/write-string {"~:a" 1}))))
+
+(deftest test-round-trip-numbers-json-has-no-form-for
+  (is (= "[\"~zINF\",\"~z-INF\",\"~zNaN\"]" (transit/write-string [##Inf ##-Inf ##NaN])))
+  (is (= [##Inf ##-Inf] (transit/read-string "[\"~zINF\",\"~z-INF\"]")))
+  (is (nan? (transit/read-string "\"~zNaN\""))))
+
+(deftest test-invalid-utf-8-throws
+  (is (thrown? JsonException (transit/write-string (php/hex2bin "636166e9")))))

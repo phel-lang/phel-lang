@@ -1,6 +1,7 @@
 (ns phel.transit
   (:use Phel.Lang.PhelType)
   (:use Phel.Lang.UUID)
+  (:use JSON_THROW_ON_ERROR)
   (:use JSON_UNESCAPED_SLASHES)
   (:use JSON_UNESCAPED_UNICODE)
   (:use JSON_PRESERVE_ZERO_FRACTION))
@@ -21,7 +22,7 @@
 ;;   nil          <-> null
 ;;   bool         <-> true / false
 ;;   int          <-> JSON number
-;;   float        <-> JSON number
+;;   float        <-> JSON number, "~zINF", "~z-INF" or "~zNaN"
 ;;   string       <-> JSON string (with `~` escape)
 ;;   keyword      <-> "~:name"
 ;;   symbol       <-> "~$name"
@@ -58,7 +59,7 @@
 (def- json-flags
   ;; JSON_PRESERVE_ZERO_FRACTION keeps whole-number floats (1.0, -0.0, 1.5e10)
   ;; rendered with a decimal point so they read back as floats, not ints.
-  (bit-or JSON_UNESCAPED_SLASHES JSON_UNESCAPED_UNICODE JSON_PRESERVE_ZERO_FRACTION))
+  (bit-or JSON_UNESCAPED_SLASHES JSON_UNESCAPED_UNICODE JSON_PRESERVE_ZERO_FRACTION JSON_THROW_ON_ERROR))
 
 ;; ---------------------------------------------------------------------------
 ;; Reading
@@ -92,6 +93,11 @@
       "?" (php/=== rep "t")
       "i" (php/intval rep)
       "d" (php/floatval rep)
+      "z" (case rep
+            "INF"  ##Inf
+            "-INF" ##-Inf
+            "NaN"  ##NaN
+            (throw (new InvalidArgumentException (str "Unknown Transit number '~z" rep "'"))))
       "s" rep
       "~" (str "~" rep)
       "^" (str "^" rep)
@@ -146,9 +152,7 @@
           (conj! acc (decode x opts)))
         (persistent acc)))))
 
-(defn- decode-object
-  "Decodes a JSON object (as PHP associative array) into a Phel map. String keys may themselves be Transit-encoded (e.g. `\"~:foo\"`)."
-  [obj opts]
+(defn- decode-pairs [obj opts]
   (let [acc (transient {})]
     (foreach [k v obj]
       ;; JSON object keys are always strings, but php/json_decode coerces
@@ -157,6 +161,15 @@
       (let [key-text (if (php/is_int k) (str k) k)]
         (.put acc (decode key-text opts) (decode v opts))))
     (persistent acc)))
+
+(defn- decode-object
+  "Decodes the pairs of a JSON object into a Phel map. String keys may themselves be Transit-encoded (e.g. `\"~:foo\"`). An object whose one key is a tag, `{\"~#set\": [1, 2]}`, is a tagged value."
+  [obj opts]
+  (let [head (php/array_key_first obj)
+        tag  (when (php/=== 1 (php/count obj)) (tag-string head))]
+    (if tag
+      (decode-tagged-array tag (aget obj head) opts)
+      (decode-pairs obj opts))))
 
 (defn- decode
   "Recursive Transit decoder over a `json_decode` result tree."
@@ -168,11 +181,10 @@
     (php/is_float x)             x
     (starts-with? x ESC)         (decode-tagged-scalar x opts)
     (php/is_string x)            x
-    ;; PHP's json_decode with assoc=true returns associative or indexed
-    ;; PHP arrays. `array_is_list` distinguishes them.
-    (and (php/is_array x)
-         (php/array_is_list x))  (decode-array x opts)
-    (php/is_array x)             (decode-object x opts)
+    (php/is_array x)             (decode-array x opts)
+    ;; Decoded as an object, since `{}` and `{"0": 1}` as a PHP array look like
+    ;; the arrays `[]` and `[1]`.
+    (php/instanceof x \stdClass) (decode-object (php/get_object_vars x) opts)
     :else
     (throw (new InvalidArgumentException
                 (str "Cannot decode Transit value of type "
@@ -191,7 +203,7 @@
    :see-also ["write-string"]}
   ([s] (read-string s {}))
   ([s opts]
-   (let [raw (php/json_decode s true)
+   (let [raw (php/json_decode s false)
          err (php/json_last_error)]
      (when-not (zero? err)
        (throw (new InvalidArgumentException
@@ -236,8 +248,8 @@
   (if (string-keys? m)
     (let [obj (php-indexed-array)]
       (foreach [k v m]
-        (aset obj k (encode v)))
-      obj)
+        (php/aset obj (escape-string k) (encode v)))
+      (new \ArrayObject obj))
     (let [pairs (php-indexed-array)]
       (foreach [k v m]
         (php/apush pairs (encode k))
@@ -252,6 +264,15 @@
       (php/apush arr (encode x)))
     (if tag (php-indexed-array tag arr) arr)))
 
+(defn- encode-float
+  "JSON has no form for the infinities and NaN."
+  [x]
+  (cond
+    (php/is_nan x)  "~zNaN"
+    (php/=== x ##Inf) "~zINF"
+    (php/=== x ##-Inf) "~z-INF"
+    x))
+
 (defn- encode-vector [v] (encode-sequential v nil))
 (defn- encode-set [s] (encode-sequential s "~#set"))
 (defn- encode-list [l] (encode-sequential l "~#list"))
@@ -265,7 +286,7 @@
     (nil? x)                             nil
     (php/is_bool x)                      x
     (php/is_int x)                       x
-    (php/is_float x)                     x
+    (php/is_float x)                     (encode-float x)
     (keyword? x)                         (encode-keyword x)
     (symbol? x)                          (encode-symbol x)
     (php/instanceof x UUID)              (encode-uuid x)
@@ -281,7 +302,7 @@
                 (str "Cannot encode value of type " (PhelType/nameOf x) " to Transit")))))
 
 (defn write-string
-  "Serialises `value` to a Transit+JSON-Verbose string."
+  "Serialises `value` to a Transit+JSON-Verbose string. Throws `JsonException` for a string that is not valid UTF-8."
   {:example "(write-string {:a 1}) ; => \"[\\\"~#cmap\\\",[\\\"~:a\\\",1]]\""
    :see-also ["read-string"]}
   [value]

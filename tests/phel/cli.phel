@@ -212,3 +212,24 @@
            (.getName t0)))
     (is (= "Symfony\\Component\\Console\\Output\\OutputInterface"
            (.getName t1)))))
+
+(deftest test-coerce-of-flags-and-lists
+  (let [seen (atom nil)
+        app  (cli/application
+              {:name      "t"
+               :on-signal {:sigint (fn [_] nil)}
+               :commands  [{:name "g"
+                            :args [{:name "ids" :mode :array :coerce :int}]
+                            :opts [{:name "flag" :mode :required :coerce :bool}
+                                   {:name "n" :mode :array :coerce :int}]
+                            :run  (fn [ctx]
+                                    (reset! seen [(cli/opt ctx "flag")
+                                                  (php->phel (cli/arg ctx "ids"))
+                                                  (php->phel (cli/opt ctx "n"))])
+                                    0)}]})]
+    (run-app app ["g" "--flag=false" "--n=4" "--n=5" "12" "13"])
+    (is (= [false [12 13] [4 5]] @seen))
+    (run-app app ["g" "--flag=yes" "1"])
+    (is (= [true [1] []] @seen))
+    (run-app app ["g" "--flag=0"])
+    (is (= [false [] []] @seen))))
