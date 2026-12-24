@@ -26,9 +26,13 @@ use function unlink;
 
 final class SymbolExtractionCacheTest extends TestCase
 {
-    public function test_a_changed_file_is_extracted_again_and_an_unchanged_one_is_not(): void
+    protected function setUp(): void
     {
         Phel::bootstrap(__DIR__);
+    }
+
+    public function test_a_changed_file_is_extracted_again_and_an_unchanged_one_is_not(): void
+    {
         $extractor = new SymbolExtractor(new CompilerFacade());
         $file = '/cache-test/' . __FUNCTION__ . '.phel';
 
