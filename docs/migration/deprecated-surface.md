@@ -94,6 +94,20 @@ in 2.0 ([ADR 0015](../adr/0015-a-php-class-is-named-with-dots.md)).
 `phel.cli/error` is such a name. It works in every `1.x`, and its new name is
 decided together with the refusal.
 
+## The layout of `phel format`
+
+In 2.0 `phel format` indents the body of 13 more forms by two spaces, as Clojure
+code does, among them `testing`, `comment`, `while` and `doto`:
+
+```phel
+(testing "adds"                       (testing "adds"
+         (is (= 3 (+ 1 2))))            (is (= 3 (+ 1 2))))
+```
+
+There is nothing to do before 2.0. Then run `phel format` once and commit the
+result by itself. The list of forms is in
+[ADR 0026](../adr/0026-phel-format-keeps-its-layout-until-2.0.md).
+
 ## `phel mutate --reporter`
 
 `--format` is the flag that picks an output format on every other command, so

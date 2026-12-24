@@ -49,6 +49,35 @@ final class FormatterFacadeTest extends TestCase
         self::assertSame($formatted, $formatter->format($formatted));
     }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function forms_that_change_in_2_0(): iterable
+    {
+        yield 'comment' => ["(comment\n (f 1))\n"];
+        yield 'future' => ["(future\n (f 1))\n"];
+        yield 'with-out-str' => ["(with-out-str\n (f 1))\n"];
+        yield 'cond->' => ["(cond-> x\n        a (f))\n"];
+        yield 'cond->>' => ["(cond->> x\n         a (f))\n"];
+        yield 'doto' => ["(doto x\n      (.f 1))\n"];
+        yield 'match' => ["(match x\n       1 2)\n"];
+        yield 'testing' => ["(testing \"a\"\n         (is b))\n"];
+        yield 'while' => ["(while x\n       (f 1))\n"];
+        yield 'are' => ["(are [x y] (= x y)\n     1 1)\n"];
+        yield 'as->' => ["(as-> x $\n      (f $))\n"];
+        yield 'deftype' => ["(deftype P [x]\n         Object)\n"];
+        yield 'use-fixtures' => ["(use-fixtures :each\n              f)\n"];
+    }
+
+    /**
+     * A new rule for one of them reformats existing projects: see ADR 0026.
+     */
+    #[DataProvider('forms_that_change_in_2_0')]
+    public function test_a_form_keeps_its_layout_in_1_x(string $source): void
+    {
+        self::assertSame($source, $this->formatterFactory->createFormatter()->format($source));
+    }
+
     public function test_a_keyword_behind_an_alias_does_not_stop_the_formatter(): void
     {
         $formatted = $this->formatterFactory
