@@ -181,7 +181,9 @@
     (php/is_float x)             x
     (starts-with? x ESC)         (decode-tagged-scalar x opts)
     (php/is_string x)            x
-    (php/is_array x)             (decode-array x opts)
+    (and (php/is_array x)
+         (php/array_is_list x))  (decode-array x opts)
+    (php/is_array x)             (decode-object x opts)
     ;; Decoded as an object, since `{}` and `{"0": 1}` as a PHP array look like
     ;; the arrays `[]` and `[1]`.
     (php/instanceof x \stdClass) (decode-object (php/get_object_vars x) opts)
@@ -204,6 +206,8 @@
   ([s] (read-string s {}))
   ([s opts]
    (let [raw (php/json_decode s false)
+         ;; A PHP object takes no key that starts with a NUL byte, an array does.
+         raw (if (php/=== php/JSON_ERROR_INVALID_PROPERTY_NAME (php/json_last_error)) (php/json_decode s true) raw)
          err (php/json_last_error)]
      (when-not (zero? err)
        (throw (new InvalidArgumentException
@@ -249,7 +253,9 @@
     (let [obj (php-indexed-array)]
       (foreach [k v m]
         (php/aset obj (escape-string k) (encode v)))
-      (new \ArrayObject obj))
+      ;; Keys 0..n-1 would be written as an array. PHP leaves a key that starts
+      ;; with a NUL byte out of an object, so only those become one.
+      (if (php/array_is_list obj) (new \ArrayObject obj) obj))
     (let [pairs (php-indexed-array)]
       (foreach [k v m]
         (php/apush pairs (encode k))

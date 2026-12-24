@@ -299,13 +299,18 @@
     (Closure/fromCallable (fn [input] (apply php/array ((get spec :complete) input))))
     (php-indexed-array)))
 
+(defn- default-value
+  "Symfony takes the default of a list as a PHP array."
+  [{:default default}]
+  (if (indexed? default) (to-array default) default))
+
 (defn- add-args [cmd args]
   (foreach [a args]
     (.addArgument
      cmd             (get a :name)
      (arg-mode (or (get a :mode) :optional))
      (or (get a :doc) "")
-     (get a :default)
+     (default-value a)
      (sugg-array a))))
 
 (defn- add-opts [cmd opts]
@@ -315,7 +320,7 @@
      (get o :short)
      (opt-mode (or (get o :mode) :optional))
      (or (get o :doc) "")
-     (get o :default)
+     (default-value o)
      (sugg-array o))))
 
 (defn- build-ctx [input output spec]
@@ -361,7 +366,7 @@
               returns nil/0 for success, int for exit code.
               Uncaught `Throwable` rendered as `<error>`, mapped to exit 1.
 
-  Modes     :required :optional :array (:args) + :none :negatable (:opts)
+  Modes     :required :optional :array + :none :negatable (:opts)
   Coerce    :int :float :bool :keyword :edn
   Complete  fn `(CompletionInput -> vector<string>)` for shell completion."
   {:see-also ["application" "run"]

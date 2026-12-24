@@ -221,7 +221,7 @@
                :commands  [{:name "g"
                             :args [{:name "ids" :mode :array :coerce :int}]
                             :opts [{:name "flag" :mode :required :coerce :bool}
-                                   {:name "n" :mode :array :coerce :int}]
+                                   {:name "n" :mode :array :coerce :int :default ["7"]}]
                             :run  (fn [ctx]
                                     (reset! seen [(cli/opt ctx "flag")
                                                   (php->phel (cli/arg ctx "ids"))
@@ -230,6 +230,6 @@
     (run-app app ["g" "--flag=false" "--n=4" "--n=5" "12" "13"])
     (is (= [false [12 13] [4 5]] @seen))
     (run-app app ["g" "--flag=yes" "1"])
-    (is (= [true [1] []] @seen))
+    (is (= [true [1] [7]] @seen))
     (run-app app ["g" "--flag=0"])
-    (is (= [false [] []] @seen))))
+    (is (= [false [] [7]] @seen))))
