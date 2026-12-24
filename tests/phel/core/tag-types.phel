@@ -71,6 +71,12 @@
   (is (= 1 (:n (:parent (Attribute (Attribute nil 1) 2)))))
   (is (= 3 (size-of (Directory 3)))))
 
+;; (defstruct DateTimeZone [x]) in a comment declares nothing
+(defn- zone-name [^DateTimeZone z] (.getName z))
+(defn- year-of-string-tag [^"DateTimeImmutable|null" t] (if t (.format t "Y") "none"))
+
 (deftest test-a-php-class-needs-no-import-in-a-tag
+  (is (= "UTC" (zone-name (DateTimeZone. "UTC"))))
+  (is (= ["2024" "none"] [(year-of-string-tag (DateTimeImmutable. "2024-01-01")) (year-of-string-tag nil)]))
   (is (= "2024" (year-of (DateTimeImmutable. "2024-01-01"))))
   (is (nil? (same-time nil))))
