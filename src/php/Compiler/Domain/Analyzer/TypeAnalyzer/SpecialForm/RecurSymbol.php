@@ -9,6 +9,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\RecurFrame;
 use Phel\Compiler\Domain\Analyzer\Ast\RecurNode;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
+use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\InlinedCalls;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\WithAnalyzerTrait;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Symbol;
@@ -54,8 +55,9 @@ final class RecurSymbol implements SpecialFormAnalyzerInterface
 
         $currentFrame->setIsActive(true);
 
+        $inlinedBefore = InlinedCalls::count();
         $expressions = $this->expressions($list, $env);
-        $this->verifyParamTagsAgainstExpressions($currentFrame, $expressions, $list);
+        $this->verifyParamTagsAgainstExpressions($currentFrame, $expressions, $list, $inlinedBefore);
 
         return new RecurNode(
             $env,
@@ -92,6 +94,7 @@ final class RecurSymbol implements SpecialFormAnalyzerInterface
         RecurFrame $frame,
         array $expressions,
         PersistentListInterface $list,
+        int $inlinedBefore,
     ): void {
         foreach ($frame->getParams() as $i => $param) {
             $tag = TagCompatibility::extractParamTag($param);
@@ -100,7 +103,7 @@ final class RecurSymbol implements SpecialFormAnalyzerInterface
             }
 
             $arg = $expressions[$i] ?? null;
-            if ($arg === null) {
+            if ($arg === null || TagCompatibility::holdsAnInlinedCall($list->get($i + 1), $inlinedBefore)) {
                 continue;
             }
 

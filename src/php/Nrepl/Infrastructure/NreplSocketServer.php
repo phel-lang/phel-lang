@@ -41,6 +41,8 @@ final class NreplSocketServer
 
     private bool $inRun = false;
 
+    private bool $wasStopped = false;
+
     private readonly ClientFiberPool $fiberPool;
 
     /** @var (Closure(string): void)|null */
@@ -107,24 +109,31 @@ final class NreplSocketServer
     public function stop(): void
     {
         $this->running = false;
+        $this->wasStopped = true;
         if (!$this->inRun) {
             $this->close();
         }
     }
 
     /**
-     * Run the accept loop. Terminates when stop() is called or the socket
-     * is closed. `$maxIterations` bounds test-driven runs; 0 means unbounded.
+     * Run the accept loop. Terminates when stop() is called, also when that
+     * was before this call, or the socket is closed. `$maxIterations` bounds
+     * test-driven runs; 0 means unbounded.
      */
     public function run(int $maxIterations = 0): void
     {
-        if (!is_resource($this->server)) {
-            throw new RuntimeException('Server not started.');
-        }
-
         $iter = 0;
-        $this->inRun = true;
         try {
+            // First, so stop() leaves the socket open from here on.
+            $this->inRun = true;
+            if ($this->wasStopped) {
+                return;
+            }
+
+            if (!is_resource($this->server)) {
+                throw new RuntimeException('Server not started.');
+            }
+
             /** @psalm-suppress RedundantConditionGivenDocblockType */
             while ($this->running && is_resource($this->server)) {
                 $this->acceptOnce();

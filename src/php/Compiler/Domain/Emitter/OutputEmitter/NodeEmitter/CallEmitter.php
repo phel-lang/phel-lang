@@ -8,6 +8,7 @@ use Phel;
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
 use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
+use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpClassNameNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpObjectCallNode;
@@ -43,6 +44,8 @@ use function array_any;
 use function array_filter;
 use function assert;
 use function count;
+use function is_float;
+use function is_int;
 use function str_starts_with;
 
 /**
@@ -147,7 +150,11 @@ final readonly class CallEmitter implements NodeEmitterInterface
         $arguments = $node->getArguments();
         $argumentCount = count($arguments);
         foreach ($arguments as $i => $argument) {
+            // PHP reads `-2 ** 2` as `-(2 ** 2)`.
+            $isNegativeBase = $fnNode->getName() === '**' && $i < $argumentCount - 1 && $this->isNegativeNumber($argument);
+            $this->outputEmitter->emitStr($isNegativeBase ? '(' : '');
             $this->emitInfixArgument($fnNode, $argument, $i);
+            $this->outputEmitter->emitStr($isNegativeBase ? ')' : '');
 
             if ($i < $argumentCount - 1) {
                 $this->outputEmitter->emitStr(' ' . $fnNode->getName() . ' ', $node->getStartSourceLocation());
@@ -206,6 +213,13 @@ final readonly class CallEmitter implements NodeEmitterInterface
         $this->outputEmitter->emitStr(';', $node->getStartSourceLocation());
 
         $this->outputEmitter->emitFnWrapSuffix($node->getStartSourceLocation());
+    }
+
+    private function isNegativeNumber(AbstractNode $node): bool
+    {
+        $value = $node instanceof LiteralNode ? $node->getValue() : null;
+
+        return (is_int($value) || is_float($value)) && str_starts_with((string) $value, '-');
     }
 
     private function emitInfixArgument(PhpVarNode $fnNode, AbstractNode $argument, int $index): void

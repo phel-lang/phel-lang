@@ -10,6 +10,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\BindingNode;
 use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
 use Phel\Compiler\Domain\Analyzer\Ast\DoNode;
 use Phel\Compiler\Domain\Analyzer\Ast\FnNode;
+use Phel\Compiler\Domain\Analyzer\Ast\FnNodeInterface;
 use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\IfNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LetNode;
@@ -17,6 +18,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\MapNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpVarNode;
+use Phel\Compiler\Domain\Analyzer\Ast\QuoteNode;
 use Phel\Compiler\Domain\Analyzer\Ast\RecurFrame;
 use Phel\Compiler\Domain\Analyzer\Ast\SetNode;
 use Phel\Compiler\Domain\Analyzer\Ast\VectorNode;
@@ -75,6 +77,8 @@ final readonly class CallInliner
         private ConstantFolder $folder = new ConstantFolder(),
         private LetSimplifier $letSimplifier = new LetSimplifier(),
         private InlinableBody $inlinableBody = new InlinableBody(),
+        private ParameterUses $parameterUses = new ParameterUses(),
+        private SpliceableBody $spliceableBody = new SpliceableBody(),
     ) {}
 
     /**
@@ -125,27 +129,24 @@ final readonly class CallInliner
 
         // See containsPhpCall(): an interop call in an argument may write
         // through a by-reference parameter, which relocating it would lose.
-        if ($this->anyContainsPhpCall($args)) {
+        if (array_any($args, fn(AbstractNode $arg): bool => !$this->purity->isPure($arg) && $this->containsPhpCall($arg))) {
             return null;
         }
 
         $bound = $this->bindArguments($params, $args, $ret, $env, $callLocation);
-
-        // The body of a binding-wrapping `let` emits under the let body's
-        // context (return when the call site is an expression, so the
-        // generated IIFE returns the value); the unwrapped splice keeps
-        // the call site's own context byte-for-byte.
-        $bodyContext = ($bound->bindings !== [] && $env->isContext(NodeEnvironment::CONTEXT_EXPRESSION))
-            ? NodeEnvironment::CONTEXT_RETURN
-            : $env->getContext();
+        if ($bound->bindings !== [] && $env->isContext(NodeEnvironment::CONTEXT_EXPRESSION)) {
+            // The `let` would be a closure here, which costs more than the call.
+            return null;
+        }
 
         // `rebase` can still abort (returning `null`) if the body holds a
         // node type outside the whitelist or a non-parameter local.
-        $inlined = $this->rebase($ret, new RebaseContext($bound->scopeEnv, $bodyContext, $callLocation, $bound->paramMap, true));
+        $inlined = $this->rebase($ret, new RebaseContext($bound->scopeEnv, $env->getContext(), $callLocation, $bound->paramMap, true));
         if (!$inlined instanceof AbstractNode) {
             return null;
         }
 
+        InlinedCalls::add();
         $folded = $this->fold($inlined);
         if ($bound->bindings === []) {
             return $folded;
@@ -202,9 +203,9 @@ final readonly class CallInliner
     /**
      * Matches each argument to the parameter it fills.
      *
-     * Pure args substitute straight into the body (folding-friendly); impure or
-     * pure-but-multi-use args bind to a fresh gensym `let` so they evaluate
-     * exactly once, left to right (#2215).
+     * A literal and a local substitute straight into the body (folding-friendly).
+     * Any other argument binds to a fresh gensym `let`, so it evaluates exactly
+     * once, left to right (#2215), see {@see self::canTakeTheirPlace()}.
      *
      * Each binding's shadow is also registered as a local on the env threaded
      * into the body rebase: those shadows are assigned ahead of the body, so
@@ -226,12 +227,13 @@ final readonly class CallInliner
         $bindings = [];
         $paramMap = [];
         $scopeEnv = $env;
+        $areReadFirst = $this->canTakeTheirPlace($params, $args, $ret);
 
         foreach ($params as $i => $param) {
             $arg = $args[$i];
             $name = $param->getName();
 
-            if ($this->shouldBind($arg, $name, $ret)) {
+            if (!$areReadFirst && !self::isSettled($arg)) {
                 $shadow = Symbol::gen('__phel_local_')->copyLocationFrom($param);
                 $bindings[] = new BindingNode($env, $param, $shadow, $arg, $callLocation);
                 $paramMap[$name] = new LocalVarNode($env, $shadow, $callLocation);
@@ -265,161 +267,60 @@ final readonly class CallInliner
      *
      * Whether a given PHP function takes a parameter by reference is not
      * something the analyser knows, so any interop call in an argument
-     * declines the inline rather than guessing.
+     * declines the inline rather than guessing. So do a function with a
+     * `^:by-ref` parameter, a local function, and any form that is not listed,
+     * such as `(php/apush a 1)`.
      */
     private function containsPhpCall(AbstractNode $node): bool
     {
-        if ($node instanceof CallNode) {
-            if ($node->getFn() instanceof PhpVarNode) {
-                return true;
-            }
-
-            foreach ($node->getArguments() as $arg) {
-                if ($this->containsPhpCall($arg)) {
-                    return true;
-                }
-            }
-
-            return $this->containsPhpCall($node->getFn());
-        }
-
-        if ($node instanceof IfNode) {
-            if ($this->containsPhpCall($node->getTestExpr())) {
-                return true;
-            }
-
-            if ($this->containsPhpCall($node->getThenExpr())) {
-                return true;
-            }
-
-            return $this->containsPhpCall($node->getElseExpr());
-        }
-
-        if ($node instanceof VectorNode) {
-            return $this->anyContainsPhpCall($node->getArgs());
-        }
-
-        if ($node instanceof SetNode) {
-            return $this->anyContainsPhpCall($node->getValues());
-        }
-
-        if ($node instanceof MapNode) {
-            return $this->anyContainsPhpCall($node->getKeyValues());
-        }
-
-        if ($node instanceof LetNode) {
-            if ($this->containsPhpCall($node->getBodyExpr())) {
-                return true;
-            }
-
-            return array_any($node->getBindings(), fn(BindingNode $binding): bool => $this->containsPhpCall($binding->getInitExpr()));
-        }
-
-        if ($node instanceof DoNode) {
-            if ($this->containsPhpCall($node->getRet())) {
-                return true;
-            }
-
-            return $this->anyContainsPhpCall($node->getStmts());
-        }
-
-        return false;
-    }
-
-    /**
-     * @param array<int, AbstractNode> $nodes
-     */
-    private function anyContainsPhpCall(array $nodes): bool
-    {
-        return array_any($nodes, fn(AbstractNode $node): bool => $this->containsPhpCall($node));
-    }
-
-    /**
-     * A pure argument is substituted directly unless it is a non-literal
-     * used more than once in the body (then binding it avoids duplicating
-     * the computation). An impure argument always binds, so its single
-     * effect is preserved even when the param is unused or repeated.
-     */
-    private function shouldBind(AbstractNode $arg, string $paramName, AbstractNode $body): bool
-    {
-        if (!$this->purity->isPure($arg)) {
-            return true;
-        }
-
-        if ($arg instanceof LiteralNode) {
+        if ($node instanceof FnNodeInterface || $node instanceof QuoteNode) {
             return false;
         }
 
-        return $this->countUses($paramName, $body) > 1;
-    }
-
-    private function countUses(string $name, AbstractNode $node): int
-    {
-        if ($node instanceof LocalVarNode) {
-            return $node->getName()->getName() === $name ? 1 : 0;
-        }
-
         if ($node instanceof CallNode) {
-            $count = $this->countUses($name, $node->getFn());
-            foreach ($node->getArguments() as $arg) {
-                $count += $this->countUses($name, $arg);
+            $fn = $node->getFn();
+            if (!$fn instanceof GlobalVarNode || $this->spliceableBody->takesAReference($fn)) {
+                return true;
             }
-
-            return $count;
         }
 
-        if ($node instanceof IfNode) {
-            return $this->countUses($name, $node->getTestExpr())
-                + $this->countUses($name, $node->getThenExpr())
-                + $this->countUses($name, $node->getElseExpr());
-        }
+        $children = ChildNodes::of($node);
 
-        if ($node instanceof VectorNode) {
-            return $this->countUsesInAll($name, $node->getArgs());
-        }
-
-        if ($node instanceof SetNode) {
-            return $this->countUsesInAll($name, $node->getValues());
-        }
-
-        if ($node instanceof MapNode) {
-            return $this->countUsesInAll($name, $node->getKeyValues());
-        }
-
-        if ($node instanceof LetNode) {
-            // A `let` shadow is a gensym, never a parameter name, so summing
-            // the inits and the body counts only genuine parameter uses.
-            $count = $this->countUses($name, $node->getBodyExpr());
-            foreach ($node->getBindings() as $binding) {
-                $count += $this->countUses($name, $binding->getInitExpr());
-            }
-
-            return $count;
-        }
-
-        if ($node instanceof DoNode) {
-            $count = $this->countUses($name, $node->getRet());
-            foreach ($node->getStmts() as $stmt) {
-                $count += $this->countUses($name, $stmt);
-            }
-
-            return $count;
-        }
-
-        return 0;
+        return $children === null || array_any($children, $this->containsPhpCall(...));
     }
 
     /**
-     * @param array<int, AbstractNode> $nodes
+     * Whether the computed arguments can stand where the body reads their
+     * parameters. They have no side effect, but one can throw, as `(/ x 0)`, or
+     * read a var that another one changes, so the order must stay the same.
+     *
+     * @param list<Symbol>       $params
+     * @param list<AbstractNode> $args
      */
-    private function countUsesInAll(string $name, array $nodes): int
+    private function canTakeTheirPlace(array $params, array $args, AbstractNode $body): bool
     {
-        $count = 0;
-        foreach ($nodes as $node) {
-            $count += $this->countUses($name, $node);
+        $names = [];
+        foreach ($args as $i => $arg) {
+            if (self::isSettled($arg)) {
+                continue;
+            }
+
+            if (!$this->purity->isPure($arg)) {
+                return false;
+            }
+
+            $names[] = $params[$i]->getName();
         }
 
-        return $count;
+        return $this->parameterUses->readsFirst($names, $body);
+    }
+
+    /**
+     * A value that is there already: to read it can neither fail nor change.
+     */
+    private static function isSettled(AbstractNode $arg): bool
+    {
+        return $arg instanceof LiteralNode || $arg instanceof LocalVarNode;
     }
 
     /**
@@ -555,7 +456,7 @@ final readonly class CallInliner
             // Inits emit as expressions (`$shadow = <init>;`) and may
             // reference params or earlier bindings, so rebase them in
             // expression context with the substitutions accumulated so far.
-            $initCtx = new RebaseContext($scopeEnv, NodeEnvironment::CONTEXT_EXPRESSION, $ctx->loc, $paramMap, true);
+            $initCtx = new RebaseContext($scopeEnv, NodeEnvironment::CONTEXT_EXPRESSION, $ctx->loc, $paramMap, $ctx->inBody);
             $init = $this->rebase($binding->getInitExpr(), $initCtx);
             if (!$init instanceof AbstractNode) {
                 return null;
@@ -567,7 +468,7 @@ final readonly class CallInliner
             $scopeEnv = $scopeEnv->withMergedLocals([$shadow]);
         }
 
-        $bodyCtx = new RebaseContext($scopeEnv, $bodyContext, $ctx->loc, $paramMap, true);
+        $bodyCtx = new RebaseContext($scopeEnv, $bodyContext, $ctx->loc, $paramMap, $ctx->inBody);
         $body = $this->rebase($node->getBodyExpr(), $bodyCtx);
         if (!$body instanceof AbstractNode) {
             return null;
@@ -581,9 +482,7 @@ final readonly class CallInliner
      * (collection elements always emit as expressions). Returns `null`
      * as soon as any element falls outside the whitelist.
      *
-     * Reader-attached meta is dropped intentionally: {@see SymbolicPurityDetector}
-     * only reports a meta-free collection as pure, so a node reaching
-     * here never carried any.
+     * None of them has reader metadata, see {@see InlinableBody}.
      *
      * @param array<int, AbstractNode> $nodes
      *
@@ -617,14 +516,14 @@ final readonly class CallInliner
      */
     private function rebaseLocalVar(LocalVarNode $node, RebaseContext $ctx): ?AbstractNode
     {
-        if (!$ctx->inBody) {
-            // Caller-scope local inside an argument subtree: keep it.
-            return new LocalVarNode($ctx->targetEnv(), $node->getName(), $ctx->loc, $node->getDeclaration());
-        }
-
         $name = $node->getName()->getName();
         if (array_key_exists($name, $ctx->paramMap)) {
             return $this->rebase($ctx->paramMap[$name], $ctx->asArgument());
+        }
+
+        if (!$ctx->inBody) {
+            // Caller-scope local inside an argument subtree: keep it.
+            return new LocalVarNode($ctx->targetEnv(), $node->getName(), $ctx->loc, $node->getDeclaration());
         }
 
         // A non-parameter local in the callee body would reference a
@@ -651,7 +550,7 @@ final readonly class CallInliner
             $args[] = $rebased;
         }
 
-        return new CallNode($ctx->targetEnv(), $fn, $args, $ctx->loc);
+        return $this->fold(new CallNode($ctx->targetEnv(), $fn, $args, $ctx->loc));
     }
 
     private function rebaseIf(IfNode $node, RebaseContext $ctx): ?AbstractNode
@@ -664,7 +563,7 @@ final readonly class CallInliner
             return null;
         }
 
-        return new IfNode($ctx->targetEnv(), $test, $then, $else, $ctx->loc);
+        return $this->fold(new IfNode($ctx->targetEnv(), $test, $then, $else, $ctx->loc));
     }
 
     private function fold(AbstractNode $node): AbstractNode

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Architecture;
 
+use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\InlinedCalls;
 use Phel\Compiler\Domain\Deprecation\DeprecationWarnings;
 use Phel\Compiler\Domain\Diagnostic\CompilerWarnings;
 use Phel\Compiler\Domain\Diagnostic\ErrorNotice;
@@ -70,6 +71,7 @@ final class CompilerStaticStateTest extends TestCase
         'Domain/Deprecation/DeprecationWarnings.php::$enabled' => [self::RESETTABLE, DeprecationWarnings::class . '::reset'],
         'Domain/Deprecation/DeprecationWarnings.php::$seen' => [self::RESETTABLE, DeprecationWarnings::class . '::reset'],
         'Domain/Deprecation/DeprecationWarnings.php::$raised' => [self::RESETTABLE, DeprecationWarnings::class . '::reset'],
+        'Domain/Analyzer/TypeAnalyzer/Simplification/InlinedCalls.php::$count' => [self::RESETTABLE, InlinedCalls::class . '::reset'],
         'Domain/Diagnostic/CompilerWarnings.php::$seen' => [self::RESETTABLE, CompilerWarnings::class . '::reset'],
         'Domain/Diagnostic/ErrorNotice.php::$stream' => [self::RESETTABLE, ErrorNotice::class . '::reset'],
         // Maps compiled code to the value it returned: evaluating the same code

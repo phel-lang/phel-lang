@@ -164,6 +164,7 @@ final class CallInlinerTest extends TestCase
         // (defn my-inc [x] (+ x 1)) called with the impure arg `(some-fn)`:
         // the arg must be bound once, so the result wraps the body in a let.
         $this->seedDefn('my-inc', ['x'], $this->plusBody('x', 1));
+        Phel::addDefinition('user', 'some-fn', static fn(): int => 1);
 
         $impureArg = new CallNode(
             $this->env,
@@ -171,7 +172,7 @@ final class CallInlinerTest extends TestCase
             [],
         );
 
-        $result = $this->inline('my-inc', [$impureArg]);
+        $result = $this->inline('my-inc', [$impureArg], env: $this->env->withReturnContext());
 
         self::assertInstanceOf(LetNode::class, $result);
         self::assertCount(1, $result->getBindings());
@@ -190,10 +191,18 @@ final class CallInlinerTest extends TestCase
             [new LocalVarNode($this->env, Symbol::create('y')), new LiteralNode($this->env, 1)],
         );
 
-        $result = $this->inline('sq', [$pureMultiUse]);
+        $result = $this->inline('sq', [$pureMultiUse], env: $this->env->withReturnContext());
 
         self::assertInstanceOf(LetNode::class, $result);
         self::assertCount(1, $result->getBindings());
+    }
+
+    public function test_keeps_the_call_where_a_let_would_be_a_closure(): void
+    {
+        $this->seedDefn('sq', ['x'], $this->squareBody('x'));
+        $computed = $this->plusRet('y', 1);
+
+        self::assertNull($this->inline('sq', [$computed], env: $this->env->withExpressionContext()));
     }
 
     public function test_substitutes_pure_single_use_argument_without_binding(): void
@@ -309,6 +318,7 @@ final class CallInlinerTest extends TestCase
     {
         // (defn ^:pure wrap [x] (helper x)) — the body calls a user fn, so
         // it is not structurally pure; the :pure annotation inlines it anyway.
+        Phel::addDefinition('user', 'helper', static fn(mixed $x): mixed => $x);
         $this->seedDefn('wrap', ['x'], $this->userCallBody('helper', 'x'));
 
         $result = $this->inline(
@@ -318,6 +328,16 @@ final class CallInlinerTest extends TestCase
         );
 
         self::assertInstanceOf(CallNode::class, $result);
+    }
+
+    public function test_declines_a_body_that_can_write_to_its_argument(): void
+    {
+        Phel::addDefinition('user', 'fill', static function (mixed &$x): void {
+            $x = 1;
+        });
+        $this->seedDefn('wrap', ['x'], $this->userCallBody('fill', 'x'));
+
+        self::assertNull($this->inline('wrap', [new LiteralNode($this->env, 5)], Phel::map(Keyword::create('pure'), true)));
     }
 
     public function test_declines_unannotated_callee_with_impure_body(): void

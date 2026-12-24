@@ -11,6 +11,7 @@ use Phel\Lang\SourceLocation;
 use function in_array;
 use function is_callable;
 use function ltrim;
+use function sprintf;
 use function str_contains;
 use function str_replace;
 
@@ -44,7 +45,12 @@ final class PhpVarNode extends AbstractNode
         '^',
         '<<',
         '>>',
+        'and',
+        'or',
+        'xor',
     ];
+
+    private const array PREFIX_OPERATORS = ['!', '~'];
 
     private const array CALLABLE_KEYWORDS = [
         'array',
@@ -96,6 +102,28 @@ final class PhpVarNode extends AbstractNode
     public function isInfix(): bool
     {
         return in_array($this->name, self::INFIX_OPERATORS, true);
+    }
+
+    /**
+     * The operator as a function, `(reduce php/* xs)`, or null for any other
+     * name. It works from the left, as `reduce` does, also for `**`.
+     */
+    public function operatorAsFunction(): ?string
+    {
+        if (in_array($this->name, self::PREFIX_OPERATORS, true)) {
+            return sprintf('(static fn($a) => %s$a)', $this->name);
+        }
+
+        if (!$this->isInfix()) {
+            return null;
+        }
+
+        $fold = sprintf('\array_reduce(\array_slice($args, 1), static fn($a, $b) => ($a %s $b), $args[0] ?? null)', $this->name);
+
+        // `.` and `+` convert a single argument: `(apply php/. [5])` is "5".
+        return in_array($this->name, ['.', '+'], true)
+            ? sprintf('(static fn(...$args) => \count($args) === 1 ? null %s $args[0] : %s)', $this->name, $fold)
+            : sprintf('(static fn(...$args) => %s)', $fold);
     }
 
     public function isCallable(): bool

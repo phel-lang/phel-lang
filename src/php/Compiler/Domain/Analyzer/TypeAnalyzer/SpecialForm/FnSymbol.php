@@ -14,6 +14,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\Reference\LocalVarReferences;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
+use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\InlinedCalls;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\TailCallRewriter;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm\ReadModel\FnSymbolTuple;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
@@ -204,8 +205,9 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
             : $effectiveName;
 
         $declaredReturnType = $this->extractReturnType($paramVector);
+        $inlinedBefore = InlinedCalls::count();
         $body = $this->analyzeBody($fnSymbolTuple, $recurFrame, $env, $declaredReturnType === 'void', $effectiveName, $selfBinding);
-        if ($declaredReturnType !== null) {
+        if ($declaredReturnType !== null && !TagCompatibility::holdsAnInlinedCall(array_last($fnSymbolTuple->parentListBody()), $inlinedBefore)) {
             $tailType = TagCompatibility::tailLiteralType($body);
             // A `void` call answers nil, so a nil tail (an empty body included)
             // contradicts nothing; a no-op interface method is written that way.
