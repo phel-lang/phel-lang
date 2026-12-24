@@ -1,0 +1,49 @@
+(ns phel-test.core.quoted-metadata
+  (:require phel.test :refer [deftest is thrown?])
+  (:use DateTimeImmutable :as Moment))
+
+;; Every result here is that of Clojure 1.12, apart from how a tag names a class.
+
+(defmacro ^:private def-limit [] `(def ^:dynamic *limit* 1))
+(def-limit)
+
+(deftest test-a-macro-defines-a-dynamic-var
+  (is (= [2 1] [(binding [*limit* 2] *limit*) *limit*])))
+
+(deftest test-quote-keeps-metadata
+  (is (= {:k true} (meta '^:k [1])))
+  (is (= {:k true} (meta (first '(^:k [1])))))
+  (is (= '{:a b} (let [s '^{:a b} s] (meta s))))
+  (is (= [{:k true} {:k true} {:k true}] [(meta '^:k {:a 1}) (meta '^:k #{1}) (meta '^:k ())]))
+  (is (nil? (meta '[1])))
+  (is (= '^:k [1] '[1])))
+
+(deftest test-syntax-quote-keeps-metadata
+  (is (= [{:k true} {:x true}] [(meta `^:k [1]) (meta (first `(^:x a)))]))
+  (is (= [{:k true} {:k true} {:n 3}] [(meta `^:k {}) (meta `^:k {:a ~(+ 1 2)}) (meta `^{:n ~(+ 1 2)} [1])]))
+  (is (= {:doc "12"} (meta (second `(def ^{:doc ~(str 1 2)} x 1)))))
+  (is (= {:f 'phel.core/inc} (meta `^{:f inc} x)))
+  (is (= ["12" nil] [(let [d "12"] (:doc (meta `^{:doc ~d} x))) (let [n 'x] (meta `^:k ~n))])
+      "metadata on an unquote belongs to nothing")
+  (is (= [{:k true} nil] (vec (map meta `[^:k a# a#]))) "only where it is written"))
+
+(defmacro ^:private int-of [v] `(let [^float x# ~v] (float? x#)))
+(defmacro ^:private year-fn [] `(fn [^Moment t#] (.format t# "Y")))
+(defstruct Box [n])
+(defmacro ^:private box-fn [] `(fn ^Box [^?Box b#] b#))
+
+(deftest test-a-tag-in-a-template-is-a-type
+  (is (= '{:tag int} (meta `^int x)) "not the function of that name")
+  (is (true? (int-of 1.5)))
+  (is (= "2024" ((year-fn) (new DateTimeImmutable "2024-01-01"))) "an import of the template")
+  (is (thrown? TypeError ((year-fn) "2024")))
+  (is (= 1 (:n ((box-fn) (Box 1))))))
+
+(defmacro ^:private hinted-defn [name]
+  `(defn ~name "Doc." {:tag int} [^string s#] (php/strlen s#)))
+(hinted-defn text-length)
+
+(deftest test-a-function-with-tags-from-a-template
+  (is (= 3 (text-length "abc")))
+  (is (= "Doc." (:doc (meta #'text-length))))
+  (is (= 1 (count (:arglists (meta #'text-length))))))

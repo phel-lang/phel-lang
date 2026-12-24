@@ -6,6 +6,7 @@ namespace Phel\Compiler\Domain\Reader;
 
 use Phel;
 use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
+use Phel\Compiler\Domain\Analyzer\Ast\PhpClassNameNode;
 use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Reader\Exceptions\SpliceNotInListException;
@@ -15,9 +16,11 @@ use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\Vector\PersistentVector;
 use Phel\Lang\Keyword;
+use Phel\Lang\MetaInterface;
 use Phel\Lang\Symbol;
 use Phel\Lang\TypeInterface;
 use Phel\Shared\CompilerConstants;
+use Phel\Shared\TagResolver;
 
 use function count;
 use function is_bool;
@@ -25,6 +28,8 @@ use function is_float;
 use function is_int;
 use function is_string;
 use function str_ends_with;
+use function str_starts_with;
+use function strlen;
 use function substr;
 
 /**
@@ -64,6 +69,19 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
             throw new SpliceNotInListException();
         }
 
+        $result = $this->transformWithoutMeta($form, $context);
+        $meta = $form instanceof MetaInterface ? $form->getMeta() : null;
+
+        return $meta instanceof PersistentMapInterface && count($meta) > 0
+            ? $this->withMeta($result, $meta, $context)
+            : $result;
+    }
+
+    /**
+     * @throws SpliceNotInListException
+     */
+    private function transformWithoutMeta(TypeInterface|string|float|int|bool|null $form, GensymContext $context): TypeInterface|string|float|int|bool|null
+    {
         if ($form instanceof PersistentList && count($form) > 0) {
             return $this->createFromPersistentList($form, $context);
         }
@@ -85,6 +103,57 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
         }
 
         return $this->createOtherwise($form, $context);
+    }
+
+    /**
+     * As in Clojure, the metadata is part of the template: an unquote in it is
+     * evaluated and a symbol is qualified. A tag stays a tag, since `int` names
+     * a type there and not the function.
+     *
+     * @param PersistentMapInterface<mixed, mixed> $meta
+     *
+     * @throws SpliceNotInListException
+     *
+     * @return PersistentListInterface<mixed>
+     */
+    private function withMeta(TypeInterface|string|float|int|bool|null $form, PersistentMapInterface $meta, GensymContext $context): PersistentListInterface
+    {
+        $tagKey = Keyword::create('tag');
+        $tag = $meta->find($tagKey);
+        if ($tag instanceof Symbol) {
+            $meta = $meta->put($tagKey, Phel::list([
+                Symbol::create(Symbol::NAME_UNQUOTE),
+                Phel::list([Symbol::create(Symbol::NAME_QUOTE), $this->qualifiedTag($tag)]),
+            ]));
+        }
+
+        return Phel::list([
+            Symbol::createForNamespace(CompilerConstants::PHEL_CORE_NAMESPACE, 'with-meta'),
+            $form,
+            $this->doTransform($meta, $context),
+        ]);
+    }
+
+    /**
+     * A type of the namespace of the template, or one that it imports, is not
+     * known where the macro is used.
+     */
+    private function qualifiedTag(Symbol $tag): Symbol
+    {
+        $fullName = $tag->getFullName();
+        $prefix = str_starts_with($fullName, '?') ? '?' : '';
+        $name = substr($fullName, strlen($prefix));
+        if (isset(TagResolver::TYPE_ALIASES[$name])) {
+            return $tag;
+        }
+
+        $node = $this->env->resolve(Symbol::create($name), NodeEnvironment::empty());
+
+        return match (true) {
+            $node instanceof PhpClassNameNode => Symbol::create($prefix . $node->getAbsolutePhpName()),
+            $node instanceof GlobalVarNode && $node->getNamespace() !== CompilerConstants::PHEL_CORE_NAMESPACE => Symbol::create($prefix . $node->getNamespace() . '/' . $node->getName()->getName()),
+            default => $tag,
+        };
     }
 
     /**
@@ -255,7 +324,8 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
 
         return Phel::list([
             (Symbol::create(Symbol::NAME_QUOTE))->copyLocationFrom($form),
-            $form,
+            // Its metadata comes back in `withMeta()`, evaluated.
+            $form instanceof MetaInterface && $form->getMeta() instanceof PersistentMapInterface ? $form->withMeta(null) : $form,
         ])->copyLocationFrom($form);
     }
 

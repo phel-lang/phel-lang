@@ -8,11 +8,14 @@ use Phel;
 use Phel\Compiler\Domain\Analyzer\Ast\FnNode;
 use Phel\Compiler\Domain\Analyzer\Ast\MultiFnNode;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
+use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 use Phel\Lang\Symbol;
 
+use function array_map;
 use function array_pop;
 use function array_slice;
+use function array_values;
 
 /**
  * Builds a def's `:arglists` metadata from the analyzed fn node(s), as in
@@ -53,7 +56,7 @@ final readonly class DefArglistBuilder
     {
         $sourceParams = $fnNode->getSourceParams();
         if ($sourceParams instanceof PersistentVectorInterface) {
-            return Phel::vector(array_slice($sourceParams->toArray(), $skipFirst));
+            return $this->withoutMeta(Phel::vector(array_slice($sourceParams->toArray(), $skipFirst)));
         }
 
         $params = array_slice($fnNode->getParams(), $skipFirst);
@@ -63,6 +66,38 @@ final readonly class DefArglistBuilder
             $params[] = $restParam;
         }
 
-        return Phel::vector($params);
+        return $this->withoutMeta(Phel::vector($params));
+    }
+
+    /**
+     * The types are in `:param-tags` and `:tag`; here they would only make every
+     * compiled definition longer.
+     *
+     * @param PersistentVectorInterface<mixed> $params
+     *
+     * @return PersistentVectorInterface<mixed>
+     */
+    private function withoutMeta(PersistentVectorInterface $params): PersistentVectorInterface
+    {
+        return Phel::vector(array_values(array_map($this->plain(...), $params->toArray())));
+    }
+
+    private function plain(mixed $form): mixed
+    {
+        if ($form instanceof PersistentVectorInterface) {
+            return $this->withoutMeta($form);
+        }
+
+        if ($form instanceof PersistentMapInterface) {
+            $pairs = [];
+            foreach ($form as $key => $value) {
+                $pairs[] = $this->plain($key);
+                $pairs[] = $this->plain($value);
+            }
+
+            return Phel::map(...$pairs);
+        }
+
+        return $form instanceof Symbol && $form->getMeta() instanceof PersistentMapInterface ? $form->withMeta(null) : $form;
     }
 }

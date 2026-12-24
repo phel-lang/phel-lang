@@ -36,6 +36,12 @@ The lexer's token set decides whether a file parses at all. Every entry is froze
 | `"…"` | string, with `\` escapes |
 | `foo#` | auto-gensym inside a quasiquote |
 
+Metadata is part of a quoted form: `(meta '^:k [1])` is `{:k true}`, and a macro
+that gives `` `(def ^:dynamic *q* 1) `` defines a dynamic var. In a quasiquote an
+unquote inside of the metadata is evaluated, and a tag names the type it means
+where the template stands. Metadata in front of an unquote, `^:k ~x`, is
+dropped, as in Clojure; use `~(with-meta x {:k true})`.
+
 Outside quasiquote, `~` and `~@` fail with `PHEL210` at the marker. An unquote's
 operand is read one quasiquote level out; another unquote there needs another
 enclosing quasiquote. A splice directly under quasiquote, without a collection,

@@ -83,6 +83,29 @@ final readonly class LiteralEmitter
 
             throw new RuntimeException('literal not supported: ' . $typeName);
         }
+
+        if ($x instanceof Symbol
+            || $x instanceof PersistentMapInterface
+            || $x instanceof PersistentHashSetInterface
+            || $x instanceof PersistentVector
+            || $x instanceof PersistentListInterface
+        ) {
+            $this->emitMeta($x->getMeta());
+        }
+    }
+
+    /**
+     * @param ?PersistentMapInterface<mixed, mixed> $meta
+     */
+    private function emitMeta(?PersistentMapInterface $meta): void
+    {
+        if (!$meta instanceof PersistentMapInterface || count($meta) === 0) {
+            return;
+        }
+
+        $this->outputEmitter->emitStr('->withMeta(');
+        $this->outputEmitter->emitLiteral($meta);
+        $this->outputEmitter->emitStr(')');
     }
 
     private function emitDateTime(DateTimeImmutable $x): void
