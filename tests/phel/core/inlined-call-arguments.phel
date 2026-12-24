@@ -75,7 +75,7 @@
   (is (= [5] (let [s 5] [(tagged-text s)]))))
 
 (defn- square [x] (php/** x 2))
-(defn- ^:pure count-args [_x _y] (php/func_num_args))
+(defn- ^:pure count-args [_x _y] (php/\func_num_args))
 
 (deftest test-a-negative-base
   (is (= [9 4 -8 2] [(square -3) (php/** -2 2) (php/** -2 3) (php/- 0 -2)])))

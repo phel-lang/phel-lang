@@ -28,6 +28,7 @@ use function array_push;
 use function count;
 use function function_exists;
 use function in_array;
+use function ltrim;
 use function strtolower;
 
 /**
@@ -140,7 +141,7 @@ final readonly class InlinableBody
             $fn instanceof PhpVarNode => $fn->isInfix()
                 ? in_array($fn->getName(), ['=', '=&'], true)
                 : !function_exists($fn->getName())
-                    || in_array(strtolower($fn->getName()), self::FRAME_FUNCTIONS, true)
+                    || in_array(strtolower(ltrim($fn->getName(), '\\')), self::FRAME_FUNCTIONS, true)
                     || $this->hasReferenceParameter(new ReflectionFunction($fn->getName())),
             default => true,
         };

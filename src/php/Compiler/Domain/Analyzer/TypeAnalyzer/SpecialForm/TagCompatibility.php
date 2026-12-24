@@ -12,6 +12,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
 use Phel\Compiler\Domain\Analyzer\Ast\MapNode;
 use Phel\Compiler\Domain\Analyzer\Ast\SetNode;
 use Phel\Compiler\Domain\Analyzer\Ast\VectorNode;
+use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\InlinedCalls;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
@@ -52,10 +53,12 @@ final class TagCompatibility
     /**
      * From level 2 on, a call can be analysed to the literal that its function
      * gives. The call converts that value, so its type is no error in the source.
+     *
+     * @param int $inlinedBefore {@see InlinedCalls::count()} before the form was analysed
      */
-    public static function isInlinedCall(mixed $form, int $optimizationLevel): bool
+    public static function holdsAnInlinedCall(mixed $form, int $inlinedBefore): bool
     {
-        return $optimizationLevel >= 2 && $form instanceof PersistentListInterface;
+        return $form instanceof PersistentListInterface && InlinedCalls::count() !== $inlinedBefore;
     }
 
     public static function literalTypeOf(AbstractNode $node): ?string

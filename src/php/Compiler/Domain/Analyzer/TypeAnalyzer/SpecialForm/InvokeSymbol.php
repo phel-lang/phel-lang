@@ -19,6 +19,7 @@ use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
 use Phel\Compiler\Domain\Analyzer\Exceptions\UnevaluatedDefinitionException;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\ConstantFolder;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\CallInliner;
+use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\InlinedCalls;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\UpdateLiteralFnLowering;
 use Phel\Compiler\Domain\Analyzer\TypeClass;
 use Phel\Lang\AbstractFn;
@@ -30,7 +31,6 @@ use Phel\Lang\Keyword;
 use Phel\Lang\SourceLocation;
 use Phel\Lang\Symbol;
 use Phel\Lang\TypeInterface;
-use Phel\Shared\Exceptions\ErrorCode;
 use Phel\Shared\Printer\Printer;
 use RuntimeException;
 use Throwable;
@@ -95,6 +95,7 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
 
         /** @var PersistentListInterface<mixed> $rest */
         $rest = $list->rest();
+        $inlinedBefore = InlinedCalls::count();
         $args = $this->arguments($rest, $env);
         MacroArgumentWarner::warnForCall($f, $args);
         if ($f instanceof PhpVarNode && $f->getName() === 'instanceof' && count($args) === 2) {
@@ -102,7 +103,7 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
         }
 
         if ($f instanceof GlobalVarNode) {
-            $this->verifyArgsAgainstParamTags($f, $args, $list);
+            ArgumentTypeCheck::verify($f, $args, $list, $inlinedBefore);
 
             $lowered = $this->updateLowering->tryLower($f, $args, $env, $this->analyzer, $list->getStartLocation());
             if ($lowered instanceof AbstractNode) {
@@ -127,70 +128,6 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
         );
 
         return $this->constantFolder->fold($call) ?? $call;
-    }
-
-    /**
-     * @param list<AbstractNode>             $args
-     * @param PersistentListInterface<mixed> $list
-     */
-    private function verifyArgsAgainstParamTags(
-        GlobalVarNode $f,
-        array $args,
-        PersistentListInterface $list,
-    ): void {
-        $meta = $f->getMeta();
-        $paramTags = $meta->find(Keyword::create('param-tags'));
-        if (!$paramTags instanceof PersistentVectorInterface) {
-            return;
-        }
-
-        $tagsCount = count($paramTags);
-        foreach ($args as $i => $arg) {
-            if ($i >= $tagsCount) {
-                return;
-            }
-
-            $tag = $this->tagAt($paramTags, $i);
-            if ($tag !== null && !TagCompatibility::isInlinedCall($list->get($i + 1), $this->analyzer->getOptimizationLevel())) {
-                $this->ensureLiteralMatchesTag($f, $list, $i, $arg, $tag);
-            }
-        }
-    }
-
-    /**
-     * @param PersistentListInterface<mixed> $list
-     */
-    private function ensureLiteralMatchesTag(
-        GlobalVarNode $f,
-        PersistentListInterface $list,
-        int $i,
-        AbstractNode $arg,
-        string $tag,
-    ): void {
-        $literalType = TagCompatibility::literalTypeOf($arg);
-        if ($literalType === null || TagCompatibility::accepts($tag, $literalType)) {
-            return;
-        }
-
-        throw AnalyzerException::withLocation(
-            'Arg #' . ($i + 1) . " to '" . $f->getName()->getName()
-            . sprintf("' has type '%s' but param is tagged '%s'", $literalType, $tag),
-            $list,
-            errorCode: ErrorCode::TYPE_ERROR,
-        );
-    }
-
-    /**
-     * @param PersistentVectorInterface<mixed> $vec
-     */
-    private function tagAt(PersistentVectorInterface $vec, int $i): ?string
-    {
-        if ($i >= count($vec)) {
-            return null;
-        }
-
-        $tag = $vec->get($i);
-        return is_string($tag) && $tag !== '' ? $tag : null;
     }
 
     /**

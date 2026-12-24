@@ -45,7 +45,6 @@ final class FileSizeBudgetTest extends TestCase
         'src/php/Config/PhelConfig.php' => [774, 'kept: one frozen public value object, where each of 23 options costs a constant, a getter, a documented wither and a wire key; a split only adds public traits'],
         'src/php/Compiler/Domain/Analyzer/TypeAnalyzer/SpecialForm/NsSymbol.php' => [697, 'predates the budget (#4153)'],
         'src/php/Run/Domain/Agent/TomlMcpConfigEditor.php' => [663, 'predates the budget (#4153)'],
-        'src/php/Compiler/Domain/Analyzer/TypeAnalyzer/SpecialForm/InvokeSymbol.php' => [630, 'predates the budget (#4153)'],
         'src/php/Lang/NumericOperations.php' => [609, 'predates the budget (#4153)'],
         'tests/php/Benchmark/Phel/CoreSeqBench.php' => [1143, 'predates the budget (#4153)'],
         'tests/php/Integration/Nrepl/NreplServerTest.php' => [1039, 'predates the budget (#4153)'],

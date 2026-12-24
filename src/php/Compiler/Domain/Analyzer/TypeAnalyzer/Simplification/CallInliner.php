@@ -146,6 +146,7 @@ final readonly class CallInliner
             return null;
         }
 
+        InlinedCalls::add();
         $folded = $this->fold($inlined);
         if ($bound->bindings === []) {
             return $folded;

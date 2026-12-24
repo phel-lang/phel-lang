@@ -18,7 +18,7 @@ All notable changes to this project are documented in this file. Releases before
 
 - `get` and `get-in` give a stored `nil` back, as in Clojure: `(get {:a nil} :a :none)` is `nil`, it was `:none`. Write `(or (get m :a) :none)` where `nil` should take the default, too. (#4340)
 - `doseq` over a record or struct gives its entries, as `map` does. Use `(doseq [v :in point] ...)` for the values. (#4325)
-- `re-find`, `re-matches`, `re-seq` and the replacement functions give a named group once, by its number: `(re-find #"(?<n>\d+)" "a12")` is `["12" "12"]`. (#4324)
+- `re-find`, `re-matches`, `re-seq` and the replacement functions give a named group once, by its number: `(re-find #"(?<n>\d+)" "a12")` is `["12" "12"]`. Change code that reads the group by its name. (#4324)
 - `load-file` at a prompt keeps you in your namespace. Use `(in-ns other.file)` to go to the one of the file. (#4297)
 - Without a `phel-config.php`, a file replaces a library namespace only at its path, such as `src/phel/walk.phel` for `phel.walk`. (#4269)
 - Outside a project, `phel eval`, `phel doc` and scripts keep their state in `~/.cache/phel` (`~/Library/Caches/phel` on macOS) and leave no `.phel/` behind. (#4224)
@@ -55,8 +55,8 @@ All notable changes to this project are documented in this file. Releases before
 Compiler:
 
 - Wrong results: a call among the arguments runs, and it runs once. `(vector? (f))`, `(first (str (f)))` and `(< a (f) b)` could call `f` twice or more, `(count [(f)])` did not call it. `(zero? x)` is true for a local that holds `0.0`. (#4330)
-- Types: a function gets the value that the call passes. The compiler guessed a type from the use of a parameter, so `(defn f [x] (if (php/< x 10) x :big))` gave `1` for `1.5`. Write `^int x` where you want PHP to check the type. `with-redefs`, `mock` and `alter-var-root` accept a function that returns something else. (#4335)
-- Optimization level 2, which `phel init` sets, gives the results of level 0. `(sub b (or a 5))` could read the wrong local or never finish compiling, and an argument could be skipped, run late or lose its error. At every level, `(php/** -2 2)` is `4`; it was `-4`. (#4344)
+- Types: a function gets the value that the call passes. The compiler guessed a type from the use of a parameter, so `(defn f [x] (if (php/< x 10) x :big))` gave `1` for `1.5`. Write `^int x` where you want PHP to check the type. `with-redefs`, `mock` and `alter-var-root` accept a function that returns something else, unless you wrote its return type. Then mark the replaced function `^:redef`. (#4335)
+- At optimization level 2, which `phel init` sets, a call that is replaced by the body of its function gives the same result as the call. `(sub b (or a 5))` could read the wrong local or never finish compiling, and an argument could be skipped, run late or lose its error. At every level, `(php/** -2 2)` is `4`; it was `-4`. (#4344)
 - Metadata of a literal is read anew each time: `(let [a 1] (meta ^{:b a} [1]))` is `{:b 1}`. (#4330)
 - Cache: a run always uses the current sources, also after a change in a file that `load` pulls in, after a macro typed at the REPL, and with a CI cache restored in part. (#4248 #4263)
 - `phel build` ships every file that `load` pulls in and nothing of a deleted file, and gives the same output on Linux and macOS. It fails when a namespace is missing or a loaded file stops with an error. (#3933 #4236 #4252 #4258 #4259 #4288 #4299)
@@ -82,7 +82,7 @@ Tooling:
 - Prompt: after an error you are still in your namespace, and `require` loads the fixed file. `require`, `doc` and `dir` work in every namespace, completion offers its names, and `(in-ns 'my-app.core)` takes the quote. (#4308 #4309 #4310 #4311 #4313)
 - Editor (`phel lsp`): definition, hover, references and rename find what the compiler means: a local, a name behind an alias, a record, a protocol method or a function of Phel. Renaming a record `Point` changes `->Point` and `^Point` as well. A rename that could miss a use or change a meaning is refused, with the reason. (#4240 #4326 #4334)
 - Editor: every answer knows the open documents as they are, saved or not. A missing bracket hides one form instead of the rest of the file. (#4333)
-- nREPL: a form runs in the namespace of its buffer, an error names the line in the file, and two sessions no longer move each other. A stop signal during the start ends `phel nrepl` with exit code 0. (#4308 #4309 #4345)
+- nREPL: a form runs in the namespace of its buffer, an error names the line in the file, and two sessions no longer move each other. A stop signal ends `phel nrepl` with exit code 0 as soon as it listens. (#4308 #4309 #4345)
 - `phel test`: a failed `is` shows the values in the order they were written: `(< 7 3) (which is not truthy)`. With `--parallel`, `--slowest=N` prints its list, and a test namespace can redefine core names such as `get`. (#4225 #4273)
 - `phel watch` loads every change, finds new files and says why a file fails. A required file that did not change keeps its state. (#4243 #4266)
 - `phel format` keeps everything behind an ignore mark, such as `#_ #_ a b`, and lays out a value over several lines right on the first run. `phel lint` counts a use in a set and in metadata, and checks the names that `doseq` binds. Both read a keyword behind an alias, such as `::s/key`, as do `analyze`, `mutate` and the editor. (#4274 #4325 #4329 #4331)
