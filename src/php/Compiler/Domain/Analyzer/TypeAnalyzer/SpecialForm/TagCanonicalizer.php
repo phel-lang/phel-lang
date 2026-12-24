@@ -220,7 +220,8 @@ final class TagCanonicalizer
     /**
      * A namespace loaded from the compiled-code cache declares its classes
      * without the analyser seeing them, so a name of `$tag` whose class is
-     * already loaded counts as declared too.
+     * already loaded counts as declared too. A name that is none of these and
+     * names a PHP class is that class, as in `(DateTimeImmutable. "now")`.
      *
      * @return array<string, string>
      */
@@ -249,7 +250,7 @@ final class TagCanonicalizer
                 continue;
             }
 
-            $class = array_find([$ownClass($type), $referredClass($type)], static fn(?string $it): bool => $it !== null && PhpClassLike::exists($it));
+            $class = array_find([$ownClass($type), $referredClass($type), $type], static fn(?string $it): bool => $it !== null && PhpClassLike::exists($it));
             if ($class !== null) {
                 $imports[$type] = $class;
             }

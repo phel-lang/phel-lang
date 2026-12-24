@@ -59,3 +59,10 @@
 (deftest tag-naming-a-type-of-this-namespace
   (is (= 1 (point-x (point 1))) "lower-case struct tag")
   (is (= 2 (:a (pair-a (Pair 2 3)))) "capitalised struct tag, param and return"))
+
+(defn- year-of [^DateTimeImmutable t] (.format t "Y"))
+(defn- ^?DateTimeInterface same-time [^DateTimeInterface|null t] t)
+
+(deftest test-a-php-class-needs-no-import-in-a-tag
+  (is (= "2024" (year-of (DateTimeImmutable. "2024-01-01"))))
+  (is (nil? (same-time nil))))
