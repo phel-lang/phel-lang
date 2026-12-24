@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Shared\Printer;
 
+use ArrayObject;
 use DateTimeInterface;
 use Phel\Lang\Atom;
 use Phel\Lang\BigDecimal;
@@ -61,6 +62,9 @@ final readonly class Printer implements PrinterInterface
     /** @var WeakMap<object, mixed> */
     private WeakMap $printingAtoms;
 
+    /** @var ArrayObject<string, true> */
+    private ArrayObject $openReferences;
+
     /**
      * @param bool $realizedOnly print only the realized part of a lazy seq, as
      *                           an error report does, so printing runs no user code
@@ -71,6 +75,7 @@ final readonly class Printer implements PrinterInterface
         private bool $realizedOnly = false,
     ) {
         $this->printingAtoms = new WeakMap();
+        $this->openReferences = new ArrayObject();
     }
 
     public static function readable(): self
@@ -165,7 +170,7 @@ final readonly class Printer implements PrinterInterface
             $printerName === 'integer' || $printerName === 'double' => new NumberPrinter(withColor: $this->withColor, readable: $this->readable),
             $printerName === 'boolean' => new BooleanPrinter($this->withColor),
             $printerName === 'NULL' => new NullPrinter($this->withColor),
-            $printerName === 'array' => new ArrayPrinter($this, $this->withColor),
+            $printerName === 'array' => new ArrayPrinter($this, $this->withColor, $this->openReferences),
             $printerName === 'resource' => new ResourcePrinter(),
             !$this->readable => new ObjectPrinter(),
             default => throw new RuntimeException('Printer cannot print this type: ' . $printerName),

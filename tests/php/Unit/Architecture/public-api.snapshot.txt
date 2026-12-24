@@ -2278,7 +2278,7 @@ final class Phel\Shared\Printer\TypePrinter\AnonymousClassPrinter implements Phe
   public function print(mixed $form): string
 
 final readonly class Phel\Shared\Printer\TypePrinter\ArrayPrinter implements Phel\Shared\Printer\TypePrinter\TypePrinterInterface
-  public function __construct(Phel\Shared\Printer\PrinterInterface $printer, bool $withColor = false)
+  public function __construct(Phel\Shared\Printer\PrinterInterface $printer, bool $withColor = false, ArrayObject $openReferences = object(ArrayObject))
   public function print(mixed $form): string
 
 final readonly class Phel\Shared\Printer\TypePrinter\AtomPrinter implements Phel\Shared\Printer\TypePrinter\TypePrinterInterface

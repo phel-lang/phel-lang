@@ -20,7 +20,7 @@ Error reporting, exception formatting, hints, error log and directory discovery 
 
 - No facades. `CommandProvider` exposes `PHP_CONFIG_READER` (Gacela `PhpConfigReader`).
 - Config: `PhelConfig`, `PhelBuildConfig`.
-- Compiler: one type-only import, `EvaluatedCodeException` (`instanceof` in `TextExceptionPrinter`). No compiler facade or calls.
+- Compiler: one import, `EvaluatedCodeException`, which `TextExceptionPrinter` and `RuntimeErrorReportFormatter` unwrap. No compiler facade.
 
 ## Key Constraints
 

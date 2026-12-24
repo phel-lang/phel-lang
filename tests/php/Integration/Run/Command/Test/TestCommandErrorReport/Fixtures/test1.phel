@@ -27,7 +27,7 @@
 
 (deftest data-that-contains-itself
   (php/eval "function phel_test_loop(): array { $a = [1]; $a['self'] = &$a; return $a; }")
-  (throw (ex-info "bad" {:loop (php/phel_test_loop)})))
+  (throw (ex-info "bad" {:nested {:loop (php/phel_test_loop)}})))
 
 (deftest a-cause-of-its-own
   (throw (LogicException. "Could not save the user" 0 (DivisionByZeroError. "Division by zero"))))

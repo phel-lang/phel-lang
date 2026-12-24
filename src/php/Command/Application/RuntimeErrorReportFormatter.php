@@ -26,22 +26,17 @@ use Throwable;
 
 use function array_keys;
 use function count;
-use function getcwd;
 use function implode;
-use function is_array;
 use function is_string;
 use function mb_strcut;
 use function preg_replace;
 use function preg_replace_callback;
-use function restore_error_handler;
 use function rtrim;
-use function set_error_handler;
 use function sprintf;
 use function str_ends_with;
 use function strlen;
 use function trim;
 
-use const COUNT_RECURSIVE;
 use const PHP_EOL;
 
 /**
@@ -75,6 +70,7 @@ final readonly class RuntimeErrorReportFormatter
         private PrinterInterface $printer,
         private RuntimeArityMessage $arityMessage,
         private string $staleOutputHint,
+        private string $vendorDir = '',
     ) {}
 
     public function format(Throwable $e, bool $showInternalFrames = false): string
@@ -271,45 +267,18 @@ final readonly class RuntimeErrorReportFormatter
     }
 
     /**
-     * A value's own `__toString` can throw, a closed handle has no printed form
-     * and a PHP array that holds itself never ends. The report must survive all.
+     * A value's own `__toString` can throw and a closed handle has no printed
+     * form. The report must survive both.
      *
      * @param PersistentMapInterface<mixed, mixed> $data
      */
     private function printData(PersistentMapInterface $data): string
     {
-        foreach ($data as $value) {
-            if (is_array($value) && $this->holdsItself($value)) {
-                return '#<unprintable: an array that contains itself>';
-            }
-        }
-
         try {
             return $this->printer->print($data);
         } catch (Throwable $throwable) {
             return '#<unprintable: ' . $throwable::class . '>';
         }
-    }
-
-    /**
-     * @param array<array-key, mixed> $array
-     */
-    private function holdsItself(array $array): bool
-    {
-        $recursive = false;
-        set_error_handler(static function () use (&$recursive): bool {
-            $recursive = true;
-
-            return true;
-        });
-
-        try {
-            $elements = count($array, COUNT_RECURSIVE);
-        } finally {
-            restore_error_handler();
-        }
-
-        return $recursive && $elements > 0;
     }
 
     /**
@@ -349,7 +318,7 @@ final readonly class RuntimeErrorReportFormatter
 
     private function isInstalledPackage(string $file): bool
     {
-        return new PathContainment()->isUnder($file, (getcwd() ?: '.') . '/vendor');
+        return $this->vendorDir !== '' && new PathContainment()->isUnder($file, $this->vendorDir);
     }
 
     /**

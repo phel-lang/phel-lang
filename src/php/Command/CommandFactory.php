@@ -96,6 +96,8 @@ final class CommandFactory extends AbstractFactory
 
     public function createRuntimeErrorReportFormatter(): RuntimeErrorReportFormatter
     {
+        $vendorDir = $this->getConfig()->getVendorDir();
+
         return new RuntimeErrorReportFormatter(
             $this->createExceptionPrinter(),
             $this->createFilePositionExtractor(),
@@ -104,6 +106,7 @@ final class CommandFactory extends AbstractFactory
             new Printer(readable: true, realizedOnly: true),
             new RuntimeArityMessage(new CompiledFnName(new Munge())),
             $this->getConfig()->getStaleOutputHint(),
+            $vendorDir === '' ? '' : $this->getConfig()->getAppRootDir() . '/' . $vendorDir,
         );
     }
 

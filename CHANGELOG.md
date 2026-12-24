@@ -75,6 +75,7 @@ Runtime:
 - Collections: `last` of a set, `into` a map from maps, `rename-keys` onto a name in use, and `nil` in `merge-with` and the set functions give the result of Clojure. Any value can be a default, as in `(:format opts str)`. A map keeps its metadata when it grows, and in `update-vals`, `update-keys` and `rename-keys`. (#4324 #4339)
 - A keyword out of a PHP session or a cache equals its literal: `(= (:role user) :admin)` was false after `unserialize`. (#4339)
 - Numbers: `<` and `>` with NaN are false for ratios and big numbers, and `gcd`, `lcm` and `macroexpand` end when one is involved. Large results stay exact: `(/ php/PHP_INT_MIN -1)`, `(+ (php/pow 2 62) (php/pow 2 62))`. (#4324 #4330 #4334)
+- A PHP array that contains itself prints with `#<cycle>` at that place, as an atom does. It never ended. (#4349)
 - Strings: `phel.string/join` and `format` write `1.0` and `true` as `str` does, `str` of a var gives `#'my-app.core/f`, and `replace` keeps characters such as `ä` whole. `re-matches` finds a match with a named group. (#4296 #4324)
 
 Tooling:
