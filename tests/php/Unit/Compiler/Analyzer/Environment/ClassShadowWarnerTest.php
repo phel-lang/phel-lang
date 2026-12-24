@@ -62,11 +62,18 @@ final class ClassShadowWarnerTest extends TestCase
         self::assertSame([], $this->capturedCompilerWarnings());
     }
 
-    public function test_is_silent_for_a_name_that_differs_from_the_class_in_case(): void
+    public function test_is_silent_for_a_lower_case_name(): void
     {
         ClassShadowWarner::getInstance()->maybeWarn('user', $this->named('error'));
 
         self::assertSame([], $this->capturedCompilerWarnings());
+    }
+
+    public function test_warns_for_a_class_name_in_the_wrong_case(): void
+    {
+        ClassShadowWarner::getInstance()->maybeWarn('user', $this->named('Datetime'));
+
+        self::assertCount(1, $this->capturedCompilerWarnings());
     }
 
     public function test_warns_for_the_alias_of_a_class(): void

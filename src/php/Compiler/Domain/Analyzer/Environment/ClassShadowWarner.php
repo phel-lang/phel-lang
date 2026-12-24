@@ -10,6 +10,7 @@ use Phel\Lang\SourceLocation;
 use Phel\Lang\Symbol;
 use ReflectionClass;
 
+use function ctype_lower;
 use function preg_match;
 use function sprintf;
 use function strcasecmp;
@@ -72,9 +73,10 @@ final class ClassShadowWarner
             return;
         }
 
-        // PHP finds `Error` under the name `error`. Phel tells the two apart.
+        // PHP finds `Error` under the name `error`, too. A lower-case name is a
+        // function to its reader; `Datetime` still reads as the class.
         $class = new ReflectionClass($shadowed)->getName();
-        if ($class !== $shadowed && strcasecmp($class, $shadowed) === 0) {
+        if (ctype_lower($shadowed[0]) && $class !== $shadowed && strcasecmp($class, $shadowed) === 0) {
             return;
         }
 
