@@ -8,9 +8,12 @@ use Phel\Compiler\Domain\Analyzer\PhpClassLike;
 use Phel\Compiler\Domain\Diagnostic\CompilerWarnings;
 use Phel\Lang\SourceLocation;
 use Phel\Lang\Symbol;
+use ReflectionClass;
 
+use function ctype_lower;
 use function preg_match;
 use function sprintf;
+use function strcasecmp;
 
 /**
  * Detects a `def` whose name is already a loadable PHP class.
@@ -67,6 +70,13 @@ final class ClassShadowWarner
         }
 
         if (!PhpClassLike::exists($shadowed)) {
+            return;
+        }
+
+        // PHP finds `Error` under the name `error`, too. A lower-case name is a
+        // function to its reader; `Datetime` still reads as the class.
+        $class = new ReflectionClass($shadowed)->getName();
+        if (ctype_lower($shadowed[0]) && $class !== $shadowed && strcasecmp($class, $shadowed) === 0) {
             return;
         }
 

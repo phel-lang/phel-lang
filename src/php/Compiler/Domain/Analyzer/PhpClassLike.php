@@ -15,6 +15,9 @@ use function trait_exists;
  */
 final class PhpClassLike
 {
+    /**
+     * @phpstan-assert-if-true class-string $name
+     */
     public static function exists(string $name): bool
     {
         // One autoload attempt covers every kind: the loader receives only the
