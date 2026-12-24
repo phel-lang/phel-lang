@@ -243,19 +243,18 @@
 (defn- string-keys?
   "True when `m` is non-empty and every key is a plain Phel string. An empty
   map is excluded so it round-trips through the `~#cmap` form instead of an
-  empty JSON array (which would decode back as a vector)."
+  empty JSON array (which would decode back as a vector). So is one with a key
+  that starts with a NUL byte, which PHP leaves out of a JSON object."
   [m]
   (and (not (empty? m))
-       (every? string? (keys m))))
+       (every? (fn [k] (and (string? k) (not (php/str_starts_with k "\0")))) (keys m))))
 
 (defn- encode-map [m]
   (if (string-keys? m)
     (let [obj (php-indexed-array)]
       (foreach [k v m]
         (php/aset obj (escape-string k) (encode v)))
-      ;; Keys 0..n-1 would be written as an array. PHP leaves a key that starts
-      ;; with a NUL byte out of an object, so only those become one.
-      (if (php/array_is_list obj) (new \ArrayObject obj) obj))
+      (new \ArrayObject obj))
     (let [pairs (php-indexed-array)]
       (foreach [k v m]
         (php/apush pairs (encode k))

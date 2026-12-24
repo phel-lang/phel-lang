@@ -301,8 +301,8 @@
 
 (defn- default-value
   "Symfony takes the default of a list as a PHP array."
-  [{:default default}]
-  (if (indexed? default) (to-array default) default))
+  [{:default default, :mode mode}]
+  (if (and (= mode :array) (indexed? default)) (to-array default) default))
 
 (defn- add-args [cmd args]
   (foreach [a args]
