@@ -69,6 +69,18 @@ final class AgentDocsSyncTest extends TestCase
         self::assertSame(['examples/app.md'], $result->created);
     }
 
+    public function test_sync_leaves_out_what_running_an_example_left_behind(): void
+    {
+        $this->writeFile($this->sourceRoot . '/examples/app/src/main.phel', '(ns app.main)');
+        $this->writeFile($this->sourceRoot . '/examples/app/vendor/autoload.php', '<?php');
+        $this->writeFile($this->sourceRoot . '/examples/app/.phel/last-failed.txt', '');
+        $this->link($this->sourceRoot, $this->sourceRoot . '/examples/app/vendor/phel-lang');
+
+        $result = $this->sync(withExamples: true);
+
+        self::assertSame(['RULES.md', 'VERSION', 'examples/app.md', 'examples/app/src/main.phel', 'tasks/async.md'], $result->created);
+    }
+
     public function test_rerunning_an_unchanged_tree_writes_nothing(): void
     {
         $this->sync();

@@ -14,6 +14,7 @@ use RecursiveIteratorIterator;
 use RuntimeException;
 use SplFileInfo;
 
+use function array_intersect;
 use function dirname;
 use function explode;
 use function file_exists;
@@ -48,6 +49,9 @@ final readonly class AgentDocsSynchronizer
      * a copy under `.agents/` would only be a second, stale source.
      */
     private const string PACK_SUBDIR = 'agent-pack';
+
+    /** What running a sample app leaves beside its sources. */
+    private const array LOCAL_DIRECTORIES = ['vendor', '.phel', 'out', 'var', 'cache'];
 
     public function __construct(
         private AgentManifestStore $manifestStore = new AgentManifestStore(),
@@ -216,7 +220,8 @@ final readonly class AgentDocsSynchronizer
         $skipTopLevel = $withExamples ? [self::PACK_SUBDIR] : [self::PACK_SUBDIR, self::EXAMPLES_SUBDIR];
 
         foreach ($this->filesIn($sourceRoot) as $relative => $path) {
-            if (!in_array(explode('/', $relative, 2)[0], $skipTopLevel, true)) {
+            $directories = explode('/', $relative);
+            if (!in_array($directories[0], $skipTopLevel, true) && array_intersect($directories, self::LOCAL_DIRECTORIES) === []) {
                 yield $relative => $path;
             }
         }
