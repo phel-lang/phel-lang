@@ -24,8 +24,11 @@ final class PhpVarEmitter implements NodeEmitterInterface
         $this->outputEmitter->emitContextPrefix($node->getEnv(), $node->getStartSourceLocation());
 
         $name = $node->getAbsoluteName();
+        $operator = $node->operatorAsFunction();
 
-        if ($node->isCallable()) {
+        if ($operator !== null) {
+            $this->outputEmitter->emitStr($operator, $node->getStartSourceLocation());
+        } elseif ($node->isCallable()) {
             $this->outputEmitter->emitStr(
                 '(function(...$args) { return ' . $name . '(...$args);' . '})',
                 $node->getStartSourceLocation(),
