@@ -121,8 +121,8 @@ final class OpcacheReexec
 
         // With nothing compiled yet, writing the opcode of every compiler class
         // and compiled file costs more than the run gets back: a third of the
-        // first `phel test` of a small project, and on a CI runner every run is
-        // the first. The second run writes less, since it compiles nothing.
+        // first `phel test` of a small project. A CI runner that keeps no state
+        // has only first runs. The second run writes less, since it compiles nothing.
         // The directory in the decision is for the caller to create, so that the
         // next run is no longer the first.
         if ($isFirstRun && !$optedIn) {

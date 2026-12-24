@@ -89,7 +89,7 @@ final readonly class ParallelTestOrchestrator
             $recoveredByRetry = $this->runDispatchLoop(
                 $workers,
                 $namespaces,
-                $this->timings->longestFirst($namespaces),
+                $this->startOrder($namespaces, $loadable),
                 $loadOrders,
                 $optionsPhel,
                 $buffer,
@@ -118,6 +118,33 @@ final readonly class ParallelTestOrchestrator
         }
 
         return new ParallelRunOutcome($buffer->overallOk(), $buffer->anyFocused(), $buffer->totals()->total);
+    }
+
+    /**
+     * Ordered with the namespaces that hold no test, since one of them can be
+     * the link through which a test namespace requires another.
+     *
+     * @param list<NamespaceInformation> $namespaces
+     * @param list<NamespaceInformation> $loadable
+     *
+     * @return list<int> indexes into `$namespaces`
+     */
+    private function startOrder(array $namespaces, array $loadable): array
+    {
+        $indexes = [];
+        foreach ($namespaces as $index => $info) {
+            $indexes[$info->getNamespace()] = $index;
+        }
+
+        $order = [];
+        foreach ($this->timings->longestFirst($loadable) as $position) {
+            $index = $indexes[$loadable[$position]->getNamespace()] ?? null;
+            if ($index !== null) {
+                $order[] = $index;
+            }
+        }
+
+        return $order;
     }
 
     private function printSummary(

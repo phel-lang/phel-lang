@@ -169,22 +169,21 @@ HELP);
                 $this->reportCompileErrors($this->outsideReport($output, $options), $compileErrors);
 
                 $loadable = $this->withoutPhpUnitFixtures($namespacesInformation);
-                $namespacesToRun = NamespacesWithTests::of($loadable, $evaluated);
-                if ($namespacesToRun === []) {
+                if ($loadable === []) {
                     return ($compileErrors === []) ? self::SUCCESS : self::FAILURE;
                 }
 
                 $outcome = $this->getFacade()
                     ->createParallelTestOrchestrator()
-                    ->run($namespacesToRun, $loadable, $options, $workerCount, $output, $timeoutSeconds);
+                    ->run(NamespacesWithTests::of($loadable, $evaluated), $loadable, $options, $workerCount, $output, $timeoutSeconds);
 
                 $this->writeResourceUsage($output, $options);
 
-                if ($this->failsOnNoMatch($outcome->total, $options, $paths, $output)) {
+                if ($compileErrors !== [] || ($outcome->focused && $this->failsOnFocus($input, $output))) {
                     return self::FAILURE;
                 }
 
-                if ($compileErrors !== [] || ($outcome->focused && $this->failsOnFocus($input, $output))) {
+                if ($outcome->ok && $this->failsOnNoMatch($outcome->total, $options, $paths, $output)) {
                     return self::FAILURE;
                 }
 
@@ -374,7 +373,7 @@ HELP);
             return false;
         }
 
-        $output->writeln('<error>No tests matched the given paths or selectors.</error>');
+        $this->outsideReport($output, $options)->writeln('<error>No tests matched the given paths or selectors.</error>');
 
         return true;
     }

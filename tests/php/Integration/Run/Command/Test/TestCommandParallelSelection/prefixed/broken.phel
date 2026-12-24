@@ -1,0 +1,5 @@
+(ns phel.router-test.broken
+  (:require phel.test :refer [deftest is]))
+
+(deftest broken
+  (is (no-such-fn)))

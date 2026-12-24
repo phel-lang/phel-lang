@@ -39,7 +39,7 @@ final class NamespacesWithTests
         return array_values(array_filter(
             $namespaces,
             static fn(NamespaceInformation $info): bool => !isset($isEvaluated[$info->getNamespace()])
-                || (!LoadOrderResolver::isBundled($info->getNamespace()) && self::definesATest($info->getNamespace())),
+                || self::definesATest($info->getNamespace()),
         ));
     }
 

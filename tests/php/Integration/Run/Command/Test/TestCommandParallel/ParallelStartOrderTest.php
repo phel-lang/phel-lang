@@ -67,6 +67,29 @@ final class ParallelStartOrderTest extends TestCase
         self::assertMatchesRegularExpression('/running app\.fatal-test.*running app\.stray-test/s', $report);
     }
 
+    public function test_a_required_namespace_starts_first_through_one_without_tests(): void
+    {
+        $this->givenTimes(['app.a-test' => 0.1, 'app.c-test' => 9.0]);
+        $required = new NamespaceInformation('/app/a.phel', 'app.a-test', []);
+        $library = new NamespaceInformation('/app/b.phel', 'app.b', ['app.a-test']);
+        $dependent = new NamespaceInformation('/app/c.phel', 'app.c-test', ['app.b']);
+
+        $this->orchestrator()->run([$required, $dependent], [$required, $library, $dependent], [], 1, new BufferedOutput());
+
+        self::assertSame(['app.a-test', 'app.c-test'], $this->started());
+    }
+
+    public function test_a_run_without_a_namespace_to_start_ends_with_the_empty_totals(): void
+    {
+        $output = new BufferedOutput();
+
+        $outcome = $this->orchestrator()->run([], [new NamespaceInformation('/app/b.phel', 'app.b', [])], [], 4, $output);
+
+        self::assertTrue($outcome->ok);
+        self::assertSame(0, $outcome->total);
+        self::assertStringContainsString('Total:   0', $output->fetch());
+    }
+
     public function test_a_run_records_the_time_the_worker_measured(): void
     {
         $this->runNamespaces([], 'app.b-test', 'app.a-test');
@@ -118,13 +141,8 @@ final class ParallelStartOrderTest extends TestCase
     private function runNamespaces(array $options, string ...$namespaces): string
     {
         $output = new BufferedOutput();
-        $orchestrator = new ParallelTestOrchestrator(
-            PHP_BINARY,
-            __DIR__ . '/Fixtures/misbehaving-worker.php',
-            timings: $this->timings(),
-        );
         $infos = array_map(static fn(string $ns): NamespaceInformation => new NamespaceInformation('/app/' . $ns . '.phel', $ns, []), $namespaces);
-        $orchestrator->run(
+        $this->orchestrator()->run(
             $infos,
             $infos,
             $options,
@@ -134,6 +152,15 @@ final class ParallelStartOrderTest extends TestCase
         );
 
         return $output->fetch();
+    }
+
+    private function orchestrator(): ParallelTestOrchestrator
+    {
+        return new ParallelTestOrchestrator(
+            PHP_BINARY,
+            __DIR__ . '/Fixtures/misbehaving-worker.php',
+            timings: $this->timings(),
+        );
     }
 
     /**

@@ -48,7 +48,7 @@ All notable changes to this project are documented in this file. Releases before
 - `phel build` of 120 namespaces from scratch takes 11 s instead of 21 s, and 220 MB instead of 490 MB. (#4236)
 - `phel test`, `phel bench` and `phel mutate` load only the library modules that a run names. With `phel.phar`, the first `phel test` of a project takes 0.6 s instead of 2.4 s. (#4225)
 - `phel test --parallel` starts the slowest namespaces of the last run first, and starts no worker for a namespace without tests. One suite takes 3.4 s instead of 5.3 s on 4 workers. (#4225 #4350)
-- The first run of a project, which on a CI runner is every run, no longer fills a cache for the next one. `phel test` of a small project takes 1.9 s instead of 3.1 s. (#4350)
+- The first run of a project, such as one on a CI runner that keeps no `.phel/`, no longer fills a cache for the next one. `phel test` of a small project takes 1.9 s instead of 3.1 s. (#4350)
 - Commands keep each other's compiled files: `phel run` after `phel watch` takes 0.2 s instead of 1 to 2 s. (#4265)
 - `+`, `-` and `*` with a float on one side use the PHP operator: a Mandelbrot loop takes half the time. (#4335)
 
