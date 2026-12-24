@@ -119,6 +119,18 @@ final readonly class SpliceableBody
     }
 
     /**
+     * A `^:by-ref` param compiles to a PHP `&$param`, so the global's own
+     * `__invoke` says whether it can write through an argument. A global
+     * that is not defined yet cannot be checked, and counts as one that can.
+     */
+    public function takesAReference(GlobalVarNode $fn): bool
+    {
+        $reflection = $this->reflect($fn);
+
+        return !$reflection instanceof ReflectionFunctionAbstract || $this->anyByReference($reflection);
+    }
+
+    /**
      * A call that is emitted inline, such as `(truthy? x)`, `(vector? x)`,
      * `(= x y)` and `(deref x)`, can store an argument in a variable as an `if`
      * test does, so its arguments take the same check.
@@ -208,18 +220,6 @@ final readonly class SpliceableBody
         }
 
         return $fn instanceof GlobalVarNode && !$fn->isRebindable() && !$this->takesAReference($fn);
-    }
-
-    /**
-     * A `^:by-ref` param compiles to a PHP `&$param`, so the global's own
-     * `__invoke` says whether it can write through an argument. A global
-     * that is not defined yet cannot be checked, and counts as one that can.
-     */
-    private function takesAReference(GlobalVarNode $fn): bool
-    {
-        $reflection = $this->reflect($fn);
-
-        return !$reflection instanceof ReflectionFunctionAbstract || $this->anyByReference($reflection);
     }
 
     /**

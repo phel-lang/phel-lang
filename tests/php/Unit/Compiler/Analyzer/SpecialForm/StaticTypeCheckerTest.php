@@ -10,6 +10,7 @@ use Phel\Compiler\CompilerFacade;
 use Phel\Compiler\Infrastructure\GlobalEnvironmentSingleton;
 use Phel\Lang\Symbol;
 use Phel\Shared\CompileOptions;
+use Phel\Shared\Exceptions\CompilerException;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
@@ -174,6 +175,28 @@ final class StaticTypeCheckerTest extends TestCase
             "/Arg #1 to 'tag-wins' has type 'string' but param is tagged 'int'/",
         );
         $this->compile('(defn tag-wins [^int x] (php/. x "!"))(tag-wins "x")');
+    }
+
+    #[TestWith(['(defn literal-in-let ^int [] (let [x 1] "a"))'])]
+    #[TestWith(['(defn literal-in-if ^int [x] (if x "a" "b"))'])]
+    #[TestWith(['(defn takes-text [^string s] s) (takes-text (+ 1 2))'])]
+    public function test_a_literal_of_the_source_is_checked_at_every_level(string $source): void
+    {
+        foreach ([0, 2] as $level) {
+            try {
+                $this->compile($source, $level);
+                self::fail('Compiled at level ' . $level);
+            } catch (CompilerException $exception) {
+                self::assertStringContainsString('type', $exception->getMessage());
+            }
+        }
+    }
+
+    public function test_an_inlined_call_is_no_literal_of_the_source(): void
+    {
+        $php = $this->compile('(defn area [w h] (* w (+ h 1))) (defn label ^string [] (area 3 4))', 2);
+
+        self::assertStringContainsString('return 15;', $php);
     }
 
     private function compile(string $source, int $level = 0): string

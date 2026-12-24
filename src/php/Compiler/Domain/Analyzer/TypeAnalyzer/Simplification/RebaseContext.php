@@ -36,9 +36,13 @@ final readonly class RebaseContext
         return new self($this->env, $context, $this->loc, $this->paramMap, $this->inBody);
     }
 
+    /**
+     * An argument belongs to the caller. Its locals can have the name of a
+     * parameter of the callee, so none of the replacements apply to it.
+     */
     public function asArgument(): self
     {
-        return new self($this->env, $this->context, $this->loc, $this->paramMap, false);
+        return new self($this->env, $this->context, $this->loc, [], false);
     }
 
     public function targetEnv(): NodeEnvironmentInterface
