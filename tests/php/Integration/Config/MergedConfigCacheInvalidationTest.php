@@ -87,24 +87,22 @@ final class MergedConfigCacheInvalidationTest extends TestCase
     {
         // The cache holds what PhelConfig serialized, so a Phel upgrade that
         // changes the class must not be answered by a cache from before it.
-        $configClass = (string) new ReflectionClass(PhelConfig::class)->getFileName();
-        $originalMtime = (int) filemtime($configClass);
+        // The recorded time changes here, not the class file: other test
+        // processes watch that one, too.
         $this->writeConfig(['stable/dir']);
         $this->bootstrapUntilCached();
-        $before = (string) file_get_contents($this->mergedConfigCache()->filename());
+        $file = $this->mergedConfigCache()->filename();
+        $mtime = (int) filemtime((string) new ReflectionClass(PhelConfig::class)->getFileName());
+        $fresh = (string) file_get_contents($file);
+        $stale = str_replace((string) $mtime, (string) ($mtime - 7), $fresh);
+        self::assertNotSame($fresh, $stale);
+        file_put_contents($file, $stale);
 
-        try {
-            touch($configClass, $originalMtime - 7);
-            clearstatcache(true, $configClass);
-            $this->resetContainer();
-            Phel::bootstrap($this->projectDir);
-            Config::getInstance()->get(PhelConfig::SRC_DIRS);
+        $this->resetContainer();
+        Phel::bootstrap($this->projectDir);
+        Config::getInstance()->get(PhelConfig::SRC_DIRS);
 
-            self::assertNotSame($before, (string) file_get_contents($this->mergedConfigCache()->filename()));
-        } finally {
-            touch($configClass, $originalMtime);
-            clearstatcache(true, $configClass);
-        }
+        self::assertNotSame($stale, (string) file_get_contents($file));
     }
 
     public function test_the_merged_cache_holds_no_temp_dir_of_the_user_who_wrote_it(): void

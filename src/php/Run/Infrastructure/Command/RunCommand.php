@@ -24,6 +24,8 @@ use function function_exists;
 use function is_array;
 use function is_string;
 use function sprintf;
+use function str_contains;
+use function str_ends_with;
 
 /**
  * @method RunFacade getFacade()
@@ -128,7 +130,9 @@ HELP)
             } else {
                 $namespace = Munge::canonicalNs($path);
                 if (!$this->getFacade()->namespaceExists($namespace)) {
-                    return InvocationError::report($output, sprintf('Namespace "%s" not found in any source directory.', $path));
+                    return InvocationError::report($output, $this->namesAFile($path)
+                        ? 'Path not found: ' . $path
+                        : sprintf('Namespace "%s" not found in any source directory.', $path));
                 }
 
                 $this->getFacade()->runNamespace($namespace);
@@ -150,5 +154,10 @@ HELP)
         }
 
         return self::FAILURE;
+    }
+
+    private function namesAFile(string $path): bool
+    {
+        return str_contains($path, '/') || str_ends_with($path, '.phel');
     }
 }

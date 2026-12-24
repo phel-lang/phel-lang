@@ -80,7 +80,11 @@ foreach (['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE'] as $gitVariable) {
         return;
     }
 
-    $cacheDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'phel-phpunit-gacela-cache';
+    // One per run: two runs at the same time delete each other's files.
+    $cacheDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'phel-phpunit-gacela-cache-' . getmypid();
+    register_shutdown_function(static function () use ($cacheDir): void {
+        removeDirectory($cacheDir);
+    });
     if (!is_dir($cacheDir)) {
         @mkdir($cacheDir, 0o777, true);
     }

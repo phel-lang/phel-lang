@@ -137,6 +137,8 @@ final class TestWorkerCommand extends Command
         ob_start();
         try {
             $this->preloadDependencies($request, $stdout);
+            // What a file prints while it loads is no test output: a serial run hides it, too.
+            ob_clean();
             $startedAt = microtime(true);
             $resultJson = $this->runTestsForNamespace($request, $junitFile);
             $seconds = microtime(true) - $startedAt;

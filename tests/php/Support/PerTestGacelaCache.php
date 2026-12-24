@@ -6,12 +6,12 @@ namespace PhelTest\Support;
 
 use Gacela\Framework\Config\MergedConfigCache;
 
+use function getenv;
 use function glob;
 use function is_dir;
 use function is_file;
 use function mkdir;
 use function putenv;
-use function sys_get_temp_dir;
 use function unlink;
 
 /**
@@ -21,11 +21,19 @@ use function unlink;
  * Class and service caches persist; merged configuration must not carry
  * another test's source or temporary directories into the next test.
  */
-final class PerTestGacelaCache
+final readonly class PerTestGacelaCache
 {
+    private string $dir;
+
+    public function __construct()
+    {
+        // From `tests/bootstrap.php`, before a test points it elsewhere.
+        $this->dir = (string) getenv('GACELA_CACHE_DIR');
+    }
+
     public function isolate(): void
     {
-        $dir = $this->cacheDir();
+        $dir = $this->dir;
         if (!is_dir($dir)) {
             mkdir($dir, 0o777, true);
         }
@@ -39,10 +47,5 @@ final class PerTestGacelaCache
                 unlink($merged);
             }
         }
-    }
-
-    private function cacheDir(): string
-    {
-        return sys_get_temp_dir() . '/phel-phpunit-gacela-cache';
     }
 }

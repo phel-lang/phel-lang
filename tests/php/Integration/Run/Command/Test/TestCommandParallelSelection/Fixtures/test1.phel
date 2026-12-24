@@ -5,3 +5,5 @@
 
 (deftest uses-both
   (is (= 43 (+ lib/answer shared/one))))
+
+(println "printed while loading")
