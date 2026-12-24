@@ -31,6 +31,7 @@ use Phel\Lang\Symbol;
 use Phel\Shared\CompilerConstants;
 use Phel\Shared\TagResolver;
 
+use function array_diff_key;
 use function array_flip;
 use function array_map;
 use function count;
@@ -159,11 +160,11 @@ final class ReturnTypeInferrer
             return null;
         }
 
-        $paramTypes = $this->collectParamTypes($params, $isVariadic);
+        $this->replaceable = array_flip(new ByRefLocalCollector()->collect($body));
+        $paramTypes = array_diff_key($this->collectParamTypes($params, $isVariadic), $this->replaceable);
         $paramTypes = new BindingTypeInferrer()->stableRecurTypes($body, $params, $paramTypes);
 
         $this->sawOperator = false;
-        $this->replaceable = array_flip(new ByRefLocalCollector()->collect($body));
         $this->selfNamespace = $selfNamespace;
         $this->selfName = $selfName;
         $type = $this->inferNode($body, $paramTypes);

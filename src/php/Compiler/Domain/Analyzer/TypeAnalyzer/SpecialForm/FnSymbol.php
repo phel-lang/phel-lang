@@ -17,6 +17,7 @@ use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\InlinedCalls;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification\TailCallRewriter;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm\ReadModel\FnSymbolTuple;
+use Phel\Compiler\Domain\Emitter\OutputEmitter\ByRefLocalCollector;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\YieldDetector;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
@@ -28,6 +29,7 @@ use Phel\Shared\TagResolver;
 use function array_any;
 use function array_filter;
 use function array_flip;
+use function array_intersect;
 use function count;
 use function in_array;
 use function sprintf;
@@ -235,6 +237,7 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
             && !$name instanceof Symbol
             && !array_any($fnSymbolTuple->params(), static fn(Symbol $param): bool => in_array(TagResolver::fromMeta($param->getMeta()), ['int', 'float'], true))
             && !new YieldDetector(failClosed: false)->containsYield($body)
+            && array_intersect($this->paramsCheckedOnACall($fnSymbolTuple->params()), new ByRefLocalCollector()->collect($body)) === []
         ) {
             [$body] = $this->tailCallRewriter->rewrite(
                 $body,

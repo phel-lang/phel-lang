@@ -83,12 +83,21 @@
 (defn- first-type [] (let [o 0] (php/preg_match "/a/" "a" o) o))
 (defn- first-type-if [c p] (let [o 0] (php/preg_match "/a/" "a" (php/ref o)) (if c o p)))
 
+(defn- replaced-param [^int o] (php/preg_match "/a/" "a" (php/ref o)) o)
+
 (deftest test-a-return-type-does-not-come-from-a-replaced-value
+  (is (= ["a"] (vec (replaced-param 1))))
   (is (= ["a"] (vec (first-type))))
   (is (= ["a"] (vec (first-type-if true 1)))))
 
 (defn- walk-down [^string s n]
   (if (= n 0) (count s) (walk-down s (dec n))))
+
+(defn- changed-in-place [^string s n]
+  (if (= n 0) (string? s) (do (php/settype s "integer") (changed-in-place s (dec n)))))
+
+(deftest test-a-param-that-php-changed-is-checked-again
+  (is (true? (changed-in-place "7" 1))))
 
 (deftest test-a-param-that-is-handed-on-keeps-the-jump
   (is (= 2 (walk-down "ab" 50000))))
