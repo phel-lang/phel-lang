@@ -106,7 +106,7 @@ final class PhpVarNode extends AbstractNode
 
     /**
      * The operator as a function, `(reduce php/* xs)`, or null for any other
-     * name. It works from the left, as `(php/- 9 2 3)` does.
+     * name. It works from the left, as `reduce` does, also for `**`.
      */
     public function operatorAsFunction(): ?string
     {
@@ -114,9 +114,14 @@ final class PhpVarNode extends AbstractNode
             return sprintf('(static fn($a) => %s$a)', $this->name);
         }
 
-        return $this->isInfix()
-            ? sprintf('(static fn(...$args) => \array_reduce(\array_slice($args, 1), static fn($a, $b) => ($a %s $b), $args[0] ?? null))', $this->name)
-            : null;
+        if (!$this->isInfix()) {
+            return null;
+        }
+
+        // `.` and `+` also convert a single argument, as from null on: `(apply php/. [5])` is "5".
+        return in_array($this->name, ['.', '+'], true)
+            ? sprintf('(static fn(...$args) => \array_reduce($args, static fn($a, $b) => ($a %s $b)))', $this->name)
+            : sprintf('(static fn(...$args) => \array_reduce(\array_slice($args, 1), static fn($a, $b) => ($a %s $b), $args[0] ?? null))', $this->name);
     }
 
     public function isCallable(): bool

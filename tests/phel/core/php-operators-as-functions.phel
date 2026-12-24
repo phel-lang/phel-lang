@@ -6,6 +6,9 @@
   (is (= [true false] [(apply php/=== [1 1]) (apply php/< [2 1])]))
   (is (= [6 1 nil] [(apply php/+ 1 2 [3]) (apply php/+ [1]) (apply php/+ [])])))
 
+(deftest test-a-single-argument
+  (is (= ["5" "" 5 0 5] [(apply php/. [5]) (apply php/. [nil]) (apply php/+ ["5"]) (apply php/+ [nil]) (apply php/- [5])])))
+
 (deftest test-an-operator-is-a-value
   (is (= [24 6 3] [(reduce php/* [2 3 4]) (reduce php/+ 0 [1 2 3]) (let [f php/-] (f 9 4 2))]))
   (is (= [[4 4] [false true] [3]] [(vec (map php/- [5 6] [1 2])) (vec (map php/! [true false])) (vec (filter (partial php/< 2) [1 2 3]))]))
