@@ -17,10 +17,12 @@ use Phel\Shared\Exceptions\ExceptionPrinterInterface;
 use Phel\Shared\Exceptions\Hint\ExceptionHintResolver;
 use Phel\Shared\Exceptions\Hint\PhpArrayArgumentHint;
 use Phel\Shared\Exceptions\RuntimeErrorCodeResolver;
+use Phel\Shared\Exceptions\RuntimeErrorDetails;
 use Phel\Shared\Printer\PrinterInterface;
 use Throwable;
 
 use function count;
+use function end;
 use function implode;
 use function is_string;
 use function preg_replace;
@@ -71,9 +73,9 @@ final readonly class RuntimeErrorReportFormatter
             $this->anchorLine($anchor),
         ];
 
-        $data = $this->dataLine($e);
+        $data = $this->data($e);
         if ($data !== null) {
-            $sections[] = $data;
+            $sections[] = '  data: ' . $data;
         }
 
         $trace = rtrim($this->exceptionPrinter->getUserFacingTraceString($cause, $showInternalFrames));
@@ -87,6 +89,18 @@ final readonly class RuntimeErrorReportFormatter
         }
 
         return implode(PHP_EOL, $sections);
+    }
+
+    public function details(Throwable $e): RuntimeErrorDetails
+    {
+        $cause = $this->rootCause($e);
+
+        return new RuntimeErrorDetails(
+            $this->messageLine($cause),
+            $this->userCodeLocations($cause),
+            $this->data($e),
+            $this->hint($e, $this->anchorFrame($cause)),
+        );
     }
 
     /**
@@ -233,6 +247,35 @@ final readonly class RuntimeErrorReportFormatter
     }
 
     /**
+     * Where the error passed through the user's own files, innermost first. A
+     * recursive call that repeats a line counts once.
+     *
+     * @return list<string>
+     */
+    private function userCodeLocations(Throwable $cause): array
+    {
+        $locations = [];
+        foreach ([['file' => $cause->getFile(), 'line' => $cause->getLine()], ...$cause->getTrace()] as $frame) {
+            $file = $frame['file'] ?? null;
+            if (!is_string($file)) {
+                continue;
+            }
+
+            $position = $this->filePositionExtractor->getOriginal($file, $frame['line'] ?? 0);
+            if (EvaluatedCodeLocation::matches($position->filename()) || !$this->isUserCode($position)) {
+                continue;
+            }
+
+            $location = sprintf('%s:%d', $position->filename(), $position->line());
+            if (end($locations) !== $location) {
+                $locations[] = $location;
+            }
+        }
+
+        return $locations;
+    }
+
+    /**
      * A file of the user's own project, or the prompt they typed the form at:
      * the two places a Phel user can act on.
      */
@@ -251,14 +294,14 @@ final readonly class RuntimeErrorReportFormatter
     }
 
     /**
-     * Prints the data map carried by an `ex-info`, which otherwise has to be
+     * The data map carried by an `ex-info`, which otherwise has to be
      * inferred from the arguments of an `ex-info` frame in the trace.
      */
-    private function dataLine(Throwable $e): ?string
+    private function data(Throwable $e): ?string
     {
         for ($current = $e; $current instanceof Throwable; $current = $current->getPrevious()) {
             if ($current instanceof ExceptionInfo && count($current->getData()) > 0) {
-                return '  data: ' . $this->printer->print($current->getData());
+                return $this->printer->print($current->getData());
             }
         }
 

@@ -704,8 +704,8 @@
               (rep {:type :error :state :error :test-name "boom" :form '(f)
                     :exception (new RuntimeException "kaboom")
                     :location (github-location "src/dx/lib.phel" 40)}))]
-    (is (= "::group::dx.lib-test\n::error file=src/dx/lib.phel,line=40,title=ERROR dx.lib-test/boom::Form: (f)%0Athrew: RuntimeException%0Awith message: kaboom\n"
-           out))))
+    (is (= 1 (php/preg_match "#^::group::dx.lib-test\n::error file=src/dx/lib.phel,line=40,title=ERROR dx.lib-test/boom::Form: \\(f\\)%0Athrew: RuntimeException%0Awith message: kaboom%0Aat: tests/phel/reporters.phel:[0-9]+%0A.*\n$#" out))
+        out)))
 
 (deftest test-github-reporter-without-a-location-or-namespace-still-annotates
   (let [rep (t/resolve-reporter :github)

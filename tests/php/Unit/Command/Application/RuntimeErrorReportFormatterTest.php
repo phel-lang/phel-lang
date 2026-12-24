@@ -383,6 +383,36 @@ final class RuntimeErrorReportFormatterTest extends TestCase
         self::assertStringContainsString('called in /proj/src/helper.php on line 7', $report);
     }
 
+    public function test_details_list_the_frames_of_the_user_innermost_first(): void
+    {
+        $extractor = $this->createStub(FilePositionExtractorInterface::class);
+        $extractor->method('getOriginal')->willReturnCallback($this->positionsThenIdentity([
+            new FilePosition(self::PHEL_SRC_DIR . '/phel/core/math.phel', 240),
+            new FilePosition('/proj/src/app/main.phel', 4),
+            new FilePosition('/proj/src/app/main.phel', 4),
+            new FilePosition('/proj/src/app/main.phel', 10),
+        ]));
+
+        $details = $this->createFormatter($extractor)->details($this->errorAt('Boom', '/tmp/__phel_a.php', 1));
+
+        self::assertSame('Boom', $details->message);
+        self::assertSame(['/proj/src/app/main.phel:4', '/proj/src/app/main.phel:10'], $details->locations);
+        self::assertNull($details->data);
+        self::assertNull($details->hint);
+    }
+
+    public function test_details_carry_the_data_of_an_ex_info(): void
+    {
+        $extractor = $this->createStub(FilePositionExtractorInterface::class);
+        $extractor->method('getOriginal')->willReturnCallback($this->positionsThenIdentity([]));
+
+        $details = $this->createFormatter($extractor)->details(
+            new ExceptionInfo('Not found', TypeFactory::getInstance()->persistentMapFromKVs(Keyword::create('id'), 7)),
+        );
+
+        self::assertSame('{:id 7}', $details->data);
+    }
+
     private function createFormatter(
         FilePositionExtractorInterface $filePositionExtractor,
         ?ExceptionPrinterInterface $exceptionPrinter = null,

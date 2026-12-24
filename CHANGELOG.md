@@ -16,6 +16,7 @@ All notable changes to this project are documented in this file. Releases before
 
 ### Changed
 
+- **BREAKING (PHP API, implementers only)**: `CommandFacadeInterface::getRuntimeErrorDetails()` returns the parts of the runtime error report. (#4349)
 - `get` and `get-in` give a stored `nil` back, as in Clojure: `(get {:a nil} :a :none)` is `nil`, it was `:none`. Write `(or (get m :a) :none)` where `nil` should take the default, too. (#4340)
 - `doseq` over a record or struct gives its entries, as `map` does. Use `(doseq [v :in point] ...)` for the values. (#4325)
 - `re-find`, `re-matches`, `re-seq` and the replacement functions give a named group once, by its number: `(re-find #"(?<n>\d+)" "a12")` is `["12" "12"]`. Change code that reads the group by its name. (#4324)
@@ -84,6 +85,7 @@ Tooling:
 - Editor (`phel lsp`): definition, hover, references and rename find what the compiler means: a local, a name behind an alias, a record, a protocol method or a function of Phel. Renaming a record `Point` changes `->Point` and `^Point` as well. A rename that could miss a use or change a meaning is refused, with the reason. (#4240 #4326 #4334)
 - Editor: every answer knows the open documents as they are, saved or not. A missing bracket hides one form instead of the rest of the file. (#4333)
 - nREPL: a form runs in the namespace of its buffer, an error names the line in the file, and two sessions no longer move each other. A stop signal ends `phel nrepl` with exit code 0 as soon as it listens. (#4308 #4309 #4345)
+- `phel test` names the lines of your code that an error passed through, such as `at: src/users.phel:7`, shows the data of an `ex-info`, and says `Wrong number of args (1) passed to app.core/add, expected 2`. Paths start at the working directory, so a terminal can open them. (#4349)
 - `phel test`: a failed `is` shows the values in the order they were written: `(< 7 3) (which is not truthy)`. With `--parallel`, `--slowest=N` prints its list, and a test namespace can redefine core names such as `get`. (#4225 #4273)
 - `phel watch` loads every change, finds new files and says why a file fails. A required file that did not change keeps its state. (#4243 #4266)
 - `phel format` keeps everything behind an ignore mark, such as `#_ #_ a b`, and lays out a value over several lines right on the first run. `phel lint` counts a use in a set and in metadata, and checks the names that `doseq` binds. Both read a keyword behind an alias, such as `::s/key`, as do `analyze`, `mutate` and the editor. (#4274 #4325 #4329 #4331)

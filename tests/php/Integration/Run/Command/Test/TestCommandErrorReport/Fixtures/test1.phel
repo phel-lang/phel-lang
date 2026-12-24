@@ -1,0 +1,21 @@
+(ns test-cmd-error-report.test1
+  (:require phel.test :refer [deftest is]))
+
+(defn- add [a b]
+  (+ a b))
+
+(defn- load-user [id]
+  (throw (ex-info "User not found" {:id id})))
+
+(deftest in-the-library
+  (is (= 1 (add 1 nil))))
+
+(deftest with-data
+  (is (= 1 (load-user 7))))
+
+(deftest wrong-number-of-arguments
+  (is (= 1 (apply add [1]))))
+
+(deftest outside-an-assertion
+  (let [user (load-user 9)]
+    (is (= 1 user))))
