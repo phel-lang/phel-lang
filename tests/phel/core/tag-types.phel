@@ -75,7 +75,11 @@
 (defn- zone-name [^DateTimeZone z] (.getName z))
 (defn- year-of-string-tag [^"DateTimeImmutable|null" t] (if t (.format t "Y") "none"))
 
+(defn- ^ArrayObject new-object [] (new ArrayObject))
+(defn- new-object-or-nil {:tag "ArrayObject|null"} [] (new ArrayObject))
+
 (deftest test-a-php-class-needs-no-import-in-a-tag
+  (is (= [0 0] [(php/count (new-object)) (php/count (new-object-or-nil))]))
   (is (= "UTC" (zone-name (DateTimeZone. "UTC"))))
   (is (= ["2024" "none"] [(year-of-string-tag (DateTimeImmutable. "2024-01-01")) (year-of-string-tag nil)]))
   (is (= "2024" (year-of (DateTimeImmutable. "2024-01-01"))))
