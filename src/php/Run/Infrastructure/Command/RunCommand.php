@@ -158,6 +158,6 @@ HELP)
 
     private function namesAFile(string $path): bool
     {
-        return str_contains($path, '/') || str_ends_with($path, '.phel');
+        return str_contains($path, '/') || str_ends_with($path, '.phel') || str_ends_with($path, '.cljc');
     }
 }
