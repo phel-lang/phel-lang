@@ -87,3 +87,9 @@
 
 (deftest a-reify-reads-captured-locals
   (is (= "p!" (str (reify-closure "p")))))
+
+(deftest test-only-a-bare-percent-name-is-an-argument
+  (is (= 1 (#(php/% %1 3) 7)) "a qualified name is not")
+  (is (= 1 (#(phel.core/% % 3) 7)))
+  (let [a%1 10]
+    (is (= 17 (#(+ a%1 %) 7)) "nor is a name that only ends like one")))

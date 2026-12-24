@@ -281,3 +281,14 @@
               (catch Throwable e (.getMessage e)))]
     (is (php/str_contains err "defmulti 'bad-h' expects :hierarchy to be an atom or var holding a hierarchy")
         "a plain hierarchy map is rejected")))
+
+(defmulti ^:private meet (fn [a b] [a b]))
+(derive ::cat ::animal)
+(defmethod meet [::animal ::animal] [_ _] :animals)
+(defmethod meet [::cat ::animal] [_ _] :cat-first)
+(defmethod meet :default [_ _] :nobody)
+
+(deftest test-dispatch-on-a-vector-follows-the-hierarchy
+  (is (= :cat-first (meet ::cat ::cat)) "the closer one wins")
+  (is (= :animals (meet ::animal ::cat)))
+  (is (= :nobody (meet 1 2))))

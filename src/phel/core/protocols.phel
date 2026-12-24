@@ -210,8 +210,8 @@ Maintained in parallel with `derive`'s class -> proto-class-string entry so hier
        (hash-set)
        direct))))
 
-(defn- isa-in?
-  "Checks if child is (transitively) a descendant of parent in parents-map. Walks up the parent chain without building the full ancestor set."
+(defn- derived-in?
+  "Whether child reaches parent over the recorded edges. Walks up the parent chain without building the full ancestor set."
   [parents-map child parent]
   (let [direct (direct-parents parents-map child)]
     (if (empty? direct)
@@ -220,9 +220,25 @@ Maintained in parallel with `derive`'s class -> proto-class-string entry so hier
         true
         (reduce
          (fn [found p]
-           (if found found (isa-in? parents-map p parent)))
+           (if found found (derived-in? parents-map p parent)))
          false
          direct)))))
+
+(defn- isa-in?
+  "Checks if child is (transitively) a descendant of parent in parents-map. A vector is one, too, of a vector of the same length when each element equals the other's or descends from it."
+  [parents-map child parent]
+  (or (derived-in? parents-map child parent)
+      (and (vector? child)
+           (vector? parent)
+           (= (count child) (count parent))
+           (loop [i 0]
+             (if (= i (count child))
+               true
+               (let [c (get child i)
+                     p (get parent i)]
+                 (if (or (= c p) (isa-in? parents-map c p))
+                   (recur (inc i))
+                   false)))))))
 
 (defn- compute-ancestors-map
   "Builds the full {tag #{ancestors}} map from a parents map."
@@ -272,7 +288,7 @@ Maintained in parallel with `derive`'s class -> proto-class-string entry so hier
   h)
 
 (defn isa?
-  "Returns true if child equals parent, or child is a descendant of parent. When a hierarchy is provided, the check is performed against it; otherwise the global hierarchy is used."
+  "Returns true if child equals parent, or child is a descendant of parent. Two vectors of the same length compare element by element. When a hierarchy is provided, the check is performed against it; otherwise the global hierarchy is used."
   {:example "(do (derive ::square ::shape) (isa? ::square ::shape)) ; => true"
    :see-also ["derive" "parents" "ancestors" "descendants"]}
   ([child parent]
@@ -1392,8 +1408,8 @@ Equivalent to multiple `extend-type` calls."
   `(phel.core/if-some ~bindings (do ~@body) nil))
 
 (defmacro when-first
-  "Binds name to the first element of coll. When the collection is non-empty
-  (first returns non-nil), evaluates body with the binding."
+  "Evaluates body with name bound to the first element of coll, when coll is
+  not empty. The element itself can be nil."
   {:example "(when-first [x [1 2 3]] x) ; => 1"
    :see-also ["when-some" "first"]}
   [bindings & body]
@@ -1408,9 +1424,9 @@ Equivalent to multiple `extend-type` calls."
                 (count bindings) " given"))))
 
   (let [sym (bindings 0) coll (bindings 1)]
-    `(let [temp-sym# (first ~coll)]
+    `(let [temp-sym# (seq ~coll)]
        (when (not (nil? temp-sym#))
-         (let [~sym temp-sym#]
+         (let [~sym (first temp-sym#)]
            ~@body)))))
 
 (defmacro letfn

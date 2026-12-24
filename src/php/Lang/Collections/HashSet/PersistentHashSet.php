@@ -32,7 +32,8 @@ final class PersistentHashSet extends AbstractPersistentSet
     public function add($value): PersistentHashSetInterface
     {
         $newMap = $this->map->put($value, $value);
-        if ($newMap === $this->map) {
+        // An equal element is there already, and a set keeps the one it has.
+        if ($newMap->count() === $this->map->count()) {
             return $this;
         }
 
