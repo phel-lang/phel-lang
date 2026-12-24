@@ -6,6 +6,11 @@ namespace Phel\Interop\Domain\Generator\Builder;
 
 use Phel\Interop\Domain\ReadModel\FunctionToExport;
 use Phel\Shared\VersionResolver;
+use RuntimeException;
+
+use function sprintf;
+use function str_replace;
+use function strtolower;
 
 /**
  * @internal
@@ -77,12 +82,40 @@ final readonly class CompiledPhpClassBuilder
      */
     private function buildCompiledPhpMethods(string $phelNs, array $functionsToExport): string
     {
+        $this->assertOneFunctionForEachMethod($phelNs, $functionsToExport);
+
         $compiledMethods = '';
         foreach ($functionsToExport as $functionToExport) {
             $compiledMethods .= $this->methodBuilder->build($phelNs, $functionToExport);
         }
 
         return $compiledMethods;
+    }
+
+    /**
+     * `add` and `add?` both become `add()`, and PHP does not load such a class.
+     *
+     * @param list<FunctionToExport> $functionsToExport
+     */
+    private function assertOneFunctionForEachMethod(string $phelNs, array $functionsToExport): void
+    {
+        $names = [];
+        foreach ($functionsToExport as $functionToExport) {
+            $method = $this->methodBuilder->methodName($functionToExport);
+            $name = $this->methodBuilder->phelName($functionToExport);
+            $other = $names[strtolower($method)] ?? null;
+            if ($other !== null) {
+                throw new RuntimeException(sprintf(
+                    'Cannot export %1$s and %2$s of %3$s: both become the PHP method %4$s(). Rename one of them, or export only one.',
+                    $other,
+                    $name,
+                    str_replace(['_', '\\'], ['-', '.'], $phelNs),
+                    $method,
+                ));
+            }
+
+            $names[strtolower($method)] = $name;
+        }
     }
 
     private function underscoreToPascalCase(string $string): string

@@ -110,7 +110,7 @@ TXT;
                 throw AnalyzerException::withLocation("Import in 'ns must be Lists.", $list, errorCode: ErrorCode::TYPE_ERROR);
             }
 
-            $value = $import->get(0);
+            $value = $import->first();
 
             /** @var PersistentListInterface<mixed> $import */
             if ($this->isKeywordWithName($value, 'use')) {
@@ -121,11 +121,8 @@ TXT;
                 $requireFiles[] = $this->analyzeRequireFile($import);
             } elseif ($this->isKeywordWithName($value, 'refer-clojure')) {
                 $this->analyzer->setCoreRestriction($ns, $this->analyzeReferClojure($import));
-            } elseif ($value instanceof Keyword) {
-                throw AnalyzerException::withLocation(
-                    sprintf("Unexpected keyword %s encountered in 'ns. Expected :use, :require or :refer-clojure.", $value->getName()),
-                    $value,
-                );
+            } else {
+                UnknownNsClause::report($import);
             }
         }
 
