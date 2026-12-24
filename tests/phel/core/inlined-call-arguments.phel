@@ -11,6 +11,8 @@
 (def- ^:dynamic *d* 1)
 (def- counter (atom 0))
 (defn- log [x] (swap! counter inc) x)
+(defn- one [p] (+ (/ 1 0) p))
+(defn- bump! [^:by-ref x] (php/= x 99) x)
 
 (deftest test-an-error-in-an-argument-that-the-body-does-not-need
   (is (thrown? \DivisionByZeroError (k 1 (/ 1 0))))
@@ -24,6 +26,25 @@
   (reset! counter 0)
   (is (thrown? \Throwable (sub (+ nil 1) (log 1))))
   (is (= 0 @counter)))
+
+(deftest test-the-error-of-the-argument-comes-first
+  (is (thrown? \InvalidArgumentException (one (+ nil 1)))))
+
+(deftest test-an-argument-that-writes-to-a-local
+  (is (= -94 (let [x 5] (sub x (bump! x)))))
+  (is (= 5 (let [x 5] (k x (bump! x)))))
+  (is (= [1 99] (let [x 5] [(k 1 (bump! x)) x])))
+  (is (= [1 1] (let [a (php/array)] [(k 1 (php/apush a 1)) (count a)]))))
+
+(defn- plus-one [x] (+ x 1))
+(defn- default-for-one [x] (plus-one (or x 5)))
+(defn- default-for-two [a b] (sub b (or a 5)))
+(defn- same-names [a b] (sub (let [k 1] (+ b k)) a))
+
+(deftest test-a-let-in-an-argument-reads-the-locals-of-the-caller
+  (is (= [6 8] [(default-for-one nil) (default-for-one 7)]))
+  (is (= [9 5] [(default-for-two 1 10) (default-for-two nil 10)]))
+  (is (= 10 (same-names 1 10))))
 
 (deftest test-results
   (let [x 5]

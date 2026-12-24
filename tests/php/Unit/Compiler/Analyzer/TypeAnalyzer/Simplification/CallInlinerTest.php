@@ -164,6 +164,7 @@ final class CallInlinerTest extends TestCase
         // (defn my-inc [x] (+ x 1)) called with the impure arg `(some-fn)`:
         // the arg must be bound once, so the result wraps the body in a let.
         $this->seedDefn('my-inc', ['x'], $this->plusBody('x', 1));
+        Phel::addDefinition('user', 'some-fn', static fn(): int => 1);
 
         $impureArg = new CallNode(
             $this->env,
@@ -171,7 +172,7 @@ final class CallInlinerTest extends TestCase
             [],
         );
 
-        $result = $this->inline('my-inc', [$impureArg]);
+        $result = $this->inline('my-inc', [$impureArg], env: $this->env->withReturnContext());
 
         self::assertInstanceOf(LetNode::class, $result);
         self::assertCount(1, $result->getBindings());
@@ -190,10 +191,18 @@ final class CallInlinerTest extends TestCase
             [new LocalVarNode($this->env, Symbol::create('y')), new LiteralNode($this->env, 1)],
         );
 
-        $result = $this->inline('sq', [$pureMultiUse]);
+        $result = $this->inline('sq', [$pureMultiUse], env: $this->env->withReturnContext());
 
         self::assertInstanceOf(LetNode::class, $result);
         self::assertCount(1, $result->getBindings());
+    }
+
+    public function test_keeps_the_call_where_a_let_would_be_a_closure(): void
+    {
+        $this->seedDefn('sq', ['x'], $this->squareBody('x'));
+        $computed = $this->plusRet('y', 1);
+
+        self::assertNull($this->inline('sq', [$computed], env: $this->env->withExpressionContext()));
     }
 
     public function test_substitutes_pure_single_use_argument_without_binding(): void

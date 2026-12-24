@@ -64,7 +64,7 @@ Compiler:
 - `def` and `defonce` work inside any form, such as `[(def x 1)]`, and at the REPL. (#4239 #4242 #4247)
 - The name of a type is its class wherever one is expected. `(new Oops "x")` and `(instance? Oops e)` work for a `defexception`, which can have another one as its parent. Types of another namespace work as `^shapes/Point`, `(:use app.shapes.Point)` and `(extend-type shapes/Point ...)`. (#4336)
 - A macro in the place of a function gives a warning. `(apply or xs)` and `(reduce and xs)` ran and gave a wrong result; use `(some identity xs)` and `(every? identity xs)`. (#4337)
-- At optimization level 2, a call whose function is inlined runs its arguments once and in order: `(k 1 (/ 1 0))` throws also when `k` ignores the second one. (#4344)
+- At optimization level 2, a call whose function is inlined runs its arguments once and in order: `(k 1 (/ 1 0))` throws also when `k` ignores the second one. An argument with `let`, `or` or `and` keeps its own locals: `(sub b (or a 5))` could read the wrong one, or the compiler did not come to an end. (#4344)
 - `^:by-ref` parameters keep their writes in a function with several arities and under `phel profile`. (#4271 #4272)
 - Names: a function can have a `$` in its name, a parameter can start with a sign, as `*opts*` and `-x`, and a field can be called `_GET`. (#4332)
 - Errors: a wrong number of arguments names the function, also one with several arities: `Wrong number of args (3) passed to my-app.core/area, expected 1 or 2`. An unknown protocol or multimethod, a form with metadata and a broken `ns` form in a required file are reported at their place. (#4295 #4326 #4328)
