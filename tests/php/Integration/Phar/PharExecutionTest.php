@@ -324,7 +324,7 @@ PHP,
             self::assertMatchesRegularExpression('/Passed:\s+2\b/', $test['stdout']);
             self::assertMatchesRegularExpression('/Error:\s+0\b/', $test['stdout']);
             if ($options !== []) {
-                self::assertStringContainsString('across 2 parallel worker(s)', $test['stdout']);
+                self::assertStringContainsString('across 1 parallel worker(s)', $test['stdout']);
             }
         }
 

@@ -10,6 +10,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use function dirname;
+use function extension_loaded;
+use function function_exists;
+use function ini_get;
 
 final class StartupDirectoryTest extends TestCase
 {
@@ -82,8 +85,31 @@ final class StartupDirectoryTest extends TestCase
     {
         yield 'opted out' => [['PHEL_NO_OPCACHE_REEXEC' => '1']];
         yield 'inherited reexec breadcrumb' => [['PHEL_OPCACHE_REEXEC_DONE' => '1', 'PHEL_OPCACHE_REEXEC' => '1']];
-        yield 'platform defaults' => [[]];
         yield 'opted in' => [['PHEL_OPCACHE_REEXEC' => '1']];
+    }
+
+    public function test_the_restart_waits_for_the_second_run(): void
+    {
+        if (!extension_loaded('Zend OPcache') || !function_exists('pcntl_exec') || ini_get('opcache.file_cache') !== '') {
+            self::markTestSkipped('Requires CLI re-execution and a Phel-managed OPcache.');
+        }
+
+        file_put_contents($this->root . '/phel-config.php', "<?php return new \\Phel\\Config\\PhelConfig()->withTestDirs(['.'])->withVendorDir('');");
+        file_put_contents($this->root . '/main.phel', <<<'PHEL_WRAP'
+        (ns startup.main (:require phel.test :refer [deftest is]))
+        (deftest restarted
+          (php/file_put_contents "restarted.txt" (if (php/getenv "PHEL_OPCACHE_REEXEC_DONE") "yes" "no"))
+          (is true))
+        PHEL_WRAP);
+
+        $restarted = [];
+        for ($run = 1; $run <= 2; ++$run) {
+            $process = Subprocess::run([PHP_BINARY, dirname(__DIR__, 4) . '/bin/phel', 'test'], $this->root, env: $this->environment());
+            self::assertSame(0, $process->exitCode, $process->stdout . $process->stderr);
+            $restarted[] = file_get_contents($this->root . '/restarted.txt');
+        }
+
+        self::assertSame(['no', 'yes'], $restarted);
     }
 
     #[DataProvider('invalidFlags')]

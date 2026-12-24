@@ -1,0 +1,7 @@
+(ns test-cmd-parallel-selection.shared
+  (:require phel.test :refer [deftest is]))
+
+(def one 1)
+
+(deftest in-a-required-namespace
+  (is (= 1 one)))

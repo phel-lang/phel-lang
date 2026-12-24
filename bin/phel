@@ -47,17 +47,20 @@ function maybeReexecWithOpcacheFileCache(string $appRootDir): void
 
     $invocation = array_values(array_map('strval', (array) ($_SERVER['argv'] ?? [])));
     $compilesNothing = OpcacheReexec::compilesNothing($invocation);
+    $fileCacheRoot = PhelProjectDirectory::opcachePath($appRootDir);
+    $isFirstRun = !is_dir($fileCacheRoot);
     $decision = OpcacheReexec::decide(
         opcacheLoaded: extension_loaded('Zend OPcache'),
         fileCacheConfigured: (string) ini_get('opcache.file_cache') !== '',
         optedOut: $optedOut,
         pcntlAvailable: function_exists('pcntl_exec'),
-        fileCacheDir: PhelProjectDirectory::opcachePath($appRootDir),
+        fileCacheDir: $fileCacheRoot,
         reexecAlreadyDone: getenv(OpcacheReexec::REEXEC_DONE_ENV) !== false,
         compilesNothing: $compilesNothing,
         isMacOs: PHP_OS_FAMILY === 'Darwin',
         optedIn: $optedIn,
         loadsManyFiles: OpcacheReexec::loadsManyFiles($invocation),
+        isFirstRun: $isFirstRun,
     );
 
     if (!$compilesNothing) {
@@ -65,6 +68,10 @@ function maybeReexecWithOpcacheFileCache(string $appRootDir): void
     }
 
     if (!$decision->shouldReexec) {
+        if ($decision->fileCacheDir !== '' && !is_dir($decision->fileCacheDir)) {
+            @mkdir($decision->fileCacheDir, 0o755, true);
+        }
+
         return;
     }
 

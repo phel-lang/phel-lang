@@ -1,0 +1,7 @@
+(ns phel.router-test.a
+  (:require phel.test :refer [deftest is]))
+
+(def one 1)
+
+(deftest in-a-project
+  (is (= 2 one)))
