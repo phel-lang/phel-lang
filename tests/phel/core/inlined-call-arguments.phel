@@ -46,6 +46,28 @@
   (is (= [9 5] [(default-for-two 1 10) (default-for-two nil 10)]))
   (is (= 10 (same-names 1 10))))
 
+(defn- ^:pure last-of [xs] (php/end xs))
+(defn- ^:pure matches? [s m] (php/preg_match "/a/" s m))
+(defn- ^:pure op [k x] ((nth [inc dec] k) x))
+(defn- ^:pure tagged [x] ^{:unit :m} [x])
+(defn- half ^int [x] (/ x 2))
+(defn- text ^string [x] (+ x 1))
+
+(deftest test-a-pure-body-that-writes-to-its-copy
+  (is (= [3 1] (let [xs (php/array 1 2 3)] [(last-of xs) (php/current xs)])))
+  (is (= [1] (let [s "a"] [(matches? s nil)]))))
+
+(deftest test-a-declared-return-type-converts-the-result
+  (is (thrown? \TypeError (half 5)))
+  (is (= ["6"] (let [x 5] [(text x)]))))
+
+(deftest test-metadata
+  (is (= {:unit :m} (let [x 1] (meta (tagged x)))))
+  (is (= 5 (let [x 5] (k x ^{:m (bump! x)} [1])))))
+
+(deftest test-a-computed-function-runs-after-the-argument
+  (is (thrown? \DivisionByZeroError (let [y 0] (op 9 (/ 1 y))))))
+
 (deftest test-results
   (let [x 5]
     (is (= [5 5 0 3 12 8] [(k x 1) (when-c true x) (when-c nil (inc x)) (sub x 2) (twice (inc x)) (sub (* 2 x) (- 7 x))]))

@@ -318,6 +318,7 @@ final class CallInlinerTest extends TestCase
     {
         // (defn ^:pure wrap [x] (helper x)) — the body calls a user fn, so
         // it is not structurally pure; the :pure annotation inlines it anyway.
+        Phel::addDefinition('user', 'helper', static fn(mixed $x): mixed => $x);
         $this->seedDefn('wrap', ['x'], $this->userCallBody('helper', 'x'));
 
         $result = $this->inline(
@@ -327,6 +328,16 @@ final class CallInlinerTest extends TestCase
         );
 
         self::assertInstanceOf(CallNode::class, $result);
+    }
+
+    public function test_declines_a_body_that_can_write_to_its_argument(): void
+    {
+        Phel::addDefinition('user', 'fill', static function (mixed &$x): void {
+            $x = 1;
+        });
+        $this->seedDefn('wrap', ['x'], $this->userCallBody('fill', 'x'));
+
+        self::assertNull($this->inline('wrap', [new LiteralNode($this->env, 5)], Phel::map(Keyword::create('pure'), true)));
     }
 
     public function test_declines_unannotated_callee_with_impure_body(): void

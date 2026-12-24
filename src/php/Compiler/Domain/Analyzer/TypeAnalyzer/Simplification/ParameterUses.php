@@ -5,17 +5,11 @@ declare(strict_types=1);
 namespace Phel\Compiler\Domain\Analyzer\TypeAnalyzer\Simplification;
 
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
-use Phel\Compiler\Domain\Analyzer\Ast\BindingNode;
 use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
-use Phel\Compiler\Domain\Analyzer\Ast\DoNode;
+use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\IfNode;
-use Phel\Compiler\Domain\Analyzer\Ast\LetNode;
-use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
-use Phel\Compiler\Domain\Analyzer\Ast\MapNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpVarNode;
-use Phel\Compiler\Domain\Analyzer\Ast\SetNode;
-use Phel\Compiler\Domain\Analyzer\Ast\VectorNode;
 
 use function array_all;
 use function array_intersect;
@@ -23,6 +17,7 @@ use function array_map;
 use function array_merge;
 use function array_search;
 use function array_slice;
+use function array_sum;
 use function array_values;
 use function in_array;
 
@@ -73,22 +68,14 @@ final readonly class ParameterUses
             $fn = $node->getFn();
             $isShortCircuit = $fn instanceof PhpVarNode && in_array($fn->getName(), ['and', 'or'], true);
             $args = $isShortCircuit ? array_slice($node->getArguments(), 0, 1) : $node->getArguments();
+            $isName = $fn instanceof GlobalVarNode || $fn instanceof PhpVarNode;
 
-            return [...$this->stepsOfAll($fn instanceof LocalVarNode ? [$fn, ...$args] : $args), self::WORK];
+            return [...$this->stepsOfAll($isName ? $args : [$fn, ...$args]), self::WORK];
         }
 
-        return match (true) {
-            $node instanceof LiteralNode => [],
-            $node instanceof VectorNode => $this->stepsOfAll($node->getArgs()),
-            $node instanceof SetNode => $this->stepsOfAll($node->getValues()),
-            $node instanceof MapNode => $this->stepsOfAll($node->getKeyValues()),
-            $node instanceof LetNode => $this->stepsOfAll([
-                ...array_map(static fn(BindingNode $binding): AbstractNode => $binding->getInitExpr(), $node->getBindings()),
-                $node->getBodyExpr(),
-            ]),
-            $node instanceof DoNode => $this->stepsOfAll([...$node->getStmts(), $node->getRet()]),
-            default => [self::WORK],
-        };
+        $children = $node instanceof GlobalVarNode ? null : ChildNodes::of($node);
+
+        return $children === null ? [self::WORK] : $this->stepsOfAll($children);
     }
 
     /**
@@ -107,66 +94,11 @@ final readonly class ParameterUses
             return $node->getName()->getName() === $name ? 1 : 0;
         }
 
-        if ($node instanceof CallNode) {
-            $count = $this->count($name, $node->getFn());
-            foreach ($node->getArguments() as $arg) {
-                $count += $this->count($name, $arg);
-            }
-
-            return $count;
-        }
-
-        if ($node instanceof IfNode) {
-            return $this->count($name, $node->getTestExpr())
-                + $this->count($name, $node->getThenExpr())
-                + $this->count($name, $node->getElseExpr());
-        }
-
-        if ($node instanceof VectorNode) {
-            return $this->countInAll($name, $node->getArgs());
-        }
-
-        if ($node instanceof SetNode) {
-            return $this->countInAll($name, $node->getValues());
-        }
-
-        if ($node instanceof MapNode) {
-            return $this->countInAll($name, $node->getKeyValues());
-        }
-
-        if ($node instanceof LetNode) {
-            // A `let` shadow is a gensym, never a parameter name, so summing
-            // the inits and the body counts only genuine parameter uses.
-            $count = $this->count($name, $node->getBodyExpr());
-            foreach ($node->getBindings() as $binding) {
-                $count += $this->count($name, $binding->getInitExpr());
-            }
-
-            return $count;
-        }
-
-        if ($node instanceof DoNode) {
-            $count = $this->count($name, $node->getRet());
-            foreach ($node->getStmts() as $stmt) {
-                $count += $this->count($name, $stmt);
-            }
-
-            return $count;
-        }
-
-        return 0;
-    }
-
-    /**
-     * @param array<int, AbstractNode> $nodes
-     */
-    private function countInAll(string $name, array $nodes): int
-    {
-        $count = 0;
-        foreach ($nodes as $node) {
-            $count += $this->count($name, $node);
-        }
-
-        return $count;
+        // A `let` shadow is a gensym, never a parameter name, so only the
+        // genuine uses of the parameter are counted.
+        return array_sum(array_map(
+            fn(AbstractNode $child): int => $this->count($name, $child),
+            ChildNodes::of($node) ?? [],
+        ));
     }
 }

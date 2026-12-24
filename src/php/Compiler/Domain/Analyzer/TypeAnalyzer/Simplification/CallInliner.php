@@ -272,68 +272,20 @@ final readonly class CallInliner
      */
     private function containsPhpCall(AbstractNode $node): bool
     {
+        if ($node instanceof FnNodeInterface || $node instanceof QuoteNode) {
+            return false;
+        }
+
         if ($node instanceof CallNode) {
             $fn = $node->getFn();
             if (!$fn instanceof GlobalVarNode || $this->spliceableBody->takesAReference($fn)) {
                 return true;
             }
-            return array_any($node->getArguments(), fn(AbstractNode $arg): bool => $this->containsPhpCall($arg));
         }
 
-        if ($node instanceof IfNode) {
-            if ($this->containsPhpCall($node->getTestExpr())) {
-                return true;
-            }
+        $children = ChildNodes::of($node);
 
-            if ($this->containsPhpCall($node->getThenExpr())) {
-                return true;
-            }
-
-            return $this->containsPhpCall($node->getElseExpr());
-        }
-
-        if ($node instanceof VectorNode) {
-            return $this->anyContainsPhpCall($node->getArgs());
-        }
-
-        if ($node instanceof SetNode) {
-            return $this->anyContainsPhpCall($node->getValues());
-        }
-
-        if ($node instanceof MapNode) {
-            return $this->anyContainsPhpCall($node->getKeyValues());
-        }
-
-        if ($node instanceof LetNode) {
-            if ($this->containsPhpCall($node->getBodyExpr())) {
-                return true;
-            }
-
-            return array_any($node->getBindings(), fn(BindingNode $binding): bool => $this->containsPhpCall($binding->getInitExpr()));
-        }
-
-        if ($node instanceof DoNode) {
-            if ($this->containsPhpCall($node->getRet())) {
-                return true;
-            }
-
-            return $this->anyContainsPhpCall($node->getStmts());
-        }
-
-        return !$node instanceof LiteralNode
-            && !$node instanceof LocalVarNode
-            && !$node instanceof GlobalVarNode
-            && !$node instanceof PhpVarNode
-            && !$node instanceof FnNodeInterface
-            && !$node instanceof QuoteNode;
-    }
-
-    /**
-     * @param array<int, AbstractNode> $nodes
-     */
-    private function anyContainsPhpCall(array $nodes): bool
-    {
-        return array_any($nodes, fn(AbstractNode $node): bool => $this->containsPhpCall($node));
+        return $children === null || array_any($children, $this->containsPhpCall(...));
     }
 
     /**
@@ -529,9 +481,7 @@ final readonly class CallInliner
      * (collection elements always emit as expressions). Returns `null`
      * as soon as any element falls outside the whitelist.
      *
-     * Reader-attached meta is dropped intentionally: {@see SymbolicPurityDetector}
-     * only reports a meta-free collection as pure, so a node reaching
-     * here never carried any.
+     * None of them has reader metadata, see {@see InlinableBody}.
      *
      * @param array<int, AbstractNode> $nodes
      *
@@ -599,7 +549,7 @@ final readonly class CallInliner
             $args[] = $rebased;
         }
 
-        return new CallNode($ctx->targetEnv(), $fn, $args, $ctx->loc);
+        return $this->fold(new CallNode($ctx->targetEnv(), $fn, $args, $ctx->loc));
     }
 
     private function rebaseIf(IfNode $node, RebaseContext $ctx): ?AbstractNode
@@ -612,7 +562,7 @@ final readonly class CallInliner
             return null;
         }
 
-        return new IfNode($ctx->targetEnv(), $test, $then, $else, $ctx->loc);
+        return $this->fold(new IfNode($ctx->targetEnv(), $test, $then, $else, $ctx->loc));
     }
 
     private function fold(AbstractNode $node): AbstractNode
