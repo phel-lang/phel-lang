@@ -31,6 +31,24 @@ final class NreplSocketServerTest extends TestCase
         self::assertSame(0, $server->port());
     }
 
+    public function test_run_returns_when_the_server_was_stopped_before_it(): void
+    {
+        $server = new NreplSocketServer(new OpDispatcher(), 0);
+        $server->start();
+        $server->stop();
+
+        $server->run();
+
+        self::assertSame(0, $server->port());
+    }
+
+    public function test_run_without_a_start_is_an_error(): void
+    {
+        $this->expectExceptionMessage('Server not started.');
+
+        new NreplSocketServer(new OpDispatcher(), 0)->run();
+    }
+
     /**
      * A SIGTERM handler calls stop() between any two statements of the accept
      * loop. Closing the socket there made the next stream_socket_accept() throw

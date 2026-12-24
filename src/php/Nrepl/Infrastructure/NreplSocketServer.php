@@ -41,6 +41,8 @@ final class NreplSocketServer
 
     private bool $inRun = false;
 
+    private bool $wasStopped = false;
+
     private readonly ClientFiberPool $fiberPool;
 
     /** @var (Closure(string): void)|null */
@@ -96,6 +98,7 @@ final class NreplSocketServer
         stream_set_blocking($server, false);
         $this->server = $server;
         $this->running = true;
+        $this->wasStopped = false;
         $this->log(sprintf('nREPL server listening on %s:%d', $this->host, $this->port()));
     }
 
@@ -107,6 +110,7 @@ final class NreplSocketServer
     public function stop(): void
     {
         $this->running = false;
+        $this->wasStopped = true;
         if (!$this->inRun) {
             $this->close();
         }
@@ -114,10 +118,14 @@ final class NreplSocketServer
 
     /**
      * Run the accept loop. Terminates when stop() is called or the socket
-     * is closed. `$maxIterations` bounds test-driven runs; 0 means unbounded.
+     * is closed, also when that was before the call. `$maxIterations` bounds test-driven runs; 0 means unbounded.
      */
     public function run(int $maxIterations = 0): void
     {
+        if ($this->wasStopped) {
+            return;
+        }
+
         if (!is_resource($this->server)) {
             throw new RuntimeException('Server not started.');
         }
