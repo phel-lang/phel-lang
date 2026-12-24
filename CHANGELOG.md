@@ -57,7 +57,6 @@ All notable changes to this project are documented in this file. Releases before
 
 Compiler:
 
-- A PHP class in a type tag needs no import, unless the file declares a type of that name: a function with `^DateTimeImmutable t` ran the first time and failed from the cache. (#4356)
 - Wrong results: a call among the arguments runs, and it runs once. `(vector? (f))`, `(first (str (f)))` and `(< a (f) b)` could call `f` twice or more, `(count [(f)])` did not call it. `(zero? x)` is true for a local that holds `0.0`. (#4330)
 - Types: a function gets the value that the call passes. The compiler guessed a type from the use of a parameter, so `(defn f [x] (if (php/< x 10) x :big))` gave `1` for `1.5`. Write `^int x` where you want PHP to check the type. `with-redefs`, `mock` and `alter-var-root` accept a function that returns something else. Mark the replaced function `^:redef` when you wrote its return type, and always at optimization level 2. (#4335)
 - At optimization level 2, which `phel init` sets, a call that is replaced by the body of its function gives the same result as the call. `(sub b (or a 5))` could read the wrong local or never finish compiling, and an argument could be skipped, run late or lose its error. At every level, `(php/** -2 2)` is `4`; it was `-4`. (#4344)
@@ -70,6 +69,7 @@ Compiler:
 - Types by name: `(new Oops "x")` and `(instance? Oops e)` work for a `defexception`, which can have another one as its parent. Types of another namespace work as `^shapes/Point`, `(:use app.shapes.Point)` and `(extend-type shapes/Point ...)`. (#4336)
 - Definitions: `def` and `defonce` work inside any form, such as `[(def x 1)]`, and at the REPL. `^:by-ref` parameters keep their writes in a function with several arities. Names such as `*opts*`, `-x` and `a$b` work. (#4239 #4242 #4247 #4271 #4272 #4332)
 - Errors: a wrong number of arguments names the function: `Wrong number of args (3) passed to my-app.core/area, expected 1 or 2`. An unknown protocol or multimethod, a form with metadata and a broken `ns` form in a required file are reported at their place. (#4295 #4326 #4328)
+- A PHP class in a type tag needs no import, unless the file declares a type of that name: a function with `^DateTimeImmutable t` ran the first time and failed from the cache. (#4356)
 
 Runtime:
 
