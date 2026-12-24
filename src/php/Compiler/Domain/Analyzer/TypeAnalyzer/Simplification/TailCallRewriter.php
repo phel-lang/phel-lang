@@ -10,9 +10,11 @@ use Phel\Compiler\Domain\Analyzer\Ast\DoNode;
 use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\IfNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LetNode;
+use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\RecurFrame;
 use Phel\Compiler\Domain\Analyzer\Ast\RecurNode;
 
+use function array_all;
 use function count;
 
 /**
@@ -38,6 +40,10 @@ use function count;
 final readonly class TailCallRewriter
 {
     /**
+     * @param array<int, string> $checkedParams the params that PHP looks at on a call, by place: one
+     *                                          with a type, or a reference. A jump skips that, so such
+     *                                          a call has to hand the param on as it is.
+     *
      * @return array{0: AbstractNode, 1: bool} the rewritten body and a
      *                                         flag indicating whether
      *                                         any tail-call was actually
@@ -50,17 +56,21 @@ final readonly class TailCallRewriter
         string $selfName,
         int $paramCount,
         bool $isVariadic,
+        array $checkedParams = [],
     ): array {
         if ($isVariadic) {
             return [$body, false];
         }
 
         $rewrote = false;
-        $rewritten = $this->walk($body, true, $recurFrame, $selfNs, $selfName, $paramCount, $rewrote);
+        $rewritten = $this->walk($body, true, $recurFrame, $selfNs, $selfName, $paramCount, $rewrote, $checkedParams);
 
         return [$rewritten, $rewrote];
     }
 
+    /**
+     * @param array<int, string> $checkedParams
+     */
     private function walk(
         AbstractNode $node,
         bool $tail,
@@ -69,12 +79,13 @@ final readonly class TailCallRewriter
         string $selfName,
         int $paramCount,
         bool &$rewrote,
+        array $checkedParams,
     ): AbstractNode {
         if ($node instanceof DoNode) {
             return new DoNode(
                 $node->getEnv(),
                 $node->getStmts(),
-                $this->walk($node->getRet(), $tail, $recurFrame, $selfNs, $selfName, $paramCount, $rewrote),
+                $this->walk($node->getRet(), $tail, $recurFrame, $selfNs, $selfName, $paramCount, $rewrote, $checkedParams),
                 $node->getStartSourceLocation(),
             );
         }
@@ -83,8 +94,8 @@ final readonly class TailCallRewriter
             return new IfNode(
                 $node->getEnv(),
                 $node->getTestExpr(),
-                $this->walk($node->getThenExpr(), $tail, $recurFrame, $selfNs, $selfName, $paramCount, $rewrote),
-                $this->walk($node->getElseExpr(), $tail, $recurFrame, $selfNs, $selfName, $paramCount, $rewrote),
+                $this->walk($node->getThenExpr(), $tail, $recurFrame, $selfNs, $selfName, $paramCount, $rewrote, $checkedParams),
+                $this->walk($node->getElseExpr(), $tail, $recurFrame, $selfNs, $selfName, $paramCount, $rewrote, $checkedParams),
                 $node->getStartSourceLocation(),
             );
         }
@@ -100,14 +111,15 @@ final readonly class TailCallRewriter
             return new LetNode(
                 $node->getEnv(),
                 $node->getBindings(),
-                $this->walk($node->getBodyExpr(), $tail, $recurFrame, $selfNs, $selfName, $paramCount, $rewrote),
+                $this->walk($node->getBodyExpr(), $tail, $recurFrame, $selfNs, $selfName, $paramCount, $rewrote, $checkedParams),
                 $node->isLoop(),
                 $node->getStartSourceLocation(),
                 $node->getCallerBindingCount(),
             );
         }
 
-        if ($tail && $node instanceof CallNode && $this->isSelfCall($node, $selfNs, $selfName, $paramCount)) {
+        if ($tail && $node instanceof CallNode && $this->isSelfCall($node, $selfNs, $selfName, $paramCount)
+            && $this->passesOnUnchanged($node, $checkedParams)) {
             $recurFrame->setIsActive(true);
             $rewrote = true;
 
@@ -120,6 +132,20 @@ final readonly class TailCallRewriter
         }
 
         return $node;
+    }
+
+    /**
+     * @param array<int, string> $checkedParams
+     */
+    private function passesOnUnchanged(CallNode $node, array $checkedParams): bool
+    {
+        $arguments = $node->getArguments();
+
+        return array_all(
+            $checkedParams,
+            static fn(string $name, int $position): bool => ($arguments[$position] ?? null) instanceof LocalVarNode
+                && $arguments[$position]->getName()->getName() === $name,
+        );
     }
 
     private function isSelfCall(CallNode $node, string $selfNs, string $selfName, int $paramCount): bool

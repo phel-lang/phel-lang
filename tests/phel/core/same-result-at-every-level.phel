@@ -80,6 +80,19 @@
 
 (def ^:dynamic *depth* (fn [n] (if (= n 0) :real (*depth* (dec n)))))
 
+(defn- first-type [] (let [o 0] (php/preg_match "/a/" "a" o) o))
+(defn- first-type-if [c p] (let [o 0] (php/preg_match "/a/" "a" (php/ref o)) (if c o p)))
+
+(deftest test-a-return-type-does-not-come-from-a-replaced-value
+  (is (= ["a"] (vec (first-type))))
+  (is (= ["a"] (vec (first-type-if true 1)))))
+
+(defn- walk-down [^string s n]
+  (if (= n 0) (count s) (walk-down s (dec n))))
+
+(deftest test-a-param-that-is-handed-on-keeps-the-jump
+  (is (= 2 (walk-down "ab" 50000))))
+
 (deftest test-a-recursive-call-sees-a-replaced-function
   (let [original replaceable]
     (is (= :fake (with-redefs [replaceable (fn [n] (if (= n 1) :fake (original n)))]

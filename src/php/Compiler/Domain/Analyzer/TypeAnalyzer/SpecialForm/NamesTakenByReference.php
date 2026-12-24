@@ -29,41 +29,48 @@ final class NamesTakenByReference
     public static function in(mixed $form): array
     {
         $names = [];
-        if ($form instanceof PersistentListInterface) {
-            $head = $form->first();
-            if ($head instanceof Symbol && $head->getNamespace() === 'php') {
-                $names = self::argumentsOf($head->getName(), $form);
-            }
-        }
-
-        if ($form instanceof PersistentListInterface || $form instanceof PersistentVectorInterface) {
-            foreach ($form as $child) {
-                $names += self::in($child);
-            }
-        } elseif ($form instanceof PersistentMapInterface) {
-            foreach ($form as $key => $value) {
-                $names += self::in($key) + self::in($value);
-            }
-        }
+        self::collect($form, $names);
 
         return $names;
     }
 
     /**
-     * @param PersistentListInterface<mixed> $call
-     *
-     * @return array<string, true>
+     * @param array<string, true> $names
      */
-    private static function argumentsOf(string $function, PersistentListInterface $call): array
+    private static function collect(mixed $form, array &$names): void
     {
-        $names = [];
+        if ($form instanceof PersistentListInterface) {
+            $head = $form->first();
+            if ($head instanceof Symbol && $head->getNamespace() === 'php') {
+                self::collectArguments($head->getName(), $form, $names);
+            }
+        }
+
+        if ($form instanceof PersistentListInterface || $form instanceof PersistentVectorInterface) {
+            foreach ($form as $child) {
+                if (!$child instanceof Symbol) {
+                    self::collect($child, $names);
+                }
+            }
+        } elseif ($form instanceof PersistentMapInterface) {
+            foreach ($form as $key => $value) {
+                self::collect($key, $names);
+                self::collect($value, $names);
+            }
+        }
+    }
+
+    /**
+     * @param PersistentListInterface<mixed> $call
+     * @param array<string, true>            $names
+     */
+    private static function collectArguments(string $function, PersistentListInterface $call, array &$names): void
+    {
         for ($i = 1, $count = count($call); $i < $count; ++$i) {
             $argument = $call->get($i);
             if ($argument instanceof Symbol && ($function === 'ref' || PhpReferenceParameters::takes($function, $i - 1))) {
                 $names[$argument->getName()] = true;
             }
         }
-
-        return $names;
     }
 }

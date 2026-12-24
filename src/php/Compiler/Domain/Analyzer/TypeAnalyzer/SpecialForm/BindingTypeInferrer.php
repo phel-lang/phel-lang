@@ -13,6 +13,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\IfNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LetNode;
 use Phel\Compiler\Domain\Analyzer\Ast\RecurNode;
 use Phel\Compiler\Domain\Analyzer\Ast\Reference\LocalVarReferences;
+use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
 use Phel\Shared\TagResolver;
@@ -47,15 +48,22 @@ final class BindingTypeInferrer
      * {@see self::graftLetConstructorTypes}: only the body shows whether PHP
      * can overwrite the object.
      *
-     * @param list<BindingNode>   $bindings
-     * @param array<string, true> $byReference names whose value PHP can replace
+     * @param list<BindingNode>               $bindings
+     * @param ?PersistentListInterface<mixed> $form     the `let`, to find the names whose value PHP can replace
      */
-    public function graftLetBindings(array $bindings, string $boundTo = '', array $byReference = []): void
+    public function graftLetBindings(array $bindings, string $boundTo = '', ?PersistentListInterface $form = null): void
     {
         $typer = new BindingInitTyper(...$this->splitBoundTo($boundTo));
+        $byReference = null;
         foreach ($bindings as $binding) {
-            $isReplaceable = isset($byReference[$binding->getSymbol()->getName()]);
-            $this->graftBinding($binding, $isReplaceable ? null : $typer->typeOf($binding->getInitExpr()));
+            $type = $typer->typeOf($binding->getInitExpr());
+            if ($type !== null) {
+                // Only now: the walk through the form is not free, and `let`s nest.
+                $byReference ??= NamesTakenByReference::in($form);
+                $type = isset($byReference[$binding->getSymbol()->getName()]) ? null : $type;
+            }
+
+            $this->graftBinding($binding, $type);
         }
     }
 

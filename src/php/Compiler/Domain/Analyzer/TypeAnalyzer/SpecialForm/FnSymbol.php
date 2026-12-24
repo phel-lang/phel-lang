@@ -233,7 +233,7 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
             && $selfNameStr !== null
             && !$fnSymbolTuple->isVariadic()
             && !$name instanceof Symbol
-            && !array_any($fnSymbolTuple->params(), $this->needsARealCall(...))
+            && !array_any($fnSymbolTuple->params(), static fn(Symbol $param): bool => in_array(TagResolver::fromMeta($param->getMeta()), ['int', 'float'], true))
             && !new YieldDetector(failClosed: false)->containsYield($body)
         ) {
             [$body] = $this->tailCallRewriter->rewrite(
@@ -243,6 +243,7 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
                 $selfNameStr,
                 count($fnSymbolTuple->params()),
                 $fnSymbolTuple->isVariadic(),
+                $this->paramsCheckedOnACall($fnSymbolTuple->params()),
             );
         }
 
@@ -289,11 +290,21 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
     /**
      * A jump assigns the arguments: PHP checks no type then, and writes through
      * a `^:by-ref` parameter into the variable of the caller.
+     *
+     * @param list<Symbol> $params
+     *
+     * @return array<int, string>
      */
-    private function needsARealCall(Symbol $param): bool
+    private function paramsCheckedOnACall(array $params): array
     {
-        return TagResolver::fromMeta($param->getMeta()) !== null
-            || $param->getMeta()?->find(Keyword::create('by-ref')) === true;
+        $checked = [];
+        foreach ($params as $i => $param) {
+            if (TagResolver::fromMeta($param->getMeta()) !== null || $param->getMeta()?->find(Keyword::create('by-ref')) === true) {
+                $checked[$i] = $param->getName();
+            }
+        }
+
+        return $checked;
     }
 
     /**
