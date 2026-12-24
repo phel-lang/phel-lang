@@ -252,10 +252,11 @@ final readonly class PhpObjectCallEmitter implements NodeEmitterInterface
      */
     private function holdsDispatch(AbstractNode $node, bool $nested): bool
     {
+        $call = $node instanceof PhpObjectCallNode ? $node->getCallExpr() : null;
         if ($node instanceof PhpObjectCallNode
-            && $node->getCallExpr() instanceof MethodCallNode
+            && $call instanceof MethodCallNode
             && $this->dispatchResolver->resolve($node) === PhpObjectCallDispatch::Runtime
-            && (!$nested || array_any($node->getCallExpr()->getArgs(), fn(AbstractNode $arg): bool => $this->holdsDispatch($arg, false)))
+            && (!$nested || array_any($call->getArgs(), fn(AbstractNode $arg): bool => $this->holdsDispatch($arg, false)))
         ) {
             return true;
         }

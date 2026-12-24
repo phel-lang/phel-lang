@@ -29,8 +29,8 @@
              `#[ServiceMap]` attribute (gacela 2.0). Registered here rather than
              through the XInclude, which replaces one element and cannot reach
              `<plugins>`. -->
-        <!-- `<moduleRules>` reads the same `module-rules.json` the PHPStan
-             `DeclaredModuleDependencyRule` reads, so the declared module
+        <!-- `<moduleRules>` reads the same `module-rules.json` that
+             `gacelaModules.rulesFile` in `phpstan.neon` names, so the declared module
              boundaries mean one thing in both analysers. `sharedNamespace`
              entries must match the `sharedNamespaces` list in `phpstan.neon`.
              Omitting the element turns the check off silently, which is why it
