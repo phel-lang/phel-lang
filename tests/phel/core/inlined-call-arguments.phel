@@ -1,0 +1,31 @@
+(ns phel-test.core.inlined-call-arguments
+  (:require phel.test :refer [deftest is thrown?]))
+
+;; At optimization level 2 the body of a small function takes the place of the
+;; call. Its arguments run once and in order, whatever the body does with them.
+
+(defn- k [a _b] a)
+(defn- when-c [c x] (if c x 0))
+(defn- sub [a b] (- a b))
+(defn- twice [x] (+ x x))
+(def- ^:dynamic *d* 1)
+(def- counter (atom 0))
+(defn- log [x] (swap! counter inc) x)
+
+(deftest test-an-error-in-an-argument-that-the-body-does-not-need
+  (is (thrown? \DivisionByZeroError (k 1 (/ 1 0))))
+  (is (thrown? \DivisionByZeroError (when-c false (/ 1 0)))))
+
+(deftest test-a-var-is-read-when-the-call-is-made
+  (is (= 1 (binding [*d* 1] (k *d* (set! *d* 5)))))
+  (is (= -4 (binding [*d* 1] (sub *d* (do (set! *d* 5) *d*))))))
+
+(deftest test-an-error-comes-before-the-next-argument
+  (reset! counter 0)
+  (is (thrown? \Throwable (sub (+ nil 1) (log 1))))
+  (is (= 0 @counter)))
+
+(deftest test-results
+  (let [x 5]
+    (is (= [5 5 0 3 12 8] [(k x 1) (when-c true x) (when-c nil (inc x)) (sub x 2) (twice (inc x)) (sub (* 2 x) (- 7 x))]))
+    (is (= 3 (log (sub (log 5) (log 2)))))))

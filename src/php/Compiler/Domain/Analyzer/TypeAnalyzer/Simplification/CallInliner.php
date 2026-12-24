@@ -29,6 +29,7 @@ use Phel\Lang\SourceLocation;
 use Phel\Lang\Symbol;
 use Phel\Shared\TagResolver;
 
+use function array_filter;
 use function array_key_exists;
 use function count;
 
@@ -75,6 +76,7 @@ final readonly class CallInliner
         private ConstantFolder $folder = new ConstantFolder(),
         private LetSimplifier $letSimplifier = new LetSimplifier(),
         private InlinableBody $inlinableBody = new InlinableBody(),
+        private ParameterUses $parameterUses = new ParameterUses(),
     ) {}
 
     /**
@@ -202,9 +204,9 @@ final readonly class CallInliner
     /**
      * Matches each argument to the parameter it fills.
      *
-     * Pure args substitute straight into the body (folding-friendly); impure or
-     * pure-but-multi-use args bind to a fresh gensym `let` so they evaluate
-     * exactly once, left to right (#2215).
+     * A literal and a local substitute straight into the body (folding-friendly).
+     * Any other argument binds to a fresh gensym `let`, so it evaluates exactly
+     * once, left to right (#2215), see {@see self::shouldBind()}.
      *
      * Each binding's shadow is also registered as a local on the env threaded
      * into the body rebase: those shadows are assigned ahead of the body, so
@@ -226,12 +228,13 @@ final readonly class CallInliner
         $bindings = [];
         $paramMap = [];
         $scopeEnv = $env;
+        $isOnlyComputed = count(array_filter($args, static fn(AbstractNode $arg): bool => !self::isSettled($arg))) === 1;
 
         foreach ($params as $i => $param) {
             $arg = $args[$i];
             $name = $param->getName();
 
-            if ($this->shouldBind($arg, $name, $ret)) {
+            if ($this->shouldBind($arg, $isOnlyComputed, $name, $ret)) {
                 $shadow = Symbol::gen('__phel_local_')->copyLocationFrom($param);
                 $bindings[] = new BindingNode($env, $param, $shadow, $arg, $callLocation);
                 $paramMap[$name] = new LocalVarNode($env, $shadow, $callLocation);
@@ -335,91 +338,29 @@ final readonly class CallInliner
     }
 
     /**
-     * A pure argument is substituted directly unless it is a non-literal
-     * used more than once in the body (then binding it avoids duplicating
-     * the computation). An impure argument always binds, so its single
-     * effect is preserved even when the param is unused or repeated.
+     * A pure argument can still throw, as `(/ x 0)`, and read a var that another
+     * argument changes. So it takes the place of its parameter only when nothing
+     * else is computed and the body evaluates it once for sure: not in a branch,
+     * and not never.
      */
-    private function shouldBind(AbstractNode $arg, string $paramName, AbstractNode $body): bool
+    private function shouldBind(AbstractNode $arg, bool $isOnlyComputed, string $paramName, AbstractNode $body): bool
     {
-        if (!$this->purity->isPure($arg)) {
-            return true;
-        }
-
-        if ($arg instanceof LiteralNode) {
+        if (self::isSettled($arg)) {
             return false;
         }
 
-        return $this->countUses($paramName, $body) > 1;
-    }
-
-    private function countUses(string $name, AbstractNode $node): int
-    {
-        if ($node instanceof LocalVarNode) {
-            return $node->getName()->getName() === $name ? 1 : 0;
-        }
-
-        if ($node instanceof CallNode) {
-            $count = $this->countUses($name, $node->getFn());
-            foreach ($node->getArguments() as $arg) {
-                $count += $this->countUses($name, $arg);
-            }
-
-            return $count;
-        }
-
-        if ($node instanceof IfNode) {
-            return $this->countUses($name, $node->getTestExpr())
-                + $this->countUses($name, $node->getThenExpr())
-                + $this->countUses($name, $node->getElseExpr());
-        }
-
-        if ($node instanceof VectorNode) {
-            return $this->countUsesInAll($name, $node->getArgs());
-        }
-
-        if ($node instanceof SetNode) {
-            return $this->countUsesInAll($name, $node->getValues());
-        }
-
-        if ($node instanceof MapNode) {
-            return $this->countUsesInAll($name, $node->getKeyValues());
-        }
-
-        if ($node instanceof LetNode) {
-            // A `let` shadow is a gensym, never a parameter name, so summing
-            // the inits and the body counts only genuine parameter uses.
-            $count = $this->countUses($name, $node->getBodyExpr());
-            foreach ($node->getBindings() as $binding) {
-                $count += $this->countUses($name, $binding->getInitExpr());
-            }
-
-            return $count;
-        }
-
-        if ($node instanceof DoNode) {
-            $count = $this->countUses($name, $node->getRet());
-            foreach ($node->getStmts() as $stmt) {
-                $count += $this->countUses($name, $stmt);
-            }
-
-            return $count;
-        }
-
-        return 0;
+        return !$isOnlyComputed
+            || !$this->purity->isPure($arg)
+            || $this->parameterUses->count($paramName, $body) !== 1
+            || $this->parameterUses->count($paramName, $body, onlyForSure: true) !== 1;
     }
 
     /**
-     * @param array<int, AbstractNode> $nodes
+     * A value that is there already: to read it can neither fail nor change.
      */
-    private function countUsesInAll(string $name, array $nodes): int
+    private static function isSettled(AbstractNode $arg): bool
     {
-        $count = 0;
-        foreach ($nodes as $node) {
-            $count += $this->countUses($name, $node);
-        }
-
-        return $count;
+        return $arg instanceof LiteralNode || $arg instanceof LocalVarNode;
     }
 
     /**
