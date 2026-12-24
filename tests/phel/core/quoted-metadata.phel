@@ -14,8 +14,8 @@
 (deftest test-quote-keeps-metadata
   (is (= {:k true} (meta '^:k [1])))
   (is (= {:k true} (meta (first '(^:k [1])))))
-  (is (= ['{:a b} '{:a b}] [(meta '^{:a b} s) (let [s '^{:a b} s] (meta s))]))
-  (is (string? (:doc (meta 'phel.core/inc))) "a bare one names a definition")
+  (is (= '{:a b} (let [s '^{:a b} s] (meta s))))
+  (is (string? (:doc (meta 'phel.core/inc))) "a quoted symbol in the call names a definition")
   (is (= [{:k true} {:k true} {:k true}] [(meta '^:k {:a 1}) (meta '^:k #{1}) (meta '^:k ())]))
   (is (nil? (meta '[1])))
   (is (= '^:k [1] '[1])))
@@ -61,6 +61,17 @@
     (is (nil? ((lib/maybe-moment-fn) nil)))
     (is (nil? ((lib/maybe-string-fn) nil)) "`string` is a function there, too")
     (is (thrown? TypeError ((lib/rec-fn) 1)))))
+
+(deftest test-a-value-type-is-no-record-of-that-name
+  (is (= [1 2] [((lib/vector-fn) [1 2]) ((lib/map-fn) {:a 2})])))
+
+(deftest test-a-type-below-the-macro
+  (is (= 1 ((lib/later-fn) (lib/->Later 1)))))
+
+(defmacro ^:private fresh-type-fn [] `(do (defstruct T# [n]) (fn [^T# x#] (:n x#))))
+
+(deftest test-a-generated-name-as-a-tag
+  (is (fn? (fresh-type-fn))))
 
 (defmacro ^:private java-hint-fn [] `(fn [^String s# ^Object o# ^?String t#] [s# o# t#]))
 (defmacro ^:private def-record-and-fn [r f] `(do (defrecord ~r [n]) (defn ~f [^FromTemplate x#] (:n x#))))

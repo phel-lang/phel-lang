@@ -68,10 +68,14 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
         }
 
         $result = $this->transformWithoutMeta($form, $context);
-        $meta = $form instanceof MetaInterface ? $form->getMeta() : null;
+        if (!$form instanceof MetaInterface) {
+            return $result;
+        }
+
+        $meta = $form->getMeta();
 
         return $meta instanceof PersistentMapInterface && count($meta) > 0
-            ? $this->withMeta($result, $meta, $context)
+            ? $this->withMeta($result, $meta, $context, $form->getStartLocation()?->getFile() ?? '')
             : $result;
     }
 
@@ -114,14 +118,14 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
      *
      * @return PersistentListInterface<mixed>
      */
-    private function withMeta(TypeInterface|string|float|int|bool|null $form, PersistentMapInterface $meta, GensymContext $context): PersistentListInterface
+    private function withMeta(TypeInterface|string|float|int|bool|null $form, PersistentMapInterface $meta, GensymContext $context, string $file): PersistentListInterface
     {
         $tagKey = Keyword::create('tag');
         $tag = $meta->find($tagKey);
         if ($tag !== null && !$this->holdsUnquote($tag)) {
             $meta = $meta->put($tagKey, Phel::list([
                 Symbol::create(Symbol::NAME_UNQUOTE),
-                Phel::list([Symbol::create(Symbol::NAME_QUOTE), new TemplateTag($this->env)->resolve($tag)]),
+                Phel::list([Symbol::create(Symbol::NAME_QUOTE), new TemplateTag($this->env, $context, $file)->resolve($tag)]),
             ]));
         }
 

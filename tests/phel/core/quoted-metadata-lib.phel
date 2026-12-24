@@ -14,3 +14,11 @@
 (defmacro rec-or-int-fn [] `(fn [^Rec|int x#] x#))
 (defmacro rec-text-tag-fn [] `(fn [^"Rec" x#] x#))
 (defmacro maybe-string-fn [] `(fn [^?string x#] x#))
+
+(defrecord Vector [x y])
+(defrecord Map [x])
+(defmacro vector-fn [] `(fn [^vector v#] (first v#)))
+(defmacro map-fn [] `(fn [^map m#] (:a m#)))
+
+(defmacro later-fn [] `(fn [^Later v#] (:n v#)))
+(defrecord Later [n])
