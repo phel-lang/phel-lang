@@ -46,6 +46,10 @@ final class UnknownNsClause
         }
 
         $name = $head instanceof Symbol ? $head->getName() : '';
+        if ($name === 'comment') {
+            return;
+        }
+
         CompilerWarnings::warnOnceForSource(
             $location->getFile(),
             'ns-clause/' . $location->getLine() . '/' . $name,

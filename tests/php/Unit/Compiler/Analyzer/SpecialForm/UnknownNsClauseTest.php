@@ -56,6 +56,13 @@ final class UnknownNsClauseTest extends TestCase
         self::assertSame([], $this->capturedCompilerWarnings());
     }
 
+    public function test_a_comment_is_meant_to_do_nothing(): void
+    {
+        UnknownNsClause::report($this->clause([Symbol::create('comment'), 1]));
+
+        self::assertSame([], $this->capturedCompilerWarnings());
+    }
+
     public function test_an_unknown_keyword_is_an_error(): void
     {
         $this->expectException(AnalyzerException::class);
