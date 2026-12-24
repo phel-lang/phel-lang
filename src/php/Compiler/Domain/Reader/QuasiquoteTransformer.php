@@ -15,14 +15,17 @@ use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\Vector\PersistentVector;
 use Phel\Lang\Keyword;
+use Phel\Lang\MetaInterface;
 use Phel\Lang\Symbol;
 use Phel\Lang\TypeInterface;
 use Phel\Shared\CompilerConstants;
 
+use function array_any;
 use function count;
 use function is_bool;
 use function is_float;
 use function is_int;
+use function is_object;
 use function is_string;
 use function str_ends_with;
 use function substr;
@@ -64,6 +67,23 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
             throw new SpliceNotInListException();
         }
 
+        $result = $this->transformWithoutMeta($form, $context);
+        if (!$form instanceof MetaInterface) {
+            return $result;
+        }
+
+        $meta = $form->getMeta();
+
+        return $meta instanceof PersistentMapInterface && count($meta) > 0
+            ? $this->withMeta($result, $meta, $context, $form->getStartLocation()?->getFile() ?? '')
+            : $result;
+    }
+
+    /**
+     * @throws SpliceNotInListException
+     */
+    private function transformWithoutMeta(TypeInterface|string|float|int|bool|null $form, GensymContext $context): TypeInterface|string|float|int|bool|null
+    {
         if ($form instanceof PersistentList && count($form) > 0) {
             return $this->createFromPersistentList($form, $context);
         }
@@ -88,17 +108,51 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
     }
 
     /**
-     * @param bool|float|int|string|TypeInterface|null $form
+     * As in Clojure, the metadata is part of the template: an unquote in it is
+     * evaluated and a symbol is qualified. A tag stays a tag, since `int` names
+     * a type there and not the function.
+     *
+     * @param PersistentMapInterface<mixed, mixed> $meta
+     *
+     * @throws SpliceNotInListException
+     *
+     * @return PersistentListInterface<mixed>
      */
-    private function isUnquote($form): bool
+    private function withMeta(TypeInterface|string|float|int|bool|null $form, PersistentMapInterface $meta, GensymContext $context, string $file): PersistentListInterface
+    {
+        $tagKey = Keyword::create('tag');
+        $tag = $meta->find($tagKey);
+        if ($tag !== null && !$this->holdsUnquote($tag)) {
+            $meta = $meta->put($tagKey, Phel::list([
+                Symbol::create(Symbol::NAME_UNQUOTE),
+                Phel::list([Symbol::create(Symbol::NAME_QUOTE), new TemplateTag($this->env, $context, $file)->resolve($tag)]),
+            ]));
+        }
+
+        return Phel::list([
+            Symbol::createForNamespace(CompilerConstants::PHEL_CORE_NAMESPACE, 'with-meta'),
+            $form,
+            $this->doTransform($meta, $context),
+        ]);
+    }
+
+    private function holdsUnquote(mixed $form): bool
+    {
+        if (!$form instanceof PersistentListInterface && !$form instanceof PersistentVector) {
+            return false;
+        }
+
+        return $this->isCallOf(Symbol::NAME_UNQUOTE, $form)
+            || $this->isCallOf(Symbol::NAME_UNQUOTE_SPLICING, $form)
+            || array_any($form->toArray(), $this->holdsUnquote(...));
+    }
+
+    private function isUnquote(mixed $form): bool
     {
         return $this->isCallOf(Symbol::NAME_UNQUOTE, $form);
     }
 
-    /**
-     * @param bool|float|int|string|TypeInterface|null $form
-     */
-    private function isUnquoteSplicing($form): bool
+    private function isUnquoteSplicing(mixed $form): bool
     {
         return $this->isCallOf(Symbol::NAME_UNQUOTE_SPLICING, $form);
     }
@@ -193,7 +247,7 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
     {
         $xs = [];
         foreach ($seq as $item) {
-            /** @var bool|float|int|string|TypeInterface|null $item */
+            /** @var bool|float|int|object|string|null $item */
             if ($this->isUnquote($item)) {
                 /** @var PersistentListInterface<mixed> $item */
                 $xs[] = Phel::list([
@@ -203,6 +257,12 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
             } elseif ($this->isUnquoteSplicing($item)) {
                 /** @var PersistentListInterface<mixed> $item */
                 $xs[] = $item->get(1);
+            } elseif (is_object($item) && !$item instanceof TypeInterface) {
+                // A value that the reader made, such as `#inst "2024-01-01"`.
+                $xs[] = Phel::list([
+                    Symbol::createForNamespace(CompilerConstants::PHEL_CORE_NAMESPACE, Symbol::NAME_LIST),
+                    Phel::list([Symbol::create(Symbol::NAME_QUOTE), $item]),
+                ]);
             } else {
                 $xs[] = Phel::list([
                     (Symbol::createForNamespace(CompilerConstants::PHEL_CORE_NAMESPACE, Symbol::NAME_LIST))->copyLocationFrom($item),
@@ -255,7 +315,8 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
 
         return Phel::list([
             (Symbol::create(Symbol::NAME_QUOTE))->copyLocationFrom($form),
-            $form,
+            // Its metadata comes back in `withMeta()`, evaluated.
+            $form instanceof MetaInterface && $form->getMeta() instanceof PersistentMapInterface ? $form->withMeta(null) : $form,
         ])->copyLocationFrom($form);
     }
 

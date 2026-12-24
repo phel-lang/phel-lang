@@ -16,6 +16,7 @@ All notable changes to this project are documented in this file. Releases before
 
 ### Changed
 
+- **BREAKING**: Quoted code keeps its metadata, as in Clojure: a macro with `` `(def ^:dynamic *q* 1) `` defines a dynamic var. Such marks had no effect in a template. Look at the ones in your macros: a type such as `^int n#` is checked now, `^long` is an error as anywhere else, and `^:private` hides. (#4359)
 - **BREAKING (PHP API, implementers only)**: `CommandFacadeInterface::getRuntimeErrorDetails()` returns the parts of the runtime error report. (#4349)
 - `get` and `get-in` give a stored `nil` back, as in Clojure: `(get {:a nil} :a :none)` is `nil`, it was `:none`. Write `(or (get m :a) :none)` where `nil` should take the default, too. (#4340)
 - `doseq` over a record or struct gives its entries, as `map` does. Use `(doseq [v :in point] ...)` for the values. (#4325)
