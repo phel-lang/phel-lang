@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Build\Infrastructure\Command;
 
 use Gacela\Console\Infrastructure\Command\CacheClearCommand as GacelaCacheClearCommand;
+use Gacela\Framework\ClassResolver\Cache\AbstractPhpFileCache;
 use Gacela\Framework\ServiceResolver\ServiceMap;
 use Gacela\Framework\ServiceResolverAwareTrait;
 use InvalidArgumentException;
@@ -57,6 +58,10 @@ HELP);
         if ($gacelaStatus !== Command::SUCCESS) {
             return $gacelaStatus;
         }
+
+        // Keeps the names of the classes that the end of this process resolves in
+        // memory. Gacela would create the cache again for them.
+        AbstractPhpFileCache::beginBatch();
 
         $output->writeln('<info>Cache cleared successfully.</info>');
 

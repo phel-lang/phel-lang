@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "ed56a10ad6e8d7e25a8c2f0b2ba1c6d2",
+    "content-hash": "08b82df6a9ba0ef3f8d71d48a0d51ba9",
     "packages": [
         {
             "name": "amphp/amp",
@@ -139,16 +139,16 @@
         },
         {
             "name": "gacela-project/container",
-            "version": "2.3.0",
+            "version": "2.3.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/gacela-project/container.git",
-                "reference": "dc956d41bb33e86c60ba9756d3b75934ed5c4a29"
+                "reference": "9f1443673158406db7693f0d754ebf46a61b71c9"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/gacela-project/container/zipball/dc956d41bb33e86c60ba9756d3b75934ed5c4a29",
-                "reference": "dc956d41bb33e86c60ba9756d3b75934ed5c4a29",
+                "url": "https://api.github.com/repos/gacela-project/container/zipball/9f1443673158406db7693f0d754ebf46a61b71c9",
+                "reference": "9f1443673158406db7693f0d754ebf46a61b71c9",
                 "shasum": ""
             },
             "require": {
@@ -203,7 +203,7 @@
             ],
             "support": {
                 "issues": "https://github.com/gacela-project/container/issues",
-                "source": "https://github.com/gacela-project/container/tree/2.3.0"
+                "source": "https://github.com/gacela-project/container/tree/2.3.2"
             },
             "funding": [
                 {
@@ -211,25 +211,25 @@
                     "type": "custom"
                 }
             ],
-            "time": "2026-10-04T16:25:44+00:00",
-            "published-time": "2026-10-04T16:26:07+00:00"
+            "time": "2026-12-24T08:26:41+00:00",
+            "published-time": "2026-12-24T08:27:52+00:00"
         },
         {
             "name": "gacela-project/gacela",
-            "version": "2.9.0",
+            "version": "2.10.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/gacela-project/gacela.git",
-                "reference": "8329948c6d23e7164ce559d9ac9c86ab03688f27"
+                "reference": "fa3b3bfbe5d9968fccafd997032eaf60c593dce7"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/gacela-project/gacela/zipball/8329948c6d23e7164ce559d9ac9c86ab03688f27",
-                "reference": "8329948c6d23e7164ce559d9ac9c86ab03688f27",
+                "url": "https://api.github.com/repos/gacela-project/gacela/zipball/fa3b3bfbe5d9968fccafd997032eaf60c593dce7",
+                "reference": "fa3b3bfbe5d9968fccafd997032eaf60c593dce7",
                 "shasum": ""
             },
             "require": {
-                "gacela-project/container": "^2.3",
+                "gacela-project/container": "^2.3.1",
                 "php": ">=8.3",
                 "psr/event-dispatcher": "^1.0"
             },
@@ -262,6 +262,7 @@
                 "gacela-project/gacela-env-config-reader": "Allows to read .env config files",
                 "gacela-project/gacela-yaml-config-reader": "Allows to read yml/yaml config files",
                 "illuminate/support": "Allows to register Gacela\\LaravelBridge\\GacelaServiceProvider in a Laravel application",
+                "nikic/php-parser": "Allows to use the migrate:service-map command (^5.0)",
                 "phpunit/phpunit": "Allows to extend Gacela\\Framework\\Testing\\GacelaTestCase in your tests",
                 "symfony/console": "Allows to use vendor/bin/gacela script",
                 "symfony/http-kernel": "Allows to register Gacela\\SymfonyBridge\\GacelaBundle in a Symfony application"
@@ -314,7 +315,7 @@
             ],
             "support": {
                 "issues": "https://github.com/gacela-project/gacela/issues",
-                "source": "https://github.com/gacela-project/gacela/tree/2.9.0"
+                "source": "https://github.com/gacela-project/gacela/tree/2.10.0"
             },
             "funding": [
                 {
@@ -322,8 +323,8 @@
                     "type": "custom"
                 }
             ],
-            "time": "2026-12-22T10:13:24+00:00",
-            "published-time": "2026-12-22T10:17:42+00:00"
+            "time": "2026-12-23T20:43:23+00:00",
+            "published-time": "2026-12-23T20:45:45+00:00"
         },
         {
             "name": "phpdocumentor/reflection-common",

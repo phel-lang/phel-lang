@@ -43,14 +43,27 @@ final class CacheWarmTest extends TestCase
     public function test_it_succeeds_with_and_without_a_cache_to_clear(): void
     {
         foreach ([['--clear'], ['--clear'], ['--clear', '--attributes'], []] as $options) {
-            $result = Subprocess::run(
-                [PHP_BINARY, dirname(__DIR__, 4) . '/bin/phel', 'cache:warm', ...$options],
-                $this->project,
-                env: ['GACELA_CACHE_DIR' => '', 'PHEL_DIR' => ''] + getenv(),
-            );
-
-            self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
+            $this->phel('cache:warm', ...$options);
             self::assertCount(1, glob($this->project . '/.phel/cache/gacela-class-names-*.php') ?: []);
         }
+    }
+
+    public function test_a_clear_leaves_no_cache_behind(): void
+    {
+        $this->phel('cache:warm');
+        $this->phel('cache:clear');
+
+        self::assertSame([], glob($this->project . '/.phel/cache/*') ?: []);
+    }
+
+    private function phel(string ...$arguments): void
+    {
+        $result = Subprocess::run(
+            [PHP_BINARY, dirname(__DIR__, 4) . '/bin/phel', ...$arguments],
+            $this->project,
+            env: ['GACELA_CACHE_DIR' => '', 'PHEL_DIR' => ''] + getenv(),
+        );
+
+        self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
     }
 }
