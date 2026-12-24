@@ -237,7 +237,7 @@
 
 (defn arity
   "Returns the number of required parameters of the function `f`. For a variadic function this is the number of parameters before `&`. A multi-arity function compiles to a single variadic dispatch, so it reports `0`."
-  {:example "(arity inc) ; => 1\n(arity swap!) ; => 2"
+  {:example "(arity inc) ; => 1\n(arity (fn [a b & more] a)) ; => 2"
    :see-also ["variadic?" "apply" "partial"]}
   [f]
   (.getNumberOfRequiredParameters (fn-reflection f)))

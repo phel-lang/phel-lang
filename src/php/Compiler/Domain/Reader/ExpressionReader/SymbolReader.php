@@ -13,8 +13,8 @@ use Phel\Shared\Parser\Node\SymbolNode;
 final class SymbolReader
 {
     private const array NUMBERED_PATTERNS = [
-        '$' => '/\$([1-9]\d*)/',
-        '%' => '/%([1-9]\d*)/',
+        '$' => '/^\$([1-9]\d*)\z/',
+        '%' => '/^%([1-9]\d*)\z/',
     ];
 
     /**
@@ -35,7 +35,8 @@ final class SymbolReader
      */
     private function createSymbol(SymbolNode $node, ?array &$fnArgs, string $prefix): Symbol
     {
-        if ($fnArgs === null) {
+        // `php/%` is the operator, not the argument.
+        if ($fnArgs === null || $node->getValue()->getNamespace() !== null) {
             return $node->getValue();
         }
 

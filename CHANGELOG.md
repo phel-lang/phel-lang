@@ -72,6 +72,9 @@ Compiler:
 
 Runtime:
 
+- `isa?` compares two vectors element by element, so a multimethod that dispatches on `[a b]` finds the method for their parents. (#4355)
+- A set keeps the element it has when an equal one is added, and `get` gives the stored one, as in Clojure. (#4355)
+- `#(php/% %1 3)` calls the operator; the name counted as the argument. `when-first` takes a first element that is `nil`, and `match` takes `:else nil`. (#4355)
 - Protocols: `(extend-type :string shapes/Shape ...)` works in any namespace, as do `extend-protocol`, `defrecord`, `deftype` and `reify`. A method takes its arities in one list, as in Clojure. `defmethod` works for a multimethod that the `ns` form refers. (#4276 #4277 #4328)
 - Collections: `last` of a set, `into` a map from maps, `rename-keys` onto a name in use, and `nil` in `merge-with` and the set functions give the result of Clojure. Any value can be a default, as in `(:format opts str)`. A map keeps its metadata when it grows, and in `update-vals`, `update-keys` and `rename-keys`. (#4324 #4339)
 - A keyword out of a PHP session or a cache equals its literal: `(= (:role user) :admin)` was false after `unserialize`. (#4339)

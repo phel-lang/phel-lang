@@ -70,7 +70,9 @@ abstract readonly class AbstractTransientSet implements TransientHashSetInterfac
      */
     public function add($value): TransientHashSetInterface
     {
-        $this->transientMap->put($value, $value);
+        if (!$this->transientMap->contains($value)) {
+            $this->transientMap->put($value, $value);
+        }
 
         return $this;
     }

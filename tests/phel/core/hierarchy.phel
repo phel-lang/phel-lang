@@ -326,3 +326,11 @@
 
 (deftest test-multimethod-default-fallback-with-hierarchy
   (is (= "default" (mf-process {:kind ::mf-unknown})) "falls back to default"))
+
+(deftest test-isa-compares-vectors-element-by-element
+  (let [h (derive (make-hierarchy) ::square ::shape)]
+    (is (true? (isa? h [::square ::square] [::shape ::shape])))
+    (is (true? (isa? h [[::square] 1] [[::shape] 1])) "nested")
+    (is (false? (isa? h [::shape] [::square])))
+    (is (false? (isa? h [::square] [::shape ::shape])) "another length")
+    (is (false? (isa? h [::square] ::shape)))))

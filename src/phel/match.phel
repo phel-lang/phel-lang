@@ -248,7 +248,7 @@
     [(and-checks checks) bindings]))
 
 (defn- parse-clauses
-  "Walks the body splitting it into `[clauses default]`. `clauses` is a vector of `[pattern-vec expr]`, `default` is the `:else` expression or `nil`."
+  "Walks the body splitting it into `[clauses default]`. `clauses` is a vector of `[pattern-vec expr]`, `default` is a vector with the `:else` expression, or `nil` without one."
   [body]
   (loop [remaining body
          clauses   []
@@ -262,7 +262,7 @@
         (when-not (= (count remaining) 2)
           (throw (new InvalidArgumentException
                       "match: :else must be followed by exactly one expression and must come last")))
-        [clauses (get remaining 1)])
+        [clauses [(get remaining 1)]])
 
       :else
       (do
@@ -319,7 +319,7 @@
         no-match          (if (nil? default)
                             `(throw (new RuntimeException
                                          (str "match: no matching clause for " [~@target-syms])))
-                            default)
+                            (first default))
         cond-body         (apply concat
                                  (concat
                                   (for [c :in compiled]

@@ -210,8 +210,24 @@ Maintained in parallel with `derive`'s class -> proto-class-string entry so hier
        (hash-set)
        direct))))
 
+(declare tag-isa-in?)
+
 (defn- isa-in?
-  "Checks if child is (transitively) a descendant of parent in parents-map. Walks up the parent chain without building the full ancestor set."
+  "Checks if child is (transitively) a descendant of parent in parents-map. Walks up the parent chain without building the full ancestor set. A vector descends from one of the same length when each element is the other's or descends from it."
+  [parents-map child parent]
+  (if (and (vector? child) (vector? parent))
+    (and (= (count child) (count parent))
+         (loop [i 0]
+           (if (= i (count child))
+             true
+             (let [c (get child i)
+                   p (get parent i)]
+               (if (or (= c p) (isa-in? parents-map c p))
+                 (recur (inc i))
+                 false)))))
+    (tag-isa-in? parents-map child parent)))
+
+(defn- tag-isa-in?
   [parents-map child parent]
   (let [direct (direct-parents parents-map child)]
     (if (empty? direct)
@@ -272,7 +288,7 @@ Maintained in parallel with `derive`'s class -> proto-class-string entry so hier
   h)
 
 (defn isa?
-  "Returns true if child equals parent, or child is a descendant of parent. When a hierarchy is provided, the check is performed against it; otherwise the global hierarchy is used."
+  "Returns true if child equals parent, or child is a descendant of parent. Two vectors of the same length compare element by element. When a hierarchy is provided, the check is performed against it; otherwise the global hierarchy is used."
   {:example "(do (derive ::square ::shape) (isa? ::square ::shape)) ; => true"
    :see-also ["derive" "parents" "ancestors" "descendants"]}
   ([child parent]
@@ -1392,8 +1408,8 @@ Equivalent to multiple `extend-type` calls."
   `(phel.core/if-some ~bindings (do ~@body) nil))
 
 (defmacro when-first
-  "Binds name to the first element of coll. When the collection is non-empty
-  (first returns non-nil), evaluates body with the binding."
+  "Evaluates body with name bound to the first element of coll, when coll is
+  not empty. The element itself can be nil."
   {:example "(when-first [x [1 2 3]] x) ; => 1"
    :see-also ["when-some" "first"]}
   [bindings & body]
@@ -1408,9 +1424,9 @@ Equivalent to multiple `extend-type` calls."
                 (count bindings) " given"))))
 
   (let [sym (bindings 0) coll (bindings 1)]
-    `(let [temp-sym# (first ~coll)]
+    `(let [temp-sym# (seq ~coll)]
        (when (not (nil? temp-sym#))
-         (let [~sym temp-sym#]
+         (let [~sym (first temp-sym#)]
            ~@body)))))
 
 (defmacro letfn
