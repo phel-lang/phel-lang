@@ -96,8 +96,9 @@ decided together with the refusal.
 
 ## The layout of `phel format`
 
-In 2.0 `phel format` indents the body of 13 more forms by two spaces, as Clojure
-code does, among them `testing`, `comment`, `while` and `doto`:
+In 2.0 `phel format` indents more bodies by two spaces, as Clojure code does:
+those of `testing`, `comment`, `while`, `doto`, methods and `with-` macros, among
+others.
 
 ```phel
 (testing "adds"                       (testing "adds"
@@ -105,7 +106,7 @@ code does, among them `testing`, `comment`, `while` and `doto`:
 ```
 
 There is nothing to do before 2.0. Then run `phel format` once and commit the
-result by itself. The list of forms is in
+result by itself. The full list is in
 [ADR 0026](../adr/0026-phel-format-keeps-its-layout-until-2.0.md).
 
 ## `phel mutate --reporter`

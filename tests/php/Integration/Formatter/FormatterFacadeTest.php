@@ -67,10 +67,14 @@ final class FormatterFacadeTest extends TestCase
         yield 'as->' => ["(as-> x $\n      (f $))\n"];
         yield 'deftype' => ["(deftype P [x]\n         Object)\n"];
         yield 'use-fixtures' => ["(use-fixtures :each\n              f)\n"];
+        yield 'method body' => ["(extend-type P\n  Q\n  (area [this]\n        (f this)))\n"];
+        yield 'function in letfn' => ["(letfn [(g [x]\n           (h x))]\n  (g 1))\n"];
+        yield 'with- name' => ["(with-db conn\n         (f 1))\n"];
+        yield 'def name' => ["(defroute home\n          (f 1))\n"];
     }
 
     /**
-     * A new rule for one of them reformats existing projects: see ADR 0026.
+     * A new indent rule for one of them reformats existing projects: see ADR 0026.
      */
     #[DataProvider('forms_that_change_in_2_0')]
     public function test_a_form_keeps_its_layout_in_1_x(string $source): void
