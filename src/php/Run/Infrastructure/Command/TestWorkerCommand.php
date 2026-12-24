@@ -137,6 +137,12 @@ final class TestWorkerCommand extends Command
         ob_start();
         try {
             $this->preloadDependencies($request, $stdout);
+            // What a file prints while it loads is no test output: a serial run
+            // hides it, too. A PHP warning stays, since stderr of a worker is
+            // only shown when it dies. A file can have closed the buffer.
+            if (preg_match('/^(PHP )?(Warning|Notice|Deprecated): /m', (string) ob_get_contents()) === 0 && ob_get_level() > 0) {
+                ob_clean();
+            }
             $startedAt = microtime(true);
             $resultJson = $this->runTestsForNamespace($request, $junitFile);
             $seconds = microtime(true) - $startedAt;

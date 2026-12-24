@@ -18,12 +18,21 @@ final class RunCommandTest extends AbstractTestCommand
 
     public function test_file_not_found(): void
     {
-        $this->expectOutputRegex('~Namespace "non-existing-file.phel" not found~');
+        $this->expectOutputRegex('~Path not found: non-existing-file.phel~');
 
         $exitCode = $this->createRunCommand()->run(
             $this->stubInput('non-existing-file.phel'),
             $this->stubOutput(),
         );
+
+        self::assertSame(2, $exitCode);
+    }
+
+    public function test_namespace_not_found(): void
+    {
+        $this->expectOutputRegex('~Namespace "app.none" not found in any source directory~');
+
+        $exitCode = $this->createRunCommand()->run($this->stubInput('app.none'), $this->stubOutput());
 
         self::assertSame(2, $exitCode);
     }
