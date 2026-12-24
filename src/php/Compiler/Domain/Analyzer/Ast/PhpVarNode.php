@@ -118,10 +118,12 @@ final class PhpVarNode extends AbstractNode
             return null;
         }
 
-        // `.` and `+` also convert a single argument, as from null on: `(apply php/. [5])` is "5".
+        $fold = sprintf('\array_reduce(\array_slice($args, 1), static fn($a, $b) => ($a %s $b), $args[0] ?? null)', $this->name);
+
+        // `.` and `+` convert a single argument: `(apply php/. [5])` is "5".
         return in_array($this->name, ['.', '+'], true)
-            ? sprintf('(static fn(...$args) => \array_reduce($args, static fn($a, $b) => ($a %s $b)))', $this->name)
-            : sprintf('(static fn(...$args) => \array_reduce(\array_slice($args, 1), static fn($a, $b) => ($a %s $b), $args[0] ?? null))', $this->name);
+            ? sprintf('(static fn(...$args) => \count($args) === 1 ? null %s $args[0] : %s)', $this->name, $fold)
+            : sprintf('(static fn(...$args) => %s)', $fold);
     }
 
     public function isCallable(): bool

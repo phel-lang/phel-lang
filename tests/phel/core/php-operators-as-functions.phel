@@ -9,6 +9,10 @@
 (deftest test-a-single-argument
   (is (= ["5" "" 5 0 5] [(apply php/. [5]) (apply php/. [nil]) (apply php/+ ["5"]) (apply php/+ [nil]) (apply php/- [5])])))
 
+(deftest test-plus-joins-php-arrays
+  (is (= [1 2] (vec (reduce php/+ [(php/array 1) (php/array 1 2)]))))
+  (is (= [1 2] (vec (apply php/+ [(php/array 1) (php/array 1 2)])))))
+
 (deftest test-an-operator-is-a-value
   (is (= [24 6 3] [(reduce php/* [2 3 4]) (reduce php/+ 0 [1 2 3]) (let [f php/-] (f 9 4 2))]))
   (is (= [[4 4] [false true] [3]] [(vec (map php/- [5 6] [1 2])) (vec (map php/! [true false])) (vec (filter (partial php/< 2) [1 2 3]))]))

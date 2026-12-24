@@ -1,4 +1,4 @@
 --PHEL--
 (apply php/+ 1 2 (php/array 3))
 --PHP--
-(static fn(...$args) => \array_reduce($args, static fn($a, $b) => ($a + $b)))(1, 2, ...array(3));
+(static fn(...$args) => \count($args) === 1 ? null + $args[0] : \array_reduce(\array_slice($args, 1), static fn($a, $b) => ($a + $b), $args[0] ?? null))(1, 2, ...array(3));

@@ -44,7 +44,7 @@ final class ApplyEmitterTest extends TestCase
         $this->applyEmitter->emit($applyNode);
 
         $this->expectOutputString(
-            '(static fn(...$args) => \array_reduce($args, static fn($a, $b) => ($a + $b)))(...\Phel\Lang\Seq::toApplyArguments(\Phel::vector([2, 3, 4])));',
+            '(static fn(...$args) => \count($args) === 1 ? null + $args[0] : \array_reduce(\array_slice($args, 1), static fn($a, $b) => ($a + $b), $args[0] ?? null))(...\Phel\Lang\Seq::toApplyArguments(\Phel::vector([2, 3, 4])));',
         );
     }
 
