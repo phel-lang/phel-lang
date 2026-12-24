@@ -215,6 +215,11 @@ final class CacheClearOpcacheTest extends TestCase
         // cache dir through GACELA_CACHE_DIR; a per-project one keeps a run
         // here from replaying the config of the run before it.
         $env['GACELA_CACHE_DIR'] = $this->gacelaCacheDir;
+        // The first run of a project restarts only when asked to. On macOS the
+        // cold runs here take a minute, so they stay with the Linux jobs.
+        if (PHP_OS_FAMILY !== 'Darwin') {
+            $env['PHEL_OPCACHE_REEXEC'] = '1';
+        }
 
         $prefix = '';
         foreach ($env as $name => $value) {

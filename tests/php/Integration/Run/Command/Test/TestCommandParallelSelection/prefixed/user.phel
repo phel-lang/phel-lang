@@ -1,0 +1,6 @@
+(ns phel.router-test.b
+  (:require phel.test :refer [deftest is])
+  (:require phel.router-test.a :as a))
+
+(deftest uses-it
+  (is (= 1 a/one)))

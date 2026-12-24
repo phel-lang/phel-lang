@@ -34,6 +34,36 @@ final class OpcacheReexecTest extends TestCase
         );
     }
 
+    public function test_the_first_run_only_names_the_directory_for_the_next_one(): void
+    {
+        $decision = OpcacheReexec::decide(
+            opcacheLoaded: true,
+            fileCacheConfigured: false,
+            optedOut: false,
+            pcntlAvailable: true,
+            fileCacheDir: '/var/phel/opcache',
+            isFirstRun: true,
+        );
+
+        self::assertFalse($decision->shouldReexec);
+        self::assertSame('/var/phel/opcache', $decision->fileCacheDir);
+    }
+
+    public function test_opting_in_restarts_on_the_first_run_too(): void
+    {
+        $decision = OpcacheReexec::decide(
+            opcacheLoaded: true,
+            fileCacheConfigured: false,
+            optedOut: false,
+            pcntlAvailable: true,
+            fileCacheDir: '/var/phel/opcache',
+            optedIn: true,
+            isFirstRun: true,
+        );
+
+        self::assertTrue($decision->shouldReexec);
+    }
+
     public function test_does_not_reexec_when_breadcrumb_marks_it_already_done(): void
     {
         // The re-exec'd child inherits PHEL_OPCACHE_REEXEC_DONE; this guard holds

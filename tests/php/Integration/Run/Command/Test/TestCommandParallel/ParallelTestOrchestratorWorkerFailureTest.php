@@ -52,8 +52,10 @@ final class ParallelTestOrchestratorWorkerFailureTest extends TestCase
         $orchestrator = new ParallelTestOrchestrator(PHP_BINARY, __DIR__ . '/Fixtures/misbehaving-worker.php');
         $output = new BufferedOutput();
 
+        $infos = array_map(static fn(string $ns): NamespaceInformation => new NamespaceInformation('/app/' . $ns . '.phel', $ns, []), $namespaces);
         $outcome = $orchestrator->run(
-            array_map(static fn(string $ns): NamespaceInformation => new NamespaceInformation('/app/' . $ns . '.phel', $ns, []), $namespaces),
+            $infos,
+            $infos,
             [],
             1,
             $output,
