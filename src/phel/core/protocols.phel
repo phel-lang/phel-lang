@@ -210,24 +210,8 @@ Maintained in parallel with `derive`'s class -> proto-class-string entry so hier
        (hash-set)
        direct))))
 
-(declare tag-isa-in?)
-
-(defn- isa-in?
-  "Checks if child is (transitively) a descendant of parent in parents-map. Walks up the parent chain without building the full ancestor set. A vector descends from one of the same length when each element is the other's or descends from it."
-  [parents-map child parent]
-  (if (and (vector? child) (vector? parent))
-    (and (= (count child) (count parent))
-         (loop [i 0]
-           (if (= i (count child))
-             true
-             (let [c (get child i)
-                   p (get parent i)]
-               (if (or (= c p) (isa-in? parents-map c p))
-                 (recur (inc i))
-                 false)))))
-    (tag-isa-in? parents-map child parent)))
-
-(defn- tag-isa-in?
+(defn- derived-in?
+  "Whether child reaches parent over the recorded edges. Walks up the parent chain without building the full ancestor set."
   [parents-map child parent]
   (let [direct (direct-parents parents-map child)]
     (if (empty? direct)
@@ -236,9 +220,25 @@ Maintained in parallel with `derive`'s class -> proto-class-string entry so hier
         true
         (reduce
          (fn [found p]
-           (if found found (isa-in? parents-map p parent)))
+           (if found found (derived-in? parents-map p parent)))
          false
          direct)))))
+
+(defn- isa-in?
+  "Checks if child is (transitively) a descendant of parent in parents-map. A vector is one, too, of a vector of the same length when each element equals the other's or descends from it."
+  [parents-map child parent]
+  (or (derived-in? parents-map child parent)
+      (and (vector? child)
+           (vector? parent)
+           (= (count child) (count parent))
+           (loop [i 0]
+             (if (= i (count child))
+               true
+               (let [c (get child i)
+                     p (get parent i)]
+                 (if (or (= c p) (isa-in? parents-map c p))
+                   (recur (inc i))
+                   false)))))))
 
 (defn- compute-ancestors-map
   "Builds the full {tag #{ancestors}} map from a parents map."

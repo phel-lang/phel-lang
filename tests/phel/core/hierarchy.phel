@@ -334,3 +334,9 @@
     (is (false? (isa? h [::shape] [::square])))
     (is (false? (isa? h [::square] [::shape ::shape])) "another length")
     (is (false? (isa? h [::square] ::shape)))))
+
+(deftest test-a-derived-vector-keeps-its-recorded-parents
+  (let [h (-> (make-hierarchy) (derive [:x] [:y]) (derive [:y] [:z]) (derive :k [:a]) (derive :a :b))]
+    (is (true? (isa? h [:x] [:z])))
+    (is (false? (isa? h :k [:b])) "the walk up the parents compares no elements")
+    (is (thrown? \Exception (derive h [:z] [:x])) "a cycle")))
