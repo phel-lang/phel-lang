@@ -60,20 +60,17 @@ final readonly class ParallelTestOrchestrator
     ) {}
 
     /**
-     * @param list<NamespaceInformation> $namespaces
+     * @param list<NamespaceInformation> $namespaces     the ones to run
+     * @param list<NamespaceInformation> $loadable       those and every one they require
      * @param array<string, mixed>       $options
      * @param int|null                   $timeoutSeconds per namespace; null runs without a limit
      */
-    public function run(array $namespaces, array $options, int $workerCount, OutputInterface $output, ?int $timeoutSeconds = null): ParallelRunOutcome
+    public function run(array $namespaces, array $loadable, array $options, int $workerCount, OutputInterface $output, ?int $timeoutSeconds = null): ParallelRunOutcome
     {
         $total = count($namespaces);
-        if ($total === 0) {
-            return new ParallelRunOutcome(true, false);
-        }
-
-        $effectiveWorkerCount = max(1, min($workerCount, $total));
+        $effectiveWorkerCount = min(max(1, $workerCount), $total);
         $optionsPhel = $this->preparePhelOptionsForWorker($options);
-        $loadOrders = new LoadOrderResolver($namespaces);
+        $loadOrders = new LoadOrderResolver($loadable);
         $testOptions = TestCommandOptions::fromArray($options);
         $progress = $testOptions->ownsStdout() ? StandardError::of($output) : $output;
 
@@ -120,7 +117,7 @@ final readonly class ParallelTestOrchestrator
             GithubStepSummary::append($buffer->totals());
         }
 
-        return new ParallelRunOutcome($buffer->overallOk(), $buffer->anyFocused());
+        return new ParallelRunOutcome($buffer->overallOk(), $buffer->anyFocused(), $buffer->totals()->total);
     }
 
     private function printSummary(

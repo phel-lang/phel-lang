@@ -14,5 +14,6 @@ final readonly class ParallelRunOutcome
     public function __construct(
         public bool $ok,
         public bool $focused,
+        public int $total,
     ) {}
 }

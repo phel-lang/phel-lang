@@ -1,0 +1,7 @@
+(ns test-cmd-parallel-selection.test1
+  (:require phel.test :refer [deftest is])
+  (:require test-cmd-parallel-selection.lib :as lib)
+  (:require test-cmd-parallel-selection.shared :as shared))
+
+(deftest uses-both
+  (is (= 43 (+ lib/answer shared/one))))

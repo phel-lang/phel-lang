@@ -47,7 +47,8 @@ All notable changes to this project are documented in this file. Releases before
 
 - `phel build` of 120 namespaces from scratch takes 11 s instead of 21 s, and 220 MB instead of 490 MB. (#4236)
 - `phel test`, `phel bench` and `phel mutate` load only the library modules that a run names. With `phel.phar`, the first `phel test` of a project takes 0.6 s instead of 2.4 s. (#4225)
-- `phel test --parallel` starts the slowest namespaces of the last run first. One suite takes 3.4 s instead of 5.3 s on 4 workers. (#4225)
+- `phel test --parallel` starts the slowest namespaces of the last run first, and starts no worker for a namespace without tests. One suite takes 3.4 s instead of 5.3 s on 4 workers. (#4225 #4350)
+- The first run of a project, which on a CI runner is every run, no longer fills a cache for the next one. `phel test` of a small project takes 1.9 s instead of 3.1 s. (#4350)
 - Commands keep each other's compiled files: `phel run` after `phel watch` takes 0.2 s instead of 1 to 2 s. (#4265)
 - `+`, `-` and `*` with a float on one side use the PHP operator: a Mandelbrot loop takes half the time. (#4335)
 
@@ -84,6 +85,7 @@ Tooling:
 - Editor (`phel lsp`): definition, hover, references and rename find what the compiler means: a local, a name behind an alias, a record, a protocol method or a function of Phel. Renaming a record `Point` changes `->Point` and `^Point` as well. A rename that could miss a use or change a meaning is refused, with the reason. (#4240 #4326 #4334)
 - Editor: every answer knows the open documents as they are, saved or not. A missing bracket hides one form instead of the rest of the file. (#4333)
 - nREPL: a form runs in the namespace of its buffer, an error names the line in the file, and two sessions no longer move each other. A stop signal ends `phel nrepl` with exit code 0 as soon as it listens. (#4308 #4309 #4345)
+- `phel test --parallel` with a filter that matches no test ends with exit code 1, as without `--parallel`. (#4350)
 - `phel test`: a failed `is` shows the values in the order they were written: `(< 7 3) (which is not truthy)`. With `--parallel`, `--slowest=N` prints its list, and a test namespace can redefine core names such as `get`. (#4225 #4273)
 - `phel watch` loads every change, finds new files and says why a file fails. A required file that did not change keeps its state. (#4243 #4266)
 - `phel format` keeps everything behind an ignore mark, such as `#_ #_ a b`, and lays out a value over several lines right on the first run. `phel lint` counts a use in a set and in metadata, and checks the names that `doseq` binds. Both read a keyword behind an alias, such as `::s/key`, as do `analyze`, `mutate` and the editor. (#4274 #4325 #4329 #4331)

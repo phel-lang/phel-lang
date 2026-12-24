@@ -211,7 +211,7 @@ final class ParallelTestRunnerTest extends TestCase
         $project = $this->projectRoot();
 
         [$status, $stdout] = $this->runPhel(
-            ['test', '--parallel=2', 'tests/phel/walk.phel'],
+            ['test', '--parallel=2', 'tests/phel/walk.phel', 'tests/phel/reporters.phel'],
             $project,
         );
 

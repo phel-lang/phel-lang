@@ -123,8 +123,10 @@ final class ParallelStartOrderTest extends TestCase
             __DIR__ . '/Fixtures/misbehaving-worker.php',
             timings: $this->timings(),
         );
+        $infos = array_map(static fn(string $ns): NamespaceInformation => new NamespaceInformation('/app/' . $ns . '.phel', $ns, []), $namespaces);
         $orchestrator->run(
-            array_map(static fn(string $ns): NamespaceInformation => new NamespaceInformation('/app/' . $ns . '.phel', $ns, []), $namespaces),
+            $infos,
+            $infos,
             $options,
             1,
             $output,

@@ -11,6 +11,7 @@ use InvalidArgumentException;
 use Phel\Run\Application\Test\Coverage\CoverageDriver;
 use Phel\Run\Application\Test\Coverage\PerTestCoverageCollector;
 use Phel\Run\Application\Test\JunitOutput;
+use Phel\Run\Application\Test\NamespacesWithTests;
 use Phel\Run\Application\Test\SharedNamespaces;
 use Phel\Run\Domain\QuotedNamespaceList;
 use Phel\Run\Domain\Test\JunitOutputException;
@@ -160,23 +161,28 @@ HELP);
                 // every namespace another one requires and every bundled
                 // module, is evaluated here first, so a cold cache is warmed
                 // once instead of raced (#3203).
-                [, $compileErrors] = $this->loadTestNamespaces(
+                [$evaluated, $compileErrors] = $this->loadTestNamespaces(
                     SharedNamespaces::of($namespacesInformation),
                     $failFast,
                     $feedback,
                 );
                 $this->reportCompileErrors($this->outsideReport($output, $options), $compileErrors);
 
-                $namespacesToRun = $this->withoutPhpUnitFixtures($namespacesInformation);
+                $loadable = $this->withoutPhpUnitFixtures($namespacesInformation);
+                $namespacesToRun = NamespacesWithTests::of($loadable, $evaluated);
                 if ($namespacesToRun === []) {
                     return ($compileErrors === []) ? self::SUCCESS : self::FAILURE;
                 }
 
                 $outcome = $this->getFacade()
                     ->createParallelTestOrchestrator()
-                    ->run($namespacesToRun, $options, $workerCount, $output, $timeoutSeconds);
+                    ->run($namespacesToRun, $loadable, $options, $workerCount, $output, $timeoutSeconds);
 
                 $this->writeResourceUsage($output, $options);
+
+                if ($this->failsOnNoMatch($outcome->total, $options, $paths, $output)) {
+                    return self::FAILURE;
+                }
 
                 if ($compileErrors !== [] || ($outcome->focused && $this->failsOnFocus($input, $output))) {
                     return self::FAILURE;
@@ -246,9 +252,7 @@ HELP);
                 $focused = (bool) ($result[2] ?? false);
             }
 
-            if ($this->isNoMatchWithSelectors($total, $options, $paths)) {
-                $output->writeln('<error>No tests matched the given paths or selectors.</error>');
-
+            if ($this->failsOnNoMatch($total, $options, $paths, $output)) {
                 return self::FAILURE;
             }
 
@@ -358,6 +362,21 @@ HELP);
         };
 
         return $this->getFacade()->runTestWatchLoop($runTests, $output);
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     * @param list<string>         $paths
+     */
+    private function failsOnNoMatch(int $total, array $options, array $paths, OutputInterface $output): bool
+    {
+        if (!$this->isNoMatchWithSelectors($total, $options, $paths)) {
+            return false;
+        }
+
+        $output->writeln('<error>No tests matched the given paths or selectors.</error>');
+
+        return true;
     }
 
     /**
