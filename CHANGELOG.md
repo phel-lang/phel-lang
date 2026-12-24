@@ -57,7 +57,7 @@ All notable changes to this project are documented in this file. Releases before
 
 Compiler:
 
-- A PHP class in a type tag needs no import: a function with `^DateTimeImmutable t` ran the first time and failed from the cache. (#4356)
+- A PHP class in a type tag needs no import, unless the file declares a type of that name: a function with `^DateTimeImmutable t` ran the first time and failed from the cache. (#4356)
 - Wrong results: a call among the arguments runs, and it runs once. `(vector? (f))`, `(first (str (f)))` and `(< a (f) b)` could call `f` twice or more, `(count [(f)])` did not call it. `(zero? x)` is true for a local that holds `0.0`. (#4330)
 - Types: a function gets the value that the call passes. The compiler guessed a type from the use of a parameter, so `(defn f [x] (if (php/< x 10) x :big))` gave `1` for `1.5`. Write `^int x` where you want PHP to check the type. `with-redefs`, `mock` and `alter-var-root` accept a function that returns something else. Mark the replaced function `^:redef` when you wrote its return type, and always at optimization level 2. (#4335)
 - At optimization level 2, which `phel init` sets, a call that is replaced by the body of its function gives the same result as the call. `(sub b (or a 5))` could read the wrong local or never finish compiling, and an argument could be skipped, run late or lose its error. At every level, `(php/** -2 2)` is `4`; it was `-4`. (#4344)

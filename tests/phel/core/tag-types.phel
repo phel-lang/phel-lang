@@ -63,6 +63,14 @@
 (defn- year-of [^DateTimeImmutable t] (.format t "Y"))
 (defn- ^?DateTimeInterface same-time [^DateTimeInterface|null t] t)
 
+(defstruct Attribute [^?Attribute parent n])
+(defn- size-of [^Directory d] (:n d))
+(defstruct Directory [n])
+
+(deftest test-a-type-of-the-file-wins-over-a-php-class
+  (is (= 1 (:n (:parent (Attribute (Attribute nil 1) 2)))))
+  (is (= 3 (size-of (Directory 3)))))
+
 (deftest test-a-php-class-needs-no-import-in-a-tag
   (is (= "2024" (year-of (DateTimeImmutable. "2024-01-01"))))
   (is (nil? (same-time nil))))

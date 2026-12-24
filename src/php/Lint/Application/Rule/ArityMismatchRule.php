@@ -17,9 +17,12 @@ use Phel\Shared\Exceptions\ErrorCode;
 use Phel\Shared\LintRuleCodes;
 
 use function array_diff_key;
+use function array_find;
 use function count;
 use function in_array;
 use function sprintf;
+use function str_ends_with;
+use function str_starts_with;
 
 /**
  * Two-track arity check:
@@ -43,7 +46,7 @@ use function sprintf;
 final readonly class ArityMismatchRule implements PromotingRuleInterface
 {
     private const array FORMS_WITH_METHODS = [
-        'reify', 'deftype', 'defrecord', 'defprotocol', 'definterface', 'extend-type', 'extend-protocol', 'letfn',
+        'reify', 'deftype', 'defrecord', 'defprotocol', 'definterface', 'extend-type', 'extend-protocol',
     ];
 
     public function code(): string
@@ -233,6 +236,12 @@ final readonly class ArityMismatchRule implements PromotingRuleInterface
             foreach ($form as $child) {
                 if ($holdsMethods && $child instanceof PersistentListInterface) {
                     $this->inspectMethod($child, $visibleFns, $uri, $result);
+                } elseif ($child instanceof PersistentVectorInterface && $head instanceof Symbol && $head->getName() === 'letfn') {
+                    foreach ($child as $function) {
+                        if ($function instanceof PersistentListInterface) {
+                            $this->inspectMethod($function, $visibleFns, $uri, $result);
+                        }
+                    }
                 } else {
                     $this->inspectCalls($child, $visibleFns, $uri, $result);
                 }
@@ -266,17 +275,17 @@ final readonly class ArityMismatchRule implements PromotingRuleInterface
      */
     private function inspectMethod(PersistentListInterface $method, array $localFns, string $uri, array &$result): void
     {
-        $visibleFns = array_diff_key($localFns, $this->namesBoundIn($method));
+        $params = count($method) > 1 ? $this->symbolsIn($method->get(1)) : [];
+        $visibleFns = array_diff_key($localFns, $params);
         for ($i = 1, $count = count($method); $i < $count; ++$i) {
             $this->inspectCalls($method->get($i), $visibleFns, $uri, $result);
         }
     }
 
     /**
-     * The names that the vectors right inside a form can bind: the params of
-     * `(fn [f x] ...)`, the targets of `(let [f g] ...)`, the functions of
-     * `(letfn [(f [x] ...)] ...)`. Not every vector binds something, so this
-     * can miss a wrong call, but never reports a right one.
+     * The names that a form binds for what is inside of it: the params and the
+     * name of `(fn f [x] ...)`, the targets of `(let [f g] ...)`, the functions
+     * of `(letfn [(f [x] ...)] ...)`, the exception of `(catch E e ...)`.
      *
      * @param PersistentListInterface<mixed> $form
      *
@@ -284,35 +293,60 @@ final readonly class ArityMismatchRule implements PromotingRuleInterface
      */
     private function namesBoundIn(PersistentListInterface $form): array
     {
-        $names = [];
-        foreach ($form as $child) {
-            if (!$child instanceof PersistentVectorInterface) {
-                continue;
+        $head = $form->get(0);
+        if ($head instanceof PersistentVectorInterface) {
+            return $this->symbolsIn($head);
+        }
+
+        $name = $head instanceof Symbol ? $head->getName() : '';
+        if ($name === 'catch' && count($form) > 2) {
+            return $this->symbolsIn($form->get(2));
+        }
+
+        $names = $name === 'fn' && count($form) > 1 && $form->get(1) instanceof Symbol ? $this->symbolsIn($form->get(1)) : [];
+        $vector = array_find($form->toArray(), static fn(mixed $part): bool => $part instanceof PersistentVectorInterface);
+        if (!$vector instanceof PersistentVectorInterface) {
+            return $names;
+        }
+
+        if ($name === 'letfn') {
+            foreach ($vector as $function) {
+                $names += $function instanceof PersistentListInterface && count($function) > 0 ? $this->symbolsIn($function->get(0)) : [];
             }
 
-            $names += $this->symbolsIn($child);
-            foreach ($child as $element) {
-                $name = $element instanceof PersistentListInterface && count($element) > 1
-                    && ($element->get(1) instanceof PersistentVectorInterface || $element->get(1) instanceof PersistentListInterface)
-                    ? $element->get(0)
-                    : null;
-                if ($name instanceof Symbol && $this->isLetfn($form)) {
-                    $names[$name->getName()] = true;
-                }
-            }
+            return $names;
+        }
+
+        if ($this->hasParams($name)) {
+            return $names + $this->symbolsIn($vector);
+        }
+
+        if (!$this->hasBindings($name)) {
+            return $names;
+        }
+
+        // `for` and `doseq` have modifiers such as `x :in xs`, so there every bare name counts.
+        $isPlain = !in_array($name, ['for', 'dofor', 'doseq', 'foreach'], true);
+        for ($i = 0, $count = count($vector); $i < $count; $i += $isPlain ? 2 : 1) {
+            $names += $this->symbolsIn($vector->get($i));
         }
 
         return $names;
     }
 
-    /**
-     * @param PersistentListInterface<mixed> $form
-     */
-    private function isLetfn(PersistentListInterface $form): bool
+    private function hasParams(string $head): bool
     {
-        $head = $form->get(0);
+        return $head === 'fn' || str_starts_with($head, 'def');
+    }
 
-        return $head instanceof Symbol && $head->getName() === 'letfn';
+    /**
+     * By the spelling, so that a macro of a project such as `when-user-let` counts, too.
+     */
+    private function hasBindings(string $head): bool
+    {
+        return in_array($head, ['loop', 'for', 'dofor', 'doseq', 'dotimes', 'foreach', 'if-some', 'when-some', 'when-first'], true)
+            || str_ends_with($head, 'let')
+            || str_starts_with($head, 'with-');
     }
 
     /**

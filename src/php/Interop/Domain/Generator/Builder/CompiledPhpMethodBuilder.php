@@ -18,6 +18,7 @@ use ReflectionUnionType;
 use function array_any;
 use function array_map;
 use function implode;
+use function in_array;
 use function sprintf;
 
 /**
@@ -51,6 +52,7 @@ final readonly class CompiledPhpMethodBuilder
             '$METHOD_NAME$',
             '$SIGNATURE_ARGS$',
             '$RETURN_TYPE$',
+            '$RETURN$',
             '$PHEL_NAMESPACE$',
             '$PHEL_FUNCTION_NAME$',
             '$ARGS$',
@@ -60,6 +62,7 @@ final readonly class CompiledPhpMethodBuilder
             $this->buildMethodName($boundTo),
             $this->buildSignatureArgs($refInvoke),
             $this->buildReturnType($refInvoke),
+            in_array($this->typeToString($refInvoke->getReturnType()), ['void', 'never'], true) ? '' : 'return ',
             str_replace(['_', '\\'], ['-', '\\\\'], $phelNs),
             $this->buildPhelFunctionName($boundTo),
             $this->buildArgs($refInvoke),
@@ -229,7 +232,7 @@ final readonly class CompiledPhpMethodBuilder
             return implode('&', array_map($this->render(...), $type->getTypes()));
         }
 
-        if (!$type instanceof ReflectionNamedType || $type->isBuiltin()) {
+        if (!$type instanceof ReflectionNamedType || $type->isBuiltin() || in_array($type->getName(), ['self', 'static', 'parent'], true)) {
             return $type->__toString();
         }
 
@@ -279,7 +282,7 @@ final readonly class CompiledPhpMethodBuilder
 
 $DOC_BLOCK$$ATTRIBUTES$    public static function $METHOD_NAME$($SIGNATURE_ARGS$)$RETURN_TYPE$
     {
-        return self::callPhel('$PHEL_NAMESPACE$', '$PHEL_FUNCTION_NAME$', $ARGS$);
+        $RETURN$self::callPhel('$PHEL_NAMESPACE$', '$PHEL_FUNCTION_NAME$', $ARGS$);
     }
 
 TXT;

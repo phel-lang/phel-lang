@@ -20,9 +20,13 @@ use Phel\Shared\TagResolver;
 
 use function array_find;
 use function count;
+use function file_get_contents;
 use function in_array;
+use function is_file;
 use function is_string;
 use function ltrim;
+use function preg_match;
+use function preg_quote;
 use function preg_split;
 use function str_contains;
 use function str_starts_with;
@@ -132,7 +136,7 @@ final class TagCanonicalizer
             return $tag;
         }
 
-        $expanded = TagResolver::expandImports($name, self::imports($analyzer, $name));
+        $expanded = TagResolver::expandImports($name, self::imports($analyzer, $name, $tag instanceof Symbol ? $tag->getStartLocation()?->getFile() : null));
         if ($expanded === $name) {
             return $tag;
         }
@@ -218,6 +222,18 @@ final class TagCanonicalizer
     }
 
     /**
+     * Whether the file declares a type with this name, further down or in the
+     * form with the tag: `(defstruct Attribute [^?Attribute parent])`.
+     */
+    private static function declaresType(string $file, string $type): bool
+    {
+        return preg_match(
+            '/\((?:def(?:struct|record|type|exception|enum|protocol)|definterface)\*?\s+(?:\^\S+\s+)*' . preg_quote($type, '/') . '[\s\[)]/',
+            is_file($file) ? (string) file_get_contents($file) : '',
+        ) === 1;
+    }
+
+    /**
      * A namespace loaded from the compiled-code cache declares its classes
      * without the analyser seeing them, so a name of `$tag` whose class is
      * already loaded counts as declared too. A name that is none of these and
@@ -225,7 +241,7 @@ final class TagCanonicalizer
      *
      * @return array<string, string>
      */
-    private static function imports(AnalyzerInterface $analyzer, string $tag): array
+    private static function imports(AnalyzerInterface $analyzer, string $tag, ?string $file): array
     {
         $namespace = $analyzer->getNamespace();
         $munge = new Munge();
@@ -250,7 +266,12 @@ final class TagCanonicalizer
                 continue;
             }
 
-            $class = array_find([$ownClass($type), $referredClass($type), $type], static fn(?string $it): bool => $it !== null && PhpClassLike::exists($it));
+            $class = array_find([$ownClass($type), $referredClass($type)], static fn(?string $it): bool => $it !== null && PhpClassLike::exists($it));
+            if ($class === null && $file !== null && PhpClassLike::exists($type)) {
+                // The class of a type further down does not exist yet.
+                $class = self::declaresType($file, $type) ? $ownClass($type) : $type;
+            }
+
             if ($class !== null) {
                 $imports[$type] = $class;
             }
