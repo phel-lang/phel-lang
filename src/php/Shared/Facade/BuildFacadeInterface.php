@@ -28,7 +28,9 @@ interface BuildFacadeInterface
      * to other files are sorted behind the files that have no dependencies.
      *
      * A file whose `ns` form does not compile is skipped, unless
-     * `$failOnInvalidNsForm` is set: then its `CompilerException` is thrown.
+     * `$failOnInvalidNsForm` is set: then its `CompilerException` is thrown, as is an error for
+     * a file or directory that cannot be read, except for a directory below the
+     * project root when the root itself is scanned.
      *
      * @param list<string> $directories The list of the directories
      *

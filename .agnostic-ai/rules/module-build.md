@@ -32,8 +32,8 @@ Non-facade edge, **Phel** (composition root): `BuildConfig` calls `Phel::getAuto
 
 - First form not `ns`/`in-ns` and fails on an unresolved symbol: asking for that file throws `Shared\Exceptions\MissingNsFormException`; `phel run <file>` still gets the hint.
 - Reading an `ns` form in a scan keeps the current namespace, and leaves the aliases of the namespace it read: a build that keeps the compiled file of a namespace compiles a changed part of it with them. Rejected namespace analysis restores the whole compiler environment, so a failed saved declaration cannot replace aliases before source analysis starts.
-- An `ns` form the analyzer rejects (`(:require [x :refer :all])`) throws `CompilerException` with its snippet. `ProjectCompiler` passes `failOnInvalidNsForm: true`, so `build` fails naming the file; so does `phel test` with no paths for its test directories (`BuildFacade::getNamespaceFromDirectories`).
-- A directory scan (`NamespaceExtractor`, `CachedNamespaceExtractor`) skips both cases and unparseable files: one stray `.cljc` must not stop `eval`, `run`, `lint` or the REPL. The scan index stamps a skipped file's mtime, so it is reread only after a change.
+- An `ns` form the analyzer rejects (`(:require [x :refer :all])`) throws `CompilerException` with its snippet. `ProjectCompiler` passes `failOnInvalidNsForm: true`, so `build` fails naming the file; so does `phel test` with no paths for its test directories (`BuildFacade::getNamespaceFromDirectories`). That strict scan also fails on a file or directory it cannot read, unless `withIgnoreWhenBuilding` names it. A scan of the project root, or of a directory above it, leaves out a locked directory in silence: it can be the volume of a database. Every other scan leaves out both.
+- A directory scan (`NamespaceExtractor`, `CachedNamespaceExtractor`) skips both cases and unparseable files: one stray `.cljc` must not stop `eval`, `run`, `lint` or the REPL. The scan index stamps a skipped file's mtime, so it is reread only after a change; one that cannot be read is tried on every run.
 
 ## Dependency resolution
 

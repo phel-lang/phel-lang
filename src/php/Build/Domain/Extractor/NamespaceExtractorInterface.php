@@ -17,7 +17,8 @@ interface NamespaceExtractorInterface
     /**
      * A file whose `ns` form does not analyse is skipped, so one broken file
      * cannot stop every command that scans its directory. `$failOnInvalidNsForm`
-     * rethrows it instead, for a build, which must not ship without the file.
+     * rethrows it instead, and fails on a directory that cannot be read, for a build,
+     * which must not ship without the file.
      *
      * @param list<string> $directories
      *

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Build\Application;
 
 use Closure;
+use Phel\Build\Domain\Extractor\DirectoryAccess;
 use Phel\Build\Domain\Extractor\ExcludedScanPaths;
 use Phel\Build\Domain\Extractor\ExtractorException;
 use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
@@ -27,13 +28,17 @@ use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\NamespaceInformation;
 use Phel\Shared\Parser\Node\NodeInterface;
 use Phel\Shared\Parser\Node\TriviaNodeInterface;
+use Phel\Shared\PathContainment;
 use Phel\Shared\PhelFiles;
+use RecursiveCallbackFilterIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RegexIterator;
 use RuntimeException;
+use SplFileInfo;
 use UnexpectedValueException;
 
+use function array_any;
 use function array_values;
 use function in_array;
 use function is_array;
@@ -49,6 +54,8 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
 
     /**
      * @param (Closure(string): void)|null $warningWriter
+     * @param string                       $projectRoot   see {@see self::holdsProjectRoot()}
+     * @param list<string>                 $ignoredPaths  see {@see self::isIgnored()}
      */
     public function __construct(
         private CompilerFacadeInterface $compilerFacade,
@@ -57,6 +64,9 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
         ?ExcludedScanPaths $excludedPaths = null,
         ?Closure $warningWriter = null,
         private SourcePrecedence $precedence = new SourcePrecedence(),
+        private string $projectRoot = '',
+        private array $ignoredPaths = [],
+        private PathContainment $paths = new PathContainment(),
     ) {
         $this->grouper = new NamespaceFileGrouper($namespaceSorter, $warningWriter);
         $this->excludedPaths = $excludedPaths ?? ExcludedScanPaths::none();
@@ -192,6 +202,27 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
         }
     }
 
+    /**
+     * A build that leaves the path out on purpose does not need to read it. The
+     * other strict scans follow the same list.
+     */
+    private function isIgnored(string $path): bool
+    {
+        return array_any($this->ignoredPaths, fn(string $ignored): bool => $this->paths->contains($path, $ignored));
+    }
+
+    /**
+     * A scan of the project root, or of a directory above it, meets directories
+     * that are not the project's, such as the volume of a database.
+     */
+    private function holdsProjectRoot(string $directory): bool
+    {
+        $projectRoot = realpath($this->projectRoot);
+
+        return $this->projectRoot !== '' && $projectRoot !== false
+            && ($projectRoot === $directory || $this->paths->isUnder($projectRoot, $directory));
+    }
+
     private function isNsForm(mixed $ast): bool
     {
         if (!$ast instanceof PersistentListInterface) {
@@ -219,8 +250,30 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
             return [];
         }
 
+        if ($failOnInvalidNsForm && DirectoryAccess::isLocked($realpath)) {
+            throw ExtractorException::cannotReadDirectory($realpath);
+        }
+
         try {
-            $directoryIterator = new RecursiveDirectoryIterator($realpath);
+            $unreadable = null;
+            $directoryIterator = new RecursiveCallbackFilterIterator(
+                new RecursiveDirectoryIterator($realpath, RecursiveDirectoryIterator::SKIP_DOTS),
+                function (mixed $current) use ($realpath, &$unreadable): bool {
+                    if (!$current instanceof SplFileInfo || !$current->isDir()) {
+                        return true;
+                    }
+
+                    if ($this->excludedPaths->shouldPruneDirectory($current->getFilename(), $current->getPathname(), $realpath)) {
+                        return false;
+                    }
+
+                    if (!$current->isLink() && DirectoryAccess::isLocked($current->getPathname()) && !$this->isIgnored($current->getPathname() . DIRECTORY_SEPARATOR)) {
+                        $unreadable ??= $current->getPathname();
+                    }
+
+                    return true;
+                },
+            );
             $iterator = new RecursiveIteratorIterator($directoryIterator, flags: RecursiveIteratorIterator::CATCH_GET_CHILD);
             $phelIterator = new RegexIterator($iterator, '/^.+\.(phel|cljc)$/is', RegexIterator::GET_MATCH);
 
@@ -238,6 +291,10 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
                 $files[] = $file[0];
             }
 
+            if ($failOnInvalidNsForm && $unreadable !== null && !$this->holdsProjectRoot($realpath)) {
+                throw ExtractorException::cannotReadDirectory($unreadable);
+            }
+
             $result = [];
             foreach (SourcePathResolver::inOrder($files) as $file) {
                 try {
@@ -245,6 +302,11 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
                 } catch (AnalyzerException|ExtractorException|MissingNsFormException $exception) {
                     // A missing `)` in the first form is an ns form that does not compile.
                     // Another first form is no Phel file, such as the `.cljc` of a package.
+                    clearstatcache(true, $file);
+                    if ($failOnInvalidNsForm && is_file($file) && !is_readable($file) && !$this->isIgnored($file)) {
+                        throw $exception;
+                    }
+
                     $cause = $exception->getPrevious();
                     if ($failOnInvalidNsForm && $cause instanceof CompilerException && PhelFiles::startsWithNsForm($file)) {
                         throw $cause;

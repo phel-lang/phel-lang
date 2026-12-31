@@ -36,6 +36,11 @@ final class ExtractorException extends RuntimeException
         );
     }
 
+    public static function cannotReadDirectory(string $path): self
+    {
+        return new self('Cannot read directory: ' . $path);
+    }
+
     public static function cannotExtractNamespaceFromPath(string $path): self
     {
         return new self('Cannot extract namespace from file: ' . $path . '. Make (ns ...) its first form.');
