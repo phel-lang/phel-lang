@@ -59,7 +59,7 @@ All notable changes to this project are documented in this file. Releases before
 Compiler:
 
 - A write to a PHP array, such as `(php/apush a x)`, inside a `do`, `let` or `when` that gives a value reaches the array. (#4358)
-- `#inst` works in `(apply f #inst "..." xs)`, as an `:or` default or a lookup key in destructuring, directly behind a quasiquote, and in `macroexpand` at a prompt. `macroexpand` ends for a macro that expands to its own call. (#4364 #PR)
+- `#inst` works in `(apply f #inst "..." xs)`, as an `:or` default or a lookup key in destructuring, directly behind a quasiquote, and in `macroexpand` at a prompt. `macroexpand` ends for a macro that expands to its own call. (#4364 #4369)
 - Two equal literals with different metadata in one function keep their own: `[(meta ^:a [1]) (meta [1])]`. (#4358)
 - A recursive call sees `with-redefs` and `binding` of a function with `^:redef` or `^:dynamic`. (#4358)
 - An output parameter of PHP can change its type: `(let [out []] (php/preg_match re s (php/ref out)) (count out))`. `(php/- x)` negates. A `let` with a side effect and a literal at the end compiles. (#4358)
