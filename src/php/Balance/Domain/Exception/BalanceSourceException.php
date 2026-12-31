@@ -24,6 +24,6 @@ final class BalanceSourceException extends RuntimeException
 
     public static function cannotWalkDirectory(string $directory, Throwable $previous): self
     {
-        return new self('Cannot walk directory: ' . $directory, 0, $previous);
+        return new self('Cannot walk directory: ' . $directory . ' (or a directory below it)', 0, $previous);
     }
 }

@@ -10,7 +10,7 @@ use UnexpectedValueException;
 
 /**
  * Expands a mix of files and directories on the CLI into a deduplicated
- * flat list of `.phel` file paths. Directories are walked recursively.
+ * flat list of `.phel` and `.cljc` file paths. Directories are walked recursively.
  *
  * @internal
  */

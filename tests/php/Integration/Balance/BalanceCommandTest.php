@@ -13,10 +13,13 @@ use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 
+use function chmod;
 use function file_get_contents;
 use function file_put_contents;
 use function is_dir;
+use function is_readable;
 use function mkdir;
+use function rmdir;
 use function sys_get_temp_dir;
 use function uniqid;
 use function unlink;
@@ -31,8 +34,13 @@ final class BalanceCommandTest extends TestCase
             return;
         }
 
-        foreach (glob($this->workDir . '/*.phel') ?: [] as $file) {
+        foreach (glob($this->workDir . '/*.{phel,cljc}', GLOB_BRACE) ?: [] as $file) {
             unlink($file);
+        }
+
+        if (is_dir($this->workDir . '/locked')) {
+            chmod($this->workDir . '/locked', 0o755);
+            rmdir($this->workDir . '/locked');
         }
 
         @rmdir($this->workDir);
@@ -193,6 +201,37 @@ final class BalanceCommandTest extends TestCase
         $exit = $tester->execute(['paths' => [$path]]);
 
         self::assertSame(0, $exit, $tester->getDisplay());
+    }
+
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function test_it_reads_the_cljc_files_of_a_directory(): void
+    {
+        $this->bootstrap();
+        $this->writeFile('broken.cljc', "(ns app.broken\n");
+
+        $tester = new CommandTester(new BalanceCommand());
+        $exit = $tester->execute(['paths' => [$this->workDir]]);
+
+        self::assertSame(1, $exit);
+        self::assertStringContainsString('broken.cljc:1:1', $tester->getDisplay());
+    }
+
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function test_a_directory_below_that_cannot_be_read_is_an_invocation_error(): void
+    {
+        $this->bootstrap();
+        $this->writeFile('ok.phel', "(def x 1)\n");
+        mkdir($this->workDir . '/locked');
+        chmod($this->workDir . '/locked', 0o000);
+        if (is_readable($this->workDir . '/locked')) {
+            self::markTestSkipped('This user can read every directory.');
+        }
+
+        $exit = new CommandTester(new BalanceCommand())->execute(['paths' => [$this->workDir]]);
+
+        self::assertSame(2, $exit);
     }
 
     #[PreserveGlobalState(false)]

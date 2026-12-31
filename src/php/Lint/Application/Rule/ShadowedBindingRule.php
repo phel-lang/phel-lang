@@ -52,10 +52,12 @@ final readonly class ShadowedBindingRule implements LintRuleInterface
     private function walk(mixed $form, array $scope, string $uri, array &$result): void
     {
         if ($form instanceof PersistentListInterface && count($form) > 0) {
+            $elseScope = null;
             $head = $form->get(0);
             if ($head instanceof Symbol) {
                 $name = $head->getName();
                 if (in_array($name, LocalBindingForms::LET_FORMS, true)) {
+                    $elseScope = in_array($name, LocalBindingForms::WITH_ELSE, true) ? $scope : null;
                     $scope = $this->handleLet($form, $scope, $uri, $result);
                 } elseif (IterationHead::isIterationForm($name)) {
                     $scope = $this->handleIterationHead($name, $form, $scope, $uri, $result);
@@ -66,8 +68,10 @@ final readonly class ShadowedBindingRule implements LintRuleInterface
                 }
             }
 
+            $index = 0;
             foreach ($form as $child) {
-                $this->walk($child, $scope, $uri, $result);
+                $this->walk($child, $index === 3 ? $elseScope ?? $scope : $scope, $uri, $result);
+                ++$index;
             }
 
             return;

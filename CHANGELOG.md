@@ -102,8 +102,9 @@ Library:
 Tooling:
 
 - `phel export`: a wrapper for a function that returns a vector, a map or a list, or takes an object such as `^DateTimeImmutable`, can be called from PHP. It threw a `TypeError`. (#4356)
+- `phel lint` and `phel balance` read the `.cljc` files of a directory that start with an `ns` form. `phel balance` ends with exit code 2 when it cannot read a directory below the one you name. (#4365)
 - Files: a directory that cannot be read no longer hides the ones beside it from `phel run`, `phel watch` and `phel mutate`. `phel export` ends with exit code 1 when it cannot write a wrapper, and still writes the others. `phel lint`, `analyze`, `index`, `profile` and `api-daemon` give their result for a source that is not UTF-8. `phel lsp` writes a crash to stderr. (#4364)
-- `phel lint`: a local, a parameter or a method with the name of a function in the file is no wrong call of that function. (#4356)
+- `phel lint`: a local, a parameter or a method with the name of a function in the file is no wrong call of that function. It checks the names that `if-some`, `when-some` and `when-first` bind, knows that the else branch of `if-let` does not see the name, and reports a broken `in-ns` in a file with a `load` instead of ending the run. (#4356 #4365)
 - Editor: a new `(:require ...)` counts before the file is saved, a project path can hold a space, and a problem shows once. (#4356)
 - `phel test` and `phel build` fail on a file with a missing `)` in its `ns` form. They skipped the file and passed. (#4357)
 - `phel test`: the JUnit and TAP reports hold a file that does not compile behind its `ns` form and a worker that died, and keep every other message off stdout. A path can be a directory or a namespace, also for `phel bench`. (#4357)

@@ -33,7 +33,7 @@ final class LoadForms
 
     public static function switchesNamespace(mixed $form, string $namespace): bool
     {
-        if (!$form instanceof PersistentListInterface) {
+        if (!$form instanceof PersistentListInterface || $form->count() < 2) {
             return false;
         }
 
@@ -57,7 +57,7 @@ final class LoadForms
      */
     private static function withoutQuote(mixed $target): mixed
     {
-        if (!$target instanceof PersistentListInterface) {
+        if (!$target instanceof PersistentListInterface || $target->count() !== 2) {
             return $target;
         }
 

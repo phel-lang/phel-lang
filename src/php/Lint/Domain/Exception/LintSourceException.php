@@ -27,7 +27,7 @@ final class LintSourceException extends RuntimeException
     public static function cannotWalkDirectory(string $path, Throwable $previous): self
     {
         return new self(
-            sprintf('Cannot read directory to lint: %s', $path),
+            sprintf('Cannot read directory to lint: %s (or a directory below it)', $path),
             0,
             $previous,
         );

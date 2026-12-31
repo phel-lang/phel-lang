@@ -6,6 +6,7 @@ namespace PhelTest\Unit\Lint\Application\Rule;
 
 use Phel\Lint\Application\Rule\UnusedBindingRule;
 use Phel\Shared\LintRuleCodes;
+use PHPUnit\Framework\Attributes\TestWith;
 
 final class UnusedBindingRuleTest extends RuleTestCase
 {
@@ -19,6 +20,26 @@ final class UnusedBindingRuleTest extends RuleTestCase
         self::assertCount(1, $diagnostics);
         self::assertSame(LintRuleCodes::UNUSED_BINDING, $diagnostics[0]->code);
         self::assertStringContainsString("'x'", $diagnostics[0]->message);
+    }
+
+    #[TestWith(['if-some'])]
+    #[TestWith(['when-some'])]
+    #[TestWith(['when-first'])]
+    public function test_it_knows_the_forms_that_bind_and_test(string $form): void
+    {
+        $rule = new UnusedBindingRule();
+
+        self::assertCount(1, $rule->apply($this->buildAnalysis("({$form} [x [1]] 42)\n")));
+        self::assertSame([], $rule->apply($this->buildAnalysis("({$form} [x [1]] x)\n")));
+    }
+
+    #[TestWith(['if-let'])]
+    #[TestWith(['if-some'])]
+    public function test_a_use_in_the_else_branch_is_of_another_name(string $form): void
+    {
+        $diagnostics = new UnusedBindingRule()->apply($this->buildAnalysis("({$form} [x 1] 1 x)\n"));
+
+        self::assertCount(1, $diagnostics);
     }
 
     public function test_it_does_not_flag_used_binding(): void
