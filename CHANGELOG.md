@@ -16,8 +16,10 @@ All notable changes to this project are documented in this file. Releases before
 
 ### Changed
 
-- **BREAKING**: Quoted code keeps its metadata, as in Clojure: a macro with `` `(def ^:dynamic *q* 1) `` defines a dynamic var. Such marks had no effect in a template. Look at the ones in your macros: a type such as `^int n#` is checked now, and `^:private` hides. A tag that names no type, such as `^long` or `^Number`, still has no effect, and a warning names the macro. (#4359 #4371)
+Code that compiles with 1.0.0 compiles with this release. What some forms return changes, and the entries say what to look for.
+
 - **BREAKING (PHP API, implementers only)**: `CommandFacadeInterface::getRuntimeErrorDetails()` returns the parts of the runtime error report. (#4349)
+- Quoted code keeps its metadata, as in Clojure: a macro with `` `(def ^:dynamic *q* 1) `` defines a dynamic var. Such marks had no effect in a template. Look at the ones in your macros: a type such as `^int n#` is checked now, and `^:private` hides. A tag that names no type, such as `^long` or `^Number`, still has no effect, and a warning names the macro. (#4359 #4371)
 - `get` and `get-in` give a stored `nil` back, as in Clojure: `(get {:a nil} :a :none)` is `nil`, it was `:none`. Write `(or (get m :a) :none)` where `nil` should take the default, too. (#4340)
 - `doseq` over a record or struct gives its entries, as `map` does. Use `(doseq [v :in point] ...)` for the values. (#4325)
 - `re-find`, `re-matches`, `re-seq` and the replacement functions give a named group once, by its number: `(re-find #"(?<n>\d+)" "a12")` is `["12" "12"]`. Change code that reads the group by its name. (#4324)
