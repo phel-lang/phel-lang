@@ -47,4 +47,16 @@ final class CoreApiSurfaceTest extends TestCase
             . '`composer core-api:update`.',
         );
     }
+
+    /**
+     * Notices are off for the bundled library, so nothing else reports it there.
+     */
+    public function test_no_signature_teaches_the_deprecated_key_first_destructuring(): void
+    {
+        // A keyword that opens a map or follows ", " stands where the local belongs.
+        self::assertDoesNotMatchRegularExpression(
+            '/(?:\{|, ):(?!(?:[^\s\/]+\/)?(?:keys|strs|syms|as|or) )\S+ /',
+            (string) file_get_contents(CoreApiSurface::snapshotPath()),
+        );
+    }
 }
