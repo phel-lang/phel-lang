@@ -1,0 +1,11 @@
+(ns app.main
+  (:require app.lib :as lib :refer [Suit shape area])
+  (:require phel.router :as r))
+
+(defstruct dog [name] lib/Greets (greet [this] (str "woof " name)))
+(defrecord Square [side] lib/Shape (area [this] (* side side)))
+
+(println (.greet (dog "x")) (.-value Suit/hearts) (instance? lib/Greets (dog "x")))
+(println (instance? r/Router 1))
+(println (area (->Square 3)) (area "text") (shape [:round :big]))
+(println (try (lib/fail) (catch lib/Oops e (.getMessage e))))

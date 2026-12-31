@@ -1,0 +1,9 @@
+(ns app.main)
+(def ^:dynamic *level* 1)
+
+;; #4288: the build removed the marks that `binding` and `eval` read.
+(println (binding [*level* 2] *level*))
+(println (eval '(when true 5)))
+
+;; #4364: a literal map that looks like the place of a definition is data.
+(println (count {:start-location 1 :end-location 2}))

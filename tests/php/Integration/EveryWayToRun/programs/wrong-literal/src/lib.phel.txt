@@ -1,0 +1,2 @@
+(ns app.lib)
+(defn twice [^string s] (str s s))

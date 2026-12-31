@@ -375,6 +375,7 @@ Not under semver, in any release:
 | Standard-library snapshot | `CoreApiSurfaceTest` | a definition or arity disappears |
 | Special-form list | `LanguageSurfaceSpecTest` | the spec and the analyzer disagree |
 | CLI reference | `CliReferenceCoverageTest` | the command or `api-daemon` method table and the code disagree |
+| One result every way | `EveryWayToRun/SourceInstallTest`, `EveryWayToRun/PharTest` | a program does not print the same with `phel run`, from the cache, as a built app and with `phel.phar`, at optimization levels 0 and 2 |
 | Static analysis | `quality.yml` | PHPStan level 10 or Psalm level 1 reports anything |
 | Coverage floor | `coverage.yml` (nightly) | line coverage drops below the floor |
 | Benchmark regression | `tests.yml` | a benchmark is >25% slower than the base revision, the tolerance `phpbench.json` sets for CI and local runs alike |

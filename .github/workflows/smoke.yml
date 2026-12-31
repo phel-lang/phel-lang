@@ -56,7 +56,7 @@ jobs:
   phar-smoke:
     name: PHAR smoke test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    # Up to 4 minutes on Linux and 10 on an Intel Mac.
+    # Up to 6 minutes on Linux and 10 on an Intel Mac.
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -113,6 +113,12 @@ jobs:
         # never runs in tests.yml. Run it here, where the phar was just built, to
         # actually guard PHAR-only behaviour (e.g. the broken-config clean exit).
         run: vendor/bin/phpunit --testsuite=integration --filter PharExecutionTest
+
+      # An Intel Mac needs about 7 minutes for it, and tests.yml runs the same
+      # programs there without the archive.
+      - name: Compare phel run and a built app, both from the phar
+        if: runner.os == 'Linux'
+        run: vendor/bin/phpunit tests/php/Integration/EveryWayToRun/PharTest.php
 
       - name: Boot PHAR from a clean directory
         working-directory: /tmp

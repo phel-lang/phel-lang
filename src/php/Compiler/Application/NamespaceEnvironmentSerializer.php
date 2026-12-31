@@ -9,8 +9,10 @@ use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm\UseAliasOrigin;
 use Phel\Lang\Symbol;
 use Phel\Shared\Facade\CompilerFacadeInterface;
 
+use function array_keys;
+
 /**
- * Serializes and restores GlobalEnvironment state (refers, aliases)
+ * Serializes and restores GlobalEnvironment state (refers, aliases, interfaces and enums)
  * for a given namespace to/from plain arrays suitable for caching.
  *
  * @phpstan-import-type SerializedNamespaceEnvironment from CompilerFacadeInterface
@@ -47,6 +49,7 @@ final readonly class NamespaceEnvironmentSerializer
             'require_aliases' => $this->toArrays($this->globalEnvironment->getRequireAliases($namespace)),
             'use_aliases' => $useAliases,
             'core_restriction' => $this->globalEnvironment->getCoreRestriction($namespace),
+            'interfaces' => array_keys($this->globalEnvironment->getInterfaces($namespace)),
         ];
     }
 
@@ -67,6 +70,10 @@ final readonly class NamespaceEnvironmentSerializer
         }
 
         $this->globalEnvironment->setCoreRestriction($namespace, $envData['core_restriction'] ?? null);
+
+        foreach ($envData['interfaces'] ?? [] as $name) {
+            $this->globalEnvironment->addInterface($namespace, Symbol::create($name));
+        }
 
         foreach ($envData['require_aliases'] as $key => $item) {
             $this->globalEnvironment->addRequireAlias(

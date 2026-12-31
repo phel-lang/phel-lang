@@ -39,6 +39,7 @@ use Phel\Shared\ReaderResult;
  *     require_aliases: array<string, SerializedSymbol>,
  *     use_aliases: array<string, SerializedUseAlias>,
  *     core_restriction?: CoreRestriction|null,
+ *     interfaces?: list<string>,
  * }
  * @phpstan-type DeprecationRecord array{message: string, announced: bool}
  */

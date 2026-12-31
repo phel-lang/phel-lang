@@ -1,0 +1,3 @@
+(in-ns app.main)
+(defn in-part [] (lib/value))
+(defn in-part-level [] (lib/level))

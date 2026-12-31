@@ -1,0 +1,4 @@
+(ns app.lib)
+(defn ^:redef value [] :real)
+(def ^:dynamic *level* 1)
+(defn level [] *level*)
