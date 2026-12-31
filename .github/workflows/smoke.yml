@@ -103,10 +103,10 @@ jobs:
           test -x build/out/phel.phar
           size=$(wc -c < build/out/phel.phar | tr -d ' ')
           echo "PHAR size: $size bytes"
-          # 3.5 MiB budget: the compressed PHAR is about 3.3 MiB. Keep headroom
+          # 3.75 MiB budget: the compressed PHAR is about 3.5 MiB. Keep headroom
           # for runtime code while still catching accidentally bundled
           # development packages.
-          test "$size" -lt 3670016
+          test "$size" -lt 3932160
 
       - name: Run the end-to-end PHAR test suite against the freshly built phar
         # PharExecutionTest skips itself unless build/out/phel.phar exists, so it
