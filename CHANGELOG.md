@@ -6,8 +6,8 @@ All notable changes to this project are documented in this file. Releases before
 
 ### Highlights
 
-- `phel.phar` is complete: `self-update` installs the newest release, `agent-install` works, and the REPL has completion and all its helpers.
-- `phel tool.phel` runs a file, so a script can start with `#!/usr/bin/env phel`.
+- Security: `phel doc --ns` runs no code from a namespace name, and `phel agent-install --uninstall` deletes nothing outside `.agents/`. Update if you use either on input that you do not control.
+- `phel.phar` is complete: `self-update` installs the newest release, and the REPL has completion and all its helpers. `phel tool.phel` runs a file, so a script can start with `#!/usr/bin/env phel`.
 - `for` takes bindings as Clojure writes them: `(for [x xs, [k v] m] ...)`.
 - A protocol can be implemented in any namespace, so a library can offer one.
 - A built app does what `phel run` does, and no run uses cached code of an older source.
@@ -126,7 +126,8 @@ Tooling:
 - `phel test`: a failed `is` shows the values in the order they were written: `(< 7 3) (which is not truthy)`. With `--parallel`, `--slowest=N` prints its list, and a test namespace can redefine core names such as `get`. (#4225 #4273)
 - `phel watch` loads every change, finds new files and says why a file fails. A required file that did not change keeps its state. (#4243 #4266)
 - `phel format` keeps everything behind an ignore mark, such as `#_ #_ a b`, and lays out a value over several lines right on the first run. `phel lint` counts a use in a set and in metadata, and checks the names that `doseq` binds. Both read a keyword behind an alias, such as `::s/key`, as do `analyze`, `mutate` and the editor. (#4274 #4325 #4329 #4331)
-- `phel agent-install --uninstall` removes only what an install wrote, and names what stays. No path or link leads it out of `.agents/`. (#4338)
+- `phel agent-install --uninstall` removes only what an install wrote, and names what stays. No path or link leads it out of `.agents/`. (#4338, GHSA-v9jx-6v59-c394)
+- `phel doc --ns` and the `doc` tool of `phel mcp` never run the text of a namespace name as code. (#4265, GHSA-2xwh-h6hf-gfgr)
 - Windows: `phel test --parallel` and `phel mutate --parallel` work, an app built with `phel.phar` starts, and `ignore-when-building` and `:exclude` find their files. (#4224 #4235)
 
 ## [1.0.0](https://github.com/phel-lang/phel-lang/compare/v0.54.0...v1.0.0) - 2026-12-19

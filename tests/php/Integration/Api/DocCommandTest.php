@@ -258,6 +258,26 @@ final class DocCommandTest extends TestCase
         }
     }
 
+    public function test_a_namespace_argument_runs_no_code(): void
+    {
+        // The reader takes a backslash of a Windows path as an escape.
+        $directory = str_replace('\\', '/', sys_get_temp_dir()) . '/phel-doc-' . bin2hex(random_bytes(6));
+        mkdir($directory);
+
+        try {
+            $result = Subprocess::run(
+                [PHP_BINARY, dirname(__DIR__, 4) . '/bin/phel', 'doc', 'map', '--ns=phel.core)) (php/touch "' . $directory . '/ran") (do (do'],
+                $directory,
+                env: [...Subprocess::ownStateEnvironment(), 'PHEL_DIR' => $directory . '/state', 'PHEL_OPTIMIZATION_LEVEL' => '0'],
+            );
+
+            self::assertSame(0, $result->exitCode, $result->stderr);
+            self::assertFileDoesNotExist($directory . '/ran');
+        } finally {
+            $this->removeDir($directory);
+        }
+    }
+
     /**
      * @return array<string, mixed>
      */
