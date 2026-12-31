@@ -21,7 +21,7 @@ Source: `Compiler/Application/Analyzer.php` (macro branch), `Compiler/Applicatio
 - `macroexpand1($form)`: expand once. Not a macro head: unchanged.
 - `macroexpand($form)`: fixed point.
 
-REPL `(macroexpand-1 'form)` and nREPL `macroexpand` op route here.
+`(macroexpand-1 'form)` and `(macroexpand 'form)` do the same in Phel (`src/phel/core/macroexpand.phel`), at a prompt too, and also take a host value such as `#inst`.
 
 ```phel
 (macroexpand-1 '(when x y z))
@@ -88,7 +88,6 @@ Explicit form: `(gensym)` or `(gensym "prefix")`.
 |------|-------|
 | `(macroexpand-1 'form)` | One expansion |
 | `(macroexpand 'form)` | Fixed point |
-| nREPL `macroexpand` op | Same, for editors |
 | `Compiler/Application/MacroExpander.php` | Resolution + invocation path |
 | `tests/php/Integration/Fixtures/<form>/` | Round-trip checks |
 

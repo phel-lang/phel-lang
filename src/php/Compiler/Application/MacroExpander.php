@@ -81,12 +81,7 @@ final readonly class MacroExpander
         while (true) {
             $expanded = $this->macroexpand1($current);
 
-            if ($expanded === $current) {
-                return $expanded;
-            }
-
-            // For TypeInterface, use equals() for proper structural comparison
-            if ($expanded instanceof TypeInterface && $current instanceof TypeInterface && $expanded->equals($current)) {
+            if (!$expanded instanceof PersistentListInterface || $expanded === $current || $expanded->equals($current)) {
                 return $expanded;
             }
 

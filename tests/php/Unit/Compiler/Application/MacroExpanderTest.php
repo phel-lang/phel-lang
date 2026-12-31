@@ -175,6 +175,7 @@ final class MacroExpanderTest extends TestCase
         self::assertSame(42, $this->macroExpander->macroexpand(42));
         self::assertSame('hello', $this->macroExpander->macroexpand('hello'));
         self::assertNull($this->macroExpander->macroexpand(null));
+        self::assertNan($this->macroExpander->macroexpand(NAN));
     }
 
     public function test_macroexpand1_returns_inline_function_unchanged(): void
