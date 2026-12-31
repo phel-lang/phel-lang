@@ -126,7 +126,6 @@ final readonly class ArgvInputSanitizer
 
         if ($i < $argc) {
             $result[] = '--';
-            /** @var list<string> $rest */
             $rest = array_slice($argv, $i);
             array_push($result, ...$rest);
         }

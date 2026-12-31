@@ -7,7 +7,7 @@ _Load when changing Lang: runtime types, persistent collections, transients, reg
 
 # Lang Module
 
-Runtime types, persistent collections and language primitives. A leaf with no Gacela pattern: other modules use its types directly. It depends only on `Phel\Shared` (`AbstractType::__toString()` uses `Printer::readable()`; `AbstractPersistentStruct` encodes keys with `Munge`, in lockstep with the compiler).
+Runtime types, persistent collections and language primitives. A leaf with no Gacela pattern: other modules use its types directly. It depends only on `Phel\Shared` (`TypeStringifier` uses `Printer::readable()`; `AbstractPersistentStruct` encodes keys with `Munge`, in lockstep with the compiler).
 
 ## Do not rename
 

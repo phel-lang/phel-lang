@@ -166,9 +166,7 @@ final class ForeachSymbol implements SpecialFormAnalyzerInterface
      */
     private function buildTupleBody(array $lets, PersistentListInterface $list): PersistentListInterface
     {
-        /** @var PersistentListInterface<mixed> $rest1 */
         $rest1 = $list->rest();
-        /** @var PersistentListInterface<mixed> $rest2 */
         $rest2 = $rest1->rest();
         $bodys = $rest2->toArray();
 

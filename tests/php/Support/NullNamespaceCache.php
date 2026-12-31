@@ -2,14 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Phel\Build\Infrastructure\Cache;
+namespace PhelTest\Support;
 
 use Phel\Build\Domain\Cache\NamespaceCacheEntry;
 use Phel\Build\Domain\Cache\NamespaceCacheInterface;
 
-/**
- * @internal
- */
 final class NullNamespaceCache implements NamespaceCacheInterface
 {
     public function get(string $file): ?NamespaceCacheEntry
@@ -20,14 +17,6 @@ final class NullNamespaceCache implements NamespaceCacheInterface
     public function put(string $file, NamespaceCacheEntry $entry): void
     {
         // No-op
-    }
-
-    /**
-     * @return list<string>
-     */
-    public function getAllFiles(): array
-    {
-        return [];
     }
 
     public function save(): void

@@ -146,11 +146,10 @@ final class NsEmitter implements NodeEmitterInterface
 
     /**
      * A seed that resolves to no file comes back as an empty list, and the loop
-     * below then does nothing at all, so a typo'd or missing `(:require ...)`
-     * used to be indistinguishable from a successful one: the program ran on
-     * until the first use of a definition that was never loaded, and reported
-     * `Cannot resolve symbol` at the call site instead (#2891). `phel.repl`'s
-     * own `require` has always checked this; the `ns` form did not.
+     * below then does nothing at all. Without this check a typo'd or missing
+     * `(:require ...)` looks like a successful one: the program runs on until
+     * the first use of a definition that was never loaded, and reports
+     * `Cannot resolve symbol` at the call site instead (#2891).
      */
     private function emitMissingNamespaceGuard(NsNode $node, Symbol $ns): void
     {

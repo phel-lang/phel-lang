@@ -80,7 +80,7 @@ final class Seq
         // A vector copies its trie into one array in a single walk, while
         // `iterator_to_array` resumes a generator once per element: 4.4x the
         // cost at three elements, 8.5x at sixteen. `apply` over a vector is
-        // the common case, and it used to fall through to `Traversable`.
+        // the common case.
         //
         // Only vectors. The other sequential collections build their `toArray`
         // out of `iterator_to_array` themselves, so routing them here buys

@@ -33,7 +33,7 @@ final class EvalResultResponderTest extends TestCase
         self::assertSame('42', $responses[0]->payload['value']);
         self::assertSame('user', $responses[0]->payload['ns']);
         self::assertSame(['done'], $responses[1]->payload['status']);
-        self::assertSame(42, $session->lastValue());
+        self::assertSame(42, $session->value(1));
     }
 
     public function test_success_syncs_session_namespace_from_global_environment(): void

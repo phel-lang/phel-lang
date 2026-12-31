@@ -105,9 +105,7 @@ final readonly class IndexedNode implements HashMapNodeInterface
             if ($n instanceof HashMapNodeInterface) {
                 $newObjects = $this->objects;
                 $newObjects[$index] = [$currentKey, $n];
-                /** @var self<TKey, TValue> $result */
-                $result = new self($this->hasher, $this->equalizer, $newObjects);
-                return $result;
+                return new self($this->hasher, $this->equalizer, $newObjects);
             }
 
             if (count($this->objects) === 1) {
@@ -116,9 +114,7 @@ final readonly class IndexedNode implements HashMapNodeInterface
 
             $newObjects = $this->objects;
             unset($newObjects[$index]);
-            /** @var self<TKey, TValue> $result */
-            $result = new self($this->hasher, $this->equalizer, $newObjects);
-            return $result;
+            return new self($this->hasher, $this->equalizer, $newObjects);
         }
 
         if ($this->equalizer->equalsKey($key, $currentKey)) {
@@ -128,9 +124,7 @@ final readonly class IndexedNode implements HashMapNodeInterface
 
             $newObjects = $this->objects;
             unset($newObjects[$index]);
-            /** @var self<TKey, TValue> $result */
-            $result = new self($this->hasher, $this->equalizer, $newObjects);
-            return $result;
+            return new self($this->hasher, $this->equalizer, $newObjects);
         }
 
         return $this;
@@ -220,9 +214,7 @@ final readonly class IndexedNode implements HashMapNodeInterface
         $newObjects = $this->objects;
         $currentKey = $newObjects[$index][0];
         $newObjects[$index] = [$currentKey, $newValue];
-        /** @var self<TKey, TValue> $result */
-        $result = new self($this->hasher, $this->equalizer, $newObjects);
-        return $result;
+        return new self($this->hasher, $this->equalizer, $newObjects);
     }
 
     /**
@@ -244,9 +236,7 @@ final readonly class IndexedNode implements HashMapNodeInterface
         $newObjects = $this->objects;
         $currentKey = $newObjects[$idx][0];
         $newObjects[$idx] = [$currentKey, $newChild];
-        /** @var self<TKey, TValue> $result */
-        $result = new self($this->hasher, $this->equalizer, $newObjects);
-        return $result;
+        return new self($this->hasher, $this->equalizer, $newObjects);
     }
 
     /**
@@ -274,7 +264,6 @@ final readonly class IndexedNode implements HashMapNodeInterface
     {
         /** @var array<int, ?HashMapNodeInterface<TKey, TValue>> $nodes */
         $nodes = []; // array_fill(0, 32, null);
-        /** @var self<TKey, TValue> $empty */
         $empty = self::empty($this->hasher, $this->equalizer);
         // Walk the entries this node actually holds rather than probing all 32
         // slots: `$objects` is sparse and never has more than 16 entries here,
@@ -309,9 +298,7 @@ final readonly class IndexedNode implements HashMapNodeInterface
         $newObjects = $this->objects;
         $newObjects[$idx] = [$key, $value];
         $addedLeaf->setValue(true);
-        /** @var self<TKey, TValue> $result */
-        $result = new self($this->hasher, $this->equalizer, $newObjects);
-        return $result;
+        return new self($this->hasher, $this->equalizer, $newObjects);
     }
 
     private function mask(int $hash, int $shift): int

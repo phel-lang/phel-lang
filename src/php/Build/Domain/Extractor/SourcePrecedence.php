@@ -121,20 +121,12 @@ final readonly class SourcePrecedence
     private function rank(string $file, ?string $loose): int
     {
         return match (true) {
-            $this->isUnderAny($file, $this->named) => self::NAMED,
-            $this->isUnderAny($file, $this->guessed) => self::GUESSED,
+            $this->paths->isUnderAny($file, $this->named) => self::NAMED,
+            $this->paths->isUnderAny($file, $this->guessed) => self::GUESSED,
             $loose !== null && $this->paths->isUnder($file, $loose) => self::LOOSE,
             // A directory that the user typed.
             default => self::NAMED,
         };
-    }
-
-    /**
-     * @param list<string> $directories
-     */
-    private function isUnderAny(string $file, array $directories): bool
-    {
-        return array_any($directories, fn(string $directory): bool => $this->paths->isUnder($file, $directory));
     }
 
     /**
@@ -165,7 +157,7 @@ final readonly class SourcePrecedence
             }
         }
 
-        return array_values(array_filter($paths, fn(string $path): bool => $this->isUnderAny($path, $this->guessed)));
+        return array_values(array_filter($paths, fn(string $path): bool => $this->paths->isUnderAny($path, $this->guessed)));
     }
 
     /**
@@ -177,6 +169,6 @@ final readonly class SourcePrecedence
 
         return $workingDirectory !== false
             && in_array($workingDirectory, $directories, true)
-            && !$this->isUnderAny($workingDirectory, $this->named) ? $workingDirectory : null;
+            && !$this->paths->isUnderAny($workingDirectory, $this->named) ? $workingDirectory : null;
     }
 }

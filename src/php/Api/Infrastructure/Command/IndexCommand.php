@@ -8,6 +8,7 @@ use Gacela\Framework\ServiceResolver\ServiceMap;
 use Gacela\Framework\ServiceResolverAwareTrait;
 use Phel\Api\ApiFacade;
 use Phel\Shared\ExistingPaths;
+use Phel\Shared\ScalarCoercion;
 use Phel\Shared\StandardError;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -21,6 +22,7 @@ use function json_encode;
 
 use function sprintf;
 
+use const JSON_INVALID_UTF8_SUBSTITUTE;
 use const JSON_PRETTY_PRINT;
 use const JSON_THROW_ON_ERROR;
 
@@ -59,8 +61,7 @@ HELP)
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        /** @var list<string> $dirs */
-        $dirs = (array) $input->getArgument('dirs');
+        $dirs = ScalarCoercion::toStringList($input->getArgument('dirs'));
         if (!ExistingPaths::reportMissing($dirs, $output)) {
             return self::INVALID;
         }
@@ -79,7 +80,7 @@ HELP)
         if (is_string($out) && $out !== '') {
             $written = @file_put_contents(
                 $out,
-                json_encode($index->toArray(), JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT),
+                json_encode($index->toArray(), JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_INVALID_UTF8_SUBSTITUTE),
             );
             if ($written === false) {
                 StandardError::of($output)->writeln(sprintf('<error>Unable to write index to: %s</error>', $out));

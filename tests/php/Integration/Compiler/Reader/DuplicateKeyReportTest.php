@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace PhelTest\Integration\Compiler\Reader;
 
-use Phel\Shared\CompileOptions;
-use Phel\Shared\Exceptions\CompilerException;
 use PhelTest\Integration\Compiler\AbstractCompilerRuntimeTestCase;
-use PhelTest\Support\RendersExceptionReportTrait;
+use PhelTest\Support\RendersRejectionReportTrait;
 
 /**
  * Pins what a repeated constant key in a map or set literal prints. The
@@ -15,7 +13,7 @@ use PhelTest\Support\RendersExceptionReportTrait;
  */
 final class DuplicateKeyReportTest extends AbstractCompilerRuntimeTestCase
 {
-    use RendersExceptionReportTrait;
+    use RendersRejectionReportTrait;
 
     private const string SOURCE = 'duplicate.phel';
 
@@ -87,19 +85,5 @@ final class DuplicateKeyReportTest extends AbstractCompilerRuntimeTestCase
             REPORT;
 
         self::assertSame($expected, $this->report('{[1 2] :a [1 2] :b}'));
-    }
-
-    private function report(string $phelCode): string
-    {
-        try {
-            $this->compilerFacade->compile($phelCode, new CompileOptions()->setSource(self::SOURCE));
-        } catch (CompilerException $compilerException) {
-            return $this->exceptionReport(
-                $compilerException->getNestedException(),
-                $compilerException->getCodeSnippet(),
-            );
-        }
-
-        self::fail('Expected the compiler to reject: ' . $phelCode);
     }
 }

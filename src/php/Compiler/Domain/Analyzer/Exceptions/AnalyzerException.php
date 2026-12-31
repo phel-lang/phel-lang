@@ -177,8 +177,6 @@ final class AnalyzerException extends AbstractLocatedException
     }
 
     /**
-     * Creates a type error exception with information about expected vs received type.
-     *
      * @param array<string>|string $expectedTypes Expected type name(s)
      */
     public static function wrongArgumentType(
@@ -250,20 +248,7 @@ final class AnalyzerException extends AbstractLocatedException
         int $minArity,
         int $maxArity,
     ): self {
-        $gotCount = count($list->rest());
-        $fnName = Munge::displayNs($f->getNamespace()) . '/' . $f->getName()->getName();
-
-        return self::withLocation(
-            sprintf(
-                'Wrong number of arguments to %s "%s". Got: %d. Expected: %s',
-                $f->isMacro() ? 'macro' : 'function',
-                $fnName,
-                $gotCount,
-                self::formatExpectedArity($minArity, false, $maxArity),
-            ),
-            $list,
-            errorCode: ErrorCode::ARITY_ERROR,
-        );
+        return self::notEnoughArgsProvided($f, $list, $minArity, maxArity: $maxArity);
     }
 
     /**

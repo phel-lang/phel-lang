@@ -7,6 +7,8 @@ namespace Phel\Api\Domain;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 
 /**
+ * @phpstan-type NativeSymbolDoc array{doc?: string, signatures?: list<string>, desc?: string, docUrl?: string, example?: string, file?: string, line?: int}
+ *
  * @internal
  */
 interface PhelFnLoaderInterface
@@ -19,15 +21,7 @@ interface PhelFnLoaderInterface
     public function getNormalizedPhelFunctions(array $namespaces = []): array;
 
     /**
-     * @return array<string,array{
-     *     doc?: string,
-     *     signatures?: list<string>,
-     *     desc?: string,
-     *     docUrl?: string,
-     *     example?: string,
-     *     file?: string,
-     *     line?: int,
-     * }>
+     * @return array<string, NativeSymbolDoc>
      */
     public function getNormalizedNativeSymbols(): array;
 

@@ -16,9 +16,7 @@ use function sprintf;
  * A located error, like every other compile error, so `phel run`, `phel eval`
  * and the REPL report it the way they report a parser or a reader error:
  * `[PHEL310]`, the user's file and line, the offending line, and a caret under
- * the character the lexer stopped on. It used to be a bare `RuntimeException`,
- * which left the CLI dumping the exception class and pointing its `at` line at
- * this file (#3289).
+ * the character the lexer stopped on (#3289).
  *
  * @internal
  */

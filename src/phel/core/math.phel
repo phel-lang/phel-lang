@@ -231,7 +231,7 @@
   "Returns the sum of all elements in `xs`. All elements `xs` must be numbers. If `xs` is empty, return 0."
   {:example "(+ 1 2 3) ; => 6"
    :see-also ["-" "*" "/" "sum"]}
-  ;; Fixed arities. The variadic form allocated a rest argument, called
+  ;; Fixed arities. A variadic form would allocate a rest argument, call
   ;; `assert-non-nil-coll`, core `count`, a `case`, then `first` and `second` to
   ;; recover values the caller had already passed positionally: about six calls
   ;; to perform one operation. See #2973 and #2978.
@@ -258,7 +258,7 @@
   "Returns the difference of all elements in `xs`. If `xs` is empty, return 0. If `xs` has one element, return the negative value of that element."
   {:example "(- 10 3 2) ; => 5\n(- 4) ; => -4"
    :see-also ["+" "*" "/"]}
-  ;; Fixed arities. The variadic form allocated a rest argument, called
+  ;; Fixed arities. A variadic form would allocate a rest argument, call
   ;; `assert-non-nil-coll`, core `count`, a `case`, then `first` and `second` to
   ;; recover values the caller had already passed positionally: about six calls
   ;; to perform one operation. See #2973 and #2978.
@@ -285,7 +285,7 @@
   "Returns the product of all elements in `xs`. All elements in `xs` must be numbers. If `xs` is empty, return 1."
   {:example "(* 2 3 4) ; => 24"
    :see-also ["+" "-" "/"]}
-  ;; Fixed arities. The variadic form allocated a rest argument, called
+  ;; Fixed arities. A variadic form would allocate a rest argument, call
   ;; `assert-non-nil-coll`, core `count`, a `case`, then `first` and `second` to
   ;; recover values the caller had already passed positionally: about six calls
   ;; to perform one operation. See #2973 and #2978.
@@ -317,7 +317,7 @@ returns 1. If `xs` has one value, returns the reciprocal of x.
   division."
   {:example "(/ 1 2) ; => 1/2\n(/ 10 2) ; => 5"
    :see-also ["+" "-" "*" "quot" "mod"]}
-  ;; Fixed arities. The variadic form allocated a rest argument, called
+  ;; Fixed arities. A variadic form would allocate a rest argument, call
   ;; `assert-non-nil-coll`, core `count`, a `case`, then `first` and `second` to
   ;; recover values the caller had already passed positionally: about six calls
   ;; to perform one operation. See #2973 and #2978.
@@ -584,9 +584,9 @@ returns 1. If `xs` has one value, returns the reciprocal of x.
    :see-also ["float" "double" "int?" "number?"]}
   [x]
   ;; Ordered by how often each case is reached, not by how interesting it is.
-  ;; An int or a numeric string used to fall through three `instanceof` checks
-  ;; and `is_object` before reaching `intval`; the boxed numerics are the rare
-  ;; case, so they now sit behind the single `is_object` they all require.
+  ;; An int or a numeric string must not pay three `instanceof` checks before
+  ;; reaching `intval`; the boxed numerics are the rare case, so they sit
+  ;; behind the single `is_object` they all require.
   (cond
     (php/is_int x)    x
     (php/is_float x)  (.toInt (BigInt/fromFloat x))

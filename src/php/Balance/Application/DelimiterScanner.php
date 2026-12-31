@@ -204,7 +204,7 @@ final readonly class DelimiterScanner
             $open = array_pop($stack);
 
             if (!$open instanceof OpenDelimiter) {
-                $unexpectedClosers[] = new UnexpectedCloser($closerText, null, $this->lineOf($token), $this->columnOf($token));
+                $unexpectedClosers[] = new UnexpectedCloser($closerText, null, $this->lineOf($token));
 
                 continue;
             }
@@ -214,7 +214,7 @@ final readonly class DelimiterScanner
                 // `(foo)` or `[foo]`, and picking one rewrites intent. Push the
                 // level back so the levels outside it still reconcile.
                 $stack[] = $open;
-                $unexpectedClosers[] = new UnexpectedCloser($closerText, $open, $this->lineOf($token), $this->columnOf($token));
+                $unexpectedClosers[] = new UnexpectedCloser($closerText, $open, $this->lineOf($token));
 
                 continue;
             }

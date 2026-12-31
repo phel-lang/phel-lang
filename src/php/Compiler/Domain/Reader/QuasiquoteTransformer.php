@@ -15,18 +15,13 @@ use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\Vector\PersistentVector;
 use Phel\Lang\Keyword;
-use Phel\Lang\MetaInterface;
 use Phel\Lang\Symbol;
 use Phel\Lang\TypeInterface;
 use Phel\Shared\CompilerConstants;
 
 use function array_any;
 use function count;
-use function is_bool;
-use function is_float;
-use function is_int;
 use function is_object;
-use function is_string;
 use function str_ends_with;
 use function substr;
 
@@ -42,7 +37,7 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
     /**
      * @throws SpliceNotInListException
      */
-    public function transform(TypeInterface|string|float|int|bool|null $form): TypeInterface|string|float|int|bool|null
+    public function transform(mixed $form): mixed
     {
         $context = new GensymContext();
 
@@ -52,15 +47,10 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
     /**
      * @throws SpliceNotInListException
      */
-    private function doTransform(TypeInterface|string|float|int|bool|null $form, GensymContext $context): TypeInterface|string|float|int|bool|null
+    private function doTransform(mixed $form, GensymContext $context): mixed
     {
         if ($this->isUnquote($form)) {
-            /** @var PersistentList<mixed> $unquoteForm */
-            $unquoteForm = $form;
-            /** @var bool|float|int|string|TypeInterface|null $unquoted */
-            $unquoted = $unquoteForm->get(1);
-
-            return $unquoted;
+            return $form->get(1);
         }
 
         if ($this->isUnquoteSplicing($form)) {
@@ -68,7 +58,7 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
         }
 
         $result = $this->transformWithoutMeta($form, $context);
-        if (!$form instanceof MetaInterface) {
+        if (!$form instanceof TypeInterface) {
             return $result;
         }
 
@@ -82,7 +72,7 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
     /**
      * @throws SpliceNotInListException
      */
-    private function transformWithoutMeta(TypeInterface|string|float|int|bool|null $form, GensymContext $context): TypeInterface|string|float|int|bool|null
+    private function transformWithoutMeta(mixed $form, GensymContext $context): mixed
     {
         if ($form instanceof PersistentList && count($form) > 0) {
             return $this->createFromPersistentList($form, $context);
@@ -100,7 +90,7 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
             return $this->createFromSet($form, $context);
         }
 
-        if ($this->isLiteral($form)) {
+        if (!$form instanceof TypeInterface || $form instanceof Keyword) {
             return $form;
         }
 
@@ -118,7 +108,7 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
      *
      * @return PersistentListInterface<mixed>
      */
-    private function withMeta(TypeInterface|string|float|int|bool|null $form, PersistentMapInterface $meta, GensymContext $context, string $file): PersistentListInterface
+    private function withMeta(mixed $form, PersistentMapInterface $meta, GensymContext $context, string $file): PersistentListInterface
     {
         $tagKey = Keyword::create('tag');
         $tag = $meta->find($tagKey);
@@ -147,11 +137,17 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
             || array_any($form->toArray(), $this->holdsUnquote(...));
     }
 
+    /**
+     * @phpstan-assert-if-true =PersistentListInterface<mixed> $form
+     */
     private function isUnquote(mixed $form): bool
     {
         return $this->isCallOf(Symbol::NAME_UNQUOTE, $form);
     }
 
+    /**
+     * @phpstan-assert-if-true =PersistentListInterface<mixed> $form
+     */
     private function isUnquoteSplicing(mixed $form): bool
     {
         return $this->isCallOf(Symbol::NAME_UNQUOTE_SPLICING, $form);
@@ -247,15 +243,12 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
     {
         $xs = [];
         foreach ($seq as $item) {
-            /** @var bool|float|int|object|string|null $item */
             if ($this->isUnquote($item)) {
-                /** @var PersistentListInterface<mixed> $item */
                 $xs[] = Phel::list([
                     (Symbol::createForNamespace(CompilerConstants::PHEL_CORE_NAMESPACE, Symbol::NAME_LIST))->copyLocationFrom($item),
                     $item->get(1),
                 ])->copyLocationFrom($item);
             } elseif ($this->isUnquoteSplicing($item)) {
-                /** @var PersistentListInterface<mixed> $item */
                 $xs[] = $item->get(1);
             } elseif (is_object($item) && !$item instanceof TypeInterface) {
                 // A value that the reader made, such as `#inst "2024-01-01"`.
@@ -275,22 +268,9 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
     }
 
     /**
-     * @param bool|float|int|string|TypeInterface|null $x The form to check
+     * @return PersistentListInterface<mixed>
      */
-    private function isLiteral(bool|float|int|TypeInterface|string|null $x): bool
-    {
-        return is_string($x)
-            || is_float($x)
-            || is_int($x)
-            || is_bool($x)
-            || !$x instanceof TypeInterface
-            || $x instanceof Keyword;
-    }
-
-    /**
-     * @return PersistentListInterface<mixed>|TypeInterface
-     */
-    private function createOtherwise(bool|float|int|TypeInterface|string|null $form, GensymContext $context): PersistentListInterface|TypeInterface
+    private function createOtherwise(TypeInterface $form, GensymContext $context): PersistentListInterface
     {
         if ($form instanceof Symbol) {
             $name = $form->getFullName();
@@ -316,7 +296,7 @@ final readonly class QuasiquoteTransformer implements QuasiquoteTransformerInter
         return Phel::list([
             (Symbol::create(Symbol::NAME_QUOTE))->copyLocationFrom($form),
             // Its metadata comes back in `withMeta()`, evaluated.
-            $form instanceof MetaInterface && $form->getMeta() instanceof PersistentMapInterface ? $form->withMeta(null) : $form,
+            $form->getMeta() instanceof PersistentMapInterface ? $form->withMeta(null) : $form,
         ])->copyLocationFrom($form);
     }
 

@@ -29,8 +29,6 @@ final readonly class Chunk
     ) {}
 
     /**
-     * Gets the value at the specified index within this chunk.
-     *
      * @throws IndexOutOfBoundsException
      *
      * @return T
@@ -45,17 +43,12 @@ final readonly class Chunk
         return $this->values[$actualIndex];
     }
 
-    /**
-     * Returns the number of elements remaining in this chunk.
-     */
     public function count(): int
     {
         return count($this->values) - $this->offset;
     }
 
     /**
-     * Creates a new chunk with the first n elements dropped.
-     *
      * @return self<T>
      */
     public function drop(int $n): self

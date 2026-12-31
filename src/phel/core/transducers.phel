@@ -58,9 +58,9 @@
   {:example "(reduce + [1 2 3 4]) ; => 10"
    :see-also ["transduce" "into" "reduced"]}
   ;; Real arities rather than `(case (count args) ...)` over a rest argument.
-  ;; That spelling paid twice: once for the variadic parameter, once for
+  ;; That spelling pays twice: once for the variadic parameter, once for
   ;; recovering the arguments with `count`, `first` and `second` after the
-  ;; caller had already passed them positionally. See #2973.
+  ;; caller has already passed them positionally. See #2973.
   ([f coll]
    (let [s (seq coll)]
      ;; Seed from `seq` rather than from `coll` directly: the 3-arity loop

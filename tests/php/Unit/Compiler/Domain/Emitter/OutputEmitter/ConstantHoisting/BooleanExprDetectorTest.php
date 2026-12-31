@@ -167,11 +167,10 @@ final class BooleanExprDetectorTest extends TestCase
     }
 
     /**
-     * The detector no longer keeps its own list of bool-returning built-ins;
+     * The detector keeps no list of bool-returning built-ins of its own;
      * it asks {@see PhpFunctionReturnTypes}, whose membership rule (exactly
      * one primitive on every non-throwing input) is the guarantee the truthy
-     * adapter can be skipped on. These were all in that table already and the
-     * hand-written copy had fallen behind it.
+     * adapter can be skipped on.
      */
     public function test_bool_builtins_the_hand_written_list_had_drifted_from(): void
     {

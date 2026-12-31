@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace PhelTest\Integration\Compiler\Analyzer;
 
 use Phel\Shared\CompileOptions;
-use Phel\Shared\Exceptions\CompilerException;
 use PhelTest\Integration\Compiler\AbstractCompilerRuntimeTestCase;
-use PhelTest\Support\RendersExceptionReportTrait;
+use PhelTest\Support\RendersRejectionReportTrait;
 
 /**
  * Pins what a misplaced or mis-arity `recur` prints: PHEL010, the wording, and
@@ -15,7 +14,7 @@ use PhelTest\Support\RendersExceptionReportTrait;
  */
 final class RecurErrorReportTest extends AbstractCompilerRuntimeTestCase
 {
-    use RendersExceptionReportTrait;
+    use RendersRejectionReportTrait;
 
     private const string SOURCE = 'recur.phel';
 
@@ -76,19 +75,5 @@ final class RecurErrorReportTest extends AbstractCompilerRuntimeTestCase
         );
 
         self::assertStringContainsString('foreach', $result->getPhpCode());
-    }
-
-    private function report(string $phelCode): string
-    {
-        try {
-            $this->compilerFacade->compile($phelCode, new CompileOptions()->setSource(self::SOURCE));
-        } catch (CompilerException $compilerException) {
-            return $this->exceptionReport(
-                $compilerException->getNestedException(),
-                $compilerException->getCodeSnippet(),
-            );
-        }
-
-        self::fail('Expected the compiler to reject: ' . $phelCode);
     }
 }

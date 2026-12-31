@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace PhelTest\Integration\Compiler\Analyzer;
 
-use Phel\Shared\CompileOptions;
-use Phel\Shared\Exceptions\CompilerException;
 use PhelTest\Integration\Compiler\AbstractCompilerRuntimeTestCase;
-use PhelTest\Support\RendersExceptionReportTrait;
+use PhelTest\Support\RendersRejectionReportTrait;
 
 /**
  * A parameter list written as a list used to reach `apply` inside `defn` and
@@ -16,7 +14,7 @@ use PhelTest\Support\RendersExceptionReportTrait;
  */
 final class ParameterDeclarationReportTest extends AbstractCompilerRuntimeTestCase
 {
-    use RendersExceptionReportTrait;
+    use RendersRejectionReportTrait;
 
     private const string SOURCE = 'params.phel';
 
@@ -68,19 +66,5 @@ final class ParameterDeclarationReportTest extends AbstractCompilerRuntimeTestCa
             . '  Cause: Parameter declaration of m must be a vector',
             $this->report("(ns params.e)\n(defmacro m (a) a)"),
         );
-    }
-
-    private function report(string $phelCode): string
-    {
-        try {
-            $this->compilerFacade->compile($phelCode, new CompileOptions()->setSource(self::SOURCE));
-        } catch (CompilerException $compilerException) {
-            return $this->exceptionReport(
-                $compilerException->getNestedException(),
-                $compilerException->getCodeSnippet(),
-            );
-        }
-
-        self::fail('Expected the compiler to reject: ' . $phelCode);
     }
 }

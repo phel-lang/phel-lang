@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Lint\Application\Rule;
 
+use Phel\Compiler\Domain\Lexer\Exceptions\LexerValueException;
 use Phel\Lang\SourceLocation;
 use Phel\Lint\Domain\FileAnalysis;
 use Phel\Lint\Domain\LintRuleInterface;
@@ -11,7 +12,6 @@ use Phel\Shared\Api\Diagnostic;
 use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\LintRuleCodes;
 use Phel\Shared\Parser\Node\Token;
-use Throwable;
 
 use function str_ends_with;
 use function str_starts_with;
@@ -78,7 +78,7 @@ final readonly class CommentStyleRule implements LintRuleInterface
                 // A `;` comment swallows its trailing newline, except at EOF.
                 $atLineStart = str_ends_with($code, "\n");
             }
-        } catch (Throwable) {
+        } catch (LexerValueException) {
             // Best effort: a file that does not lex is already reported by the
             // parse/analyze path, so staying silent avoids a duplicate error.
         }

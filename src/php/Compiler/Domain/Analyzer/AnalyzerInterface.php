@@ -11,8 +11,11 @@ use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Symbol;
+use Phel\Shared\Facade\CompilerFacadeInterface;
 
 /**
+ * @phpstan-import-type CoreRestriction from CompilerFacadeInterface
+ *
  * @internal
  */
 interface AnalyzerInterface
@@ -82,7 +85,7 @@ interface AnalyzerInterface
     /**
      * Applies or, with null, lifts the `(:refer-clojure ...)` filter of `$ns`.
      *
-     * @param array{only: list<string>|null, exclude: list<string>}|null $restriction
+     * @param CoreRestriction|null $restriction
      */
     public function setCoreRestriction(string $ns, ?array $restriction): void;
 

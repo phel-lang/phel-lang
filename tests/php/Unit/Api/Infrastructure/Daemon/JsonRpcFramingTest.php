@@ -50,6 +50,17 @@ final class JsonRpcFramingTest extends TestCase
         }
     }
 
+    public function test_a_response_that_is_not_utf8_does_not_stop_the_daemon(): void
+    {
+        $stream = fopen('php://memory', 'r+');
+        new JsonRpcFraming()->writeMessage($stream, ['id' => 1, 'result' => "caf\xE9"]);
+        rewind($stream);
+        $message = new JsonRpcFraming()->readMessage($stream);
+        fclose($stream);
+
+        self::assertSame(['id' => 1, 'result' => "caf\u{FFFD}"], $message);
+    }
+
     public function test_it_writes_a_newline_delimited_response(): void
     {
         $framing = new JsonRpcFraming();

@@ -278,13 +278,15 @@ final class CachedNamespaceExtractor implements NamespaceExtractorInterface
                     return false;
                 }
 
-                $perDir[$current->getPathname()] = ['mtime' => @filemtime($current->getPathname()) ?: 0];
+                // The walk skips a directory it cannot read. A permission change
+                // keeps the mtime, so 0 forces a new walk each time.
+                $perDir[$current->getPathname()] = ['mtime' => $current->isReadable() ? (@filemtime($current->getPathname()) ?: 0) : 0];
 
                 return true;
             },
         );
 
-        $iterator = new RecursiveIteratorIterator($prunedDescent);
+        $iterator = new RecursiveIteratorIterator($prunedDescent, flags: RecursiveIteratorIterator::CATCH_GET_CHILD);
 
         return new RegexIterator(
             $iterator,

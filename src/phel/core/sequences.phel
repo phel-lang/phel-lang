@@ -113,8 +113,8 @@
   {:example "(get {:a 1} :a) ; => 1\n(get {:a nil} :a :none) ; => nil\n(get {} :a :none) ; => :none"
    :see-also ["get-in" "nth" "contains?"]}
   ;; Fixed arities rather than `& [opt]`: the two-argument call is nearly every
-  ;; call, and the variadic form made each one allocate and destructure a rest
-  ;; argument before the dispatch below even started.
+  ;; call, and a variadic form would make each one allocate and destructure a rest
+  ;; argument before the dispatch below even starts.
   ;;
   ;; The `(let [res (php/aget ds k)] ...)` shape below repeats rather than
   ;; being lifted into a helper, and reads through `php/aget` rather than core
@@ -125,7 +125,7 @@
   ;; three-argument arity at all. With no default, `opt` is nil and `php/aget`
   ;; already answers nil for an absent key, so the whole `(if (nil? res) opt
   ;; res)` dance collapses to the read itself. That removes two of the three
-  ;; Phel function calls a `(get m k)` used to make.
+  ;; Phel function calls a `(get m k)` would make.
   ([ds k]
    (cond
      (php/instanceof ds PersistentMapInterface)
@@ -347,17 +347,6 @@
 ;; (Clojure throws here; Phel stays lenient by design — see clojure-test-suite
 ;; :phel divergences.) Reuse after `persistent!` is still rejected via the
 ;; transient's own invalidation guard.
-(defn- vector-target?
-  [coll]
-  (or (php/instanceof coll PersistentVectorInterface) (transient-vector? coll)))
-
-(defn- set-target?
-  [coll]
-  (or (php/instanceof coll PersistentHashSetInterface) (transient-set? coll)))
-
-(defn- map-target?
-  [coll]
-  (or (php/instanceof coll PersistentMapInterface) (php/instanceof coll TransientMapInterface)))
 
 (defn- vector-assoc
   "Updates a vector at an integer index. Vectors index by int only; a non-integer key raises a clean `InvalidArgumentException` instead of leaking PHP's `update(): Argument #1 ($i) must be of type int` TypeError."
@@ -378,8 +367,7 @@
     (php-array? ds)
     (throw (new InvalidArgumentException "Cannot call assoc on pure PHP arrays. Use (aset ds key value)"))
 
-    ;; `map-target?` and `vector-target?` spelled out: each is an `or` of two
-    ;; `instanceof` and cost a Phel call to answer it (#3105).
+    ;; Spelled out: a predicate per target cost a Phel call to answer it (#3105).
     (or (php/instanceof ds PersistentMapInterface)
         (php/instanceof ds TransientMapInterface))
     (.put ds key value)
@@ -438,8 +426,7 @@
     (php/is_array ds)
     (throw (new InvalidArgumentException "Cannot call dissoc on pure PHP arrays. Use (php/aunset ds key)"))
 
-    ;; `map-target?` and `set-target?` spelled out: each is an `or` of two
-    ;; `instanceof` and cost a Phel call to answer it (#3105).
+    ;; Spelled out: a predicate per target cost a Phel call to answer it (#3105).
     (or (php/instanceof ds PersistentMapInterface)
         (php/instanceof ds TransientMapInterface))
     (.remove ds key)

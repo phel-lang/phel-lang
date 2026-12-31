@@ -7,7 +7,6 @@ namespace Phel\Lint\Application\Rule;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
-use Phel\Lang\TypeInterface;
 use Phel\Lint\Domain\FileAnalysis;
 use Phel\Lint\Domain\LintRuleInterface;
 use Phel\Shared\LintRuleCodes;
@@ -19,7 +18,7 @@ use function sprintf;
  * Flags `(:use Foo\Bar)` or `(:use Foo\Bar :as B)` entries whose imported
  * class alias is never referenced in the file body.
  *
- * @phpstan-type ImportEntry array{alias:string, display:string, anchor: bool|float|int|string|TypeInterface|null}
+ * @phpstan-type ImportEntry array{alias:string, display:string, anchor: Symbol}
  *
  * @internal
  */

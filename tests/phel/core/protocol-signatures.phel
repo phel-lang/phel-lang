@@ -71,7 +71,7 @@
   \Stringable
   (__toString [this] (str "basket of " (count items)))
   \JsonSerializable
-  (jsonSerialize [this] (to-php-array items)))
+  (jsonSerialize [this] (to-array items)))
 
 (defrecord Doubling [factor]
   Named

@@ -17,7 +17,6 @@ use Phel\Lang\Destructure;
 use Phel\Lang\Keyword;
 use Phel\Lang\SourceLocation;
 use Phel\Lang\Symbol;
-use Phel\Lang\TypeInterface;
 use Phel\Shared\CompilerConstants;
 use Phel\Shared\Exceptions\ErrorCode;
 use Phel\Shared\Printer\Printer;
@@ -49,7 +48,7 @@ final class MapBindingDeconstructor implements BindingDeconstructorInterface
     /** @psalm-suppress PropertyNotSetInConstructor */
     private Symbol $mapSymbol;
 
-    /** @var array<string, bool|float|int|string|TypeInterface|null> */
+    /** @var array<string, mixed> */
     private array $orDefaults = [];
 
     public function __construct(
@@ -57,9 +56,9 @@ final class MapBindingDeconstructor implements BindingDeconstructorInterface
     ) {}
 
     /**
-     * @param list<BindingTuple>                       $bindings
-     * @param PersistentMapInterface<mixed, mixed>     $binding  The binding form
-     * @param bool|float|int|string|TypeInterface|null $value    The value form
+     * @param list<BindingTuple>                   $bindings
+     * @param PersistentMapInterface<mixed, mixed> $binding  The binding form
+     * @param mixed                                $value    The value form
      */
     public function deconstruct(array &$bindings, $binding, $value): void
     {
@@ -99,7 +98,6 @@ final class MapBindingDeconstructor implements BindingDeconstructorInterface
         if ($orMap instanceof PersistentMapInterface) {
             foreach ($orMap as $sym => $default) {
                 if ($sym instanceof Symbol) {
-                    /** @var bool|float|int|string|TypeInterface|null $default */
                     $this->orDefaults[$sym->getName()] = $default;
                 }
             }
@@ -117,10 +115,6 @@ final class MapBindingDeconstructor implements BindingDeconstructorInterface
         }
 
         foreach ($normalBindings as [$key, $bindTo]) {
-            /**
-             * @var bool|float|int|string|TypeInterface|null $key
-             * @var bool|float|int|string|TypeInterface|null $bindTo
-             */
             $this->bindingIteration($bindings, $binding, $key, $bindTo);
         }
     }
@@ -214,8 +208,8 @@ final class MapBindingDeconstructor implements BindingDeconstructorInterface
     private function bindingIteration(
         array &$bindings,
         PersistentMapInterface $binding,
-        TypeInterface|string|float|int|bool|null $key,
-        TypeInterface|string|float|int|bool|null $bindTo,
+        mixed $key,
+        mixed $bindTo,
     ): void {
         $accessSymbol = Symbol::gen()->copyLocationFrom($binding);
         $default = $this->findDefault($bindTo);
@@ -238,8 +232,8 @@ final class MapBindingDeconstructor implements BindingDeconstructorInterface
     private function evaluatedDefault(
         array &$bindings,
         PersistentMapInterface $binding,
-        TypeInterface|string|float|int|bool|null $default,
-    ): TypeInterface|string|float|int|bool|null {
+        mixed $default,
+    ): mixed {
         if ($default === null || is_scalar($default) || $default instanceof Keyword || $default instanceof Symbol) {
             return $default;
         }
@@ -254,10 +248,10 @@ final class MapBindingDeconstructor implements BindingDeconstructorInterface
      * Returns [default] if the binding symbol has an :or default, null otherwise.
      * Wrapped in an array to distinguish "no default" from "default is null".
      *
-     * @return array{bool|float|int|string|TypeInterface|null}|null
+     * @return array{mixed}|null
      */
     private function findDefault(
-        TypeInterface|string|float|int|bool|null $bindTo,
+        mixed $bindTo,
     ): ?array {
         if (!$bindTo instanceof Symbol) {
             return null;
@@ -279,7 +273,7 @@ final class MapBindingDeconstructor implements BindingDeconstructorInterface
      */
     private function createAccessValue(
         PersistentMapInterface $binding,
-        float|bool|int|string|TypeInterface|null $key,
+        mixed $key,
     ): PersistentListInterface {
         return Phel::list([
             (Symbol::create(Symbol::NAME_PHP_ARRAY_GET))->copyLocationFrom($binding),
@@ -297,8 +291,8 @@ final class MapBindingDeconstructor implements BindingDeconstructorInterface
      */
     private function createAccessValueWithDefault(
         PersistentMapInterface $binding,
-        float|bool|int|string|TypeInterface|null $key,
-        float|bool|int|string|TypeInterface|null $default,
+        mixed $key,
+        mixed $default,
     ): PersistentListInterface {
         $containsCheck = Phel::list([
             Symbol::createForNamespace(CompilerConstants::PHEL_CORE_NAMESPACE, 'contains?')->copyLocationFrom($binding),

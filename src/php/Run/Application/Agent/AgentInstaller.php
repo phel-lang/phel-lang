@@ -37,8 +37,6 @@ final readonly class AgentInstaller
 
     public const string AGENTS_DIR = '.agents';
 
-    public const string BACKUP_SUFFIX = '.pre-phel.bak';
-
     private const string VERSION_FILE = 'VERSION';
 
     /**
@@ -153,7 +151,7 @@ final readonly class AgentInstaller
     public function uninstallPlan(?string $sourceRoot, string $projectRoot, AgentPlatform $platform): string
     {
         $dst = $projectRoot . '/' . $platform->target;
-        $backup = $dst . self::BACKUP_SUFFIX;
+        $backup = $dst . AgentFileOperations::BACKUP_SUFFIX;
 
         return match (true) {
             !$this->isPresent($dst) => self::UNINSTALL_ABSENT,
@@ -173,7 +171,7 @@ final readonly class AgentInstaller
     public function remainingBackups(string $projectRoot, AgentPlatform $platform, string $outcome): array
     {
         $dst = $projectRoot . '/' . $platform->target;
-        $first = $dst . self::BACKUP_SUFFIX;
+        $first = $dst . AgentFileOperations::BACKUP_SUFFIX;
         $usesFirst = $outcome === self::UNINSTALL_RESTORED || $outcome === self::UNINSTALL_REMOVED;
 
         $backups = [];
@@ -193,7 +191,7 @@ final readonly class AgentInstaller
     public function uninstallSkill(?string $sourceRoot, string $projectRoot, AgentPlatform $platform): string
     {
         $dst = $projectRoot . '/' . $platform->target;
-        $backup = $dst . self::BACKUP_SUFFIX;
+        $backup = $dst . AgentFileOperations::BACKUP_SUFFIX;
         $plan = $this->uninstallPlan($sourceRoot, $projectRoot, $platform);
         if ($plan === self::UNINSTALL_RESTORED || $plan === self::UNINSTALL_REMOVED) {
             AgentFileOperations::delete($dst);

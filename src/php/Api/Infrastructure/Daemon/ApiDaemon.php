@@ -39,9 +39,7 @@ final class ApiDaemon
     ) {
         $this->framing = new JsonRpcFraming();
         $this->dispatcher = new JsonRpcDispatcher($facade);
-        /** @var resource $in */
         $in = $input ?? STDIN;
-        /** @var resource $out */
         $out = $output ?? STDOUT;
         $this->input = $in;
         $this->output = $out;

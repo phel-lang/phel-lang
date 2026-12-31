@@ -5,19 +5,12 @@ declare(strict_types=1);
 namespace PhelTest\Integration\Compiler;
 
 use Iterator;
-use Phel;
-use Phel\Build\BuildFacade;
-use Phel\Compiler\CompilerFacade;
-use Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentInterface;
 use Phel\Compiler\Domain\Deprecation\DeprecationWarnings;
-use Phel\Compiler\Infrastructure\GlobalEnvironmentSingleton;
-use Phel\Lang\Symbol;
 use Phel\Shared\CompileOptions;
 use Phel\Shared\Exceptions\CompilerException;
 use Phel\Shared\Exceptions\ErrorCode;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
-use PHPUnit\Framework\TestCase;
 
 /**
  * `php/new`, `php/->` and `php/::` are rejected as source from 1.0.0, but they
@@ -29,29 +22,11 @@ use PHPUnit\Framework\TestCase;
  * `set-var` has the same shape one level up: `binding` and `with-redefs`
  * expand into it, so the two macros must keep compiling too (#2888).
  */
-final class SupersededFormRejectionTest extends TestCase
+final class SupersededFormRejectionTest extends AbstractCompilerRuntimeTestCase
 {
-    private static GlobalEnvironmentInterface $globalEnv;
-
-    private CompilerFacade $compilerFacade;
-
-    public static function setUpBeforeClass(): void
-    {
-        Phel::bootstrap(__DIR__);
-        Symbol::resetGen();
-        $globalEnv = GlobalEnvironmentSingleton::initializeNew();
-        new BuildFacade()->compileFile(
-            __DIR__ . '/../../../../src/phel/core.phel',
-            tempnam(sys_get_temp_dir(), 'phel-core'),
-        );
-        self::$globalEnv = $globalEnv;
-    }
-
     protected function setUp(): void
     {
-        $this->compilerFacade = new CompilerFacade();
-        self::$globalEnv->setNs('user');
-        Symbol::resetGen();
+        parent::setUp();
         DeprecationWarnings::reset();
         DeprecationWarnings::enable();
     }

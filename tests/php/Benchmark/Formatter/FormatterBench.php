@@ -23,10 +23,8 @@ use function sprintf;
  * `phel format` over generated data files: one collection literal with
  * thousands of elements, the shape a baked lookup table or asset file has.
  *
- * The rule pipeline walks the parse tree with a zipper whose every step
- * used to copy the sibling arrays, so a literal of n elements cost O(n^2):
- * 16 000 numbers on one line took 28 s and a 486 KB sprite file 95 s
- * (#3218). Two shapes, because the cost of a step and the cost of an edit
+ * The rule pipeline walks the parse tree with a zipper. A step that copies the
+ * sibling arrays makes a literal of n elements cost O(n^2) (#3218). Two shapes, because the cost of a step and the cost of an edit
  * are different things: `bench_format_wide_literal` is one line the rules
  * only walk, `bench_format_generated_table` is the same elements over many
  * lines, where the unindent and indent rules remove and insert whitespace

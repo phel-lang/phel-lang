@@ -48,9 +48,12 @@ use Phel\Shared\NoColor;
 use Phel\Shared\NumericOption;
 use Phel\Shared\OptimizationLevel;
 use Phel\Shared\PathContainment;
+use Phel\Shared\PhelFiles;
 use Phel\Shared\PhelProjectDirectory;
+use Phel\Shared\PhpErrorOutput;
 use Phel\Shared\Process\CpuCountDetector;
 use Phel\Shared\Process\ExternalProgram;
+use Phel\Shared\Process\WorkerFrame;
 use Phel\Shared\Process\WorkerStreams;
 use Phel\Shared\ProjectRootResolver;
 use Phel\Shared\PromptNames;
@@ -259,6 +262,8 @@ final readonly class PublicApiSurface
             FloatFormatter::class,
             NumericOption::class,
             PathContainment::class,
+            PhelFiles::class,
+            PhpErrorOutput::class,
             SymbolicLink::class,
             ExternalProgram::class,
             WorkerStreams::class,
@@ -286,6 +291,7 @@ final readonly class PublicApiSurface
             NoColor::class . '::followOutput',
             ExistingPaths::class . '::reportMissing',
             CpuCountDetector::class . '::fromEnv',
+            WorkerFrame::class . '::takeFrom',
             ClassNotFoundHint::class . '::javaClassHint',
             IterationHead::class . '::forStep',
             FrameworkNamespaces::class . '::clojureTarget',

@@ -66,7 +66,7 @@
    `raw-routes` into a vector of `[path data]` tuples. Shared by `router` and
    the runtime side of `compiled-router`."
   [raw-routes options]
-  (let [{:path path, :data data, :or {path "", data {}}} (or options {})]
+  (let [{path :path, data :data, :or {path "", data {}}} (or options {})]
     (vec (flatten-routes raw-routes path data))))
 
 (defn- identity-middleware [handler request]
@@ -314,11 +314,11 @@ Because compilation runs during macro expansion, `raw-routes` must be a literal 
   {:example "(handler (router [[\"/ping\" {:get {:handler pong}}]])\n         {:middleware [logging-mw]\n          :not-found  (fn [_] {:status 404 :body \"nope\"})})"
    :see-also ["router" "compiled-router"]}
   [router & [options]]
-  (let [{:middleware         middleware
-         :default-handler    default-handler
-         :not-found          not-found
-         :method-not-allowed method-not-allowed
-         :not-acceptable     not-acceptable
+  (let [{middleware         :middleware
+         default-handler    :default-handler
+         not-found          :not-found
+         method-not-allowed :method-not-allowed
+         not-acceptable     :not-acceptable
          :or {middleware []}} (or options {})
         not-found                                                                                                                                                                                                                                     (or not-found          default-handler (default-response 404 "Not found"))
         method-not-allowed                                                                                                                                                                                                                            (or method-not-allowed default-handler (default-response 405 "Method not allowed"))

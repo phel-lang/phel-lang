@@ -78,7 +78,7 @@
   "Area of a shape dispatched by :type."
   (fn [shape] (get shape :type)))
 
-(defmethod documented-area :square [{:side s}] (* s s))
+(defmethod documented-area :square [{s :side}] (* s s))
 
 (deftest test-defmulti-docstring
   (is (= 16 (documented-area {:type :square :side 4}))
@@ -174,8 +174,8 @@
 ;; --------------------------
 
 (defmulti opt-default-area :shape :default :unknown)
-(defmethod opt-default-area :square [{:side s}] (* s s))
-(defmethod opt-default-area :unknown [{:shape s}] (str "no area for " s))
+(defmethod opt-default-area :square [{s :side}] (* s s))
+(defmethod opt-default-area :unknown [{s :shape}] (str "no area for " s))
 
 (deftest test-defmulti-custom-default-value
   (is (= 4 (opt-default-area {:shape :square, :side 2})) "exact match still wins")

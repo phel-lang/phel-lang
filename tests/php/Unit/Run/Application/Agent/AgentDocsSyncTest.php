@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Run\Application\Agent;
 
+use Phel\Run\Application\Agent\AgentFileOperations;
 use Phel\Run\Application\Agent\AgentInstaller;
 use Phel\Run\Application\Agent\AgentManifestStore;
 use Phel\Run\Domain\Agent\AgentDocsManifest;
@@ -155,7 +156,7 @@ final class AgentDocsSyncTest extends TestCase
         self::assertSame(['RULES.md' => 'RULES.md.pre-phel.bak'], $result->backedUp);
         self::assertSame([], $result->skipped);
         self::assertSame('rules v2', $this->read('.agents/RULES.md'));
-        self::assertSame('my own notes', $this->read('.agents/RULES.md' . AgentInstaller::BACKUP_SUFFIX));
+        self::assertSame('my own notes', $this->read('.agents/RULES.md' . AgentFileOperations::BACKUP_SUFFIX));
     }
 
     public function test_a_pre_manifest_tree_is_treated_as_locally_modified(): void

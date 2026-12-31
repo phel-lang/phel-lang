@@ -23,8 +23,6 @@ final class CommandConfig extends AbstractConfig
 {
     private const string DEFAULT_VENDOR_DIR = 'vendor';
 
-    private const array DEFAULT_SRC_DIRS = ['src'];
-
     private const array DEFAULT_TEST_DIRS = ['tests'];
 
     private const string DEFAULT_OUTPUT_DIR = 'out';
@@ -40,7 +38,7 @@ final class CommandConfig extends AbstractConfig
 
         return new CodeDirectories(
             $this->getPhelInternalSrcDir(),
-            ScalarCoercion::toStringList($this->get(PhelConfig::SRC_DIRS, self::DEFAULT_SRC_DIRS), self::DEFAULT_SRC_DIRS),
+            ScalarCoercion::toStringList($this->get(PhelConfig::SRC_DIRS, PhelConfig::DEFAULT_SRC_DIRS), PhelConfig::DEFAULT_SRC_DIRS),
             ScalarCoercion::toStringList($this->get(PhelConfig::TEST_DIRS, self::DEFAULT_TEST_DIRS), self::DEFAULT_TEST_DIRS),
             ScalarCoercion::toString($buildConfig[PhelBuildConfig::DEST_DIR] ?? null, self::DEFAULT_OUTPUT_DIR),
         );

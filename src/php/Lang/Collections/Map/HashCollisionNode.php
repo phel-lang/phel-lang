@@ -46,16 +46,11 @@ final class HashCollisionNode implements HashMapNodeInterface
                 if (ValueIdentity::isSame($existingPair[1] ?? null, $value)) {
                     return $this;
                 }
-
-                /** @var self<TKey, TValue> $updated */
-                $updated = new self($this->hasher, $this->equalizer, $this->hash, $this->count, $this->cloneAndSet($index + 1, $value));
-                return $updated;
+                return new self($this->hasher, $this->equalizer, $this->hash, $this->count, $this->cloneAndSet($index + 1, $value));
             }
 
             $addedLeaf->setValue(true);
-            /** @var self<TKey, TValue> $added */
-            $added = new self($this->hasher, $this->equalizer, $this->hash, $this->count + 1, $this->cloneAndAdd($key, $value));
-            return $added;
+            return new self($this->hasher, $this->equalizer, $this->hash, $this->count + 1, $this->cloneAndAdd($key, $value));
         }
 
         return $this->nestUnder($shift)->put($shift, $hash, $key, $value, $addedLeaf);
@@ -76,10 +71,7 @@ final class HashCollisionNode implements HashMapNodeInterface
         if ($this->count === 1) {
             return null;
         }
-
-        /** @var self<TKey, TValue> $result */
-        $result = new self($this->hasher, $this->equalizer, $this->hash, $this->count - 1, $this->removePair($index));
-        return $result;
+        return new self($this->hasher, $this->equalizer, $this->hash, $this->count - 1, $this->removePair($index));
     }
 
     /**
@@ -110,25 +102,19 @@ final class HashCollisionNode implements HashMapNodeInterface
     {
         /** @var array{TKey, TValue, TKey, TValue} $entries */
         $entries = $this->objects;
-        /** @var HashCollisionNodeIterator<TKey, TValue> $iterator */
-        $iterator = new HashCollisionNodeIterator($entries);
-        return $iterator;
+        return new HashCollisionNodeIterator($entries);
     }
 
     /**
      * This node as the only child of an indexed node, so a key with another hash can sit beside it.
      *
      * @return IndexedNode<TKey, TValue>
-     *
-     * @psalm-suppress InvalidArgument, IncompatibleTypeParameters a child node matches both arms of IndexedNode's `HashMapNodeInterface<TKey, TValue>|TValue` element, so psalm cannot bind TValue (PHPStan can)
      */
     private function nestUnder(int $shift): IndexedNode
     {
         /** @var array<int, array{0: TKey|null, 1: HashMapNodeInterface<TKey, TValue>|TValue}> $childObjects */
         $childObjects = [$this->mask($this->hash, $shift) => [null, $this]];
-        /** @var IndexedNode<TKey, TValue> $node */
-        $node = new IndexedNode($this->hasher, $this->equalizer, $childObjects);
-        return $node;
+        return new IndexedNode($this->hasher, $this->equalizer, $childObjects);
     }
 
     /**

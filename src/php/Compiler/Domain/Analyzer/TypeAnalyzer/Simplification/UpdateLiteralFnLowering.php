@@ -17,6 +17,7 @@ use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Lang\SourceLocation;
 use Phel\Lang\Symbol;
+use Phel\Shared\CompilerConstants;
 use Phel\Shared\TagResolver;
 
 use function array_all;
@@ -62,8 +63,6 @@ use function count;
  */
 final readonly class UpdateLiteralFnLowering
 {
-    private const string CORE_NS = 'phel.core';
-
     private const string UPDATE = 'update';
 
     public function __construct(
@@ -81,7 +80,7 @@ final readonly class UpdateLiteralFnLowering
         AnalyzerInterface $analyzer,
         ?SourceLocation $location,
     ): ?AbstractNode {
-        if ($f->getNamespace() !== self::CORE_NS || $f->getName()->getName() !== self::UPDATE) {
+        if ($f->getNamespace() !== CompilerConstants::PHEL_CORE_NAMESPACE || $f->getName()->getName() !== self::UPDATE) {
             return null;
         }
 
@@ -217,6 +216,6 @@ final readonly class UpdateLiteralFnLowering
 
     private function coreFn(string $name, NodeEnvironmentInterface $env, AnalyzerInterface $analyzer): AbstractNode
     {
-        return $analyzer->analyze(Symbol::createForNamespace(self::CORE_NS, $name), $env);
+        return $analyzer->analyze(Symbol::createForNamespace(CompilerConstants::PHEL_CORE_NAMESPACE, $name), $env);
     }
 }

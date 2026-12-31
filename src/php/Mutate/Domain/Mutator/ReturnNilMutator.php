@@ -22,8 +22,6 @@ use function in_array;
  */
 final class ReturnNilMutator implements MutatorInterface
 {
-    private const array DEFINITION_HEADS = ['defn', 'defn-'];
-
     public function id(): string
     {
         return 'return-nil';
@@ -64,7 +62,7 @@ final class ReturnNilMutator implements MutatorInterface
             return false;
         }
 
-        return in_array(Nodes::symbolName($head), self::DEFINITION_HEADS, true)
+        return in_array(Nodes::symbolName($head), Nodes::DEFINITION_HEADS, true)
             || Nodes::isVector($head);
     }
 

@@ -55,11 +55,9 @@ final readonly class PhpBlockAnalyzer
     {
         $methods = [];
         while (($next = $forms->cdr()) instanceof PersistentListInterface
-            && $next->first() instanceof PersistentListInterface
+            && ($methodForm = $next->first()) instanceof PersistentListInterface
         ) {
             $forms = $next;
-            /** @var PersistentListInterface<mixed> $methodForm */
-            $methodForm = $forms->first();
             if ($enforceInvokeArity) {
                 $this->assertCompatibleInvoke($methodForm);
             }

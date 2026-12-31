@@ -683,7 +683,7 @@ Returns nil. Prints one name per line, sorted alphabetically."
   (let [saved-stats (t/get-stats)]
     (t/reset-stats)
     (apply t/run-tests options namespaces)
-    (let [{:counts counts} (t/get-stats)
+    (let [{counts :counts} (t/get-stats)
           result           {:pass (get counts :pass)
                             :fail (get counts :failed)
                             :error (get counts :error)}]

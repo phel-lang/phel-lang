@@ -61,7 +61,7 @@ final class MtimeFileSystemScanner implements FileSystemScannerInterface
     private function walkDirInto(array &$snapshot, string $dir): void
     {
         try {
-            $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir));
+            $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir), flags: RecursiveIteratorIterator::CATCH_GET_CHILD);
             $filtered = new RegexIterator($iterator, self::PHEL_FILE_REGEX, RegexIterator::GET_MATCH);
 
             foreach ($filtered as $match) {

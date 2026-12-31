@@ -14,6 +14,7 @@ use Phel\Shared\Facade\CompilerFacadeInterface;
  * for a given namespace to/from plain arrays suitable for caching.
  *
  * @phpstan-import-type SerializedNamespaceEnvironment from CompilerFacadeInterface
+ * @phpstan-import-type SerializedSymbol from CompilerFacadeInterface
  *
  * @internal
  */
@@ -92,7 +93,7 @@ final readonly class NamespaceEnvironmentSerializer
     /**
      * @param array<string, Symbol> $symbols
      *
-     * @return array<string, array{ns: ?string, name: string}>
+     * @return array<string, SerializedSymbol>
      */
     private function toArrays(array $symbols): array
     {

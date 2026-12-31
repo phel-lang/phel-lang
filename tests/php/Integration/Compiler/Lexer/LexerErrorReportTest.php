@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace PhelTest\Integration\Compiler\Lexer;
 
-use Phel\Shared\CompileOptions;
-use Phel\Shared\Exceptions\CompilerException;
 use PhelTest\Integration\Compiler\AbstractCompilerRuntimeTestCase;
-use PhelTest\Support\RendersExceptionReportTrait;
+use PhelTest\Support\RendersRejectionReportTrait;
 
 /**
  * A lexer error reports like every other compile error: `[PHEL310]`, the
@@ -20,7 +18,7 @@ use PhelTest\Support\RendersExceptionReportTrait;
  */
 final class LexerErrorReportTest extends AbstractCompilerRuntimeTestCase
 {
-    use RendersExceptionReportTrait;
+    use RendersRejectionReportTrait;
 
     private const string SOURCE = 'lexer.phel';
 
@@ -68,19 +66,5 @@ final class LexerErrorReportTest extends AbstractCompilerRuntimeTestCase
             REPORT;
 
         self::assertSame($expected, $this->report('(inc "☃☃" #)'));
-    }
-
-    private function report(string $phelCode): string
-    {
-        try {
-            $this->compilerFacade->compile($phelCode, new CompileOptions()->setSource(self::SOURCE));
-        } catch (CompilerException $compilerException) {
-            return $this->exceptionReport(
-                $compilerException->getNestedException(),
-                $compilerException->getCodeSnippet(),
-            );
-        }
-
-        self::fail('Expected the compiler to reject: ' . $phelCode);
     }
 }

@@ -18,9 +18,8 @@ use function sprintf;
  * Value position reads such a name as the global constant, always, so that the
  * emitted PHP stops depending on what the compiling process had autoloaded
  * (#3064). Where a class of the same name exists, that rule silently picks the
- * other meaning than the one this code used to get, which is precisely the case
- * {@see CompilerWarnings} exists for: the diagnostic has already changed what
- * the program does.
+ * constant where the author may mean the class, which is the case
+ * {@see CompilerWarnings} exists for.
  *
  * The class probe survives only here. It makes the *warning* depend on the
  * environment, which is harmless — a missed warning, never a different

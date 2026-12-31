@@ -6,5 +6,5 @@
    :words (count (filter #(not (str/blank? %)) (str/split text #"\s+")))
    :chars (php/strlen text)})
 
-(defn format-counts [{:lines l :words w :chars c} label]
+(defn format-counts [{l :lines w :words c :chars} label]
   (str l "\t" w "\t" c "\t" label))

@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace Phel\Lint\Application\Cache;
 
+use JsonException;
 use Phel\Shared\Api\Diagnostic;
 use Phel\Shared\ScalarCoercion;
-
-use Throwable;
 
 use function file_exists;
 use function file_get_contents;
@@ -20,6 +19,7 @@ use function json_encode;
 use function md5_file;
 use function mkdir;
 
+use const JSON_INVALID_UTF8_SUBSTITUTE;
 use const JSON_THROW_ON_ERROR;
 
 /**
@@ -125,7 +125,7 @@ final class LintCache
         $indexPath = $this->indexPath();
         @file_put_contents(
             $indexPath,
-            json_encode($this->index, JSON_THROW_ON_ERROR),
+            json_encode($this->index, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE),
         );
     }
 
@@ -148,7 +148,7 @@ final class LintCache
 
         try {
             $decoded = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
-        } catch (Throwable) {
+        } catch (JsonException) {
             return;
         }
 

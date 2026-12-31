@@ -34,6 +34,8 @@ use function array_any;
  * slot and the callee is written by the generic path's own emitter, which
  * also picks the method (`__invoke` or a fixed `invokeArityN`).
  *
+ * @phpstan-type Operand array{AbstractNode, ?Symbol}
+ *
  * @internal
  */
 final readonly class GuardedCoreCallEmitter
@@ -86,7 +88,7 @@ final readonly class GuardedCoreCallEmitter
     /**
      * `(\is_scalar($a) && \is_scalar($b) ? ($a < $b) : <runtime call>)`
      *
-     * @param list<array{AbstractNode, ?Symbol}> $operands
+     * @param list<Operand> $operands
      */
     private function emitOrdering(CallNode $node, array $operands, string $op): void
     {
@@ -109,7 +111,7 @@ final readonly class GuardedCoreCallEmitter
      *
      *     (\is_int($a) && \is_int($b) && \is_int($t = $a + $b) ? $t : <runtime call>)
      *
-     * @param list<array{AbstractNode, ?Symbol}> $operands
+     * @param list<Operand> $operands
      */
     private function emitArithmetic(CallNode $node, array $operands, string $op): void
     {
@@ -138,7 +140,7 @@ final readonly class GuardedCoreCallEmitter
      *     ((\is_float($a) || \is_int($a)) ? ($a * 0.5) : <runtime call>)
      *     (\is_float($f) && (\is_float($a) || \is_int($a)) ? ($f * $a) : <runtime call>)
      *
-     * @param list<array{AbstractNode, ?Symbol}> $operands
+     * @param list<Operand> $operands
      */
     private function emitFloatArithmetic(CallNode $node, array $operands, string $op): void
     {
@@ -185,7 +187,7 @@ final readonly class GuardedCoreCallEmitter
      *     ($a === 1 || (!(\is_int($a)) && <runtime =>))
      *     ($a !== 1 && ((\is_int($a)) || <runtime not=>))
      *
-     * @param list<array{AbstractNode, ?Symbol}> $operands
+     * @param list<Operand> $operands
      */
     private function emitEquality(CallNode $node, array $operands, bool $negate): void
     {
@@ -211,7 +213,7 @@ final readonly class GuardedCoreCallEmitter
      *
      *     (\is_int($x) && $x !== \PHP_INT_MAX ? ($x + 1) : <runtime call>)
      *
-     * @param array{AbstractNode, ?Symbol} $operand
+     * @param Operand $operand
      */
     private function emitUnary(CallNode $node, array $operand, string $name): void
     {
@@ -249,7 +251,7 @@ final readonly class GuardedCoreCallEmitter
      * guards are joined with `&` so every assignment runs even after a guard
      * has failed.
      *
-     * @param list<array{AbstractNode, ?Symbol}> $operands
+     * @param list<Operand> $operands
      */
     private function emitGuards(array $operands, string $guard, bool $isFirstRead): void
     {
@@ -287,7 +289,7 @@ final readonly class GuardedCoreCallEmitter
      * The non-literal operand checked against the literal's type, or both
      * operands checked as ints.
      *
-     * @param list<array{AbstractNode, ?Symbol}> $operands
+     * @param list<Operand> $operands
      */
     private function emitEqualityGuards(array $operands): void
     {
@@ -306,7 +308,7 @@ final readonly class GuardedCoreCallEmitter
     }
 
     /**
-     * @param list<array{AbstractNode, ?Symbol}> $operands
+     * @param list<Operand> $operands
      */
     private function emitRuntimeCall(CallNode $node, array $operands): void
     {
@@ -326,7 +328,7 @@ final readonly class GuardedCoreCallEmitter
     }
 
     /**
-     * @param array{AbstractNode, ?Symbol} $operand
+     * @param Operand $operand
      */
     private function emitFirstRead(array $operand): void
     {
@@ -345,7 +347,7 @@ final readonly class GuardedCoreCallEmitter
     }
 
     /**
-     * @param array{AbstractNode, ?Symbol} $operand
+     * @param Operand $operand
      */
     private function emitRead(array $operand): void
     {
@@ -362,7 +364,7 @@ final readonly class GuardedCoreCallEmitter
      * Pairs each argument with the temporary it is spilled into, or `null`
      * when it can be read in place.
      *
-     * @return list<array{AbstractNode, ?Symbol}>
+     * @return list<Operand>
      */
     private function operandsOf(CallNode $node): array
     {
@@ -376,7 +378,7 @@ final readonly class GuardedCoreCallEmitter
     }
 
     /**
-     * @param list<array{AbstractNode, ?Symbol}> $operands
+     * @param list<Operand> $operands
      */
     private function hasTemporary(array $operands): bool
     {

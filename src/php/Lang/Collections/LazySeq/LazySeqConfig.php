@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Phel\Lang\Collections\LazySeq;
 
-/**
- * Configuration constants for lazy sequence behavior.
- */
 final class LazySeqConfig
 {
     /**
@@ -36,8 +33,5 @@ final class LazySeqConfig
      */
     public const int REPL_DISPLAY_LIMIT = 100;
 
-    private function __construct()
-    {
-        // Prevent instantiation
-    }
+    private function __construct() {}
 }

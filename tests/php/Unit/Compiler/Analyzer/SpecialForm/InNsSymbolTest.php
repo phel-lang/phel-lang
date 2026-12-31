@@ -48,7 +48,6 @@ final class InNsSymbolTest extends TestCase
 
         $list = Phel::list([
             Symbol::create(Symbol::NAME_IN_NS),
-            // No argument provided
         ]);
 
         $this->analyze($list);
@@ -62,7 +61,7 @@ final class InNsSymbolTest extends TestCase
         $list = Phel::list([
             Symbol::create(Symbol::NAME_IN_NS),
             Symbol::create('ns1'),
-            Symbol::create('ns2'), // Too many arguments
+            Symbol::create('ns2'),
         ]);
 
         $this->analyze($list);
@@ -75,7 +74,7 @@ final class InNsSymbolTest extends TestCase
 
         $list = Phel::list([
             Symbol::create(Symbol::NAME_IN_NS),
-            123, // Invalid - not a symbol or string
+            123,
         ]);
 
         $this->analyze($list);
@@ -96,7 +95,7 @@ final class InNsSymbolTest extends TestCase
 
         $list = Phel::list([
             Symbol::create(Symbol::NAME_IN_NS),
-            '', // Empty string
+            '',
         ]);
 
         $this->analyze($list);
@@ -109,7 +108,7 @@ final class InNsSymbolTest extends TestCase
 
         $list = Phel::list([
             Symbol::create(Symbol::NAME_IN_NS),
-            '   ', // Whitespace only
+            '   ',
         ]);
 
         $this->analyze($list);
@@ -218,12 +217,10 @@ final class InNsSymbolTest extends TestCase
             Symbol::create('test\\namespace'),
         ]);
 
-        // Initially should be empty or default
         self::assertNotSame('test.namespace', $this->analyzer->getNamespace());
 
         $this->analyze($list);
 
-        // After analyzing, namespace should be set
         self::assertSame('test.namespace', $this->analyzer->getNamespace());
     }
 

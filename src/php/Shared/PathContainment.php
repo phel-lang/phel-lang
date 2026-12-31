@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Shared;
 
+use function array_any;
 use function rtrim;
 use function str_contains;
 use function str_replace;
@@ -30,6 +31,14 @@ final readonly class PathContainment
     public function isUnder(string $path, string $directory): bool
     {
         return $this->relativeTo($path, $directory) !== null;
+    }
+
+    /**
+     * @param list<string> $directories
+     */
+    public function isUnderAny(string $path, array $directories): bool
+    {
+        return array_any($directories, fn(string $directory): bool => $this->isUnder($path, $directory));
     }
 
     /**

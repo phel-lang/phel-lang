@@ -24,6 +24,8 @@ use function in_array;
  *   `:reduce [acc init]` option;
  * - `foreach`: `[value coll]` or `[key value coll]`, so the trailing element is
  *   the collection and everything before it is bound.
+ *
+ * @phpstan-type BoundName array{binding: mixed, usageForms: list<mixed>}
  */
 final class IterationHead
 {
@@ -67,7 +69,7 @@ final class IterationHead
      *
      * @param PersistentVectorInterface<mixed> $head
      *
-     * @return list<array{binding: mixed, usageForms: list<mixed>}>
+     * @return list<BoundName>
      */
     public static function entries(string $formName, PersistentVectorInterface $head): array
     {
@@ -81,7 +83,7 @@ final class IterationHead
     /**
      * @param PersistentVectorInterface<mixed> $head
      *
-     * @return list<array{binding: mixed, usageForms: list<mixed>}>
+     * @return list<BoundName>
      */
     private static function forEntries(PersistentVectorInterface $head): array
     {
@@ -128,7 +130,7 @@ final class IterationHead
      *
      * @param PersistentVectorInterface<mixed> $head
      *
-     * @return list<array{binding: mixed, usageForms: list<mixed>}>
+     * @return list<BoundName>
      */
     private static function foreachEntries(PersistentVectorInterface $head): array
     {
@@ -152,7 +154,7 @@ final class IterationHead
      * @param PersistentVectorInterface<mixed> $bindings
      * @param list<mixed>                      $tail
      *
-     * @return list<array{binding: mixed, usageForms: list<mixed>}>
+     * @return list<BoundName>
      */
     private static function letEntries(PersistentVectorInterface $bindings, array $tail): array
     {

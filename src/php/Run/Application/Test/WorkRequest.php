@@ -56,7 +56,7 @@ final readonly class WorkRequest
      * Common shape of every result frame: type/index/ns echoed back so
      * the orchestrator can route the response to the right slot.
      *
-     * @return array{type: string, index: int, ns: string}
+     * @return array{type: string, index: int, ns: string, file: string}
      */
     public function baseResponse(): array
     {

@@ -190,14 +190,11 @@ final class CoreConstructionBench extends CoreBenchCase
     }
 
     /**
-     * `to-array` over a sequential collection (#3021 A6). It used to be
-     * `(apply php/array coll)`, which spread the collection into a variadic
-     * call and rebuilt the array from the iterator; `SeqInterface::toArray`
-     * does it directly.
+     * `to-array` over a sequential collection, which goes through
+     * `SeqInterface::toArray` (#3021 A6).
      *
-     * Two sizes, because the old cost grew with the collection and the new one
-     * barely does: 1.08μs to 0.47μs at three elements, 10.61μs to 1.39μs at a
-     * hundred, against a ~0.18μs empty-closure floor.
+     * Two sizes, because `(apply php/array coll)`, which spreads the collection
+     * into a variadic call, grows with the collection and this barely does.
      *
      * The subject keeps its `to_php_array` name after the function was renamed
      * (#3076): the benchmark gate compares subjects by name against a stored
@@ -238,9 +235,8 @@ final class CoreConstructionBench extends CoreBenchCase
     }
 
     /**
-     * `(atom v)`, which is nearly every `atom` call. It used to allocate a rest
-     * argument and `apply` `hash-map` over it to discover there were no
-     * options.
+     * `(atom v)`, which is nearly every `atom` call, so it must not pay for
+     * the options.
      *
      * @Revs(1000)
      */

@@ -56,6 +56,7 @@ use Phel\Compiler\Infrastructure\Cache\NullReaderResultCache;
 use Phel\Lang\TagHandlers\BuiltinTagHandlers;
 use Phel\Lang\TagRegistry;
 use Phel\Shared\CompileOptions;
+use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\Facade\FilesystemFacadeInterface;
 use Phel\Shared\Munge;
 use Phel\Shared\MungeInterface;
@@ -63,6 +64,8 @@ use Phel\Shared\Printer\Printer;
 use Phel\Shared\VersionResolver;
 
 /**
+ * @phpstan-import-type DeprecationRecord from CompilerFacadeInterface
+ *
  * @extends AbstractFactory<CompilerConfig>
  *
  * @internal
@@ -284,7 +287,7 @@ final class CompilerFactory extends AbstractFactory
     }
 
     /**
-     * @param list<array{message: string, announced: bool}> $records
+     * @param list<DeprecationRecord> $records
      */
     public function replayDeprecations(array $records): void
     {

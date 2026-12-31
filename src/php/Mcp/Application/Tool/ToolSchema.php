@@ -56,7 +56,7 @@ final class ToolSchema
     }
 
     /**
-     * @return array{type: string, minimum: int, maximum?: int, description: string}
+     * @return array{type: string, minimum: int, maximum?: int, default?: int, description: string}
      */
     public static function integer(string $description, int $minimum, ?int $maximum = null, ?int $default = null): array
     {

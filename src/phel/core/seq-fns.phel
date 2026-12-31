@@ -71,7 +71,7 @@
   {:example "(map inc [1 2 3]) ; => (2 3 4)"
    :see-also ["filter" "reduce" "map-indexed" "mapcat" "transduce"]}
   ;; Fixed arities rather than `[f & colls]` plus `(case (count colls) ...)`:
-  ;; the rest argument was allocated, counted and then unpacked with `first` to
+  ;; that allocates the rest argument, counts it and unpacks it with `first` to
   ;; recover a value the caller had already passed positionally (#2973, #3021).
   ;; The multi-collection tail is a real case rather than an error, so it keeps
   ;; the rest argument it genuinely needs.
@@ -173,9 +173,9 @@ When `from` is associative, it is treated as a sequence of key-value pairs. Supp
   {:example "(into [] '(1 2 3)) ; => [1 2 3]"
    :see-also ["conj" "concat" "transduce"]}
   ;; Real arities rather than `(case (count rest) ...)` over a rest argument.
-  ;; That spelling paid twice: once for the variadic parameter, once for
+  ;; That spelling pays twice: once for the variadic parameter, once for
   ;; recovering the arguments with `count`, `first` and `second` after the
-  ;; caller had already passed them positionally. See #2973.
+  ;; caller has already passed them positionally. See #2973.
   ([] [])
   ([to] to)
   ([to from]
@@ -258,17 +258,14 @@ When `from` is associative, it is treated as a sequence of key-value pairs. Supp
   [coll value]
   (cond
     ;; Persistent vector first: it is the most common conj target, and reaching
-    ;; it through `vector-target?` cost two `instanceof`, an `is_array` and a
+    ;; it through a predicate cost two `instanceof`, an `is_array` and a
     ;; function call. Hoisting the concrete check is safe because MapEntry does
     ;; not implement PersistentVectorInterface, so the MapEntry branch below
     ;; still sees every entry. Transients keep their original slot.
     (php/instanceof coll PersistentVectorInterface) (.append coll value)
-    ;; Transient vector second, by its own `instanceof` rather than through
-    ;; `vector-target?`. Every `into` on a vector target reduces `conj` over a
-    ;; transient, so this is the branch that runs per element there, and it used
-    ;; to be reached sixth, behind `vector-target?` calling `transient-vector?`:
-    ;; two function calls to answer one `instanceof`. The persistent half of
-    ;; `vector-target?` is the branch above, so the pair is exhaustive (#2973).
+    ;; Transient vector second, by its own `instanceof` rather than through a
+    ;; predicate call. Every `into` on a vector target reduces `conj` over a
+    ;; transient, so this is the branch that runs per element there (#2973).
     (php/instanceof coll TransientVectorInterface)  (.append coll value)
     (php/=== coll nil)                              (list value)
     (php/instanceof coll PersistentListInterface)   (cons value coll)
@@ -288,8 +285,7 @@ When `from` is associative, it is treated as a sequence of key-value pairs. Supp
     (if (or (php/empty coll) (php/array_is_list coll))
       (do (php/apush coll value) coll)
       (conj-map-entry coll value))
-    ;; `set-target?` and `map-target?` spelled out for the same reason: each is
-    ;; an `or` of two `instanceof` and cost a call to answer it.
+    ;; Set and map targets spelled out for the same reason.
     (or (php/instanceof coll PersistentHashSetInterface)
         (php/instanceof coll TransientHashSetInterface))
     (.add coll value)
@@ -499,7 +495,7 @@ Creates intermediate maps if they don't exist."
   {:example "(update {:count 5} :count inc) ; => {:count 6}"
    :see-also ["update-in" "assoc"]}
   ;; Clojure's arities exactly (`[m k f]` through `[m k f x y z]`, then
-  ;; variadic). Every call used to build a rest argument and go through
+  ;; variadic). A rest argument would send every call through
   ;; `apply`, even the plain `(update m :k inc)` that is nearly all of them
   ;; (#2973). The current value is bound first, as `update-in` does, so a
   ;; by-reference `f` sees a variable rather than a temporary.
@@ -726,7 +722,7 @@ Creates intermediate maps if they don't exist."
   {:example "(filter even? [1 2 3 4 5 6]) ; => (2 4 6)"
    :see-also ["remove" "keep" "transduce"]}
   ;; Fixed arities rather than `[pred & args]` plus `(case (count args) ...)`:
-  ;; the rest argument was allocated, counted and then unpacked with `first` to
+  ;; that allocates the rest argument, counts it and unpacks it with `first` to
   ;; recover a value the caller had already passed positionally (#2973, #3021).
   ;; The tail keeps the original error so an over-long call still reports what
   ;; it always did rather than failing on arity dispatch.
@@ -1459,14 +1455,14 @@ With one argument returns an infinite lazy sequence of calls to f."
 (defn concat
   "Concatenates multiple collections into a lazy sequence."
   {:example "(concat [1 2] [3 4]) ; => (1 2 3 4)"}
-  ;; Fixed arities for the counts that occur. The variadic tail had to build a
+  ;; Fixed arities for the counts that occur. A variadic tail must build a
   ;; PHP array of its collections and dispatch through `call_user_func_array`
   ;; even to join two of them; `Seq/concat` is variadic in PHP, so the fixed
   ;; arities hand it the collections directly (#2973, #3021).
   ;;
   ;; Not `'()`: the zero-argument call has to hand back an unrealized lazy seq
-  ;; too. The old body only reached `'()` when the rest argument was nil, which
-  ;; `(concat)` never produced.
+  ;; too. A variadic body reaches `'()` only when the rest argument is nil, which
+  ;; `(concat)` never produces.
   ([] (LazySeq/fromGenerator (new Hasher) (new Equalizer) (Seq/concat)))
   ([coll]
    (LazySeq/fromGenerator (new Hasher) (new Equalizer) (Seq/concat coll)))
@@ -1589,9 +1585,9 @@ Applies `f` to each element in `xs`. `f` is a two-argument function where the fi
        (copy-meta coll1 result))))
   ([& colls]
   ;; One pass builds the seq array and answers "was any collection nil?".
-  ;; It used to take three: `some` built a lazy sequence to check for nil,
-  ;; `map` built another to convert, and `apply` then rebuilt that as a PHP
-  ;; array. Together those were about half the cost of the call (#2980).
+  ;; The alternative takes three: `some` builds a lazy sequence to check for
+  ;; nil, `map` another to convert, and `apply` rebuilds that as a PHP array,
+  ;; together about half the cost of the call (#2980).
    (let [seqs    (php/array)
          has-nil (php/array false)]
      (dofor [c :in (or colls [])]

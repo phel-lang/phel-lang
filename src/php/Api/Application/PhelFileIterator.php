@@ -5,13 +5,9 @@ declare(strict_types=1);
 namespace Phel\Api\Application;
 
 use Phel\Shared\PathContainment;
-use Phel\Shared\ScalarCoercion;
-use RecursiveDirectoryIterator;
-use RecursiveIteratorIterator;
-use RegexIterator;
+use Phel\Shared\PhelFiles;
 use UnexpectedValueException;
 
-use function is_array;
 use function preg_match;
 
 /**
@@ -30,24 +26,13 @@ final class PhelFileIterator
     public static function iterate(string $directory, array $excludedPrefixes = [], PathContainment $paths = new PathContainment()): iterable
     {
         try {
-            $dirIterator = new RecursiveDirectoryIterator($directory);
-            $iterator = new RecursiveIteratorIterator($dirIterator);
-            $regex = new RegexIterator($iterator, '/^.+\.phel$/i', RegexIterator::GET_MATCH);
+            $files = PhelFiles::under($directory);
         } catch (UnexpectedValueException) {
             return;
         }
 
-        foreach ($regex as $match) {
-            if (!is_array($match)) {
-                continue;
-            }
-
-            if (!isset($match[0])) {
-                continue;
-            }
-
-            $file = ScalarCoercion::toString($match[0]);
-            if (self::isExcluded($file, $excludedPrefixes, $paths)) {
+        foreach ($files as $file) {
+            if ($paths->isUnderAny($file, $excludedPrefixes)) {
                 continue;
             }
 
@@ -64,14 +49,6 @@ final class PhelFileIterator
     {
         return preg_match('/\.phel$/i', $file) === 1
             && $paths->isUnder($file, $directory)
-            && !self::isExcluded($file, $excludedPrefixes, $paths);
-    }
-
-    /**
-     * @param list<string> $excludedPrefixes
-     */
-    private static function isExcluded(string $file, array $excludedPrefixes, PathContainment $paths): bool
-    {
-        return array_any($excludedPrefixes, static fn(string $prefix): bool => $paths->isUnder($file, $prefix));
+            && !$paths->isUnderAny($file, $excludedPrefixes);
     }
 }

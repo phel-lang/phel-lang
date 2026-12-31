@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Lang\TagHandlers;
 
+use InvalidArgumentException;
 use Phel\Lang\TagHandlerException;
 use Phel\Lang\TagHandlers\UUIDTagHandler;
 use Phel\Lang\UUID;
@@ -28,10 +29,13 @@ final class UUIDTagHandlerTest extends TestCase
 
     public function test_it_rejects_invalid_format(): void
     {
-        $this->expectException(TagHandlerException::class);
-        $this->expectExceptionMessage('is not a canonical UUID string');
-
-        ($this->handler)('not-a-uuid');
+        try {
+            ($this->handler)('not-a-uuid');
+            self::fail('An invalid UUID was accepted');
+        } catch (TagHandlerException $tagHandlerException) {
+            self::assertStringContainsString('is not a canonical UUID string', $tagHandlerException->getMessage());
+            self::assertInstanceOf(InvalidArgumentException::class, $tagHandlerException->getPrevious());
+        }
     }
 
     public function test_it_rejects_non_string(): void

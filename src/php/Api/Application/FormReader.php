@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Phel\Api\Application;
 
+use Phel\Compiler\Domain\Lexer\Exceptions\LexerValueException;
 use Phel\Lang\TypeInterface;
 use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\Parser\Node\Token;
-use Throwable;
 
 use function array_pop;
 use function array_reverse;
@@ -70,7 +70,7 @@ final readonly class FormReader
 
         try {
             $closed = $this->closedAt($source, $line, $col - 1);
-        } catch (Throwable) {
+        } catch (LexerValueException) {
             return null;
         }
 

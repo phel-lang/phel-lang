@@ -9,13 +9,16 @@ use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\FnNodeInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Symbol;
+use Phel\Shared\Facade\CompilerFacadeInterface;
 
 /**
+ * @phpstan-import-type CoreRestriction from CompilerFacadeInterface
+ *
  * @phpstan-type EnvironmentSnapshot array{
  *     ns: string,
  *     definitions: array<string, array<string, bool>>,
  *     refers: array<string, array<string, Symbol>>,
- *     coreRestrictions: array<string, array{only: list<string>|null, exclude: list<string>}>,
+ *     coreRestrictions: array<string, CoreRestriction>,
  *     requireAliases: array<string, array<string, Symbol>>,
  *     useAliases: array<string, array<string, Symbol>>,
  *     interfaces: array<string, array<string, Symbol>>,
@@ -113,12 +116,12 @@ interface GlobalEnvironmentInterface
      * Limits the bare `phel.core` names `$namespace` sees: a name resolves when it
      * is in `only` (if given) and not in `exclude`. Null lifts it.
      *
-     * @param array{only: list<string>|null, exclude: list<string>}|null $restriction
+     * @param CoreRestriction|null $restriction
      */
     public function setCoreRestriction(string $namespace, ?array $restriction): void;
 
     /**
-     * @return array{only: list<string>|null, exclude: list<string>}|null
+     * @return CoreRestriction|null
      */
     public function getCoreRestriction(string $namespace): ?array;
 

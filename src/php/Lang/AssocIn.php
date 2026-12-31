@@ -73,8 +73,8 @@ final class AssocIn
     /**
      * `$f` stays natively `mixed` so a non-callable fails with the runtime's own error.
      *
-     * @param list<mixed> $keys
-     * @param callable    $f
+     * @param list<mixed>                      $keys
+     * @param callable(mixed, mixed...): mixed $f
      */
     public static function update(mixed $ds, array $keys, mixed $f, mixed ...$args): mixed
     {

@@ -40,6 +40,17 @@ final class LintCacheTest extends TestCase
         $this->removeDir($this->cacheDir);
     }
 
+    public function test_a_message_that_is_not_utf8_does_not_stop_the_write(): void
+    {
+        $cache = new LintCache($this->cacheDir, self::FINGERPRINT);
+        $cache->put($this->filePath, [new Diagnostic('phel/a', Diagnostic::SEVERITY_ERROR, "caf\xE9", $this->filePath, 1, 1, 1, 2)]);
+        $cache->flush();
+
+        $cached = new LintCache($this->cacheDir, self::FINGERPRINT)->get($this->filePath);
+
+        self::assertSame("caf\u{FFFD}", $cached[0]->message);
+    }
+
     public function test_it_returns_null_when_file_not_in_index(): void
     {
         $this->writeIndex([]);

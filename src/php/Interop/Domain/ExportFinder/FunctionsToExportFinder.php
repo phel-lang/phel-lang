@@ -115,11 +115,8 @@ final readonly class FunctionsToExportFinder implements FunctionsToExportFinderI
      */
     private function definitionMeta(string $ns, string $fnName): PersistentMapInterface
     {
-        /** @var PersistentMapInterface<mixed, mixed> $meta */
-        $meta = Phel::getDefinitionMetaData($ns, $fnName)
+        return Phel::getDefinitionMetaData($ns, $fnName)
             ?? Phel::map();
-
-        return $meta;
     }
 
     /**

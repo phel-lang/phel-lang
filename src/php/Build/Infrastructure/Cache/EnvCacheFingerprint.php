@@ -15,7 +15,7 @@ use function sort;
  * (`cache-env-vars`), mixed into the compiled-code cache key.
  *
  * A macro that reads `php/getenv` bakes the value into the PHP it emits, and
- * the cache is otherwise keyed by source alone, so a changed variable used to
+ * the cache is otherwise keyed by source alone, so a changed variable would
  * serve the previous expansion (#3236). Declaring the variable makes the flip
  * a cache miss.
  *

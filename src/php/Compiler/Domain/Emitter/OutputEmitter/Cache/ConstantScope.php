@@ -73,9 +73,7 @@ final class ConstantScope
     public function reserve(AbstractNode $node): int
     {
         if ($this->constSlots->offsetExists($node)) {
-            /** @var int $existing */
-            $existing = $this->constSlots[$node];
-            return $existing;
+            return $this->constSlots[$node];
         }
 
         $valueKey = $this->valueKey($node);
@@ -105,9 +103,7 @@ final class ConstantScope
     public function reserveAsPhpArray(VectorNode $node): int
     {
         if ($this->constSlots->offsetExists($node)) {
-            /** @var int $existing */
-            $existing = $this->constSlots[$node];
-            return $existing;
+            return $this->constSlots[$node];
         }
 
         $valueKey = $this->collectionValueKey('php-array', $node->getArgs());
@@ -140,10 +136,7 @@ final class ConstantScope
         if (!$this->constSlots->offsetExists($node)) {
             return null;
         }
-
-        /** @var int $id */
-        $id = $this->constSlots[$node];
-        return $id;
+        return $this->constSlots[$node];
     }
 
     public function count(): int
@@ -156,10 +149,7 @@ final class ConstantScope
         if (!$this->callSlots->offsetExists($node)) {
             $this->callSlots[$node] = $this->nextCallId++;
         }
-
-        /** @var int $id */
-        $id = $this->callSlots[$node];
-        return $id;
+        return $this->callSlots[$node];
     }
 
     public function lookupCallSlot(AbstractNode $node): ?int
@@ -167,10 +157,7 @@ final class ConstantScope
         if (!$this->callSlots->offsetExists($node)) {
             return null;
         }
-
-        /** @var int $id */
-        $id = $this->callSlots[$node];
-        return $id;
+        return $this->callSlots[$node];
     }
 
     public function callSlotCount(): int

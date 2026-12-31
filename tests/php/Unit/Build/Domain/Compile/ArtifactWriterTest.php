@@ -131,7 +131,7 @@ final class ArtifactWriterTest extends TestCase
     {
         $target = $this->directory . '/app/main.php';
         $code = sprintf(
-            '%1$s::addDefinition("artifact.writer", "stripped", 1, %1$s::locationMeta(%1$s::map(), %1$s::map(), %1$s::keyword("macro"), true));',
+            '%1$s::addDefinition("artifact.writer", "stripped", 1, static fn() => %1$s::locationMeta(%1$s::map(), %1$s::map(), %1$s::keyword("macro"), true));',
             '\\' . Phel::class,
         );
         $writer = new ArtifactWriter(new SystemFileIo(), stripSymbolMeta: true);

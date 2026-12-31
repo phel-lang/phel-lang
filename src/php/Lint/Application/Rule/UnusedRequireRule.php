@@ -21,7 +21,7 @@ use function sprintf;
  * alias and referred symbols are never mentioned anywhere else in the file
  * or in the files it loads into its namespace.
  *
- * @phpstan-type RequireEntry array{alias:string, refers:list<string>, display:string, anchor: bool|float|int|string|TypeInterface|null}
+ * @phpstan-type RequireEntry array{alias:string, refers:list<string>, display:string, anchor: ?TypeInterface}
  *
  * @internal
  */
@@ -192,7 +192,6 @@ final readonly class UnusedRequireRule implements LintRuleInterface
     private function parseFlatEntry(PersistentListInterface $clause, int $startIndex): array
     {
         $size = count($clause);
-        /** @var bool|float|int|string|TypeInterface|null $target */
         $target = $clause->get($startIndex);
         $alias = null;
         $refers = [];
@@ -235,7 +234,7 @@ final readonly class UnusedRequireRule implements LintRuleInterface
             'alias' => $alias ?? $this->defaultAlias($target),
             'refers' => $refers,
             'display' => $target instanceof Symbol ? $target->getName() : 'unknown',
-            'anchor' => $target,
+            'anchor' => $target instanceof TypeInterface ? $target : null,
         ], $i];
     }
 

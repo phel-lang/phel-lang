@@ -71,7 +71,6 @@ final readonly class SourceMapGenerator
      */
     private function compareByGeneratedPositionsInflated(array $mappingA, array $mappingB): int
     {
-        /** @var int $cmp */
         $cmp = $mappingA['generated']['line'] - $mappingB['generated']['line'];
         if ($cmp !== 0) {
             return $cmp;

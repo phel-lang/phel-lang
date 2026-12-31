@@ -12,10 +12,9 @@ use PhpBench\Benchmark\Metadata\Annotations\Revs;
  * Call cost of the set algebra in `phel.core`, measured through the compiled
  * Phel function.
  *
- * These are the operations #2973 is about at their most common shape: two
- * sets. Each used to build a rest argument and `reduce` over it before doing
- * any set work at all, so the fixed two-set arity is what these subjects
- * guard.
+ * The subjects use the most common shape, two sets, and guard the fixed
+ * two-set arity: a variadic one builds a rest argument and `reduce`s over it
+ * before doing any set work (#2973).
  *
  * Unlike {@see CoreDispatchBench}, the subjects are not paired with a raw
  * equivalent: there is no one-line PHP that computes a persistent-set
@@ -72,7 +71,7 @@ final class CoreSetOperationBench extends CoreBenchCase
 
     /**
      * `symmetric-difference` pays the most: two differences and a union per
-     * pair, and it used to allocate the pairing closure on every call.
+     * pair.
      *
      * @Revs(1000)
      */

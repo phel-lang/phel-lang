@@ -93,7 +93,6 @@ final class BencodeDecoder
 
     private function decodeInteger(string $input, int &$position): int
     {
-        // skip 'i'
         ++$position;
         $end = $this->indexOf($input, 'e', $position);
         $raw = substr($input, $position, $end - $position);
@@ -152,7 +151,6 @@ final class BencodeDecoder
      */
     private function decodeList(string $input, int &$position, int $depth): array
     {
-        // skip 'l'
         ++$position;
         $list = [];
 
@@ -175,7 +173,6 @@ final class BencodeDecoder
      */
     private function decodeDict(string $input, int &$position, int $depth): array
     {
-        // skip 'd'
         ++$position;
         $dict = [];
 

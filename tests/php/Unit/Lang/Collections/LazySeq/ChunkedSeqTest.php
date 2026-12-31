@@ -398,7 +398,6 @@ final class ChunkedSeqTest extends TestCase
         // Should realize first chunk without infinite loop
         $this->assertSame(0, $chunkedSeq->first());
 
-        // Should be able to access elements within first chunk
         $rest = $chunkedSeq->rest();
         for ($i = 0; $i < 30; ++$i) {
             $rest = $rest->rest();

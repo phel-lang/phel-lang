@@ -32,7 +32,7 @@ final class InspectOpTest extends TestCase
         $start = new InspectOp(InspectOp::START, $run, $binder);
         $result = $start->handle(new OpRequest(InspectOp::START, 'start', $session->id, ['code' => 'once']))[0]->payload;
         self::assertTrue($result['output-truncated']);
-        self::assertNull($session->lastValue());
+        self::assertNull($session->value(1));
         $page = new InspectOp(InspectOp::PAGE, $run, $binder);
         $request = new OpRequest(InspectOp::PAGE, 'page', $session->id, ['inspection' => $result['inspection'], 'handle' => $result['root']['handle'], 'limit' => 32]);
         $response = $page->handle($request)[0]->payload;

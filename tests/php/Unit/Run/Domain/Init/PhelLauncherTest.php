@@ -15,18 +15,13 @@ use const PHP_OS_FAMILY;
 
 final class PhelLauncherTest extends TestCase
 {
-    public function test_composer_install_runs_the_vendor_binary(): void
+    public function test_an_empty_phar_path_means_composer_and_runs_the_vendor_binary(): void
     {
-        $launcher = PhelLauncher::composer();
+        $launcher = PhelLauncher::fromPharPath('');
 
         self::assertFalse($launcher->isPhar());
         self::assertSame('./vendor/bin/phel', $launcher->command('/any/project'));
         self::assertTrue($launcher->hasShellCompletion('/any/project'));
-    }
-
-    public function test_an_empty_phar_path_means_composer(): void
-    {
-        self::assertFalse(PhelLauncher::fromPharPath('')->isPhar());
     }
 
     public function test_a_phar_inside_the_project_is_named_relative_to_it(): void

@@ -1,7 +1,5 @@
 includes:
     - vendor/gacela-project/gacela/phpstan-gacela.neon
-    - vendor/phpstan/phpstan-phpunit/extension.neon
-    - vendor/phpstan/phpstan-phpunit/rules.neon
     - vendor/phpstan/phpstan-deprecation-rules/rules.neon
 
 services:
@@ -32,6 +30,7 @@ parameters:
         rulesFile: %currentWorkingDirectory%/module-rules.json
 
     level: 10
+    checkMissingCallableSignature: true
     parallel:
         maximumNumberOfProcesses: 4
         processTimeout: 3000.0
@@ -126,15 +125,3 @@ parameters:
         -
             identifier: return.type
             path: src/php/Shared/Printer/Printer.php
-        # ReflectionType::__toString() is the correct replacement for deprecated
-        # (string) casts, but PHP 8.5's phpstan flags the explicit call too while
-        # 8.4 does not. reportUnmatched keeps both runtimes green during the
-        # transition (mirrors while.alwaysTrue above).
-        -
-            identifier: class.toStringDeprecated
-            path: src/php/Api/Application/PhpInteropReflector.php
-            reportUnmatched: false
-        -
-            identifier: class.toStringDeprecated
-            path: src/php/Interop/Domain/Generator/Builder/CompiledPhpMethodBuilder.php
-            reportUnmatched: false

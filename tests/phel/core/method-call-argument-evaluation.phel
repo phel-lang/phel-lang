@@ -12,7 +12,7 @@
   (.offsetSet obj (.count (note :count obj)) (note :value 4)))
 
 (deftest test-nested-method-call-arguments-run-once-in-order
-  (let [{:log log :note note} (logger)
+  (let [{log :log note :note} (logger)
         obj                   (new \ArrayObject)]
     (set-entry-at-count obj note)
     (is (= [:count :value] @log))
@@ -22,7 +22,7 @@
   (.offsetSet (make) (note :key "c") (.count (note :value (new \ArrayObject)))))
 
 (deftest test-computed-receiver-runs-before-nested-arguments
-  (let [{:log log :note note} (logger)
+  (let [{log :log note :note} (logger)
         obj                   (new \ArrayObject)]
     (set-entry-on-computed (fn [] (note :receiver obj)) note)
     (is (= [:receiver :key :value] @log))
@@ -143,7 +143,7 @@
     (catch \Error e (.getMessage e))))
 
 (deftest test-missing-method-fails-before-its-arguments-run
-  (let [{:log log :note note} (logger)]
+  (let [{log :log note :note} (logger)]
     (is (= "Call to undefined method ArrayObject::missingMethod()" (call-missing (new \ArrayObject) note)))
     (is (= [] @log))))
 

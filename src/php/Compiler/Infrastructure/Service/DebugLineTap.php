@@ -208,7 +208,6 @@ final class DebugLineTap
             return $currentContent;
         }
 
-        // Find statement start
         $start = $index;
         for ($i = $index - 1; $i >= max(0, $index - self::MAX_LINES_TO_CAPTURE); --$i) {
             $trimmed = trim($lines[$i]);
@@ -218,7 +217,6 @@ final class DebugLineTap
             }
         }
 
-        // Capture until complete
         $captured = [];
         for ($i = $start; $i < min(count($lines), $start + self::MAX_LINES_TO_CAPTURE); ++$i) {
             $trimmed = trim($lines[$i]);

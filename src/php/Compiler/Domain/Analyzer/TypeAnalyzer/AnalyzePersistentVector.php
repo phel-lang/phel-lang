@@ -7,7 +7,6 @@ namespace Phel\Compiler\Domain\Analyzer\TypeAnalyzer;
 use Phel\Compiler\Domain\Analyzer\Ast\VectorNode;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
-use Phel\Lang\TypeInterface;
 
 /**
  * @internal
@@ -23,7 +22,6 @@ final class AnalyzePersistentVector
     {
         $args = [];
 
-        /** @var bool|float|int|string|TypeInterface|null $arg */
         foreach ($vector->getIterator() as $arg) {
             $envDisallowRecur = $env->withExpressionContext()->withDisallowRecurFrame();
             $args[] = $this->analyzer->analyze($arg, $envDisallowRecur);

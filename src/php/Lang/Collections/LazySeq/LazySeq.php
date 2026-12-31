@@ -70,6 +70,7 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
     /** Built by {@see self::fromCons()}: its metadata is the cell's. */
     private bool $wrapsCell = false;
 
+    /** @var (Closure(): null)|null */
     private static ?Closure $noThunk = null;
 
     /** The error a generator thunk is throwing, so its cell fails for good instead of retrying. */
@@ -408,8 +409,6 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
             return null;
         }
 
-        /** @var Cons<T> $cell */
-
         return $cell;
     }
 
@@ -561,11 +560,9 @@ final class LazySeq extends AbstractType implements LazySeqInterface, Countable,
                 break;
             }
 
-            // Handle both LazySeq and other SeqInterface implementations
             if ($next instanceof self) {
                 $seq = $next;
             } else {
-                // Realize remaining non-lazy sequence
                 $remaining = $next->toArray();
                 $result = array_merge($result, $remaining);
                 break;

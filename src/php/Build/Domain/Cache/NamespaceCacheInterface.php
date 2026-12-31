@@ -13,10 +13,5 @@ interface NamespaceCacheInterface
 
     public function put(string $file, NamespaceCacheEntry $entry): void;
 
-    /**
-     * @return list<string>
-     */
-    public function getAllFiles(): array;
-
     public function save(): void;
 }

@@ -9,10 +9,11 @@ use LogicException;
 use Phel;
 use Phel\Build\Application\CachedNamespaceExtractor;
 use Phel\Build\Application\NamespaceExtractor;
+use Phel\Build\Domain\Cache\NamespaceCacheEntry;
+use Phel\Build\Domain\Cache\NamespaceCacheInterface;
 use Phel\Build\Domain\Extractor\ExcludedScanPaths;
 use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
 use Phel\Build\Domain\Extractor\TopologicalNamespaceSorter;
-use Phel\Build\Infrastructure\Cache\NullNamespaceCache;
 use Phel\Build\Infrastructure\Cache\PhpScanIndexCache;
 use Phel\Build\Infrastructure\IO\SystemFileIo;
 use Phel\Compiler\CompilerFacade;
@@ -115,9 +116,11 @@ final class ScanIndexBench
      */
     public function bench_cold_scan(): void
     {
-        $cache = new PhpScanIndexCache($this->scanIndexFile);
-        $cache->clear();
-        $this->makeExtractor($cache)->getNamespacesFromDirectories($this->directories);
+        if (is_file($this->scanIndexFile)) {
+            unlink($this->scanIndexFile);
+        }
+
+        $this->makeExtractor(new PhpScanIndexCache($this->scanIndexFile))->getNamespacesFromDirectories($this->directories);
     }
 
     /**
@@ -190,7 +193,7 @@ final class ScanIndexBench
         };
         $extractor = new CachedNamespaceExtractor(
             $inner,
-            new NullNamespaceCache(),
+            $this->noNamespaceCache(),
             new TopologicalNamespaceSorter(),
             new ExcludedScanPaths(excludedDirectories: [$this->dir . '/.cache']),
             new PhpScanIndexCache($this->scanIndexFile),
@@ -213,10 +216,34 @@ final class ScanIndexBench
 
         return new CachedNamespaceExtractor(
             $inner,
-            new NullNamespaceCache(),
+            $this->noNamespaceCache(),
             $sorter,
             $excludedPaths,
             $scanIndexCache,
         );
+    }
+
+    private function noNamespaceCache(): NamespaceCacheInterface
+    {
+        return new class() implements NamespaceCacheInterface {
+            public function get(string $file): ?NamespaceCacheEntry
+            {
+                return null;
+            }
+
+            public function put(string $file, NamespaceCacheEntry $entry): void {}
+
+            /**
+             * CI runs this file on the base revision too, where the interface may ask for it.
+             *
+             * @return list<string>
+             */
+            public function getAllFiles(): array
+            {
+                return [];
+            }
+
+            public function save(): void {}
+        };
     }
 }

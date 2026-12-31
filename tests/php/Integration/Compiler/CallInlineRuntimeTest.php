@@ -200,7 +200,7 @@ final class CallInlineRuntimeTest extends AbstractCompilerRuntimeTestCase
     public function test_let_bodied_pure_annotated_fn_is_inlined(): void
     {
         $options = new CompileOptions()->setOptimizationLevel(2);
-        // A `let`-bodied `^:pure` callee is now spliced wherever it is
+        // A `let`-bodied `^:pure` callee is spliced wherever it is
         // called: `psquare` inlines into `uses-pure`'s body, then
         // `uses-pure` itself inlines into the call site — both frames gone.
         $this->compilerFacade->eval('(defn ^:pure psquare [x] (let [y x] (* y y)))', $options);

@@ -17,14 +17,11 @@ use function strlen;
 use function strtr;
 
 /**
- * The URL-safe pair of `phel.base64` (#3021 B1). Both used to reach one
- * character swap through a chain of `phel.string/replace` calls, each of which
- * runs `assert-string`, builds a delimited pattern with `preg_quote` and then
- * calls `preg_replace`: 7.21μs for `encode-url` and 7.64μs for `decode-url`
- * against a ~0.12μs empty-closure floor, measured in-process on the same
- * machine as the 0.37μs and 0.57μs they now cost.
+ * The URL-safe pair of `phel.base64` (#3021 B1), each one `strtr` swap. A
+ * chain of `phel.string/replace` calls costs more than ten times as much, since each
+ * runs `assert-string`, `preg_quote` and `preg_replace`.
  *
- * The pair brackets what the rewrite removes. `bench_encode_url` invokes the
+ * `bench_encode_url` invokes the
  * Phel function; `bench_encode_url_raw` is the PHP the body now reduces to. The
  * ratio is what to review: it is near 1 while the body stays a `strtr`, and it
  * is what blows up if anyone routes these back through `phel.string/replace`.

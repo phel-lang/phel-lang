@@ -190,26 +190,6 @@ final class ZipperTest extends TestCase
         self::assertSame([[1, 2], 3, [4, 5]], $prev->getNode());
     }
 
-    public function test_insert_left(): void
-    {
-        $tree = [[1, 2], 3, [4, 5]];
-        $zipper = ArrayZipper::createRoot($tree);
-
-        self::assertSame(
-            [0, [1, 2], 3, [4, 5]],
-            $zipper->down()->insertLeft(0)->root(),
-        );
-    }
-
-    public function test_insert_left_on_top(): void
-    {
-        $this->expectExceptionObject(ZipperException::cannotInsertLeftOnRootNode());
-
-        $tree = [[1, 2], 3, [4, 5]];
-        $zipper = ArrayZipper::createRoot($tree);
-        $zipper->insertLeft(0);
-    }
-
     public function test_insert_right(): void
     {
         $tree = [[1, 2], 3, [4, 5]];
@@ -228,39 +208,6 @@ final class ZipperTest extends TestCase
         $tree = [[1, 2], 3, [4, 5]];
         $zipper = ArrayZipper::createRoot($tree);
         $zipper->insertRight(0);
-    }
-
-    public function test_replace(): void
-    {
-        $tree = [[1, 2], 3, [4, 5]];
-        $zipper = ArrayZipper::createRoot($tree);
-
-        self::assertSame(
-            [0, 3, [4, 5]],
-            $zipper->down()->replace(0)->root(),
-        );
-    }
-
-    public function test_insert_child(): void
-    {
-        $tree = [[1, 2], 3, [4, 5]];
-        $zipper = ArrayZipper::createRoot($tree);
-
-        self::assertSame(
-            [[0, 1, 2], 3, [4, 5]],
-            $zipper->down()->insertChild(0)->root(),
-        );
-    }
-
-    public function test_append_child(): void
-    {
-        $tree = [[1, 2], 3, [4, 5]];
-        $zipper = ArrayZipper::createRoot($tree);
-
-        self::assertSame(
-            [[1, 2, 0], 3, [4, 5]],
-            $zipper->down()->appendChild(0)->root(),
-        );
     }
 
     public function test_remove_inner(): void

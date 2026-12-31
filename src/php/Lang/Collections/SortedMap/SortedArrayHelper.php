@@ -77,8 +77,7 @@ final class SortedArrayHelper
      * (`bool`, e.g. Phel's `<`); {@see self::adaptForBinarySearch()} is what
      * collapses both shapes down to `int`.
      *
-     * The parameter stays an unparameterised `?callable`: Psalm cannot relate a
-     * signatured callable type to the `instanceof Closure` narrowing below.
+     * @param (callable(mixed, mixed): (bool|int))|null $comparator
      *
      * @return Closure(mixed, mixed): (bool|int)
      */

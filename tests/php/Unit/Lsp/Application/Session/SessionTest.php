@@ -19,7 +19,6 @@ final class SessionTest extends TestCase
         self::assertFalse($session->isInitialized());
         self::assertFalse($session->shutdownRequested());
         self::assertSame([], $session->workspaceRoots());
-        self::assertSame([], $session->clientCapabilities());
         self::assertNull($session->projectIndex());
     }
 
@@ -52,16 +51,6 @@ final class SessionTest extends TestCase
         $session->setWorkspaceRoots(['/a', '/b']);
 
         self::assertSame(['/a', '/b'], $session->workspaceRoots());
-    }
-
-    public function test_client_capabilities_round_trip(): void
-    {
-        $session = $this->newSession();
-        $caps = ['textDocument' => ['synchronization' => ['didSave' => true]]];
-
-        $session->setClientCapabilities($caps);
-
-        self::assertSame($caps, $session->clientCapabilities());
     }
 
     public function test_project_index_round_trip(): void

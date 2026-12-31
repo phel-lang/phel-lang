@@ -6,6 +6,7 @@ namespace PhelTest\Unit\Architecture;
 
 use PHPUnit\Framework\TestCase;
 
+use function in_array;
 use function sprintf;
 
 /**
@@ -15,6 +16,9 @@ use function sprintf;
  * form that creates real compile-time coupling. Docblock `{@see}` tags and
  * class names embedded in generated-code templates are deliberately ignored:
  * they read like edges to a naive scanner but bind nothing.
+ *
+ * `use Phel;` names no module, but the public `\Phel` extends the composition
+ * root, so a file that uses a member of the root through it counts as an edge.
  *
  * Four cyclic module pairs exist today and each is documented where it lives.
  * Three of them are one file wide on at least one side, so a regression shows
@@ -32,10 +36,10 @@ final class ModuleDependencyCycleTest extends TestCase
      *
      * - `Compiler <-> Shared`: accepted in #2785; rationale in `.agnostic-ai/rules/module-shared.md`.
      * - `Lang <-> Shared`: accepted; `.agnostic-ai/rules/module-lang.md` names both edges
-     *   (`AbstractType::__toString` needs `Printer`, `AbstractPersistentStruct` needs `Munge`).
+     *   (`TypeStringifier` needs `Printer`, `AbstractPersistentStruct` needs `Munge`).
      * - `Api <-> Run`: the only mutual Gacela provider pair (see below).
-     * - `Phel <-> Run`: the composition root wires `RunFacade`, and `RunCommand`
-     *   calls back into `Phel::setupRuntimeArgs()`.
+     * - `Phel <-> Run`: the composition root wires `RunFacade`, and `RunCommand` and
+     *   `ReplCommand` call back into `Phel::setupRuntimeArgs()`.
      *
      * @var list<string>
      */
@@ -49,7 +53,7 @@ final class ModuleDependencyCycleTest extends TestCase
     /**
      * The files that close each direction of the three narrow cycles, relative
      * to `src/php`. `Compiler <-> Shared` is excluded: its Compiler -> Shared
-     * side is ~80 files by design, and its single back-edge file is already
+     * side is ~150 files by design, and its single back-edge file is already
      * pinned by {@see SharedCompilerBoundaryTest}.
      *
      * @var array<string, list<string>>
@@ -59,7 +63,7 @@ final class ModuleDependencyCycleTest extends TestCase
         'Run -> Api' => ['Run/RunProvider.php'],
         'Lang -> Shared' => ['Lang/Collections/Struct/AbstractPersistentStruct.php', 'Lang/TypeStringifier.php'],
         'Phel -> Run' => ['Phel.php'],
-        'Run -> Phel' => ['Run/Infrastructure/Command/RunCommand.php'],
+        'Run -> Phel' => ['Run/Infrastructure/Command/ReplCommand.php', 'Run/Infrastructure/Command/RunCommand.php'],
     ];
 
     /**
@@ -73,6 +77,19 @@ final class ModuleDependencyCycleTest extends TestCase
         'Api <-> Run',
     ];
 
+    /**
+     * Every group of modules that reach each other, directly or through others.
+     * A loop of three modules has no cyclic pair, so only this list shows it.
+     * `Build` is in the first group through `BuildConfig`, which reads what the
+     * bootstrap detected.
+     *
+     * @var list<string>
+     */
+    private const array KNOWN_GROUPS = [
+        'Api, Build, Phel, Run',
+        'Compiler, Config, Filesystem, Lang, Shared',
+    ];
+
     /** @var array<string, array<string, list<string>>>|null from module => to module => relative files */
     private static ?array $edges = null;
 
@@ -84,6 +101,36 @@ final class ModuleDependencyCycleTest extends TestCase
             "The set of cyclic module pairs in src/php changed.\n"
             . "Removing one is good news: drop it from KNOWN_CYCLES.\n"
             . 'Adding one needs a documented rationale in the owning module rule (.agnostic-ai/rules/module-<name>.md) first.',
+        );
+    }
+
+    public function test_no_other_module_joins_a_cycle_through_a_longer_path(): void
+    {
+        $edges = $this->moduleEdges();
+        $groups = [];
+
+        foreach (array_keys($edges) as $module) {
+            $reached = $this->modulesReachedFrom($module, $edges);
+            $group = array_filter(
+                $reached,
+                fn(string $other): bool => in_array($module, $this->modulesReachedFrom($other, $edges), true),
+            );
+
+            if ($group !== []) {
+                sort($group);
+                $groups[] = implode(', ', $group);
+            }
+        }
+
+        $groups = array_values(array_unique($groups));
+        sort($groups);
+
+        self::assertSame(
+            self::KNOWN_GROUPS,
+            $groups,
+            "The groups of modules that depend on each other changed.\n"
+            . "A smaller group is good news: update KNOWN_GROUPS.\n"
+            . 'A larger one means a new import closes a loop, maybe through a third module: find it and cut it.',
         );
     }
 
@@ -115,6 +162,28 @@ final class ModuleDependencyCycleTest extends TestCase
             . 'Break it by moving the shared behaviour into Phel\\Shared, or by having one side '
             . 'depend on the module its neighbour was merely delegating to.',
         );
+    }
+
+    /**
+     * @param array<string, array<string, list<string>>> $edges
+     *
+     * @return list<string> with $module itself when a path leads back to it
+     */
+    private function modulesReachedFrom(string $module, array $edges): array
+    {
+        $reached = [];
+        $pending = [$module];
+
+        while ($pending !== []) {
+            foreach (array_keys($edges[array_pop($pending)] ?? []) as $next) {
+                if (!isset($reached[$next])) {
+                    $reached[$next] = true;
+                    $pending[] = $next;
+                }
+            }
+        }
+
+        return array_keys($reached);
     }
 
     /**
@@ -163,7 +232,12 @@ final class ModuleDependencyCycleTest extends TestCase
 
             preg_match_all('/^use\s+(?:function\s+|const\s+)?Phel\\\\(\w+)/m', $contents, $matches);
 
-            foreach (array_unique($matches[1]) as $to) {
+            $targets = $matches[1];
+            if ($this->compositionRootMembersUsedIn($contents) !== []) {
+                $targets[] = 'Phel';
+            }
+
+            foreach (array_unique($targets) as $to) {
                 if ($to !== $from) {
                     $edges[$from][$to][] = $relative;
                 }

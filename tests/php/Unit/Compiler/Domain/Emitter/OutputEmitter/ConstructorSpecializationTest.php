@@ -6,21 +6,21 @@ namespace PhelTest\Unit\Compiler\Domain\Emitter\OutputEmitter;
 
 use Iterator;
 use Phel;
-use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
 use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
-use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\CallSpecialization;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\ConstructorSpecialization;
 use Phel\Lang\Symbol;
-use Phel\Shared\CompilerConstants;
+use PhelTest\Support\BuildsCallNodesTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ConstructorSpecializationTest extends TestCase
 {
+    use BuildsCallNodesTrait;
+
     /**
      * @return Iterator<int<0, max>, array{string, string}>
      */
@@ -112,25 +112,8 @@ final class ConstructorSpecializationTest extends TestCase
         self::assertTrue(CallSpecialization::isSpecialized($this->coreCall('list', [$this->literal(1)])));
     }
 
-    /**
-     * @param list<AbstractNode> $args
-     */
-    private function coreCall(string $name, array $args): CallNode
-    {
-        return new CallNode(
-            $this->env(),
-            new GlobalVarNode($this->env(), CompilerConstants::PHEL_CORE_NAMESPACE, Symbol::create($name), Phel::map()),
-            $args,
-        );
-    }
-
     private function literal(mixed $value): LiteralNode
     {
         return new LiteralNode($this->env(), $value);
-    }
-
-    private function env(): NodeEnvironment
-    {
-        return NodeEnvironment::empty()->withExpressionContext();
     }
 }

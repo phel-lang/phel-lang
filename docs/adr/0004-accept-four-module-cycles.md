@@ -10,15 +10,15 @@ The usual next rule is an acyclic graph. Phel's is not:
 
 | Pair | Why it closes |
 |---|---|
-| `Compiler <-> Shared` | `Shared\Facade\CompilerFacadeInterface` names 11 compiler types: 6 in signatures (`AbstractNode`, `NodeEnvironmentInterface`, `GlobalEnvironmentInterface`, `TokenStream`, `EmitterResult`, `ReaderResult`), 5 in `@throws` |
-| `Lang <-> Shared` | `AbstractType::__toString()` needs `Printer`; `AbstractPersistentStruct` needs `Munge` |
+| `Compiler <-> Shared` | `Shared\Facade\CompilerFacadeInterface` names 9 compiler types: 4 in signatures (`AbstractNode`, `NodeEnvironmentInterface`, `GlobalEnvironmentInterface`, `TokenStream`), 5 in `@throws` |
+| `Lang <-> Shared` | `TypeStringifier` needs `Printer`; `AbstractPersistentStruct` needs `Munge` |
 | `Api <-> Run` | The only mutual Gacela provider pair |
-| `Phel <-> Run` | The composition root wires `RunFacade`; `RunCommand` calls `Phel::setupRuntimeArgs()` |
+| `Phel <-> Run` | The composition root wires `RunFacade`; `RunCommand` and `ReplCommand` call `Phel::setupRuntimeArgs()` |
 
 `Compiler <-> Shared` was argued in
 [#2785](https://github.com/phel-lang/phel-lang/pull/2785). An SCC decomposes only
 when every back-edge goes, so partial cleanups are churn: moving the five
-exceptions out leaves the cycle intact. Removing all 11 means moving the analyzer
+exceptions out leaves the cycle intact. Removing all 9 means moving the analyzer
 AST into `Shared`, and `AbstractNode` alone has ~554 references outside it.
 `Shared` would become the compiler.
 
@@ -44,7 +44,7 @@ and no module reaches into another's `Domain/`.
   inline and asserts both the pairs and the files closing three of them. Those three
   are one file wide on at least one side, so a regression shows as a new file rather
   than a new pair: an earlier signal.
-- `Compiler <-> Shared` is excluded from the file pin. Its Compiler side is ~80
+- `Compiler <-> Shared` is excluded from the file pin. Its Compiler side is ~150
   files by design; its single back-edge file is pinned by
   `SharedCompilerBoundaryTest`.
 - `Compiler`, `Config`, `Filesystem`, `Lang` and `Shared` load together and cannot
@@ -54,11 +54,11 @@ and no module reaches into another's `Domain/`.
 ## Enforcement
 
 - `ModuleDependencyCycleTest`: the four pairs plus the files closing three. Graph
-  built from `use Phel\<Module>\…;` only, the only form creating compile-time
-  coupling; docblock `{@see}` tags and class names in generated-code templates are
+  built from `use Phel\<Module>\…;` and from uses of the composition root through
+  `\Phel`, the forms creating compile-time coupling; docblock `{@see}` tags and class names in generated-code templates are
   ignored on purpose.
 - `SharedCompilerBoundaryTest`: fails on a second `Shared -> Compiler` import or a
-  change to the 11-symbol set.
+  change to the 9-symbol set.
 
 ## Alternatives considered
 

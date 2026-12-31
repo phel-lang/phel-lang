@@ -34,7 +34,6 @@ use function array_map;
 use function file_exists;
 use function file_put_contents;
 use function implode;
-use function is_array;
 use function is_string;
 use function sprintf;
 
@@ -121,9 +120,7 @@ HELP)
             return InvocationError::report($output, $invalidArgumentException->getMessage());
         }
 
-        /** @var list<string>|string|null $rawArgv */
-        $rawArgv = $input->getArgument(self::ARG_ARGV);
-        Phel::setupRuntimeArgs($path, is_array($rawArgv) ? $rawArgv : []);
+        Phel::setupRuntimeArgs($path, ScalarCoercion::toStringList($input->getArgument(self::ARG_ARGV)));
 
         $outputFile = $input->getOption(self::OPT_OUTPUT);
         $jsonOnStdout = $format === ReportFormat::Json && (!is_string($outputFile) || $outputFile === '');
@@ -217,9 +214,8 @@ HELP)
 
     private function resolvePath(InputInterface $input, OutputInterface $output): ?string
     {
-        /** @var string|null $path */
-        $path = $input->getArgument(self::ARG_PATH);
-        if ($path !== null && $path !== '') {
+        $path = ScalarCoercion::toString($input->getArgument(self::ARG_PATH));
+        if ($path !== '') {
             if (!file_exists($path) && !$this->getFactory()->getRunFacade()->namespaceExists(Munge::canonicalNs($path))) {
                 InvocationError::report($output, sprintf('Path or namespace "%s" not found.', $path));
 

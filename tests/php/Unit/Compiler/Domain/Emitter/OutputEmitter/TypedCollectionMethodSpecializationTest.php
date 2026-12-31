@@ -4,24 +4,20 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Compiler\Domain\Emitter\OutputEmitter;
 
-use Phel;
-use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
-use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
-use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
-use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\TypedCollectionMethodSpecialization;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Collections\Vector\PersistentVectorInterface;
-use Phel\Lang\Keyword;
 use Phel\Lang\SeqInterface;
 use Phel\Lang\Symbol;
-use Phel\Shared\CompilerConstants;
+use PhelTest\Support\BuildsCallNodesTrait;
 use PHPUnit\Framework\TestCase;
 
 final class TypedCollectionMethodSpecializationTest extends TestCase
 {
+    use BuildsCallNodesTrait;
+
     public function test_count_on_typed_vector_specialises_to_method_call(): void
     {
         $node = $this->coreCall('count', [$this->vectorLocal('v')]);
@@ -157,38 +153,8 @@ final class TypedCollectionMethodSpecializationTest extends TestCase
         self::assertFalse(TypedCollectionMethodSpecialization::isTypedVectorLast($node));
     }
 
-    /**
-     * @param list<AbstractNode> $args
-     */
-    private function coreCall(string $name, array $args): CallNode
-    {
-        return new CallNode(
-            $this->env(),
-            new GlobalVarNode($this->env(), CompilerConstants::PHEL_CORE_NAMESPACE, Symbol::create($name), Phel::map()),
-            $args,
-        );
-    }
-
     private function vectorLocal(string $name): LocalVarNode
     {
         return $this->localWithTag($name, PersistentVectorInterface::class);
-    }
-
-    private function localWithTag(string $name, string $tag): LocalVarNode
-    {
-        $sym = Symbol::create($name);
-        $meta = Phel::map(Keyword::create('tag'), $tag);
-        $locals = [$sym->withMeta($meta)];
-
-        $env = NodeEnvironment::empty()
-            ->withExpressionContext()
-            ->withMergedLocals($locals);
-
-        return new LocalVarNode($env, $sym);
-    }
-
-    private function env(): NodeEnvironment
-    {
-        return NodeEnvironment::empty()->withExpressionContext();
     }
 }

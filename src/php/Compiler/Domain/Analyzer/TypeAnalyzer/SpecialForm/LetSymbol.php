@@ -110,9 +110,7 @@ final readonly class LetSymbol implements SpecialFormAnalyzerInterface
             $bodyEnv = $bodyEnv->withLocalAndShadow($binding->getSymbol(), $binding->getShadow());
         }
 
-        /** @var PersistentListInterface<mixed> $rest1 */
         $rest1 = $list->rest();
-        /** @var PersistentListInterface<mixed> $rest2 */
         $rest2 = $rest1->rest();
         $exprs = $rest2->toArray();
         $bodyExpr = $this->analyzer->analyze(

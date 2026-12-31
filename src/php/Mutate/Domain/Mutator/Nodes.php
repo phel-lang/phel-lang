@@ -18,7 +18,6 @@ use Phel\Shared\Parser\Node\TriviaNodeInterface;
 
 use function array_slice;
 use function array_values;
-use function is_int;
 
 /**
  * Builds the replacement atoms a mutator drops into a child list, and the
@@ -30,6 +29,8 @@ use function is_int;
  */
 final class Nodes
 {
+    public const array DEFINITION_HEADS = ['defn', 'defn-'];
+
     public static function symbol(string $name, NodeInterface $like): SymbolNode
     {
         return new SymbolNode($name, $like->getStartLocation(), $like->getEndLocation(), Symbol::create($name));
@@ -152,11 +153,6 @@ final class Nodes
         }
 
         return $node;
-    }
-
-    public static function isInt(NodeInterface $node): bool
-    {
-        return $node instanceof NumberNode && is_int($node->getValue());
     }
 
     public static function isNonEmptyString(NodeInterface $node): bool

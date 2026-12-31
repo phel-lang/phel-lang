@@ -6,7 +6,6 @@ namespace Phel\Api\Application;
 
 use Phel\Api\Transfer\PhpInteropSignature;
 use Phel\Shared\Api\Completion;
-use ReflectionException;
 use ReflectionFunction;
 use Throwable;
 
@@ -80,7 +79,7 @@ final class PhpGlobalSymbolCompleter
                 $completions[] = new Completion(
                     label: $function,
                     kind: Completion::KIND_GLOBAL,
-                    detail: $this->functionSignature($function) ?? 'function',
+                    detail: $this->functionSignatureInfo($function)->label ?? 'function',
                 );
             }
         }
@@ -114,14 +113,6 @@ final class PhpGlobalSymbolCompleter
     }
 
     /**
-     * `name(params): return` for a global function, or null when unresolvable.
-     */
-    public function functionSignature(string $function): ?string
-    {
-        return $this->functionSignatureInfo($function)?->label;
-    }
-
-    /**
      * Structured signature (label, per-parameter substrings, phpdoc) for a
      * global function, or null when unresolvable.
      */
@@ -131,11 +122,7 @@ final class PhpGlobalSymbolCompleter
             return null;
         }
 
-        try {
-            $reflection = new ReflectionFunction($function);
-        } catch (ReflectionException) {
-            return null;
-        }
+        $reflection = new ReflectionFunction($function);
 
         return new PhpInteropSignature(
             sprintf(
@@ -180,7 +167,6 @@ final class PhpGlobalSymbolCompleter
         }
 
         try {
-            /** @var mixed $map */
             $map = require $classmapFile;
         } catch (Throwable) {
             return $this->classmapCache;

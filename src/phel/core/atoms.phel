@@ -430,7 +430,7 @@ Returns the new value after the swap."
            (php/aget ~res-sym 0)))
 
       ;; The collecting form appends, so it does not need an atom at all.
-      ;; It used to pay, per element, a `swap!`, a closure, and a `conj` onto a
+      ;; An atom would cost, per element, a `swap!`, a closure, and a `conj` onto a
       ;; persistent vector, which is copy-on-write and so O(N log N) over the
       ;; loop. A PHP array appends in place and converts once at the end.
       ;;

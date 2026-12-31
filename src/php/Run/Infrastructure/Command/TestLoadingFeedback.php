@@ -12,7 +12,7 @@ use function sprintf;
 
 /**
  * Startup feedback for `phel test`: discovery and namespace loading can take
- * several seconds (cold cache: tens of seconds) and used to print nothing.
+ * several seconds (cold cache: tens of seconds) with nothing else to show.
  *
  * Everything goes to STDERR so machine-readable reporters on stdout
  * (`--reporter=tap`, junit-xml) stay parseable. On an interactive terminal the

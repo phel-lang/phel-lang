@@ -162,8 +162,8 @@ final class CoreDispatchBench extends CoreBenchCase
 
     /**
      * `(update m k f)` with no extra arguments, which is nearly every call. It
-     * used to build a rest argument and go through `apply` regardless; the
-     * fixed arities match Clojure's (#2973).
+     * takes a fixed arity, as Clojure's does, instead of going through `apply`
+     * (#2973).
      *
      * @Revs(1000)
      */

@@ -377,7 +377,7 @@ final readonly class TomlMcpConfigEditor implements McpConfigEditorInterface
      * @param list<string>                  $lines
      * @param array{header: int, last: int} $block
      *
-     * @return array{first: int, last: int, value: string}|null
+     * @return array{path: list<string>, first: int, last: int, value: string, multilineString: bool}|null
      */
     private function findKey(array $lines, array $block, string $key): ?array
     {

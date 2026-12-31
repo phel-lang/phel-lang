@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhelTest\Integration\Command\Domain\DirectoryFinder;
 
+use Gacela\Framework\Config\ConfigReader\PhpConfigReader;
 use Phel\Command\Infrastructure\ComposerVendorDirectoriesFinder;
 use Phel\Phel;
 use PhelTest\Support\RemoveDirTrait;
@@ -39,7 +40,7 @@ final class ComposerVendorDirectoriesFinderTest extends TestCase
             ];
         }, E_USER_NOTICE);
 
-        $finder = new ComposerVendorDirectoriesFinder(vendorDirectory: __DIR__ . '/wrong-testing-vendor');
+        $finder = new ComposerVendorDirectoriesFinder(vendorDirectory: __DIR__ . '/wrong-testing-vendor', configReader: new PhpConfigReader());
         $dirs = $finder->findPhelSourceDirectories();
 
         self::assertCount(1, $errors);
@@ -54,7 +55,7 @@ final class ComposerVendorDirectoriesFinderTest extends TestCase
 
     public function test_find_phel_source_directories(): void
     {
-        $finder = new ComposerVendorDirectoriesFinder(vendorDirectory: __DIR__ . '/testing-vendor');
+        $finder = new ComposerVendorDirectoriesFinder(vendorDirectory: __DIR__ . '/testing-vendor', configReader: new PhpConfigReader());
         $dirs = $finder->findPhelSourceDirectories();
 
         self::assertCount(2, $dirs);
@@ -66,7 +67,7 @@ final class ComposerVendorDirectoriesFinderTest extends TestCase
     {
         $this->createVendorWithPhel();
 
-        $dirs = new ComposerVendorDirectoriesFinder($this->vendorDir)->findPhelSourceDirectories();
+        $dirs = new ComposerVendorDirectoriesFinder($this->vendorDir, new PhpConfigReader())->findPhelSourceDirectories();
 
         self::assertSame([$this->vendorDir . '/acme/lib/src'], $dirs);
     }

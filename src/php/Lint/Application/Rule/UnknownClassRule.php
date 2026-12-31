@@ -32,6 +32,8 @@ use function trait_exists;
  * `Math/abs`. A warning, not an error: a class can still be loaded at runtime
  * before the call is reached.
  *
+ * @phpstan-type Aliases array{use: array<string, string>, require: array<string, true>}
+ *
  * @internal
  */
 final readonly class UnknownClassRule implements LintRuleInterface
@@ -88,8 +90,8 @@ final readonly class UnknownClassRule implements LintRuleInterface
     }
 
     /**
-     * @param array{use: array<string, string>, require: array<string, true>} $aliases
-     * @param array<string, true>                                             $declared
+     * @param Aliases             $aliases
+     * @param array<string, true> $declared
      */
     private function check(Symbol $head, array $aliases, array $declared, string $uri): ?Diagnostic
     {
@@ -154,7 +156,7 @@ final readonly class UnknownClassRule implements LintRuleInterface
      * @param list<mixed>                         $forms
      * @param PersistentListInterface<mixed>|null $nsForm
      *
-     * @return array{use: array<string, string>, require: array<string, true>}
+     * @return Aliases
      */
     private function aliases(array $forms, ?PersistentListInterface $nsForm): array
     {
@@ -183,8 +185,8 @@ final readonly class UnknownClassRule implements LintRuleInterface
     }
 
     /**
-     * @param PersistentListInterface<mixed>                                  $clause
-     * @param array{use: array<string, string>, require: array<string, true>} $aliases
+     * @param PersistentListInterface<mixed> $clause
+     * @param Aliases                        $aliases
      */
     private function addClause(PersistentListInterface $clause, string $kind, array &$aliases): void
     {

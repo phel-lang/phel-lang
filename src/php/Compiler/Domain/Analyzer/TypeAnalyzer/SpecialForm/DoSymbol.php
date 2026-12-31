@@ -38,7 +38,6 @@ final class DoSymbol implements SpecialFormAnalyzerInterface
             throw AnalyzerException::withLocation("This is not a 'do.", $list);
         }
 
-        /** @var PersistentListInterface<mixed>|null $forms */
         $forms = $list->cdr();
 
         $compileForm = $this->analyzer->topLevelFormCompiler($list, $env);
@@ -55,15 +54,12 @@ final class DoSymbol implements SpecialFormAnalyzerInterface
         $stmts = [];
         for (; $forms !== null; $forms = $forms->cdr()) {
             if ($forms->cdr() === null && $stmts === []) {
-                // Only one statement?
                 $envStmt = $env;
             } elseif ($forms->cdr() === null && $stmts !== []) {
-                // Return statement
                 $envStmt = $env->isContext(NodeEnvironment::CONTEXT_STATEMENT)
                     ? $env->withStatementContext()
                     : $env->withreturnContext();
             } else {
-                // Inner statement
                 $envStmt = $env->withStatementContext()->withDisallowRecurFrame();
             }
 

@@ -12,9 +12,12 @@ use function fread;
 use function is_array;
 use function json_decode;
 use function json_encode;
+use function preg_match;
+use function sprintf;
 use function str_pad;
 use function stream_set_blocking;
 use function strlen;
+use function substr;
 
 use const JSON_THROW_ON_ERROR;
 use const JSON_UNESCAPED_SLASHES;
@@ -92,6 +95,39 @@ final class WorkerFrame
         }
 
         return self::decodeBody($body);
+    }
+
+    /**
+     * Take the first full frame off `$buffer`, for a parent that polls. Returns
+     * null while the frame is not complete. `$buffer` keeps its bytes when they
+     * are not a frame, so the caller can show them.
+     *
+     * @internal
+     *
+     * @throws RuntimeException when the buffer does not hold a frame
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function takeFrom(string &$buffer): ?array
+    {
+        if (strlen($buffer) < self::headerSize()) {
+            return null;
+        }
+
+        if (preg_match(sprintf('/^[0-9a-f]{%d}\n/', self::HEADER_HEX_DIGITS), $buffer) !== 1) {
+            throw new RuntimeException('Worker output is not a frame.');
+        }
+
+        $length = (int) hexdec(substr($buffer, 0, self::HEADER_HEX_DIGITS));
+        $total = self::headerSize() + $length;
+        if (strlen($buffer) < $total) {
+            return null;
+        }
+
+        $frame = self::decodeBody(substr($buffer, self::headerSize(), $length));
+        $buffer = substr($buffer, $total);
+
+        return $frame;
     }
 
     /**

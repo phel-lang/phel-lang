@@ -28,7 +28,6 @@ final readonly class RemoveSurroundingWhitespaceRule implements RuleInterface
     {
         $node = $loc;
         while (!$node->isEnd()) {
-            /** @var ParseTreeZipper $node */
             $node = $node->next();
             if ($this->isSurroundingWhitespace($node)) {
                 /** @var ParseTreeZipper $node */

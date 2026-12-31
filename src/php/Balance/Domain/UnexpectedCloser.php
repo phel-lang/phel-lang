@@ -19,6 +19,5 @@ final readonly class UnexpectedCloser
         public string $closerText,
         public ?OpenDelimiter $openDelimiter,
         public int $line,
-        public int $column,
     ) {}
 }

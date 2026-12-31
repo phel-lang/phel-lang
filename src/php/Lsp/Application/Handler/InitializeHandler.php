@@ -43,7 +43,6 @@ final readonly class InitializeHandler implements HandlerInterface
      */
     public function handle(array $params, Session $session): array
     {
-        $session->setClientCapabilities($this->clientCapabilities($params));
         $roots = $this->extractWorkspaceRoots($params);
         $session->setWorkspaceRoots($roots);
         $this->uris->rememberRoots($roots);
@@ -79,22 +78,6 @@ final readonly class InitializeHandler implements HandlerInterface
                 'version' => LspConfig::defaultServerVersion(),
             ],
         ];
-    }
-
-    /**
-     * @param array<string, mixed> $params
-     *
-     * @return array<string, mixed>
-     */
-    private function clientCapabilities(array $params): array
-    {
-        $raw = $params['capabilities'] ?? [];
-        if (!is_array($raw)) {
-            return [];
-        }
-
-        /** @var array<string, mixed> $raw */
-        return $raw;
     }
 
     /**

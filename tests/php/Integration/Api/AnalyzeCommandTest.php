@@ -37,6 +37,29 @@ final class AnalyzeCommandTest extends TestCase
 
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
+    public function test_analyze_command_reports_a_name_that_is_not_utf8(): void
+    {
+        $this->bootstrap();
+        $dir = sys_get_temp_dir() . '/phel-analyze-' . uniqid();
+        mkdir($dir);
+        $file = $dir . '/not_utf8.phel';
+        file_put_contents($file, "(ns not-utf8)\n(println caf\xE9)\n");
+
+        $tester = new CommandTester(new AnalyzeCommand());
+        try {
+            $exit = $tester->execute(['paths' => [$file]]);
+        } finally {
+            unlink($file);
+            rmdir($dir);
+        }
+
+        self::assertSame(1, $exit);
+        $decoded = json_decode(trim($tester->getDisplay()), true);
+        self::assertStringContainsString("caf\u{FFFD}", (string) $decoded[0]['message']);
+    }
+
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
     public function test_analyze_command_reports_an_absolute_uri_and_one_based_columns(): void
     {
         $this->bootstrap();

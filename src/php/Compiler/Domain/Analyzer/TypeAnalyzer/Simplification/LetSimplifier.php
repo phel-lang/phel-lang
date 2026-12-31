@@ -81,7 +81,6 @@ final readonly class LetSimplifier
         // Name-keyed set of live references, so membership is an O(1)
         // isset and folding an init's refs in is O(1) per ref. A flat
         // list would make this O(n^2) over the bindings (scan + rebuild).
-        /** @var array<string, true> $refSet */
         $refSet = array_fill_keys($bodyRefs, true);
         $keepReversed = [];
         $dropped = false;

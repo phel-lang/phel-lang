@@ -37,11 +37,6 @@ final readonly class PhelLauncher
         private string $pathEnv,
     ) {}
 
-    public static function composer(): self
-    {
-        return new self('', '');
-    }
-
     /**
      * @param string $pharPath `Phar::running(false)`: empty outside a PHAR
      * @param string $pathEnv  the `PATH` variable, to name a PHAR installed as a command by its name

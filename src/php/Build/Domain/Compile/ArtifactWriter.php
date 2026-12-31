@@ -87,7 +87,6 @@ final class ArtifactWriter
         // The meta of a definition tells what is a macro, so a stripped file
         // does not do for what is compiled after it.
         $this->put($target, $isLoaded ? self::EMPTY_FILE : $this->portable($target, $code->phpCode, '')[0]);
-        /** @psalm-suppress UnresolvableInclude */
         require_once $target;
 
         $this->put($target, $content);

@@ -20,12 +20,10 @@ use Phel\Compiler\Domain\Analyzer\Ast\SetNode;
 use Phel\Compiler\Domain\Analyzer\Ast\ThrowNode;
 use Phel\Compiler\Domain\Analyzer\Ast\VectorNode;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\PhpFunctionReturnTypes;
+use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\ValueTypeTags;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\ByRefLocalCollector;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\YieldDetector;
-use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
-use Phel\Lang\Collections\LinkedList\PersistentListInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
-use Phel\Lang\Collections\Vector\PersistentVectorInterface;
 use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
 use Phel\Shared\CompilerConstants;
@@ -36,10 +34,6 @@ use function array_flip;
 use function array_map;
 use function count;
 use function in_array;
-use function is_bool;
-use function is_float;
-use function is_int;
-use function is_string;
 
 /**
  * Conservative tail-position type inference for `fn` bodies. Walks the
@@ -88,36 +82,6 @@ final class ReturnTypeInferrer
     ];
 
     /**
-     * Rooted, with a leading backslash. A generated file declares its own
-     * `namespace`, and an unrooted `Phel\Lang\...` in a return type resolves
-     * against it: PHP then raises
-     * `Return value must be of type <ns>\Phel\Lang\...`. Same reason
-     * {@see TagResolver::rootClassReferences()} roots a dotted
-     * tag; these carry no dot, so they must arrive rooted.
-     */
-    private const string ROOTED_PERSISTENTVECTORINTERFACE = '\\' . PersistentVectorInterface::class;
-
-    private const string ROOTED_PERSISTENTMAPINTERFACE = '\\' . PersistentMapInterface::class;
-
-    private const string ROOTED_PERSISTENTHASHSETINTERFACE = '\\' . PersistentHashSetInterface::class;
-
-    private const string ROOTED_PERSISTENTLISTINTERFACE = '\\' . PersistentListInterface::class;
-
-    /**
-     * Same table {@see BindingTypeInferrer}
-     * and `ConstructorSpecialization` use: each name has exactly one meaning,
-     * so a tail call to one fixes the return type without reading arguments.
-     *
-     * @var array<string, string>
-     */
-    private const array CORE_CONSTRUCTORS = [
-        'vector' => self::ROOTED_PERSISTENTVECTORINTERFACE,
-        'list' => self::ROOTED_PERSISTENTLISTINTERFACE,
-        'hash-map' => self::ROOTED_PERSISTENTMAPINTERFACE,
-        'array-map' => self::ROOTED_PERSISTENTMAPINTERFACE,
-    ];
-
-    /**
      * Set when a walk finds evidence the return type is knowable: a
      * primitive PHP operator, or a tail that passes an already-typed
      * local straight through ({@see inferLocalVar}). Only then does the
@@ -146,8 +110,6 @@ final class ReturnTypeInferrer
      * declared return type is a compile error (#3365). Such a fn gets none.
      *
      * @param list<Symbol> $params
-     *
-     * @psalm-suppress RedundantCondition `inferNode` mutates `sawOperator`
      */
     public function infer(
         AbstractNode $body,
@@ -213,12 +175,12 @@ final class ReturnTypeInferrer
             $node instanceof IfNode => $this->inferIf($node, $locals),
             $node instanceof LetNode => $this->inferLet($node, $locals),
             $node instanceof CallNode => $this->inferCall($node, $locals),
-            $node instanceof LiteralNode => $this->inferLiteral($node),
+            $node instanceof LiteralNode => ValueTypeTags::ofLiteral($node->getValue()),
             // A literal the constant folder left as a node, because some
             // element is not constant. The container's type is fixed anyway.
-            $node instanceof VectorNode => $this->publish(self::ROOTED_PERSISTENTVECTORINTERFACE),
-            $node instanceof MapNode => $this->publish(self::ROOTED_PERSISTENTMAPINTERFACE),
-            $node instanceof SetNode => $this->publish(self::ROOTED_PERSISTENTHASHSETINTERFACE),
+            $node instanceof VectorNode => $this->publish(ValueTypeTags::VECTOR),
+            $node instanceof MapNode => $this->publish(ValueTypeTags::MAP),
+            $node instanceof SetNode => $this->publish(ValueTypeTags::SET),
             $node instanceof LocalVarNode => $this->inferLocalVar($node, $locals),
             $node instanceof RecurNode => $this->inferRecur($node, $locals),
             $node instanceof ThrowNode => self::BOTTOM,
@@ -420,7 +382,7 @@ final class ReturnTypeInferrer
         }
 
         if ($fn->getNamespace() === CompilerConstants::PHEL_CORE_NAMESPACE) {
-            $constructed = self::CORE_CONSTRUCTORS[$fn->getName()->getName()] ?? null;
+            $constructed = ValueTypeTags::ofCoreConstructor($fn->getName()->getName());
             if ($constructed !== null) {
                 return $this->publish($constructed);
             }
@@ -471,25 +433,6 @@ final class ReturnTypeInferrer
     {
         $type = $locals[$node->getName()->getName()] ?? null;
         return $type === null ? null : $this->publish($type);
-    }
-
-    private function inferLiteral(LiteralNode $node): ?string
-    {
-        $value = $node->getValue();
-        return match (true) {
-            is_int($value) => 'int',
-            is_float($value) => 'float',
-            is_bool($value) => 'bool',
-            is_string($value) => 'string',
-            // As in `BindingTypeInferrer`: a collection literal arrives here
-            // already built, so the interface is read off the value rather
-            // than inferred. A function whose tail is one provably returns it.
-            $value instanceof PersistentVectorInterface => self::ROOTED_PERSISTENTVECTORINTERFACE,
-            $value instanceof PersistentMapInterface => self::ROOTED_PERSISTENTMAPINTERFACE,
-            $value instanceof PersistentHashSetInterface => self::ROOTED_PERSISTENTHASHSETINTERFACE,
-            $value instanceof PersistentListInterface => self::ROOTED_PERSISTENTLISTINTERFACE,
-            default => null,
-        };
     }
 
     private function extractTag(Symbol $param): ?string

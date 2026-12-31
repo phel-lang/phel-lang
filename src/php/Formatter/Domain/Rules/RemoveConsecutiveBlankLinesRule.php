@@ -40,7 +40,6 @@ final readonly class RemoveConsecutiveBlankLinesRule implements RuleInterface
     {
         $node = $loc;
         while (!$node->isEnd()) {
-            /** @var ParseTreeZipper $node */
             $node = $node->next();
             if ($this->isExtraBlankLine($node)) {
                 /** @var ParseTreeZipper $node */

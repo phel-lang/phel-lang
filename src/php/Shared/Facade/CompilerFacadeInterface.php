@@ -33,11 +33,12 @@ use Phel\Shared\ReaderResult;
  *
  * @phpstan-type SerializedSymbol array{ns: ?string, name: string}
  * @phpstan-type SerializedUseAlias array{ns: ?string, name: string, default_alias?: bool}
+ * @phpstan-type CoreRestriction array{only: list<string>|null, exclude: list<string>}
  * @phpstan-type SerializedNamespaceEnvironment array{
  *     refers: array<string, SerializedSymbol>,
  *     require_aliases: array<string, SerializedSymbol>,
  *     use_aliases: array<string, SerializedUseAlias>,
- *     core_restriction?: array{only: list<string>|null, exclude: list<string>}|null,
+ *     core_restriction?: CoreRestriction|null,
  * }
  * @phpstan-type DeprecationRecord array{message: string, announced: bool}
  */
@@ -265,7 +266,7 @@ interface CompilerFacadeInterface
      * one always, the rest only when the notices are enabled. This is how a
      * compiled-code cache hit reports what the cold compile did (#3222).
      *
-     * @param list<array{message: string, announced: bool}> $records
+     * @param list<DeprecationRecord> $records
      */
     public function replayDeprecations(array $records): void;
 

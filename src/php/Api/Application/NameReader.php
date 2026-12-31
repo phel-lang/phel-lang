@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Phel\Api\Application;
 
 use Phel\Api\Domain\NameAtPoint;
+use Phel\Compiler\Domain\Lexer\Exceptions\LexerValueException;
 use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\Parser\Node\Token;
-use Throwable;
 
 use function explode;
 use function in_array;
@@ -43,7 +43,7 @@ final readonly class NameReader
     {
         try {
             $token = $this->tokenAt($source, $line, $col - 1);
-        } catch (Throwable) {
+        } catch (LexerValueException) {
             return $this->inLine($source, $line, $col - 1);
         }
 

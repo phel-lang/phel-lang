@@ -41,10 +41,10 @@ final class JsonFormatter
             $phases[] = ['source' => $source] + $byPhase;
         }
 
-        return (string) json_encode([
+        return json_encode([
             'wall_clock_ms' => $report->wallClockMs(),
             'compile_phases' => $phases,
             'fns' => $fns,
-        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+        ], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
     }
 }

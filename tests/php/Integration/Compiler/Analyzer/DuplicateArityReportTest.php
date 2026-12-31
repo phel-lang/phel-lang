@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace PhelTest\Integration\Compiler\Analyzer;
 
-use Phel\Shared\CompileOptions;
-use Phel\Shared\Exceptions\CompilerException;
 use PhelTest\Integration\Compiler\AbstractCompilerRuntimeTestCase;
-use PhelTest\Support\RendersExceptionReportTrait;
+use PhelTest\Support\RendersRejectionReportTrait;
 
 /**
  * Each arity compiles to one PHP method, so an arity declared twice used to
@@ -16,7 +14,7 @@ use PhelTest\Support\RendersExceptionReportTrait;
  */
 final class DuplicateArityReportTest extends AbstractCompilerRuntimeTestCase
 {
-    use RendersExceptionReportTrait;
+    use RendersRejectionReportTrait;
 
     private const string SOURCE = 'arity.phel';
 
@@ -134,19 +132,5 @@ final class DuplicateArityReportTest extends AbstractCompilerRuntimeTestCase
             REPORT;
 
         self::assertSame($expected, $this->report("(ns arity.g)\n(defn f ([& xs] :a) ([& ys] :b))"));
-    }
-
-    private function report(string $phelCode): string
-    {
-        try {
-            $this->compilerFacade->compile($phelCode, new CompileOptions()->setSource(self::SOURCE));
-        } catch (CompilerException $compilerException) {
-            return $this->exceptionReport(
-                $compilerException->getNestedException(),
-                $compilerException->getCodeSnippet(),
-            );
-        }
-
-        self::fail('Expected the compiler to reject: ' . $phelCode);
     }
 }

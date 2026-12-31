@@ -20,7 +20,7 @@ use function shell_exec;
 
 /**
  * The watchers start without a shell. These tests pin that the argument list
- * is what the shell made of the command line the watchers used to build.
+ * is what a shell would make of the equivalent command line.
  */
 final class ShellWatcherCommandTest extends TestCase
 {

@@ -14,7 +14,7 @@ Namespace extraction, dependency ordering, compilation, caching.
 - `flushCompiledCodeCache()` does nothing. It is public API, for hosts that call it.
 - `refreshNamespaceScans()`: drops process-local scans and the namespace restoration memo for daemon analysis; disk caches stay.
 - `clearCache()`: clears `<tempDir>` and `<cacheDir>`, empties `<phelDir>/opcache` in place.
-- `enableBuildMode()` / `disableBuildMode()` / `isBuildMode()` are static and write `*build-mode*` straight to `Registry`, avoiding `Phel::__callStatic` on the hot `(load ...)` path.
+- `enableBuildMode()` / `disableBuildMode()` / `isBuildMode()` are static and, through `Domain/Compile/BuildMode`, write `*build-mode*` straight to `Registry`, avoiding `Phel::__callStatic` on the hot `(load ...)` path.
 - `enterDependencyLoad()` / `leaveDependencyLoad(bool)` / `isLoadingDependencies()` are static and flag the region where an `ns` form evaluates its required files, or `(load ...)` a file of a program (`BuildConstants::LOADING_DEPENDENCIES`). Calls compiled there see a later redefinition. This is not build mode.
 
 ## Dependencies
@@ -25,6 +25,8 @@ Namespace extraction, dependency ordering, compilation, caching.
 | `CommandFacadeInterface::class` | output and source dirs, error formatting |
 
 Non-facade edge, **Config**: `BuildConfig` and `Domain/Compile/Output/EntryPointPhpFile` read `PhelConfig` / `PhelBuildConfig`.
+
+Non-facade edge, **Phel** (composition root): `BuildConfig` calls `Phel::getAutoDetectedConfig()`. The root reaches Build through Run, so this closes a loop of three modules.
 
 ## Namespace extraction errors
 

@@ -1289,7 +1289,7 @@ Equivalent to multiple `extend-type` calls."
   one that the `ns` form refers.
   `dispatch-val` is the value that triggers this method.
   `args` and `body` define the function implementation."
-  {:example "(defmethod area :circle [{:radius r}] (* 3.14159 r r))"}
+  {:example "(defmethod area :circle [{r :radius}] (* 3.14159 r r))"}
   [multi-name dispatch-val & fn-tail]
   (let [methods-name (multimethod-table multi-name "-methods")
         params       (first fn-tail)]

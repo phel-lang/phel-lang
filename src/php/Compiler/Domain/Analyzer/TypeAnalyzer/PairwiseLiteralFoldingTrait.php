@@ -23,8 +23,10 @@ trait PairwiseLiteralFoldingTrait
      * for an empty arity. Returns `false` on the first adjacent pair the
      * comparator rejects, `true` when every pair (or a lone operand) passes.
      *
-     * @param list<mixed>                  $literals
-     * @param callable(mixed, mixed): bool $compare
+     * @template TLiteral of float|int|string
+     *
+     * @param list<TLiteral>                     $literals
+     * @param callable(TLiteral, TLiteral): bool $compare
      */
     private function foldPairwise(array $literals, callable $compare): ?bool
     {

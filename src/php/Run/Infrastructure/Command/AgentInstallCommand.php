@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phel\Run\Infrastructure\Command;
 
 use Phar;
+use Phel\Run\Application\Agent\AgentFileOperations;
 use Phel\Run\Application\Agent\AgentInstaller;
 use Phel\Run\Application\Agent\AgentPlatformDetector;
 use Phel\Run\Application\Agent\McpConfigInstaller;
@@ -109,9 +110,9 @@ HELP)
             ->addOption(self::OPT_AUTO, null, InputOption::VALUE_NONE, 'Install only for agents detected in this project (.claude/, .cursor/, AGENTS.md, ...)')
             ->addOption(self::OPT_NO_DOCS, null, InputOption::VALUE_NONE, 'Skip copying the .agents/ docs tree (copied by default)')
             ->addOption(self::OPT_WITH_EXAMPLES, null, InputOption::VALUE_NONE, 'Include example projects in .agents/examples/ (excluded by default)')
-            ->addOption(self::OPT_FORCE, null, InputOption::VALUE_NONE, 'Overwrite the skill file without a ' . AgentInstaller::BACKUP_SUFFIX . ' backup, and overwrite locally modified docs (backing those up)')
+            ->addOption(self::OPT_FORCE, null, InputOption::VALUE_NONE, 'Overwrite the skill file without a ' . AgentFileOperations::BACKUP_SUFFIX . ' backup, and overwrite locally modified docs (backing those up)')
             ->addOption(self::OPT_DRY_RUN, null, InputOption::VALUE_NONE, 'Print what would be written without changing files')
-            ->addOption(self::OPT_UNINSTALL, null, InputOption::VALUE_NONE, 'Remove installed skill file(s); restores ' . AgentInstaller::BACKUP_SUFFIX . ' if present')
+            ->addOption(self::OPT_UNINSTALL, null, InputOption::VALUE_NONE, 'Remove installed skill file(s); restores ' . AgentFileOperations::BACKUP_SUFFIX . ' if present')
             ->addOption(self::OPT_CHECK, null, InputOption::VALUE_NONE, 'Report the installed docs version against the bundled one; exit 1 when they differ')
             ->addOption(self::OPT_MCP, null, InputOption::VALUE_NONE, 'Also register the phel mcp server in the project config of claude (.mcp.json), codex (.codex/config.toml) and cursor (.cursor/mcp.json)');
     }

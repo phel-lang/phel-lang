@@ -276,11 +276,8 @@ final class TrySymbol implements SpecialFormAnalyzerInterface
      */
     private function analyzeCatchBody(PersistentListInterface $catch, Symbol $name, Symbol $shadow, NodeEnvironmentInterface $env, string $catchContext): AbstractNode
     {
-        /** @var PersistentListInterface<mixed> $rest1 */
         $rest1 = $catch->rest();
-        /** @var PersistentListInterface<mixed> $rest2 */
         $rest2 = $rest1->rest();
-        /** @var PersistentListInterface<mixed> $rest3 */
         $rest3 = $rest2->rest();
         $exprs = [
             Symbol::create(Symbol::NAME_DO),

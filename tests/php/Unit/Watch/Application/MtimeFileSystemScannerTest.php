@@ -56,6 +56,30 @@ final class MtimeFileSystemScannerTest extends TestCase
         self::assertArrayHasKey(Paths::native($this->root . '/sub/b.phel'), $snapshot);
     }
 
+    public function test_an_unreadable_directory_does_not_hide_the_ones_beside_it(): void
+    {
+        foreach (['aaa', 'locked', 'zzz'] as $name) {
+            mkdir($this->root . '/' . $name);
+            file_put_contents($this->root . '/' . $name . '/file.phel', '(ns ' . $name . ')');
+        }
+
+        chmod($this->root . '/locked', 0);
+        try {
+            if (is_readable($this->root . '/locked')) {
+                self::markTestSkipped('chmod has no effect (running as root or on Windows)');
+            }
+
+            $snapshot = new MtimeFileSystemScanner()->snapshot([$this->root]);
+        } finally {
+            chmod($this->root . '/locked', 0777);
+        }
+
+        self::assertEqualsCanonicalizing(
+            [Paths::native($this->root . '/aaa/file.phel'), Paths::native($this->root . '/zzz/file.phel')],
+            array_keys($snapshot),
+        );
+    }
+
     public function test_picks_up_cljc_as_well_as_phel(): void
     {
         file_put_contents($this->root . '/a.phel', '(ns a)');

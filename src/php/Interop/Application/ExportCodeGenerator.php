@@ -32,12 +32,22 @@ final readonly class ExportCodeGenerator
      */
     public function generateExportCode(): array
     {
-        // First, so an export that fails leaves the last one in place.
+        // First, so code that cannot be exported leaves the last export in place.
         $wrappers = $this->generateWrappers();
         $this->directoryRemover->removeDir();
 
+        $failure = null;
         foreach ($wrappers as $wrapper) {
-            $this->fileCreator->createFromWrapper($wrapper);
+            try {
+                $this->fileCreator->createFromWrapper($wrapper);
+            } catch (RuntimeException $runtimeException) {
+                // The last export is gone, so the other wrappers are written before this is reported.
+                $failure ??= $runtimeException;
+            }
+        }
+
+        if ($failure instanceof RuntimeException) {
+            throw $failure;
         }
 
         return $wrappers;

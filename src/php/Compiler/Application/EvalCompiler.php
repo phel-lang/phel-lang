@@ -47,8 +47,6 @@ final readonly class EvalCompiler implements EvalCompilerInterface
     ) {}
 
     /**
-     * Evaluates a provided Phel code.
-     *
      * @throws CompiledCodeIsMalformedException
      * @throws CompilerException
      * @throws FileException

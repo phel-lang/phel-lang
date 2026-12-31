@@ -7,7 +7,6 @@ namespace Phel\Compiler\Domain\Analyzer\TypeAnalyzer;
 use Phel\Compiler\Domain\Analyzer\Ast\SetNode;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
-use Phel\Lang\TypeInterface;
 
 /**
  * @internal
@@ -23,7 +22,6 @@ final class AnalyzePersistentSet
     {
         $values = [];
 
-        /** @var bool|float|int|string|TypeInterface|null $value */
         foreach ($set->getIterator() as $value) {
             $envDisallowRecur = $env->withExpressionContext()->withDisallowRecurFrame();
             $values[] = $this->analyzer->analyze($value, $envDisallowRecur);

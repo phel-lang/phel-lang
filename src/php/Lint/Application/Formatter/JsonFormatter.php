@@ -9,6 +9,7 @@ use Phel\Lint\Transfer\LintResult;
 
 use function json_encode;
 
+use const JSON_INVALID_UTF8_SUBSTITUTE;
 use const JSON_THROW_ON_ERROR;
 use const JSON_UNESCAPED_SLASHES;
 
@@ -31,7 +32,7 @@ final class JsonFormatter implements DiagnosticFormatterInterface
     {
         return json_encode(
             $result->toArray(),
-            JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES,
+            JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE,
         );
     }
 }

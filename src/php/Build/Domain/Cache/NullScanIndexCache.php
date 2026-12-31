@@ -24,9 +24,4 @@ final class NullScanIndexCache implements ScanIndexCacheInterface
     {
         // No-op
     }
-
-    public function clear(): void
-    {
-        // No-op
-    }
 }

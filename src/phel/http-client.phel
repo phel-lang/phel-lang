@@ -26,8 +26,8 @@
 
 (defn- build-options-array
   "Converts Phel options to a PHP associative array for the transport."
-  [{:timeout timeout, :follow-redirects follow-redirects, :verify-ssl verify-ssl
-    :max-body-bytes max-body-bytes}]
+  [{timeout :timeout, follow-redirects :follow-redirects, verify-ssl :verify-ssl
+    max-body-bytes :max-body-bytes}]
   (let [arr (php-indexed-array)]
     (when timeout (aset arr "timeout" timeout))
     (when-not (nil? follow-redirects) (aset arr "follow_redirects" follow-redirects))

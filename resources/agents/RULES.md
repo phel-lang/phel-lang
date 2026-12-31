@@ -24,7 +24,7 @@ Use these when appropriate; stable and tested.
 |---------|--------|-------|
 | Records | `(defrecord Point [x y])` → `(->Point 1 2)`, `(map->Point {:x 1 :y 2})` | v0.32 |
 | Protocols | `(defprotocol Drawable (draw [this]))` + `(extend-type :string Drawable (draw [s] ...))` | v0.31 |
-| Multimethods | `(defmulti area :shape)` + `(defmethod area :circle [{:radius r}] ...)` | v0.30 |
+| Multimethods | `(defmulti area :shape)` + `(defmethod area :circle [{r :radius}] ...)` | v0.30 |
 | Transducers | `(into [] (filter odd?) [1 2 3])`, `(transduce (map inc) + 0 coll)` | v0.31 |
 | Regex literals | `#"^\d+$"`, `(re-find #"\d+" "abc123")` → `"123"` | v0.31 |
 | Pretty-print | `(require phel.pprint)` → `(pprint data)` | v0.30 |

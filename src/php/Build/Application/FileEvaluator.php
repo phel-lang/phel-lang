@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Phel\Build\Application;
 
 use ParseError;
-use Phel\Build\BuildFacade;
 use Phel\Build\Domain\Cache\CompiledCodeCacheInterface;
 use Phel\Build\Domain\Cache\CompiledEntry;
 use Phel\Build\Domain\Cache\SourceFilePath;
+use Phel\Build\Domain\Compile\BuildMode;
 use Phel\Build\Domain\Compile\CompiledSecondaryStore;
 use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
 use Phel\Lang\Registry;
@@ -133,8 +133,7 @@ final class FileEvaluator
         }
 
         // What the cold compile of this source said is said again: a deprecation
-        // is found while compiling, and a warm cache used to hide every one of
-        // them (#3222).
+        // is found while compiling, which a warm cache skips (#3222).
         $this->compilerFacade->replayDeprecations($entry->deprecations);
 
         if ($this->isPartOfBuild($namespaceInfo)) {
@@ -163,7 +162,7 @@ final class FileEvaluator
             ->setIsEnabledSourceMaps(true)
             ->setOptimizationLevel($this->optimizationLevel);
 
-        $isForBuild = $this->compiledSecondaryStore instanceof CompiledSecondaryStore && BuildFacade::isBuildMode();
+        $isForBuild = $this->compiledSecondaryStore instanceof CompiledSecondaryStore && BuildMode::isEnabled();
         if (!$this->compiledCodeCache instanceof CompiledCodeCacheInterface && !$isForBuild) {
             $this->compilerFacade->eval($code, $options);
 
@@ -238,7 +237,7 @@ final class FileEvaluator
         // runtime fast path is disabled while building a deployable artifact —
         // otherwise a bundled sibling would short-circuit compilation and the
         // emitted tree would miss those secondaries.
-        if (BuildFacade::isBuildMode()) {
+        if (BuildMode::isEnabled()) {
             return null;
         }
 

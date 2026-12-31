@@ -29,8 +29,6 @@ use function str_starts_with;
  */
 final readonly class UnusedBindingRule implements LintRuleInterface
 {
-    private const array BINDING_FORMS = ['let', 'loop', 'when-let', 'if-let'];
-
     public function code(): string
     {
         return LintRuleCodes::UNUSED_BINDING;
@@ -57,7 +55,7 @@ final readonly class UnusedBindingRule implements LintRuleInterface
                     return;
                 }
 
-                if (!in_array($head->getName(), self::BINDING_FORMS, true)) {
+                if (!in_array($head->getName(), LocalBindingForms::LET_FORMS, true)) {
                     return;
                 }
 

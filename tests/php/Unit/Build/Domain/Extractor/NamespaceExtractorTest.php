@@ -61,6 +61,33 @@ final class NamespaceExtractorTest extends TestCase
         $this->assertSame(['phel.core'], $result->getDependencies());
     }
 
+    public function test_an_unreadable_directory_does_not_hide_the_ones_beside_it(): void
+    {
+        $dir = realpath(sys_get_temp_dir()) . '/phel-extractor-unreadable-' . uniqid();
+        $this->tempDirs[] = $dir;
+        foreach (['aaa', 'locked', 'zzz'] as $name) {
+            mkdir($dir . '/' . $name, 0777, true);
+            file_put_contents($dir . '/' . $name . '/file.phel', '(ns app.' . $name . ')');
+        }
+
+        chmod($dir . '/locked', 0);
+        try {
+            if (is_readable($dir . '/locked')) {
+                self::markTestSkipped('chmod has no effect (running as root or on Windows)');
+            }
+
+            $extractor = new NamespaceExtractor(new CompilerFacade(), new TopologicalNamespaceSorter(), new SystemFileIo());
+            $namespaces = array_map(
+                static fn(NamespaceInformation $info): string => $info->getNamespace(),
+                $extractor->getNamespacesFromDirectories([$dir]),
+            );
+        } finally {
+            chmod($dir . '/locked', 0777);
+        }
+
+        self::assertEqualsCanonicalizing(['app.aaa', 'app.zzz'], $namespaces);
+    }
+
     public function test_get_namespace_from_file_with_dependencies(): void
     {
         $fileContent = '(ns get\\ns\\from\\file (:require phel\html))';

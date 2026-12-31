@@ -65,20 +65,6 @@ final class DocumentTest extends TestCase
         self::assertSame(5, $document->version);
     }
 
-    public function test_line_count_handles_lf_newlines(): void
-    {
-        $document = new Document('file:///x.phel', 'phel', 1, "a\nb\nc");
-
-        self::assertSame(3, $document->lineCount());
-    }
-
-    public function test_line_count_handles_crlf_newlines(): void
-    {
-        $document = new Document('file:///x.phel', 'phel', 1, "a\r\nb\r\nc");
-
-        self::assertSame(3, $document->lineCount());
-    }
-
     public function test_line_at_returns_the_requested_line(): void
     {
         $document = new Document('file:///x.phel', 'phel', 1, "a\nbb\nccc");

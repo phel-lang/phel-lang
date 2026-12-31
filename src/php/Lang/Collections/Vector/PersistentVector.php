@@ -238,8 +238,6 @@ final class PersistentVector extends AbstractPersistentVector
     }
 
     /**
-     * Gets the value at index $i.
-     *
      * @param int $i The index
      *
      * @return T
@@ -260,7 +258,6 @@ final class PersistentVector extends AbstractPersistentVector
                 return $this->tail;
             }
 
-            /** @var array<int, mixed> $node */
             $node = $this->root;
             for ($level = $this->shift; $level > 0; $level -= self::SHIFT) {
                 /** @var array<int, mixed> $node */
@@ -546,9 +543,6 @@ final class PersistentVector extends AbstractPersistentVector
         }
     }
 
-    /**
-     * Computes the tail offset of this vector based on the count.
-     */
     private function tailOffset(): int
     {
         if ($this->count < self::BRANCH_FACTOR) {

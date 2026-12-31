@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Command\Infrastructure;
 
-use Gacela\Framework\ServiceResolver\ServiceMap;
-use Gacela\Framework\ServiceResolverAwareTrait;
-use Phel;
-use Phel\Command\CommandFacade;
+use Gacela\Framework\Config\ConfigReader\PhpConfigReader;
 use Phel\Command\Domain\Finder\VendorDirectoriesFinderInterface;
 use Phel\Config\PhelConfig;
 use Phel\Shared\ScalarCoercion;
@@ -18,19 +15,17 @@ use function glob;
 use function sprintf;
 
 /**
- * @method CommandFacade getFacade()
- *
  * @internal
  */
-#[ServiceMap(method: 'getFacade', className: CommandFacade::class)]
-final class ComposerVendorDirectoriesFinder implements VendorDirectoriesFinderInterface
+final readonly class ComposerVendorDirectoriesFinder implements VendorDirectoriesFinderInterface
 {
-    use ServiceResolverAwareTrait;
+    private const string CONFIG_FILE_NAME = 'phel-config.php';
 
     private const string PHEL_PACKAGE = 'phel-lang/phel-lang';
 
     public function __construct(
-        private readonly string $vendorDirectory,
+        private string $vendorDirectory,
+        private PhpConfigReader $configReader,
     ) {}
 
     /**
@@ -39,7 +34,7 @@ final class ComposerVendorDirectoriesFinder implements VendorDirectoriesFinderIn
     public function findPhelSourceDirectories(): array
     {
         $vendorDir = $this->vendorDirectory;
-        $pattern = $vendorDir . '/*/*/' . Phel::PHEL_CONFIG_FILE_NAME;
+        $pattern = $vendorDir . '/*/*/' . self::CONFIG_FILE_NAME;
 
         $result = [];
 
@@ -50,12 +45,12 @@ final class ComposerVendorDirectoriesFinder implements VendorDirectoriesFinderIn
             // scanned as the internal source dir; under a PHAR it is a second
             // copy whose stdlib would override the bundled one. `phel doctor`
             // reports it; a warning here would repeat on every command.
-            if ($phelConfigPath === $vendorDir . '/' . self::PHEL_PACKAGE . '/' . Phel::PHEL_CONFIG_FILE_NAME) {
+            if ($phelConfigPath === $vendorDir . '/' . self::PHEL_PACKAGE . '/' . self::CONFIG_FILE_NAME) {
                 continue;
             }
 
             try {
-                $config = $this->getFacade()->readPhelConfig($phelConfigPath);
+                $config = $this->configReader->read($phelConfigPath);
             } catch (RuntimeException) {
                 $this->triggerNotice($phelConfigPath);
                 continue;
@@ -75,7 +70,7 @@ final class ComposerVendorDirectoriesFinder implements VendorDirectoriesFinderIn
     {
         $message = sprintf(
             'The "%s" must return an array or a PhelConfig object. Path: %s',
-            Phel::PHEL_CONFIG_FILE_NAME,
+            self::CONFIG_FILE_NAME,
             $phelConfigPath,
         );
 

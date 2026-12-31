@@ -13,8 +13,8 @@
 ;; text node, so this is on the hot path of rendering anything at all.
 ;;
 ;; An `:inline` on `escape-html` itself would fold the flags into the call site
-;; and remove this read too. #3055, which used to block that, is fixed, but the
-;; inline is still not worth writing: it is 1.5x on `escape-html` alone (0.41μs
+;; and remove this read too. Nothing blocks that, but the
+;; inline is not worth writing: it is 1.5x on `escape-html` alone (0.41μs
 ;; against 0.27μs for the bare `htmlspecialchars`) and `escape-html` accounts
 ;; for roughly 2.5% of rendering an element, so it does not show up in a render.
 ;; An expansion would also have to spell the flags out, since `escape-flags` is

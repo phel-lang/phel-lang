@@ -79,17 +79,11 @@ final readonly class TestCommandOptions
         private bool $randomOrder,
     ) {}
 
-    public static function empty(): self
-    {
-        return self::fromArray([self::FILTER => null]);
-    }
-
     /**
      * @param array<string, mixed> $options
      */
     public static function fromArray(array $options): self
     {
-        /** @var list<string> $reporters */
         $reporters = self::normalizeStringList($options[self::REPORTERS] ?? null);
 
         $junitOutput = $options[self::JUNIT_OUTPUT] ?? null;

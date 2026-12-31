@@ -23,7 +23,6 @@ final class LintResultTest extends TestCase
         self::assertSame(2, $result->errorCount());
         self::assertSame(1, $result->warningCount());
         self::assertSame(1, $result->infoCount());
-        self::assertSame(1, $result->hintCount());
         self::assertSame(5, $result->totalCount());
         self::assertTrue($result->hasErrors());
     }

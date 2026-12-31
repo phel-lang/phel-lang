@@ -56,13 +56,13 @@ final class SessionRegistryTest extends TestCase
         $session = $registry->create();
 
         self::assertSame('user', $session->namespace());
-        self::assertNull($session->lastValue());
+        self::assertNull($session->value(1));
 
         $session->setNamespace('phel.core');
         $session->recordValue(42);
 
         self::assertSame('phel.core', $session->namespace());
-        self::assertSame(42, $session->lastValue());
+        self::assertSame(42, $session->value(1));
     }
 
     public function test_session_keeps_a_ring_of_the_last_three_values(): void
@@ -86,6 +86,5 @@ final class SessionRegistryTest extends TestCase
         $session->recordValue('d');
         self::assertSame(['d', 'c', 'b'], [$session->value(1), $session->value(2), $session->value(3)]);
         self::assertNull($session->value(4));
-        self::assertSame('d', $session->lastValue());
     }
 }

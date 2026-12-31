@@ -32,11 +32,11 @@ final readonly class UUIDTagHandler extends AbstractStringTagHandler
     {
         try {
             return UUID::fromString($form);
-        } catch (InvalidArgumentException) {
+        } catch (InvalidArgumentException $invalidArgumentException) {
             throw new TagHandlerException(sprintf(
                 '#uuid value "%s" is not a canonical UUID string.',
                 $form,
-            ));
+            ), 0, $invalidArgumentException);
         }
     }
 }

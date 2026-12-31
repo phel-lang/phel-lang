@@ -28,6 +28,15 @@ final class PathContainmentTest extends TestCase
         }
     }
 
+    public function test_a_path_is_under_any_of_several_directories(): void
+    {
+        $paths = new PathContainment(windows: false);
+
+        self::assertTrue($paths->isUnderAny('/app/src/main.phel', ['/app/tests', '/app/src']));
+        self::assertFalse($paths->isUnderAny('/app/src/main.phel', ['/app/tests']));
+        self::assertFalse($paths->isUnderAny('/app/src/main.phel', []));
+    }
+
     public static function provideWindowsPathsUnderTheirDirectory(): iterable
     {
         yield 'backslashes' => ['C:\\app\\tests\\phel\\core-test.phel', 'C:\\app\\tests\\phel', 'core-test.phel'];

@@ -71,6 +71,9 @@ final class ReaderTags
         return $keys;
     }
 
+    /**
+     * @param callable(mixed): mixed $handler
+     */
     private function isBuiltIn(callable $handler): bool
     {
         return is_object($handler) && str_starts_with($handler::class, self::BUILT_IN);

@@ -9,7 +9,6 @@ use NoDiscard;
 use Phel\Lang\Collections\HashSet\AbstractPersistentSet;
 use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
-use Phel\Lang\Collections\Map\TransientMapInterface;
 use Phel\Lang\Collections\SortedMap\PersistentSortedMap;
 use Phel\Lang\Collections\SortedMap\SortedArrayHelper;
 
@@ -64,7 +63,6 @@ final class PersistentSortedSet extends AbstractPersistentSet
      */
     public function asTransient(): TransientSortedSet
     {
-        /** @var TransientMapInterface<TValue, TValue> $transient */
         $transient = $this->map->asTransient();
         return new TransientSortedSet($this->hasher, $transient, $this->meta);
     }

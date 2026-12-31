@@ -245,7 +245,7 @@ final class FnSymbolTuple
     private function buildParamsStart(mixed $param): void
     {
         if ($param instanceof Symbol) {
-            if ($this->isSymWithName($param, '&')) {
+            if ($param->getName() === '&') {
                 $this->isVariadic = true;
                 $this->buildParamsState = self::STATE_REST;
             } elseif (UnderscoreLocal::isUnderscore($param)) {
@@ -268,12 +268,6 @@ final class FnSymbolTuple
     private function declaration(Symbol $param): Symbol
     {
         return $param->withMeta($param->getMeta());
-    }
-
-    private function isSymWithName(mixed $x, string $name): bool
-    {
-        return $x instanceof Symbol
-            && $x->getName() === $name;
     }
 
     private function buildParamsRest(mixed $param): void

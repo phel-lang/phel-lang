@@ -27,8 +27,6 @@ use function in_array;
  */
 final class BodyDropMutator implements MutatorInterface
 {
-    private const array DEFINITION_HEADS = ['defn', 'defn-'];
-
     private const string DO_HEAD = 'do';
 
     public function id(): string
@@ -80,7 +78,7 @@ final class BodyDropMutator implements MutatorInterface
             return array_slice($significant, 1);
         }
 
-        if (in_array($name, self::DEFINITION_HEADS, true)) {
+        if (in_array($name, Nodes::DEFINITION_HEADS, true)) {
             return $this->definitionBodyIndices($children, $significant);
         }
 

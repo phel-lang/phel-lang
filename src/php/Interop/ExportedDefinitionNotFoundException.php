@@ -14,7 +14,7 @@ use function sprintf;
  * A wrapper class is plain PHP: it resolves its Phel definition from the
  * registry on first call and never loads anything itself. In a host process
  * that forgot to evaluate the namespace, the registry answers `null` and the
- * failure used to surface one frame later as `Value of type null is not
+ * failure would surface one frame later as `Value of type null is not
  * callable`, which names neither the namespace nor the fix. The two causes
  * need different fixes, so they get different messages.
  *

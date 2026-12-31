@@ -1,6 +1,5 @@
 (ns phel-test.core.boolean-operation
-  (:require phel.test :refer [deftest is thrown? thrown-with-msg?])
-  (:require phel.string :as s))
+  (:require phel.test :refer [deftest is thrown? thrown-with-msg?]))
 
 (deftest test-or
   (is (nil? (or)) "or zero args")

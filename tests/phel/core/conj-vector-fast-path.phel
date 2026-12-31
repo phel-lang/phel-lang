@@ -5,7 +5,7 @@
 
 ;; `conj` answers a vector target, persistent or transient, in its own
 ;; two-argument arity, and `conj-impl` reaches a transient vector by its own
-;; `instanceof` rather than through `vector-target?`. Both changes move which
+;; `instanceof` rather than through a predicate call. Both changes move which
 ;; branch a given collection lands on, so every target type has to keep
 ;; answering what it did, and the ones that changed position most (transient
 ;; vector, list, lazy seq, PHP array) get the closest attention.

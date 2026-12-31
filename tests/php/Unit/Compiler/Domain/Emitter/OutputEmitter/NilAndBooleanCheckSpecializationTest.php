@@ -5,18 +5,17 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Compiler\Domain\Emitter\OutputEmitter;
 
 use Phel;
-use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
 use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
-use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
-use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\NilAndBooleanCheckSpecialization;
 use Phel\Lang\Symbol;
-use Phel\Shared\CompilerConstants;
+use PhelTest\Support\BuildsCallNodesTrait;
 use PHPUnit\Framework\TestCase;
 
 final class NilAndBooleanCheckSpecializationTest extends TestCase
 {
+    use BuildsCallNodesTrait;
+
     public function test_unary_nil_check_is_recognised(): void
     {
         self::assertTrue(NilAndBooleanCheckSpecialization::isNilCheck($this->coreCall('nil?', [$this->local('x')])));
@@ -65,27 +64,5 @@ final class NilAndBooleanCheckSpecializationTest extends TestCase
         $node = new CallNode($this->env(), $this->local('nil?'), [$this->local('x')]);
 
         self::assertFalse(NilAndBooleanCheckSpecialization::isNilCheck($node));
-    }
-
-    /**
-     * @param list<AbstractNode> $args
-     */
-    private function coreCall(string $name, array $args): CallNode
-    {
-        return new CallNode(
-            $this->env(),
-            new GlobalVarNode($this->env(), CompilerConstants::PHEL_CORE_NAMESPACE, Symbol::create($name), Phel::map()),
-            $args,
-        );
-    }
-
-    private function local(string $name): LocalVarNode
-    {
-        return new LocalVarNode($this->env(), Symbol::create($name));
-    }
-
-    private function env(): NodeEnvironment
-    {
-        return NodeEnvironment::empty()->withExpressionContext();
     }
 }

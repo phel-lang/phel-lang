@@ -8,6 +8,7 @@ use Phel\Interop\Domain\FileCreator\FileWriterInterface;
 use RuntimeException;
 
 use function sprintf;
+use function strlen;
 
 /**
  * @internal
@@ -25,6 +26,8 @@ final readonly class FileSystemIo implements FileWriterInterface
 
     public function filePutContents(string $filename, string $content): void
     {
-        file_put_contents($filename, $content);
+        if (@file_put_contents($filename, $content) !== strlen($content)) {
+            throw new RuntimeException(sprintf('Unable to write file "%s".', $filename));
+        }
     }
 }

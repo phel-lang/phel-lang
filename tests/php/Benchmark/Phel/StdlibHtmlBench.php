@@ -72,12 +72,8 @@ final class StdlibHtmlBench extends CoreBenchCase
      * negligible against it and looping would only lengthen the run.
      *
      * Unpaired on purpose. There is no raw-PHP twin for a whole render; what
-     * this guards is the absolute number. It fell to 92.2μs when the attribute
-     * join moved to `implode`, 73.6μs to 51.3μs when `render-element` stopped
-     * routing through `normalize-element`, and 44.3μs to 32.1μs once the
-     * string-returning helpers carried a `^string` tag and the attribute
-     * concatenation lowered to native `.`. Absolute figures are only
-     * comparable within one run of this file, not across machines.
+     * this guards is the absolute number, comparable only within one run of
+     * this file, not across machines.
      *
      * @Revs(100)
      */

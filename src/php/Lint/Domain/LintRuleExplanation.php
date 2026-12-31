@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Phel\Lint\Domain;
 
+use Phel\Shared\Lint\LintRuleExplainerInterface;
 use Phel\Shared\LintRuleCodes;
 
 /**
  * What one {@see LintRuleCodes} rule reports, in the same four parts an
  * {@see \Phel\Shared\Exceptions\ErrorCodeExplanation} gives a `PHELxxx` code.
+ *
+ * @phpstan-import-type RuleExplanation from LintRuleExplainerInterface
  *
  * @internal
  */
@@ -23,7 +26,7 @@ final readonly class LintRuleExplanation
     ) {}
 
     /**
-     * @return array{code: string, title: string, summary: string, example: string, fix: string}
+     * @return RuleExplanation
      */
     public function toArray(): array
     {

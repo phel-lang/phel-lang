@@ -145,7 +145,6 @@ final class TransformGenerator
         foreach (SequenceGenerator::elementsOf($iterable) as $value) {
             $result = $f($value);
 
-            // Skip null results - they contribute nothing to concatenation
             if ($result === null) {
                 continue;
             }

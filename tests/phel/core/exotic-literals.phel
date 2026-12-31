@@ -13,3 +13,18 @@
   (is (= #uuid"123e4567-e89b-12d3-a456-426614174000"
          ((fn [] #uuid"123e4567-e89b-12d3-a456-426614174000")))
       "uuid literal in fn body"))
+
+(defn- year [inst] (.format inst "Y"))
+
+(deftest apply-takes-an-exotic-literal
+  (is (= "2024" (year (first (apply vector #inst"2024-01-15T10:30:00Z" [1]))))))
+
+(deftest destructuring-takes-an-exotic-literal
+  (let [{:keys [since] :or {since #inst"2024-01-15T10:30:00Z"}} {}
+        {found #inst"2024-01-15T10:30:00Z"} {}]
+    (is (= "2024" (year since)) "as an `:or` default")
+    (is (nil? found) "as a lookup key")))
+
+(deftest quasiquote-takes-an-exotic-literal
+  (is (= "2024" (year `#inst"2024-01-15T10:30:00Z")))
+  (is (= "2024" (year `~#inst"2024-01-15T10:30:00Z"))))

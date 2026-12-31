@@ -877,11 +877,8 @@ final class CoreSeqBench extends CoreBenchCase
     }
 
     /**
-     * `invert` and `map-invert` are two names for the same operation.
-     * `map-invert` was moved onto `foreach` and `.put` and `invert` was
-     * missed, which is exactly the drift a subject next to its twin makes
-     * visible: it was 51.6μs against 19.7μs in-language before they were
-     * brought back together.
+     * `invert` and `map-invert` are two names for the same operation, so a
+     * subject next to its twin shows when one drifts.
      *
      * @Revs(1000)
      */
@@ -977,8 +974,7 @@ final class CoreSeqBench extends CoreBenchCase
     }
 
     /**
-     * The eager vector builders, paired with the lazy pipeline they used to
-     * run through. `mapv` is `(vec (map f coll))` by definition, so the raw
+     * The eager vector builders, paired with the lazy pipeline they avoid. `mapv` is `(vec (map f coll))` by definition, so the raw
      * subject is exactly the work the fast path avoids.
      *
      * @Revs(1000)
@@ -1013,8 +1009,8 @@ final class CoreSeqBench extends CoreBenchCase
     }
 
     /**
-     * A two-level `update-in` with no extra arguments, the shape that used to
-     * build a rest vector and spread it back through `apply` at every level.
+     * A two-level `update-in` with no extra arguments, which must not build a
+     * rest vector and spread it back through `apply` at every level.
      *
      * @Revs(1000)
      */

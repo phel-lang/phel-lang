@@ -41,21 +41,16 @@ final readonly class RequireEvaluator implements EvaluatorInterface
         $filename = $this->buildFilename($hash);
 
         try {
-            // Verify file exists and content matches before requiring
             if (!file_exists($filename) || md5_file($filename) !== $hash) {
                 $this->writeFile($filename, $phpCode);
             }
 
             return require $filename;
         } catch (ParseError $parseError) {
-            // Parse errors indicate malformed generated PHP code
             throw CompiledCodeIsMalformedException::fromThrowable($parseError);
         }
     }
 
-    /**
-     * Builds the PHP code with optional debug declarations.
-     */
     private function buildPhpCode(string $code): string
     {
         return DebugLineTap::isEnabled()

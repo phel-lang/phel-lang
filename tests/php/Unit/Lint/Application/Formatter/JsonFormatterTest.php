@@ -29,6 +29,17 @@ final class JsonFormatterTest extends TestCase
         self::assertSame(2, $decoded[0]['startLine']);
     }
 
+    public function test_a_message_that_is_not_utf8_is_still_reported(): void
+    {
+        $result = new LintResult([
+            new Diagnostic('phel/a', Diagnostic::SEVERITY_ERROR, "caf\xE9", '/f.phel', 2, 4, 2, 6),
+        ]);
+
+        $decoded = json_decode(new JsonFormatter()->format($result), true);
+
+        self::assertSame("caf\u{FFFD}", $decoded[0]['message']);
+    }
+
     public function test_it_returns_empty_array_for_clean_run(): void
     {
         $formatter = new JsonFormatter();

@@ -6,6 +6,7 @@ namespace PhelTest\Unit\Architecture;
 
 use PHPUnit\Framework\TestCase;
 
+use function in_array;
 use function sprintf;
 
 /**
@@ -55,6 +56,37 @@ final class IntraModuleLayeringTest extends TestCase
         'Compiler/Domain/Evaluator/InMemoryEvaluator.php -> Phel\Compiler\Infrastructure\Service\DebugLineTap',
         'Compiler/Domain/Evaluator/RequireEvaluator.php -> Phel\Compiler\Infrastructure\Service\DebugLineTap',
     ];
+
+    /**
+     * A facade, factory or provider is the door and the wiring of a module, so
+     * it sits outside every layer. A class inside that calls back out closes a
+     * cycle over the whole module. `Infrastructure` is free to: a console
+     * command enters through its own facade.
+     */
+    public function test_no_inner_layer_reaches_back_to_its_own_pillars(): void
+    {
+        $offenders = [];
+
+        foreach ($this->phpFilesIn('src/php') as $relative => $contents) {
+            [$module, $layer] = $this->moduleAndLayerOf($contents);
+            if ($module === null || !in_array($layer, ['Domain', 'Application'], true)) {
+                continue;
+            }
+
+            foreach ($this->importsUnder($contents, 'Phel\\' . $module) as [$_, $fqn]) {
+                if (preg_match('/^Phel\\\\\w+\\\\\w+(?:Facade|Factory|Provider)$/', $fqn) === 1) {
+                    $offenders[] = sprintf('%s -> %s', $relative, $fqn);
+                }
+            }
+        }
+
+        self::assertSame(
+            [],
+            $offenders,
+            "A Domain or Application class imports the facade, factory or provider of its own module.\n"
+            . 'Move what it needs inward and let the facade delegate to it, or inject it from the factory.',
+        );
+    }
 
     public function test_no_module_layer_depends_on_a_layer_further_out(): void
     {

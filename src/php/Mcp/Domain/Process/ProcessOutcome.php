@@ -19,9 +19,4 @@ final readonly class ProcessOutcome
         public bool $timedOut = false,
         public bool $cancelled = false,
     ) {}
-
-    public function finished(): bool
-    {
-        return !$this->timedOut && !$this->cancelled;
-    }
 }

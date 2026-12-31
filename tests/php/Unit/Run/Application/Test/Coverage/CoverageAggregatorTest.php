@@ -62,7 +62,7 @@ final class CoverageAggregatorTest extends TestCase
         self::assertSame($this->calcPhel, $file->filename);
         self::assertSame(2, $file->coverableCount());      // phel lines 2 and 3
         self::assertSame(1, $file->coveredCount());         // only line 2 covered
-        self::assertSame([3], $file->uncoveredLines());     // line 3 (unused) uncovered
+        self::assertSame([2 => true, 3 => false], $file->lineHits());
         self::assertSame(50.0, $file->percentage());
     }
 

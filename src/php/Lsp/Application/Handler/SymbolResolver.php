@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Phel\Lsp\Application\Handler;
 
 use Phel\Shared\Api\Definition;
-use Phel\Shared\Api\PhelFunction;
 use Phel\Shared\Api\ProjectIndex;
 use Phel\Shared\Facade\ApiFacadeInterface;
 
@@ -14,6 +13,8 @@ use function array_find;
 /**
  * What the word under the cursor stands for. `Definition`, `Hover`, `References`
  * and `Rename` ask here, so all of them mean the same thing.
+ *
+ * @phpstan-import-type SymbolInFile from ApiFacadeInterface
  *
  * @internal
  */
@@ -24,7 +25,7 @@ final readonly class SymbolResolver
     ) {}
 
     /**
-     * @return array{namespace: string, name: string, isLocal: bool, definition: ?Definition, function: ?PhelFunction}
+     * @return SymbolInFile
      */
     public function resolve(CursorContext $context): array
     {

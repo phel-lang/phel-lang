@@ -35,19 +35,6 @@ final class RequestDispatcher
     }
 
     /**
-     * @return list<string>
-     */
-    public function knownMethods(): array
-    {
-        return array_keys($this->handlers);
-    }
-
-    public function hasMethod(string $method): bool
-    {
-        return isset($this->handlers[$method]);
-    }
-
-    /**
      * @param array<string, mixed> $message
      *
      * @return array<string, mixed>|null

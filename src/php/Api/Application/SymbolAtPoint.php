@@ -9,6 +9,7 @@ use Phel\Shared\Api\Location;
 use Phel\Shared\Api\PhelFunction;
 use Phel\Shared\Api\ProjectIndex;
 use Phel\Shared\CompilerConstants;
+use Phel\Shared\Facade\ApiFacadeInterface;
 use Phel\Shared\Munge;
 
 use function array_any;
@@ -27,8 +28,8 @@ use function substr;
  * the index has read from the disk.
  *
  * @phpstan-import-type Extraction from SymbolExtractor
- *
- * @phpstan-type SymbolInFile array{namespace: string, name: string, isLocal: bool, definition: ?Definition, function: ?PhelFunction}
+ * @phpstan-import-type NamespaceRequires from ProjectIndex
+ * @phpstan-import-type SymbolInFile from ApiFacadeInterface
  *
  * @internal
  */
@@ -131,7 +132,7 @@ final readonly class SymbolAtPoint
     }
 
     /**
-     * @param array{aliases: array<string, string>, refers: array<string, string>, imports?: array<string, string>} $requires
+     * @param NamespaceRequires $requires
      *
      * @return non-empty-list<array{string, string}> namespaces and names, the first one that exists is meant
      */

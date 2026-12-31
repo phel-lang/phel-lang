@@ -46,9 +46,9 @@ use function var_export;
  * `AbstractFn::MAX_ARITY_SLOT` get a method of their own, which `__invoke`
  * and, for a typed fixed arity, the `invokeArityN` slot call.
  *
- * Arity bodies used to be closures built in the constructor and stored in
- * properties, which allocated one `Closure` per arity every time the fn
- * value was created: every `(comp f g)`, `(partial f x)`, or local
+ * Arity bodies are methods because closures built in the constructor and
+ * stored in properties would allocate one `Closure` per arity every time the
+ * fn value is created: every `(comp f g)`, `(partial f x)`, or local
  * multi-arity fn.
  *
  * @internal
