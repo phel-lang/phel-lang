@@ -101,6 +101,8 @@ abstract class EveryWayToRunTestCase extends TestCase
             'built app' => $this->builtApp(),
             'phel run, after the build' => $this->phel('run', 'src/main.phel', 'one', 'two'),
         ]);
+
+        self::assertStringContainsString('No changes detected', $this->phel('build')->stdout, 'the cache takes part');
     }
 
     /**
@@ -175,7 +177,8 @@ abstract class EveryWayToRunTestCase extends TestCase
     private function php(string ...$arguments): Subprocess
     {
         return Subprocess::run(
-            [PHP_BINARY, ...$arguments],
+            // An error of a built app shows with any php.ini.
+            [PHP_BINARY, '-d', 'display_errors=1', ...$arguments],
             $this->directory,
             env: [...Subprocess::ownStateEnvironment(), 'PHEL_OPTIMIZATION_LEVEL' => $this->level],
         );
