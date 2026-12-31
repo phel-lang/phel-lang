@@ -10,6 +10,7 @@ use Phel\Lang\Registry;
 use Phel\Shared\CompilerConstants;
 use Phel\Shared\Facade\BuildFacadeInterface;
 use Phel\Shared\Facade\CommandFacadeInterface;
+use Phel\Shared\FrameworkNamespaces;
 use Phel\Shared\Munge;
 use Phel\Shared\NamespaceFileNames;
 use Phel\Shared\NamespaceInformation;
@@ -33,10 +34,6 @@ use function strtolower;
  */
 final readonly class FileRunner
 {
-    private const string PHEL_PREFIX = 'phel.';
-
-    private const string CLOJURE_PREFIX = 'clojure.';
-
     public function __construct(
         private BuildFacadeInterface $buildFacade,
         private CommandFacadeInterface $commandFacade,
@@ -251,8 +248,8 @@ final readonly class FileRunner
     {
         $canonical = str_replace('\\', '.', $namespace);
 
-        if (str_starts_with($canonical, self::PHEL_PREFIX)
-            || str_starts_with($canonical, self::CLOJURE_PREFIX)
+        if (str_starts_with($canonical, FrameworkNamespaces::PHEL_PREFIX)
+            || str_starts_with($canonical, FrameworkNamespaces::CLOJURE_PREFIX)
         ) {
             return true;
         }

@@ -877,7 +877,7 @@ final class ParserTest extends TestCase
 
     public function test_repeated_parse_through_same_parser_is_identical(): void
     {
-        // The sub-parsers are now reused across nodes (memoised on the
+        // The sub-parsers are reused across nodes (memoised on the
         // factory / built once in the Parser constructor). They must carry
         // no per-call state: parsing the same source twice through ONE
         // Parser instance must yield byte-identical trees, exercising every

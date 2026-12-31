@@ -21,10 +21,7 @@ use Phel\Compiler\Domain\Analyzer\Ast\SetNode;
 use Phel\Compiler\Domain\Analyzer\Ast\VectorNode;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\LiteralArithmeticFolder;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\PhpFunctionReturnTypes;
-use Phel\Lang\Collections\HashSet\PersistentHashSetInterface;
-use Phel\Lang\Collections\LinkedList\PersistentListInterface;
-use Phel\Lang\Collections\Map\PersistentMapInterface;
-use Phel\Lang\Collections\Vector\PersistentVectorInterface;
+use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\ValueTypeTags;
 use Phel\Shared\CompilerConstants;
 use Phel\Shared\TagResolver;
 
@@ -33,10 +30,6 @@ use function array_key_exists;
 use function array_map;
 use function count;
 use function in_array;
-use function is_bool;
-use function is_float;
-use function is_int;
-use function is_string;
 use function ltrim;
 use function strtolower;
 
@@ -79,41 +72,6 @@ final readonly class BindingInitTyper
         'self' => true, 'static' => true, 'parent' => true,
     ];
 
-    /**
-     * Rooted, with a leading backslash. A generated file declares its own
-     * `namespace`, and an unrooted `Phel\Lang\...` in a return type resolves
-     * against it: PHP then raises
-     * `Return value must be of type <ns>\Phel\Lang\...`. Same reason
-     * {@see TagResolver::rootClassReferences()} roots a dotted
-     * tag; these carry no dot, so they must arrive rooted.
-     */
-    private const string ROOTED_PERSISTENTVECTORINTERFACE = '\\' . PersistentVectorInterface::class;
-
-    private const string ROOTED_PERSISTENTMAPINTERFACE = '\\' . PersistentMapInterface::class;
-
-    private const string ROOTED_PERSISTENTHASHSETINTERFACE = '\\' . PersistentHashSetInterface::class;
-
-    private const string ROOTED_PERSISTENTLISTINTERFACE = '\\' . PersistentListInterface::class;
-
-    /**
-     * `phel.core` constructors whose result type is fixed by the callee alone,
-     * mapped to the interface a binding can dispatch on. Same table
-     * {@see Phel\Compiler\Domain\Emitter\OutputEmitter\ConstructorSpecialization}
-     * lowers on, for the same reason: each of these names has exactly one
-     * meaning, so the type is provable without looking at the arguments.
-     * `queue` is absent: it has no interface, only a concrete
-     * `Phel\Lang\Collections\Queue\PersistentQueue`, and the collection
-     * specialisations dispatch on the interfaces.
-     *
-     * @var array<string, string>
-     */
-    private const array CORE_CONSTRUCTORS = [
-        'vector' => self::ROOTED_PERSISTENTVECTORINTERFACE,
-        'list' => self::ROOTED_PERSISTENTLISTINTERFACE,
-        'hash-map' => self::ROOTED_PERSISTENTMAPINTERFACE,
-        'array-map' => self::ROOTED_PERSISTENTMAPINTERFACE,
-    ];
-
     /** @var array<string, string> */
     private const array COMPARISON_OPS = [
         '<' => 'bool', '>' => 'bool', '<=' => 'bool', '>=' => 'bool',
@@ -144,7 +102,7 @@ final readonly class BindingInitTyper
     public function typeOf(AbstractNode $node, array $locals = []): ?string
     {
         if ($node instanceof LiteralNode) {
-            return $this->literalType($node->getValue());
+            return ValueTypeTags::ofLiteral($node->getValue());
         }
 
         if ($node instanceof LocalVarNode) {
@@ -156,15 +114,15 @@ final readonly class BindingInitTyper
         // node rather than being folded into a `LiteralNode`. The container's
         // type is fixed either way; only its contents are dynamic.
         if ($node instanceof VectorNode) {
-            return self::ROOTED_PERSISTENTVECTORINTERFACE;
+            return ValueTypeTags::VECTOR;
         }
 
         if ($node instanceof MapNode) {
-            return self::ROOTED_PERSISTENTMAPINTERFACE;
+            return ValueTypeTags::MAP;
         }
 
         if ($node instanceof SetNode) {
-            return self::ROOTED_PERSISTENTHASHSETINTERFACE;
+            return ValueTypeTags::SET;
         }
 
         if ($node instanceof CallNode) {
@@ -267,15 +225,16 @@ final readonly class BindingInitTyper
 
             if ((in_array($name, self::NUMERIC_BINARY_OPS, true) || in_array($name, self::CORE_INC_DEC_OPS, true))
                 && array_all($node->getArguments(), static fn(AbstractNode $arg): bool => $arg instanceof LiteralNode)) {
-                return $this->literalType(new LiteralArithmeticFolder()->fold($name, $node->getArguments()));
+                return ValueTypeTags::ofLiteral(new LiteralArithmeticFolder()->fold($name, $node->getArguments()));
             }
 
             if (in_array($name, self::NUMERIC_BINARY_OPS, true)) {
                 return ArithmeticResultType::ofCoreFunction($this->operandTypes($node, $locals));
             }
 
-            if (isset(self::CORE_CONSTRUCTORS[$name])) {
-                return self::CORE_CONSTRUCTORS[$name];
+            $constructed = ValueTypeTags::ofCoreConstructor($name);
+            if ($constructed !== null) {
+                return $constructed;
             }
 
             if (in_array($name, self::CORE_INC_DEC_OPS, true)) {
@@ -339,8 +298,7 @@ final readonly class BindingInitTyper
      * A `def`'s `:tag` over an `fn` **is** that fn's return type: `FnSymbol`
      * emits it on every arity's closure, so PHP enforces it on the way out and
      * the tag is a guarantee rather than a hope. That makes a class or `array`
-     * return as trustworthy as the `int` this used to be limited to, and the
-     * narrowing was an inconsistency rather than caution: `array` already
+     * return as trustworthy as an `int` one: `array` already
      * propagates param to param, and {@see ReturnTypeInferrer::inferGlobalCall}
      * already trusts the same tag wholesale for the *caller's* return type.
      *
@@ -371,24 +329,5 @@ final readonly class BindingInitTyper
     private function operandTypes(CallNode $node, array $locals): array
     {
         return array_map(fn(AbstractNode $arg): ?string => $this->typeOf($arg, $locals), $node->getArguments());
-    }
-
-    private function literalType(mixed $value): ?string
-    {
-        return match (true) {
-            is_int($value) => 'int',
-            is_float($value) => 'float',
-            is_bool($value) => 'bool',
-            is_string($value) => 'string',
-            // A collection literal reaches here already built: the constant
-            // folder hoists `[1 2 3]` to a `\Phel::vector(...)` evaluated once.
-            // The value in hand *is* the collection, so its interface is not
-            // inferred but observed.
-            $value instanceof PersistentVectorInterface => self::ROOTED_PERSISTENTVECTORINTERFACE,
-            $value instanceof PersistentMapInterface => self::ROOTED_PERSISTENTMAPINTERFACE,
-            $value instanceof PersistentHashSetInterface => self::ROOTED_PERSISTENTHASHSETINTERFACE,
-            $value instanceof PersistentListInterface => self::ROOTED_PERSISTENTLISTINTERFACE,
-            default => null,
-        };
     }
 }

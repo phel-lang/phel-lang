@@ -32,7 +32,7 @@ use function str_ends_with;
  * Renames a definition with every use in the project, and the names that its
  * form makes from it: `->Point`, `map->Point` and `Point?` for a record.
  *
- * @phpstan-import-type Range from PositionConverter
+ * @phpstan-import-type TextEdit from PositionConverter
  *
  * @internal
  */
@@ -112,7 +112,7 @@ final readonly class RenameHandler implements HandlerInterface
     /**
      * @param list<Replacement> $replacements
      *
-     * @return array<string, list<array{range: Range, newText: string}>> by URI
+     * @return array<string, list<TextEdit>> by URI
      */
     private function changes(array $replacements): array
     {

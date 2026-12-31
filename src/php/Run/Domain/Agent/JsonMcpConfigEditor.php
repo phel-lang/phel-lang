@@ -35,6 +35,8 @@ use const JSON_UNESCAPED_UNICODE;
  * bytes change. Key order, whitespace and every other server stay as written,
  * and removing an entry this class added restores the original bytes.
  *
+ * @phpstan-type Member array{key: string, keyStart: int, valueStart: int, valueEnd: int}
+ *
  * @internal
  */
 final readonly class JsonMcpConfigEditor implements McpConfigEditorInterface
@@ -194,7 +196,7 @@ final readonly class JsonMcpConfigEditor implements McpConfigEditorInterface
     /**
      * The offset of the `phel` object and its members.
      *
-     * @return array{0: int, 1: list<array{key: string, keyStart: int, valueStart: int, valueEnd: int}>}
+     * @return array{0: int, 1: list<Member>}
      */
     private function phelObject(string $contents): array
     {
@@ -264,7 +266,7 @@ final readonly class JsonMcpConfigEditor implements McpConfigEditorInterface
     }
 
     /**
-     * @param list<array{key: string, keyStart: int, valueStart: int, valueEnd: int}> $members
+     * @param list<Member> $members
      */
     private function insertMember(
         string $contents,
@@ -309,7 +311,7 @@ final readonly class JsonMcpConfigEditor implements McpConfigEditorInterface
      * Removes the member so that undoing insertMember() gives the original
      * bytes back: the separator before a last member goes with it.
      *
-     * @param list<array{key: string, keyStart: int, valueStart: int, valueEnd: int}> $members
+     * @param list<Member> $members
      */
     private function removeMember(string $contents, int $open, array $members, string $key): string
     {
@@ -337,9 +339,9 @@ final readonly class JsonMcpConfigEditor implements McpConfigEditorInterface
     }
 
     /**
-     * @param list<array{key: string, keyStart: int, valueStart: int, valueEnd: int}> $members
+     * @param list<Member> $members
      *
-     * @return array{key: string, keyStart: int, valueStart: int, valueEnd: int}|null
+     * @return Member|null
      */
     private function find(array $members, string $key): ?array
     {
@@ -363,7 +365,7 @@ final readonly class JsonMcpConfigEditor implements McpConfigEditorInterface
      * The members of the object that opens at $open, with byte offsets. The
      * text is valid JSON already (decode() ran first).
      *
-     * @return list<array{key: string, keyStart: int, valueStart: int, valueEnd: int}>
+     * @return list<Member>
      */
     private function members(string $text, int $open): array
     {

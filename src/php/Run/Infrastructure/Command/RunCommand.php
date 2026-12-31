@@ -12,6 +12,7 @@ use Phel\Shared\Exceptions\CompilerException;
 use Phel\Shared\InvocationError;
 use Phel\Shared\Munge;
 use Phel\Shared\ResourceUsageFormatter;
+use Phel\Shared\ScalarCoercion;
 
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -21,7 +22,6 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
 use function function_exists;
-use function is_array;
 use function is_string;
 use function sprintf;
 use function str_contains;
@@ -105,10 +105,9 @@ HELP)
         }
 
         try {
-            /** @var string|null $path */
-            $path = $input->getArgument('path');
+            $path = ScalarCoercion::toString($input->getArgument('path'));
 
-            if ($path === null || $path === '') {
+            if ($path === '') {
                 $path = $this->getFacade()->autoDetectEntryPoint();
                 if ($path === null) {
                     return InvocationError::report($output, 'No entry point found. Create src/main.phel or specify a path.');
@@ -119,11 +118,7 @@ HELP)
                 }
             }
 
-            /** @var list<string>|string|null $rawArgv */
-            $rawArgv = $input->getArgument('argv');
-            $userArgv = is_array($rawArgv) ? $rawArgv : [];
-
-            Phel::setupRuntimeArgs($path, $userArgv);
+            Phel::setupRuntimeArgs($path, ScalarCoercion::toStringList($input->getArgument('argv')));
 
             if (file_exists($path)) {
                 $this->getFacade()->runFile($path);

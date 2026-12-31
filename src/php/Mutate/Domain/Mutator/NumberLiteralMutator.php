@@ -42,8 +42,7 @@ final class NumberLiteralMutator implements MutatorInterface
      * The value of a plain PHP integer literal, null for anything else.
      * Floats, ratios and big numbers keep their spelling: they have no
      * obvious neighbour, and their spelling would not survive the round trip
-     * through `(string)`. This is `Nodes::isInt`, read for the value
-     * rather than asked as a predicate.
+     * through `(string)`.
      */
     private function intValueOf(NodeInterface $node): ?int
     {

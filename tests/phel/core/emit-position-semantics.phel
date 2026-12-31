@@ -47,4 +47,4 @@
 (defn- throw-through-as-> [] (doto 1 (as-> _ (throw (ex-info "boom" {})))))
 
 (deftest test-a-throw-after-a-dropped-binding-raises-no-warning
-  (is (thrown? \Phel\Lang\ExceptionInfo (throw-through-as->))))
+  (is (thrown? Phel.Lang.ExceptionInfo (throw-through-as->))))

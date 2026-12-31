@@ -96,7 +96,6 @@ final class ProfilerSession implements ProfilerHookInterface
 
         $depth = count($stack->frames);
         if ($depth > 0) {
-            /** @psalm-suppress PropertyTypeCoercion */
             $stack->frames[$depth - 1][2] += $inclusive;
         }
     }
@@ -145,7 +144,6 @@ final class ProfilerSession implements ProfilerHookInterface
         // time. Tight inner loops compound these lookups quickly.
         $this->fnStats[$name] ??= ['calls' => 0, 'totalNs' => 0, 'selfNs' => 0, 'maxNs' => 0];
 
-        /** @psalm-suppress UnsupportedPropertyReferenceUsage */
         $stat = &$this->fnStats[$name];
         ++$stat['calls'];
         $stat['totalNs'] += $inclusive;

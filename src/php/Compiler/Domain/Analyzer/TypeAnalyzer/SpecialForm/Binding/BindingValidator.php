@@ -69,8 +69,6 @@ final class BindingValidator implements BindingValidatorInterface
     }
 
     /**
-     * Checks if a binding form is valid.
-     *
      * @psalm-assert !null $form
      */
     private function isSupportedBinding(mixed $form): bool

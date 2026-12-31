@@ -6,9 +6,8 @@ namespace PhelTest\Integration\Compiler\Analyzer;
 
 use Phel\Build\BuildFacade;
 use Phel\Shared\CompileOptions;
-use Phel\Shared\Exceptions\CompilerException;
 use PhelTest\Integration\Compiler\AbstractCompilerRuntimeTestCase;
-use PhelTest\Support\RendersExceptionReportTrait;
+use PhelTest\Support\RendersRejectionReportTrait;
 use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 
 /**
@@ -17,7 +16,7 @@ use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
  */
 final class DuplicateDefinitionReportTest extends AbstractCompilerRuntimeTestCase
 {
-    use RendersExceptionReportTrait;
+    use RendersRejectionReportTrait;
 
     private const string SOURCE = 'duplicate.phel';
 
@@ -179,19 +178,5 @@ final class DuplicateDefinitionReportTest extends AbstractCompilerRuntimeTestCas
         }
 
         self::assertSame($expected, $report);
-    }
-
-    private function report(string $phelCode): string
-    {
-        try {
-            $this->compilerFacade->compile($phelCode, new CompileOptions()->setSource(self::SOURCE));
-        } catch (CompilerException $compilerException) {
-            return $this->exceptionReport(
-                $compilerException->getNestedException(),
-                $compilerException->getCodeSnippet(),
-            );
-        }
-
-        self::fail('Expected the compiler to reject: ' . $phelCode);
     }
 }

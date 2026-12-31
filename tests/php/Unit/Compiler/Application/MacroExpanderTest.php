@@ -32,7 +32,6 @@ final class MacroExpanderTest extends TestCase
             Phel::map(Keyword::create('macro'), true),
         );
 
-        // Register a non-macro function
         $globalEnv->addDefinition('user', Symbol::create('my-fn'));
         Phel::addDefinition(
             'user',
@@ -50,7 +49,6 @@ final class MacroExpanderTest extends TestCase
             Phel::map(Keyword::create('macro'), true),
         );
 
-        // Register an inline function
         $globalEnv->addDefinition('user', Symbol::create('my-inline'));
         Phel::addDefinition(
             'user',

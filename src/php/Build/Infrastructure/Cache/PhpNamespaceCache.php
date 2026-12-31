@@ -48,14 +48,6 @@ final class PhpNamespaceCache implements NamespaceCacheInterface
         $this->markFlushPending();
     }
 
-    /**
-     * @return list<string>
-     */
-    public function getAllFiles(): array
-    {
-        return array_keys($this->entries);
-    }
-
     public function save(): void
     {
         if (!$this->isFlushPending()) {

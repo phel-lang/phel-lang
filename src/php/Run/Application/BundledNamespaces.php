@@ -6,22 +6,20 @@ namespace Phel\Run\Application;
 
 use Phel\Shared\Facade\BuildFacadeInterface;
 use Phel\Shared\Facade\CommandFacadeInterface;
+use Phel\Shared\FrameworkNamespaces;
 
 use function sort;
 use function str_starts_with;
 
 /**
+ * Bundled namespaces always live under the reserved `phel.*` prefix
+ * (`phel.core`, `phel.async`, `phel.json`, ...), whether shipped by Phel
+ * itself or by a Phel composer package.
+ *
  * @internal
  */
 final readonly class BundledNamespaces
 {
-    /**
-     * Bundled namespaces always live under the reserved `phel.*` prefix —
-     * `phel.core`, `phel.async`, `phel.json`, ... — whether shipped by Phel
-     * itself or by a Phel composer package.
-     */
-    private const string BUNDLED_NAMESPACE_PREFIX = 'phel.';
-
     public function __construct(
         private BuildFacadeInterface $buildFacade,
         private CommandFacadeInterface $commandFacade,
@@ -50,7 +48,7 @@ final readonly class BundledNamespaces
         $bundled = [];
         foreach ($this->buildFacade->getNamespaceFromDirectories($directories) as $info) {
             $ns = $info->getNamespace();
-            if (str_starts_with($ns, self::BUNDLED_NAMESPACE_PREFIX)) {
+            if (str_starts_with($ns, FrameworkNamespaces::PHEL_PREFIX)) {
                 $bundled[$ns] = true;
             }
         }

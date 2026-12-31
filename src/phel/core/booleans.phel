@@ -93,8 +93,8 @@
   "Checks if all values are identical. Same as `a === b` in PHP."
   {:example "(identical? :a :a) ; => true"
    :see-also ["=" "true?"]}
-  ;; Fixed arities. The two-argument call is nearly every call, and on the
-  ;; variadic form it allocated `more`, called core `count`, ran a `case`, then
+  ;; Fixed arities. The two-argument call is nearly every call, and a
+  ;; variadic form would allocate `more`, call core `count`, run a `case`, then
   ;; `first` to recover the value the caller had already passed. The chained
   ;; arity keeps comparing each argument with the next and stops at the first
   ;; failure. See #2973 and #2979.
@@ -115,8 +115,8 @@
 (defn =
   "Checks if all values are equal (value equality, not identity)."
   {:example "(= [1 2 3] [1 2 3]) ; => true"}
-  ;; Fixed arities. The two-argument call is nearly every call, and on the
-  ;; variadic form it allocated `more`, called core `count`, ran a `case`, then
+  ;; Fixed arities. The two-argument call is nearly every call, and a
+  ;; variadic form would allocate `more`, call core `count`, run a `case`, then
   ;; `first` to recover the value the caller had already passed. The chained
   ;; arity keeps comparing each argument with the next and stops at the first
   ;; failure. See #2973 and #2979.
@@ -194,8 +194,8 @@
   "Checks if all values are unequal. Same as `a != b` in PHP."
   {:example "(not= 1 2) ; => true"
    :see-also ["=" "=="]}
-  ;; Fixed arities. The two-argument call is nearly every call, and on the
-  ;; variadic form it allocated `more`, called core `count`, ran a `case`, then
+  ;; Fixed arities. The two-argument call is nearly every call, and a
+  ;; variadic form would allocate `more`, call core `count`, run a `case`, then
   ;; `first` to recover the value the caller had already passed. The chained arity still
   ;; defers to `=`. See #2973 and #2979.
   (^bool [a] false)
@@ -271,8 +271,8 @@
 (defn <
   "Checks if each argument is strictly less than the following argument."
   {:example "(< 1 2 3 4) ; => true"}
-  ;; Fixed arities. The two-argument call is nearly every call, and on the
-  ;; variadic form it allocated `more`, called core `count`, ran a `case`, then
+  ;; Fixed arities. The two-argument call is nearly every call, and a
+  ;; variadic form would allocate `more`, call core `count`, run a `case`, then
   ;; `first` to recover the value the caller had already passed. The chained
   ;; arity keeps comparing each argument with the next and stops at the first
   ;; failure. See #2973 and #2979.
@@ -294,8 +294,8 @@
   "Checks if each argument is less than or equal to the following argument. Returns a boolean."
   {:example "(<= 1 1 2) ; => true"
    :see-also ["<" ">="]}
-  ;; Fixed arities. The two-argument call is nearly every call, and on the
-  ;; variadic form it allocated `more`, called core `count`, ran a `case`, then
+  ;; Fixed arities. The two-argument call is nearly every call, and a
+  ;; variadic form would allocate `more`, call core `count`, run a `case`, then
   ;; `first` to recover the value the caller had already passed. The chained
   ;; arity keeps comparing each argument with the next and stops at the first
   ;; failure. See #2973 and #2979.
@@ -316,8 +316,8 @@
 (defn >
   "Checks if each argument is strictly greater than the following argument."
   {:example "(> 4 3 2 1) ; => true"}
-  ;; Fixed arities. The two-argument call is nearly every call, and on the
-  ;; variadic form it allocated `more`, called core `count`, ran a `case`, then
+  ;; Fixed arities. The two-argument call is nearly every call, and a
+  ;; variadic form would allocate `more`, call core `count`, run a `case`, then
   ;; `first` to recover the value the caller had already passed. The chained
   ;; arity keeps comparing each argument with the next and stops at the first
   ;; failure. See #2973 and #2979.
@@ -339,8 +339,8 @@
   "Checks if each argument is greater than or equal to the following argument. Returns a boolean."
   {:example "(>= 3 3 2) ; => true"
    :see-also [">" "<="]}
-  ;; Fixed arities. The two-argument call is nearly every call, and on the
-  ;; variadic form it allocated `more`, called core `count`, ran a `case`, then
+  ;; Fixed arities. The two-argument call is nearly every call, and a
+  ;; variadic form would allocate `more`, call core `count`, run a `case`, then
   ;; `first` to recover the value the caller had already passed. The chained
   ;; arity keeps comparing each argument with the next and stops at the first
   ;; failure. See #2973 and #2979.

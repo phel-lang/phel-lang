@@ -25,9 +25,6 @@ final class Session
     /** @var list<string> */
     private array $workspaceRoots = [];
 
-    /** @var array<string, mixed> */
-    private array $clientCapabilities = [];
-
     private ?ProjectIndex $projectIndex = null;
 
     public function __construct(
@@ -79,22 +76,6 @@ final class Session
     public function workspaceRoots(): array
     {
         return $this->workspaceRoots;
-    }
-
-    /**
-     * @param array<string, mixed> $capabilities
-     */
-    public function setClientCapabilities(array $capabilities): void
-    {
-        $this->clientCapabilities = $capabilities;
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    public function clientCapabilities(): array
-    {
-        return $this->clientCapabilities;
     }
 
     public function setProjectIndex(ProjectIndex $index): void

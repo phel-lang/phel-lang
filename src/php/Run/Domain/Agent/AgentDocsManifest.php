@@ -19,6 +19,8 @@ use function str_contains;
  * since we wrote it and is safe to refresh or remove; anything else the user has
  * edited. The record comes with the repository, so anybody can have written it.
  *
+ * @phpstan-import-type SerializedMcpInstallRecord from McpInstallRecord
+ *
  * @internal
  */
 final readonly class AgentDocsManifest
@@ -68,7 +70,7 @@ final readonly class AgentDocsManifest
     /**
      * The `mcp` and `skills` keys appear only once there is something to say.
      *
-     * @return array{version: string, files: array<string, string>, skills?: array<string, string>, mcp?: array<string, array{createdFile: bool, createdContainer: bool, createdDirectory: bool, createdEntry: bool, emptyOriginal?: string}>}
+     * @return array{version: string, files: array<string, string>, skills?: array<string, string>, mcp?: array<string, SerializedMcpInstallRecord>}
      */
     public function toArray(): array
     {

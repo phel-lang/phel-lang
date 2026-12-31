@@ -131,8 +131,8 @@ final class CoreMacroBench extends CoreBenchCase
 
     /**
      * A `case` on keywords that lands on its last arm, so the `match` it
-     * lowers to compares against every key first. Each key used to be
-     * interned again on every dispatch.
+     * lowers to compares against every key first. No key may be interned
+     * again per dispatch.
      *
      * @Revs(1000)
      */

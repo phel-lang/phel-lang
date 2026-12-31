@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Architecture;
 
+use Phel\Phel;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 use function dirname;
@@ -27,17 +29,23 @@ final class CompositionRootBoundaryTest extends TestCase
     use ScansPhpSourcesTrait;
 
     /**
-     * The modules allowed to import `Phel\Phel`, and why.
+     * The files allowed to use a member of `Phel\Phel`, by that name or through
+     * `\Phel`, which inherits it.
      *
-     * Both call one method, `setupRuntimeArgs()`, because both launch a
-     * user-supplied entry point and must publish its `$argv` before handing
-     * control over. Neither bootstraps the container: that stays in `bin/phel`.
+     * The commands publish `$argv` before user code runs. `BuildConfig` asks
+     * whether the bootstrap found a project without a config. None of them
+     * bootstraps the container: that stays in `bin/phel`.
      *
      * @var array<string, string> relative file => the single root API it uses
      */
     private const array ALLOWED_ROOT_CONSUMERS = [
+        'Build/BuildConfig.php' => 'getAutoDetectedConfig',
+        'Lsp/Infrastructure/Command/LspCommand.php' => 'setupRuntimeArgs',
+        'Nrepl/Infrastructure/Command/NreplCommand.php' => 'setupRuntimeArgs',
         'Profile/Infrastructure/Command/ProfileCommand.php' => 'setupRuntimeArgs',
+        'Run/Infrastructure/Command/ReplCommand.php' => 'setupRuntimeArgs',
         'Run/Infrastructure/Command/RunCommand.php' => 'setupRuntimeArgs',
+        'Watch/Infrastructure/Command/WatchCommand.php' => 'setupRuntimeArgs',
     ];
 
     /**
@@ -46,16 +54,20 @@ final class CompositionRootBoundaryTest extends TestCase
      */
     private const string BOOTSTRAP_ENTRY_POINT = 'bin/phel';
 
-    public function test_only_the_listed_modules_import_the_composition_root(): void
+    public function test_only_the_listed_files_use_the_composition_root(): void
     {
         $importers = [];
 
         foreach ($this->phpFilesIn('src/php') as $relative => $contents) {
-            if (preg_match('/^use\s+Phel\\\\Phel\s*;/m', $contents) !== 1) {
+            if (!str_contains($relative, '/')) {
                 continue;
             }
 
-            $importers[] = $relative;
+            if (preg_match('/^use\s+Phel\\\\Phel\s*;/m', $contents) === 1
+                || $this->compositionRootMembersUsedIn($contents) !== []
+            ) {
+                $importers[] = $relative;
+            }
         }
 
         sort($importers);
@@ -63,24 +75,21 @@ final class CompositionRootBoundaryTest extends TestCase
         self::assertSame(
             array_keys(self::ALLOWED_ROOT_CONSUMERS),
             $importers,
-            "A new module imports the composition root Phel\\Phel.\n"
+            "A new file uses the composition root Phel\\Phel, directly or through \\Phel.\n"
             . "Reaching into the root couples a module to process-wide bootstrap state that a\n"
             . "facade cannot mediate. Prefer taking what you need as a constructor argument.\n"
             . 'If the dependency is genuinely warranted, list it in ALLOWED_ROOT_CONSUMERS with a reason.',
         );
     }
 
-    public function test_root_consumers_use_only_the_runtime_argv_entry_point(): void
+    public function test_root_consumers_use_only_their_listed_member(): void
     {
         foreach (self::ALLOWED_ROOT_CONSUMERS as $relative => $allowedMethod) {
             $contents = $this->phpFilesIn('src/php')[$relative] ?? '';
 
-            preg_match_all('/(?<![\w\\\\])Phel::(\w+)\s*\(/', $contents, $matches);
-            $called = array_values(array_unique($matches[1]));
-
             self::assertSame(
                 [$allowedMethod],
-                $called,
+                $this->compositionRootMembersUsedIn($contents),
                 sprintf(
                     "%s now calls more of the composition root than %s().\n"
                     . 'Widening this is how a command quietly turns into a second composition root.',
@@ -89,6 +98,19 @@ final class CompositionRootBoundaryTest extends TestCase
                 ),
             );
         }
+    }
+
+    #[TestWith(['use Phel;', 'Phel'])]
+    #[TestWith(['use Phel as Root;', 'Root'])]
+    #[TestWith(['use Phel\Phel;', 'Phel'])]
+    #[TestWith(['use Phel\Phel as Root;', 'Root'])]
+    #[TestWith(['', Phel::class])]
+    public function test_every_name_of_the_root_is_seen(string $import, string $name): void
+    {
+        self::assertSame(
+            ['setupRuntimeArgs'],
+            $this->compositionRootMembersUsedIn(sprintf("<?php\n%s\n%s::setupRuntimeArgs('', []);", $import, $name)),
+        );
     }
 
     public function test_only_the_cli_entry_point_bootstraps_the_container(): void

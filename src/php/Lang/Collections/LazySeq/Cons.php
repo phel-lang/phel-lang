@@ -88,7 +88,6 @@ final class Cons extends AbstractType implements SeqInterface, ConsInterface, Co
     #[NoDiscard('the result is a new instance, the receiver is unchanged')]
     public function cons(mixed $x): self
     {
-        /** @var LazySeq<T> $tail */
         $tail = LazySeq::fromCons($this->hasher, $this->equalizer, $this);
 
         return new self($this->hasher, $this->equalizer, $x, $tail);
@@ -126,7 +125,6 @@ final class Cons extends AbstractType implements SeqInterface, ConsInterface, Co
             return null;
         }
 
-        /** @var LazySeqInterface<mixed> $tail */
         $tail = $cdr->cdr() ?? LazySeq::empty($hasher, $equalizer);
 
         return new self($hasher, $equalizer, $head, $tail);

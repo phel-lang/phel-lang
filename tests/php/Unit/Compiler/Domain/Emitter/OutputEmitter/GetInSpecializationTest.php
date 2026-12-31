@@ -4,25 +4,23 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Compiler\Domain\Emitter\OutputEmitter;
 
-use Phel;
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
-use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\MapNode;
 use Phel\Compiler\Domain\Analyzer\Ast\VectorNode;
-use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\CallSpecialization;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\GetInSpecialization;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
-use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
-use Phel\Shared\CompilerConstants;
+use PhelTest\Support\BuildsCallNodesTrait;
 use PHPUnit\Framework\TestCase;
 
 final class GetInSpecializationTest extends TestCase
 {
+    use BuildsCallNodesTrait;
+
     public function test_untagged_target_with_a_literal_path_is_lowered(): void
     {
         $keys = [$this->literal('a'), $this->literal('b')];
@@ -105,18 +103,6 @@ final class GetInSpecializationTest extends TestCase
     }
 
     /**
-     * @param list<AbstractNode> $args
-     */
-    private function coreCall(string $name, array $args): CallNode
-    {
-        return new CallNode(
-            $this->env(),
-            new GlobalVarNode($this->env(), CompilerConstants::PHEL_CORE_NAMESPACE, Symbol::create($name), Phel::map()),
-            $args,
-        );
-    }
-
-    /**
      * @param list<AbstractNode> $keys
      */
     private function path(array $keys): VectorNode
@@ -127,27 +113,5 @@ final class GetInSpecializationTest extends TestCase
     private function literal(mixed $value): LiteralNode
     {
         return new LiteralNode($this->env(), $value);
-    }
-
-    private function local(string $name): LocalVarNode
-    {
-        return new LocalVarNode($this->env(), Symbol::create($name));
-    }
-
-    private function localWithTag(string $name, string $tag): LocalVarNode
-    {
-        $sym = Symbol::create($name);
-        $locals = [$sym->withMeta(Phel::map(Keyword::create('tag'), $tag))];
-
-        $env = NodeEnvironment::empty()
-            ->withExpressionContext()
-            ->withMergedLocals($locals);
-
-        return new LocalVarNode($env, $sym);
-    }
-
-    private function env(): NodeEnvironment
-    {
-        return NodeEnvironment::empty()->withExpressionContext();
     }
 }

@@ -13,12 +13,12 @@ interface BuildConstants
      * resolve to. It suppresses the source-directory scan in the required
      * file's own `ns` form, which would otherwise recurse.
      *
-     * Deliberately not `*build-mode*`, which it used to borrow. Build mode
+     * Deliberately not `*build-mode*`. Build mode
      * additionally licenses the emitter to pin global call sites into
      * `static $__phel_call_N` slots, on the contract that redefinitions are
      * not expected. Loading a dependency at runtime does not meet that
-     * contract: the resulting artifact ignored every later `with-redefs`, and
-     * was written to the ordinary cache for later processes to reuse (#3015).
+     * contract: the resulting artifact would ignore every later `with-redefs`,
+     * and be written to the ordinary cache for later processes to reuse (#3015).
      */
     public const string LOADING_DEPENDENCIES = '*loading-dependencies*';
 }

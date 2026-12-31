@@ -55,7 +55,10 @@ final readonly class LazySeqPrinter implements TypePrinterInterface
         return '(' . implode(' ', $values) . ')';
     }
 
-    private function printRealized(mixed $form): string
+    /**
+     * @param LazySeqInterface<mixed> $form
+     */
+    private function printRealized(LazySeqInterface $form): string
     {
         [$elements, $more] = $this->realizedElements($form, LazySeqConfig::REPL_DISPLAY_LIMIT);
         $values = array_map($this->printer->print(...), $elements);

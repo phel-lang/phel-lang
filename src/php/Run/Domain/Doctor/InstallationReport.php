@@ -17,8 +17,6 @@ use function sprintf;
  */
 final readonly class InstallationReport
 {
-    private const string PHEL_PACKAGE = 'phel-lang/phel-lang';
-
     /**
      * @param array<string, list<string>>     $phelLibraries    vendor package name => its Phel source dirs
      * @param array<string, InstalledPackage> $vendoredPackages from the project's vendor/
@@ -92,12 +90,12 @@ final readonly class InstallationReport
     {
         $lines = [];
 
-        $vendoredPhel = $this->vendoredPackages[self::PHEL_PACKAGE] ?? null;
+        $vendoredPhel = $this->vendoredPackages[VendorPhelLibraries::PHEL_PACKAGE] ?? null;
         if ($this->mode === InstallMode::Phar && $vendoredPhel !== null) {
             $lines[] = sprintf(
                 ' - <comment>WARN</comment> %s/ also holds %s %s, often as a dependency of a Phel library. phel.phar ignores it; run ./%s/bin/phel to use it.',
                 $this->vendorName,
-                self::PHEL_PACKAGE,
+                VendorPhelLibraries::PHEL_PACKAGE,
                 $vendoredPhel->label(),
                 $this->vendorName,
             );
@@ -107,7 +105,7 @@ final readonly class InstallationReport
         ksort($vendored);
         foreach ($vendored as $name => $package) {
             $bundled = $this->bundledPackages[$name] ?? null;
-            if ($name === self::PHEL_PACKAGE || $bundled === null || $package->sameCodeAs($bundled)) {
+            if ($name === VendorPhelLibraries::PHEL_PACKAGE || $bundled === null || $package->sameCodeAs($bundled)) {
                 continue;
             }
 

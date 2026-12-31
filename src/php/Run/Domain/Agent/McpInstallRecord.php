@@ -10,6 +10,8 @@ use function is_string;
  * What `agent-install --mcp` created to hold the `phel` entry, so an uninstall
  * removes those and nothing the user had before.
  *
+ * @phpstan-type SerializedMcpInstallRecord array{createdFile: bool, createdContainer: bool, createdDirectory: bool, createdEntry: bool, emptyOriginal?: string}
+ *
  * @internal
  */
 final readonly class McpInstallRecord
@@ -44,7 +46,7 @@ final readonly class McpInstallRecord
     }
 
     /**
-     * @return array{createdFile: bool, createdContainer: bool, createdDirectory: bool, createdEntry: bool, emptyOriginal?: string}
+     * @return SerializedMcpInstallRecord
      */
     public function toArray(): array
     {

@@ -44,14 +44,14 @@ final class PhpSymbolCatalog
         '$_ENV' => 'Environment variables.',
     ];
 
-    /** @var list<callable-string>|null */
+    /** @var list<non-empty-string>|null */
     private ?array $functions = null;
 
     /** @var list<class-string>|null */
     private ?array $classes = null;
 
     /**
-     * @return list<callable-string>
+     * @return list<non-empty-string>
      */
     public function functions(): array
     {

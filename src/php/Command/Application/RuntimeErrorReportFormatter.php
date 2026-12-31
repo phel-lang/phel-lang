@@ -51,8 +51,7 @@ use const PHP_EOL;
  *     hint: <when one matches>
  *
  * Every section but the message and the `at` line is optional, and the order
- * never changes: three commands used to print three layouts of the same
- * failure, so a reader could not learn one shape (#3264).
+ * never changes, so a reader learns one shape for all commands (#3264).
  *
  * @internal
  */

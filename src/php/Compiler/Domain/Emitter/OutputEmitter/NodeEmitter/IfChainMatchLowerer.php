@@ -44,8 +44,8 @@ use function is_string;
  * directly — bypassing the context-prefix machinery that would
  * inject `return …;` inside a match arm and break PHP syntax.
  *
- * @phpstan-type MatchArm array{key: mixed, expr: mixed, literalFirst: bool}
- * @phpstan-type LoweredMatch array{init: AbstractNode, arms: list<MatchArm>, fallback: mixed, comparisonLocal: LocalVarNode|null}
+ * @phpstan-type MatchArm array{key: bool|int|string|Keyword, expr: bool|int|string|Keyword, literalFirst: bool}
+ * @phpstan-type LoweredMatch array{init: AbstractNode, arms: list<MatchArm>, fallback: bool|int|string|Keyword, comparisonLocal: LocalVarNode|null}
  *
  * @internal
  */
@@ -65,7 +65,7 @@ final readonly class IfChainMatchLowerer
      * with no outer `let`. Every test must reference the **same**
      * `LocalVarNode` shadow.
      *
-     * @return array{init: LocalVarNode, arms: list<MatchArm>, fallback: mixed, comparisonLocal: LocalVarNode}|null
+     * @return array{init: LocalVarNode, arms: list<MatchArm>, fallback: bool|int|Keyword|string, comparisonLocal: LocalVarNode}|null
      */
     public static function analyseIfChain(IfNode $root): ?array
     {
@@ -190,7 +190,7 @@ final readonly class IfChainMatchLowerer
     }
 
     /**
-     * @return array{0: LocalVarNode, 1: mixed, 2: bool}|null
+     * @return array{0: LocalVarNode, 1: bool|int|Keyword|string, 2: bool}|null
      */
     public static function parseEqualityCall(AbstractNode $test): ?array
     {
@@ -228,7 +228,7 @@ final readonly class IfChainMatchLowerer
         return null;
     }
 
-    private static function literalValue(AbstractNode $node): mixed
+    private static function literalValue(AbstractNode $node): bool|int|string|Keyword
     {
         if ($node instanceof LiteralNode) {
             $value = $node->getValue();
@@ -244,7 +244,7 @@ final readonly class IfChainMatchLowerer
     }
 
     /**
-     * @return array{0: LocalVarNode, 1: mixed, 2: bool}|null
+     * @return array{0: LocalVarNode, 1: bool|int|Keyword|string, 2: bool}|null
      */
     private static function matchEqualityTest(AbstractNode $test, string $activeShadow): ?array
     {
@@ -256,6 +256,9 @@ final readonly class IfChainMatchLowerer
         return $parsed[0]->getName()->getName() === $activeShadow ? $parsed : null;
     }
 
+    /**
+     * @phpstan-assert-if-true bool|int|string|Keyword $value
+     */
     private static function isPrimitive(mixed $value): bool
     {
         return is_int($value)

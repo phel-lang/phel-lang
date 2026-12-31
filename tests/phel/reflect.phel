@@ -1,8 +1,5 @@
 (ns phel-test.reflect
   (:use DateTime)
-  (:use ArrayObject)
-  (:use Countable)
-  (:use Traversable)
   (:require phel.reflect :as r)
   (:require phel.test :refer [deftest is testing]))
 

@@ -47,6 +47,9 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
 
     private ExcludedScanPaths $excludedPaths;
 
+    /**
+     * @param (Closure(string): void)|null $warningWriter
+     */
     public function __construct(
         private CompilerFacadeInterface $compilerFacade,
         NamespaceSorterInterface $namespaceSorter,
@@ -223,7 +226,7 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
 
         try {
             $directoryIterator = new RecursiveDirectoryIterator($realpath);
-            $iterator = new RecursiveIteratorIterator($directoryIterator);
+            $iterator = new RecursiveIteratorIterator($directoryIterator, flags: RecursiveIteratorIterator::CATCH_GET_CHILD);
             $phelIterator = new RegexIterator($iterator, '/^.+\.(phel|cljc)$/is', RegexIterator::GET_MATCH);
 
             $files = [];
@@ -268,7 +271,7 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
                 }
             }
         } catch (UnexpectedValueException) {
-            // Skip directories that cannot be read (e.g., permission denied)
+            // The directory itself cannot be read (e.g., permission denied).
             // This can happen with system-protected directories in temp paths
             return [];
         }

@@ -5,11 +5,10 @@ declare(strict_types=1);
 namespace Phel\Compiler\Domain\Diagnostic;
 
 use Phel\Shared\Exceptions\SourceMappedErrorHandler;
+use Phel\Shared\PhpErrorOutput;
 
-use function error_reporting;
 use function fopen;
 use function fwrite;
-use function in_array;
 use function ini_get;
 use function ini_set;
 use function restore_error_handler;
@@ -25,8 +24,8 @@ use const PHP_EOL;
  * The one place a compiler diagnostic reaches the user, written to stderr in
  * Phel's own shape.
  *
- * It used to hand every notice to `trigger_error()` and let PHP render it,
- * which cost a user three things at once: PHP writes the same notice twice
+ * It does not let PHP render the notice through `trigger_error()`, which
+ * costs a user three things at once: PHP writes the same notice twice
  * (once through `log_errors`, once through `display_errors`), it appends
  * `in <file> on line <n>` naming this `@internal` class rather than the code
  * the notice is about, and the result looks like a PHP error rather than a
@@ -51,9 +50,6 @@ use const PHP_EOL;
  */
 final class ErrorNotice
 {
-    /** PHP's own ini boolean vocabulary for "off". */
-    private const array OFF_SPELLINGS = ['', '0', 'off', 'no', 'false'];
-
     /** @var resource|null */
     private static $stream;
 
@@ -65,7 +61,7 @@ final class ErrorNotice
             return;
         }
 
-        if (!self::phpWouldReport($level)) {
+        if (!PhpErrorOutput::reports($level)) {
             return;
         }
 
@@ -127,21 +123,6 @@ final class ErrorNotice
         return $handler !== null && !$handler instanceof SourceMappedErrorHandler;
     }
 
-    /**
-     * Whether PHP itself would have shown this notice anywhere: the level
-     * passes `error_reporting`, and at least one output channel is on. Writing
-     * regardless would turn a user's silencing into noise they cannot switch
-     * off.
-     */
-    private static function phpWouldReport(int $level): bool
-    {
-        if ((error_reporting() & $level) === 0) {
-            return false;
-        }
-
-        return self::iniEnabled('display_errors') || self::iniEnabled('log_errors');
-    }
-
     private static function triggerWithDisplayOnStderr(string $message, int $level): void
     {
         $previous = ini_get('display_errors');
@@ -167,13 +148,6 @@ final class ErrorNotice
      */
     private static function displayIsAlreadySafe(string $displayErrors): bool
     {
-        return in_array(strtolower($displayErrors), [...self::OFF_SPELLINGS, 'stderr'], true);
-    }
-
-    private static function iniEnabled(string $directive): bool
-    {
-        $value = ini_get($directive);
-
-        return $value !== false && !in_array(strtolower($value), self::OFF_SPELLINGS, true);
+        return !PhpErrorOutput::isOn('display_errors') || strtolower($displayErrors) === 'stderr';
     }
 }

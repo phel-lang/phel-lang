@@ -336,8 +336,7 @@ final readonly class TestCommandOptionParser
      */
     private function reporters(InputInterface $input): array
     {
-        /** @var list<string> $explicit */
-        $explicit = (array) $input->getOption(self::OPT_REPORTER);
+        $explicit = ScalarCoercion::toStringList($input->getOption(self::OPT_REPORTER));
         if ($explicit !== [] || getenv('GITHUB_ACTIONS') !== 'true') {
             return $explicit;
         }
@@ -353,8 +352,7 @@ final readonly class TestCommandOptionParser
             return '--list bypasses execution';
         }
 
-        /** @var list<string> $reporters */
-        $reporters = (array) $input->getOption(self::OPT_REPORTER);
+        $reporters = ScalarCoercion::toStringList($input->getOption(self::OPT_REPORTER));
         if (in_array('tap', $reporters, true)) {
             return 'TAP reporter requires a monotonic test counter';
         }

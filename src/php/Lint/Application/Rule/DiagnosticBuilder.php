@@ -21,15 +21,15 @@ final class DiagnosticBuilder
         string $code,
         string $message,
         string $uri,
-        TypeInterface|string|float|int|bool|null $form,
+        ?TypeInterface $form,
     ): Diagnostic {
         return Diagnostic::fromSourceSpan(
             code: $code,
             severity: Diagnostic::SEVERITY_WARNING,
             message: $message,
             uri: $uri,
-            start: $form instanceof TypeInterface ? $form->getStartLocation() : null,
-            end: $form instanceof TypeInterface ? $form->getEndLocation() : null,
+            start: $form?->getStartLocation(),
+            end: $form?->getEndLocation(),
         );
     }
 }

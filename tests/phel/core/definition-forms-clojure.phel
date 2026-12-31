@@ -5,7 +5,7 @@
 (defmulti area-of :shape)
 
 (deftest test-defmethod-returns-the-multifn
-  (is (identical? area-of (defmethod area-of :square [{:side s}] (* s s))))
+  (is (identical? area-of (defmethod area-of :square [{s :side}] (* s s))))
   (is (= 9 (area-of {:shape :square :side 3}))))
 
 ;; The multi-arity `defn` and `defmacro` forms may end with an attr-map.

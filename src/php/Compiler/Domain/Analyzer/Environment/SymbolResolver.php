@@ -141,12 +141,12 @@ final readonly class SymbolResolver
      * means locals and definitions keep winning, and `php/NAME` bypasses this
      * resolver entirely, so it stays the explicit escape hatch.
      *
-     * An all-caps name reads as the global constant, always. It used to read as
-     * a class whenever one happened to be loadable, which made the emitted PHP
-     * depend on what the compiling process had autoloaded: the same source
-     * compiled to a direct `\WP_CLI::log()` under WP-CLI and to a dynamic call
-     * through an undefined constant everywhere else, and the compiled-code
-     * cache then froze whichever ran first (#3064). Class position says so
+     * An all-caps name reads as the global constant, always. Reading it as a
+     * class whenever one is loadable would make the emitted PHP depend on what
+     * the compiling process has autoloaded: the same source would compile to a
+     * direct `\WP_CLI::log()` under WP-CLI and to a dynamic call through an
+     * undefined constant everywhere else, and the compiled-code cache would
+     * freeze whichever ran first (#3064). Class position says "class"
      * lexically instead; see {@see BareHostClass}.
      */
     private function resolveBareHostSymbol(Symbol $name, NodeEnvironmentInterface $env): ?AbstractNode

@@ -10,7 +10,6 @@ use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Compiler\Domain\Analyzer\Exceptions\AnalyzerException;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\WithAnalyzerTrait;
 use Phel\Lang\Collections\LinkedList\PersistentListInterface;
-use Phel\Lang\TypeInterface;
 
 use function count;
 
@@ -34,24 +33,17 @@ final class ApplySymbol implements SpecialFormAnalyzerInterface
             throw AnalyzerException::wrongArity($list, '(apply f x ... args)');
         }
 
-        /** @var PersistentListInterface<mixed> $data */
         $data = $list->rest();
-        /** @var bool|float|int|string|TypeInterface|null $fnExpr */
-        $fnExpr = $data->first();
-        /** @var PersistentListInterface<mixed> $args */
         $args = $data->rest();
 
-        $fn = $this->fnExpr($fnExpr, $env);
+        $fn = $this->fnExpr($data->first(), $env);
         $argNodes = $this->arguments($args, $env);
         MacroArgumentWarner::warnForApply([$fn, ...$argNodes]);
 
         return new ApplyNode($env, $fn, $argNodes, $list->getStartLocation());
     }
 
-    /**
-     * Analyze the function expression of the apply special form.
-     */
-    private function fnExpr(float|bool|int|string|TypeInterface|null $x, NodeEnvironmentInterface $env): AbstractNode
+    private function fnExpr(mixed $x, NodeEnvironmentInterface $env): AbstractNode
     {
         return $this->analyzer->analyze(
             $x,
@@ -69,7 +61,6 @@ final class ApplySymbol implements SpecialFormAnalyzerInterface
         $args = [];
 
         foreach ($argsList as $element) {
-            /** @var bool|float|int|string|TypeInterface|null $element */
             $args[] = $this->fnExpr($element, $env);
         }
 

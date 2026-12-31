@@ -24,7 +24,6 @@
     </projectFiles>
 
     <plugins>
-        <pluginClass class="Psalm\PhpUnitPlugin\Plugin"/>
         <!-- Types `getFacade()`/`getFactory()`/`getConfig()` from the
              `#[ServiceMap]` attribute (gacela 2.0). Registered here rather than
              through the XInclude, which replaces one element and cannot reach
@@ -54,27 +53,58 @@
         <!-- Suppress overly strict checks -->
         <MissingOverrideAttribute errorLevel="suppress" />
         <ClassMustBeFinal errorLevel="suppress" />
-        <MissingTemplateParam errorLevel="suppress" />
         <ArgumentTypeCoercion errorLevel="suppress" />
-        <LessSpecificReturnStatement errorLevel="suppress" />
-        <MoreSpecificReturnType errorLevel="suppress" />
         <RiskyTruthyFalsyComparison errorLevel="suppress" />
-        <PossiblyUndefinedMethod errorLevel="suppress" />
-        <InvalidArrayOffset errorLevel="suppress" />
-        <NamedArgumentNotAllowed errorLevel="suppress" />
-        <!-- phpstan annotates Fiber<TStart, TResume, TReturn, TSuspend>
-             via the bundled stubs; psalm core has no such generics, so
-             the annotation reads as four extra params here. Generics are
-             accurate for phpstan, suppressed for psalm. -->
-        <TooManyTemplateParams errorLevel="suppress" />
-        <!-- Subclass-narrowed PHPDoc returns required by phpstan's
-             missingType.generics rule (e.g. AbstractAtomNode<mixed>);
-             psalm sees concrete subclasses and reports a mismatch. -->
-        <InvalidReturnStatement errorLevel="suppress" />
-        <InvalidReturnType errorLevel="suppress" />
-        <ImplementedReturnTypeMismatch errorLevel="suppress" />
-        <MoreSpecificImplementedParamType errorLevel="suppress" />
         <RedundantCastGivenDocblockType errorLevel="suppress" />
+
+        <!-- Findings Psalm cannot decide, pinned to their files so a wrong
+             return type anywhere else is reported. -->
+        <InvalidReturnType>
+            <errorLevel type="suppress">
+                <file name="src/php/Console/Infrastructure/ConsoleBootstrap.php" />
+                <file name="src/php/Lang/Collections/LinkedList/PersistentList.php" />
+                <file name="src/php/Run/Application/Test/TestWorkerHandle.php" />
+                <file name="src/php/Shared/Printer/Printer.php" />
+            </errorLevel>
+        </InvalidReturnType>
+        <InvalidReturnStatement>
+            <errorLevel type="suppress">
+                <file name="src/php/Lang/Collections/LinkedList/PersistentList.php" />
+                <file name="src/php/Run/Application/Test/TestWorkerHandle.php" />
+                <file name="src/php/Shared/Printer/Printer.php" />
+            </errorLevel>
+        </InvalidReturnStatement>
+        <MoreSpecificReturnType>
+            <errorLevel type="suppress">
+                <file name="src/php/Lang/Collections/LazySeq/Cons.php" />
+            </errorLevel>
+        </MoreSpecificReturnType>
+        <LessSpecificReturnStatement>
+            <errorLevel type="suppress">
+                <file name="src/php/Lang/Collections/LazySeq/Cons.php" />
+            </errorLevel>
+        </LessSpecificReturnStatement>
+        <ImplementedReturnTypeMismatch>
+            <errorLevel type="suppress">
+                <file name="src/php/Lang/Collections/Map/PersistentHashMap.php" />
+            </errorLevel>
+        </ImplementedReturnTypeMismatch>
+        <MoreSpecificImplementedParamType>
+            <errorLevel type="suppress">
+                <file name="src/php/Build/BuildFacade.php" />
+                <file name="src/php/Compiler/Domain/Analyzer/TypeAnalyzer/SpecialForm/Binding/Deconstructor/MapBindingDeconstructor.php" />
+                <file name="src/php/Compiler/Domain/Analyzer/TypeAnalyzer/SpecialForm/Binding/Deconstructor/SymbolBindingDeconstructor.php" />
+            </errorLevel>
+        </MoreSpecificImplementedParamType>
+        <InvalidArrayOffset>
+            <errorLevel type="suppress">
+                <file name="src/php/Phel.php" />
+                <file name="src/php/Compiler/Domain/Analyzer/Environment/NodeEnvironment.php" />
+                <file name="src/php/Compiler/Domain/Emitter/OutputEmitter/NodeEmitter/LetEmitter.php" />
+                <file name="src/php/Compiler/Domain/Emitter/OutputEmitter/NodeEmitter/MethodEmitter.php" />
+                <file name="src/php/Lang/BigIntMagnitude.php" />
+            </errorLevel>
+        </InvalidArrayOffset>
 
         <!-- Gacela architecture rules, added to psalm in 2.1.0. Every finding
              below is a decision already argued site by site in `phpstan.neon`,
@@ -125,9 +155,20 @@
         <MixedArgument errorLevel="suppress" />
         <MixedArgumentTypeCoercion errorLevel="suppress" />
         <MixedAssignment errorLevel="suppress" />
-        <MixedPropertyTypeCoercion errorLevel="suppress" />
+        <MixedPropertyTypeCoercion>
+            <errorLevel type="suppress">
+                <file name="src/php/Compiler/Domain/Analyzer/Environment/NodeEnvironment.php" />
+                <file name="src/php/Watch/Application/Watcher/AbstractShellWatcher.php" />
+            </errorLevel>
+        </MixedPropertyTypeCoercion>
         <MixedReturnStatement errorLevel="suppress" />
-        <MixedReturnTypeCoercion errorLevel="suppress" />
+        <MixedReturnTypeCoercion>
+            <errorLevel type="suppress">
+                <file name="src/php/Lang/Collections/SortedMap/SortedArrayHelper.php" />
+                <file name="src/php/Lang/Generators/SequenceGenerator.php" />
+                <file name="src/php/Mcp/Application/ToolRegistry.php" />
+            </errorLevel>
+        </MixedReturnTypeCoercion>
 
         <!-- md5 and sha1 here key caches and name files; none guards a secret. -->
         <WeakHash>

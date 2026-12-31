@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Run\Application\Test;
 
+use Phel\Shared\FrameworkNamespaces;
 use Phel\Shared\NamespaceInformation;
 
 use function array_key_exists;
@@ -23,14 +24,13 @@ use function str_starts_with;
  * reach `phel.json/encode` fully qualified without a `(:require ...)`, so its
  * closure does not say which ones it needs. `NamespaceCollector` already
  * leaves out the modules nothing in the run names. A cached compiled artifact
- * no longer triggers the lazy bundled resolver at analysis time, so the
+ * does not trigger the lazy bundled resolver at analysis time, so the
  * definition has to be there before the tests run.
  *
  * The parent computes this once and ships it inside every work frame, so
- * a worker never re-runs a dependency walk of its own. Before this
- * existed each frame triggered a full walk in the worker whose memo never
- * hit (the seed differs per frame), which is what kept `--parallel` from
- * ever beating a serial run (#3203).
+ * a worker never runs a dependency walk of its own. A walk per frame would
+ * never hit its memo (the seed differs per frame), and `--parallel` could
+ * not beat a serial run (#3203).
  *
  * @phpstan-type LoadEntry array{ns: string, file: string}
  *
@@ -38,9 +38,6 @@ use function str_starts_with;
  */
 final class LoadOrderResolver
 {
-    /** Mirrors `BundledNamespaces::BUNDLED_NAMESPACE_PREFIX`; bundled modules are seeded for every namespace. */
-    private const string BUNDLED_NAMESPACE_PREFIX = 'phel.';
-
     /** @var array<string, NamespaceInformation> namespace => its primary definition */
     private array $byNamespace = [];
 
@@ -66,7 +63,7 @@ final class LoadOrderResolver
      */
     public static function isBundled(string $ns): bool
     {
-        return str_starts_with($ns, self::BUNDLED_NAMESPACE_PREFIX);
+        return str_starts_with($ns, FrameworkNamespaces::PHEL_PREFIX);
     }
 
     /**

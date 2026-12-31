@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace PhelTest\Integration\Compiler\Analyzer;
 
 use Phel\Shared\CompileOptions;
-use Phel\Shared\Exceptions\CompilerException;
 use PhelTest\Integration\Compiler\AbstractCompilerRuntimeTestCase;
-use PhelTest\Support\RendersExceptionReportTrait;
+use PhelTest\Support\RendersRejectionReportTrait;
 use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 
 /**
@@ -18,7 +17,7 @@ use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
  */
 final class ReservedStructMethodReportTest extends AbstractCompilerRuntimeTestCase
 {
-    use RendersExceptionReportTrait;
+    use RendersRejectionReportTrait;
 
     private const string SOURCE = 'method.phel';
 
@@ -80,19 +79,5 @@ final class ReservedStructMethodReportTest extends AbstractCompilerRuntimeTestCa
             "(ns method.f)\n(defstruct s [a] PhelTest.Integration.Compiler.Analyzer.Fixtures.NamedStringable (__toString [this] \"s\") (name [this] \"n\"))",
             new CompileOptions()->setSource(self::SOURCE),
         );
-    }
-
-    private function report(string $phelCode): string
-    {
-        try {
-            $this->compilerFacade->compile($phelCode, new CompileOptions()->setSource(self::SOURCE));
-        } catch (CompilerException $compilerException) {
-            return $this->exceptionReport(
-                $compilerException->getNestedException(),
-                $compilerException->getCodeSnippet(),
-            );
-        }
-
-        self::fail('Expected the compiler to reject: ' . $phelCode);
     }
 }

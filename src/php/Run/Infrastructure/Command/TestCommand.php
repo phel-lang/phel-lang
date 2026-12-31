@@ -51,6 +51,8 @@ use function sprintf;
 /**
  * @method RunFacade getFacade()
  *
+ * @phpstan-type LoadFailure array{0: NamespaceInformation, 1: Throwable}
+ *
  * @internal
  */
 #[ServiceMap(method: 'getFacade', className: RunFacade::class)]
@@ -89,8 +91,7 @@ HELP);
             return $this->runWatchMode($output);
         }
 
-        /** @var list<string> $requestedPaths */
-        $requestedPaths = (array) $input->getArgument(TestCommandOptionParser::ARG_PATHS);
+        $requestedPaths = ScalarCoercion::toStringList($input->getArgument(TestCommandOptionParser::ARG_PATHS));
         if (!RequestedPaths::reportMissing($requestedPaths, $this->getFacade(), $output)) {
             return self::INVALID;
         }
@@ -123,12 +124,10 @@ HELP);
 
         try {
             $feedback->discovering();
-            /** @var list<string> $paths */
-            $paths = (array) $input->getArgument(TestCommandOptionParser::ARG_PATHS);
+            $paths = ScalarCoercion::toStringList($input->getArgument(TestCommandOptionParser::ARG_PATHS));
             $namespacesInformation = $this->getFacade()->getDependenciesFromPaths($paths);
             $failFast = (bool) $input->getOption(TestCommandOptionParser::OPT_FAIL_FAST);
-            /** @var list<string> $nsPatterns */
-            $nsPatterns = (array) $input->getOption(TestCommandOptionParser::OPT_NS);
+            $nsPatterns = ScalarCoercion::toStringList($input->getOption(TestCommandOptionParser::OPT_NS));
             $namespacesInformation = new TestNamespacePruner()->prune($namespacesInformation, $nsPatterns);
 
             $changed = $input->getOption(TestCommandOptionParser::OPT_CHANGED);
@@ -445,7 +444,7 @@ HELP);
      *
      * @param list<NamespaceInformation> $namespacesInformation
      *
-     * @return array{0: list<NamespaceInformation>, 1: list<array{0: NamespaceInformation, 1: Throwable}>}
+     * @return array{0: list<NamespaceInformation>, 1: list<LoadFailure>}
      */
     private function loadTestNamespaces(
         array $namespacesInformation,
@@ -507,7 +506,7 @@ HELP);
     }
 
     /**
-     * @param list<array{0: NamespaceInformation, 1: Throwable}> $compileErrors
+     * @param list<LoadFailure> $compileErrors
      */
     private function reportCompileErrors(OutputInterface $output, array $compileErrors): void
     {
@@ -531,9 +530,9 @@ HELP);
     }
 
     /**
-     * @param array<string, mixed>                               $options
-     * @param list<NamespaceInformation>                         $namespacesInformation
-     * @param list<array{0: NamespaceInformation, 1: Throwable}> $loadErrors            for the reports that a machine reads
+     * @param array<string, mixed>       $options
+     * @param list<NamespaceInformation> $namespacesInformation
+     * @param list<LoadFailure>          $loadErrors            for the reports that a machine reads
      */
     private function generatePhelTestCodeFromOptions(array $options, array $namespacesInformation, array $loadErrors): string
     {

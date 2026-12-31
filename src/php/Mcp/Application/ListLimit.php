@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Phel\Mcp\Application\Tool;
+namespace Phel\Mcp\Application;
 
 use function array_slice;
 use function count;

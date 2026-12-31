@@ -6,12 +6,12 @@ namespace Phel\Build\Application;
 
 use Closure;
 use ParseError;
-use Phel\Build\BuildFacade;
 use Phel\Build\Domain\Cache\CompiledCodeCacheInterface;
 use Phel\Build\Domain\Cache\CompiledEntry;
 use Phel\Build\Domain\Cache\SourceFilePath;
 use Phel\Build\Domain\Compile\Artifact;
 use Phel\Build\Domain\Compile\ArtifactWriter;
+use Phel\Build\Domain\Compile\BuildMode;
 use Phel\Build\Domain\Compile\CompiledCode;
 use Phel\Build\Domain\Compile\FileCompilerInterface;
 use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
@@ -68,7 +68,7 @@ final readonly class FileCompiler implements FileCompilerInterface
             $optimizationLevel ?? $this->defaultOptimizationLevel,
         );
 
-        BuildFacade::enableBuildMode();
+        BuildMode::enable();
         ob_start();
         try {
             $isCached = $enableCache && $this->loadFromCache($src, $namespace, $file, $artifact);
@@ -81,7 +81,7 @@ final readonly class FileCompiler implements FileCompilerInterface
             throw $throwable;
         } finally {
             ob_end_clean();
-            BuildFacade::disableBuildMode();
+            BuildMode::disable();
         }
 
         $this->loadedSources->finish($file);

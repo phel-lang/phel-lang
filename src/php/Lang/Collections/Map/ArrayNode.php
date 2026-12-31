@@ -53,9 +53,7 @@ final class ArrayNode implements HashMapNodeInterface, Countable
         $index = $this->mask($hash, $shift);
 
         if (isset($this->childNodes[$index])) {
-            /** @var HashMapNodeInterface<TKey, TValue> $node */
             $node = $this->childNodes[$index];
-            /** @var HashMapNodeInterface<TKey, TValue> $n */
             $n = $node->put($shift + 5, $hash, $key, $value, $addedLeaf);
             if ($n === $node) {
                 return $this;
@@ -136,9 +134,7 @@ final class ArrayNode implements HashMapNodeInterface, Countable
      */
     public function getIterator(): Traversable
     {
-        /** @var ArrayNodeIterator<TKey, TValue> $iterator */
-        $iterator = new ArrayNodeIterator($this->childNodes);
-        return $iterator;
+        return new ArrayNodeIterator($this->childNodes);
     }
 
     /**
@@ -156,8 +152,6 @@ final class ArrayNode implements HashMapNodeInterface, Countable
 
     /**
      * @return HashMapNodeInterface<TKey, TValue>
-     *
-     * @psalm-suppress InvalidArgument, IncompatibleTypeParameters a child node matches both arms of IndexedNode's `HashMapNodeInterface<TKey, TValue>|TValue` element, so psalm cannot bind TValue (PHPStan can)
      */
     private function pack(int $index): HashMapNodeInterface
     {
@@ -174,10 +168,7 @@ final class ArrayNode implements HashMapNodeInterface, Countable
 
             $objects[$i] = [null, $node];
         }
-
-        /** @var IndexedNode<TKey, TValue> $result */
-        $result = new IndexedNode($this->hasher, $this->equalizer, $objects);
-        return $result;
+        return new IndexedNode($this->hasher, $this->equalizer, $objects);
     }
 
     private function mask(int $hash, int $shift): int

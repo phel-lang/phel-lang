@@ -66,11 +66,8 @@ final readonly class DefStructSymbol implements SpecialFormAnalyzerInterface
             throw AnalyzerException::wrongArgumentType("Second argument of 'defstruct", 'Vector', $structParams, $list);
         }
 
-        /** @var PersistentListInterface<mixed> $rest1 */
         $rest1 = $list->rest();
-        /** @var PersistentListInterface<mixed> $rest2 */
         $rest2 = $rest1->rest();
-        /** @var PersistentListInterface<mixed> $rest3 */
         $rest3 = $rest2->rest();
 
         $this->assertWritableMutableFields($structSymbol, $structParams);

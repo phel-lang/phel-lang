@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Phel\Build\Infrastructure\Cache;
 
-use Gacela\Framework\Cache\FileCache;
 use ParseError;
 use Phel\Build\Domain\Cache\ScanIndexCacheInterface;
 use Phel\Build\Domain\Cache\ScanIndexEntry;
@@ -90,14 +89,6 @@ final class PhpScanIndexCache implements ScanIndexCacheInterface
         if ($written) {
             $this->clearFlushPending();
         }
-    }
-
-    public function clear(): void
-    {
-        $this->entries = [];
-        $this->clearFlushPending();
-
-        FileCache::delete($this->cacheFile);
     }
 
     /**

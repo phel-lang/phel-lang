@@ -15,6 +15,7 @@ use Phel\Balance\Domain\Exception\BalanceSourceException;
 use Phel\Balance\Domain\FileOutcome;
 use Phel\Shared\ExistingPaths;
 use Phel\Shared\InvocationError;
+use Phel\Shared\ScalarCoercion;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -92,8 +93,7 @@ HELP)
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        /** @var list<string> $requestedPaths */
-        $requestedPaths = $input->getArgument(self::ARG_PATHS);
+        $requestedPaths = ScalarCoercion::toStringList($input->getArgument(self::ARG_PATHS));
         $fix = (bool) $input->getOption(self::OPT_FIX);
         if (!ExistingPaths::reportMissing($requestedPaths, $output)) {
             return self::INVALID;

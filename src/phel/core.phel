@@ -41,8 +41,8 @@
 ;; in call-head position: through a local alias, through `apply`, and passed as
 ;; a value to `map` and friends. Those are the calls the arities are for.
 ;;
-;; The tail still accepts every argument count, so no call that used to fail at
-;; runtime now fails at compile time (#3010).
+;; The tail accepts every argument count, so a wrong one still fails at runtime
+;; and not at compile time (#3010).
 
 (def list
   {:doc "Creates a new list. If no argument is provided, an empty list is created. Shortcut: '()"

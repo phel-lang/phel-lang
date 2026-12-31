@@ -20,26 +20,22 @@ use function strlen;
 use function strspn;
 
 /**
- * The `phel.string` functions rewritten for #3050, #3051 and #3052, one subject
- * per distinct cause so a regression names itself:
+ * `phel.string` hot paths (#3050, #3051, #3052), one subject per distinct cost
+ * so a regression names itself:
  *
- * - `trim_newline` walked backwards with `mb_substr`, two calls per trailing
- *   character, where `rtrim` does it in one.
- * - `index_of` computed a `max`/`min` clamp over `mb_strlen` to arrive back at
- *   offset 0, on every two-argument call.
- * - `blank` ran a unicode regex on every input; the `strspn` prefix now settles
- *   any string whose first non-blank byte is ASCII, which is most of them.
- * - `pad_left` reached its default pad string through a `defn-` and a rest
- *   destructure.
+ * - `trim_newline` is one `rtrim`, not a backwards `mb_substr` walk.
+ * - `index_of` with two arguments needs no offset clamp.
+ * - `blank` settles a string whose first non-blank byte is ASCII, which is most
+ *   of them, with a `strspn` prefix and no unicode regex.
+ * - `pad_left` takes its default pad string without a rest destructure.
  *
  * Each is paired with the PHP its body now reduces to. Review the ratio, not
  * the duration: it is what stays flat across machines, and what moves if a
  * guard or a conversion creeps back in.
  *
- * `assert-string` is the one thing every subject shares. It used to be a
- * `defn-`, so each guard cost a registry lookup before it could look at the
- * value; it is `:inline` now and compiles to `is_string`. That is why the Phel
- * side of each pair sits close to its raw twin rather than a call above it.
+ * `assert-string` is the one thing every subject shares. It is `:inline` and
+ * compiles to `is_string`, so the Phel side of each pair sits close to its raw
+ * twin rather than a call above it.
  *
  * {@see CoreBenchCase} for the conventions every subject here follows.
  *
@@ -196,9 +192,8 @@ final class StdlibStringBench extends CoreBenchCase
     }
 
     /**
-     * `escape` called a closure per character, and that closure invoked the
-     * Phel map itself. The map is now read once into a PHP array and indexed.
-     * 20.05μs to 3.48μs.
+     * `escape` reads the Phel map once into a PHP array and indexes it, instead
+     * of invoking the map per character.
      *
      * @Revs(1000)
      */

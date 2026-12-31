@@ -65,10 +65,9 @@ final readonly class SourcePoint
     /**
      * A form that a macro or the reader made can lack a place.
      */
-    public static function hasPlace(mixed $form): bool
+    public static function hasPlace(TypeInterface $form): bool
     {
-        return $form instanceof TypeInterface
-            && $form->getStartLocation() instanceof SourceLocation
+        return $form->getStartLocation() instanceof SourceLocation
             && $form->getEndLocation() instanceof SourceLocation;
     }
 

@@ -584,7 +584,7 @@ TXT;
 
             if (!$registry->isDefined($mungedNs, $name)) {
                 $message = sprintf("'%s' is referred from %s, which does not define it.", $name, $requiredNs);
-            } elseif ($this->isPrivate($registry->getDefinitionMetaData($mungedNs, $name))) {
+            } elseif ($registry->getDefinitionMetaData($mungedNs, $name)?->find(Keyword::create('private')) === true) {
                 $message = sprintf("'%s' is referred from %s, which keeps it private.", $name, $requiredNs);
             } else {
                 continue;
@@ -605,12 +605,6 @@ TXT;
     private function isPhpClassOf(Munge $munge, string $ns, string $name): bool
     {
         return PhpClassLike::exists('\\' . $munge->encodePhpNs($ns) . '\\' . $munge->encode($name));
-    }
-
-    private function isPrivate(mixed $meta): bool
-    {
-        return $meta instanceof PersistentMapInterface
-            && $meta->find(Keyword::create('private')) === true;
     }
 
     /**

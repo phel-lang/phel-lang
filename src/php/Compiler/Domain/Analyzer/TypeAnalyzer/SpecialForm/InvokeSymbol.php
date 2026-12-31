@@ -93,7 +93,6 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
 
         $this->rejectNonCallableLiteral($f, $list);
 
-        /** @var PersistentListInterface<mixed> $rest */
         $rest = $list->rest();
         $inlinedBefore = InlinedCalls::count();
         $args = $this->arguments($rest, $env);
@@ -203,7 +202,7 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
      * leaves it as data, and the call site is expected to fall back to treating
      * the form as an ordinary function call.
      *
-     * @psalm-assert-if-true callable $fn
+     * @phpstan-assert-if-true callable(mixed...): mixed $fn
      */
     private function isExpandableFn(mixed $fn): bool
     {
@@ -367,6 +366,7 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
      * `mixed` return: a macro may expand to literals outside the Phel type
      * system (e.g. `#inst` → `DateTimeImmutable`); see enrichLocation/#2778.
      *
+     * @param callable(mixed...): mixed      $fn
      * @param PersistentListInterface<mixed> $list
      */
     private function callMacroFn(
@@ -376,7 +376,6 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
         SourceLocation $origin,
     ): mixed {
         $envMap = $this->buildEnvMap($env);
-        /** @var PersistentListInterface<mixed> $rest */
         $rest = $list->rest();
         $arguments = $rest->toArray();
 
@@ -387,6 +386,7 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
     /**
      * `mixed` return for the same reason as {@see self::callMacroFn()}.
      *
+     * @param callable(mixed...): mixed      $fn
      * @param PersistentListInterface<mixed> $list
      */
     private function callInlineFn(
@@ -394,7 +394,6 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
         PersistentListInterface $list,
         SourceLocation $origin,
     ): mixed {
-        /** @var PersistentListInterface<mixed> $rest */
         $rest = $list->rest();
         $arguments = $rest->toArray();
 
@@ -548,7 +547,6 @@ final readonly class InvokeSymbol implements SpecialFormAnalyzerInterface
             return;
         }
 
-        /** @var PersistentListInterface<mixed> $rest */
         $rest = $list->rest();
         $gotCount = count($rest);
         $isVariadic = (bool) $data->find('is-variadic');

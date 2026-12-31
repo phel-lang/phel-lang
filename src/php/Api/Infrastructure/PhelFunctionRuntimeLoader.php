@@ -83,7 +83,7 @@ final readonly class PhelFunctionRuntimeLoader
         } finally {
             unlink($phelFile);
 
-            if ($tempDir !== null && is_dir($tempDir)) {
+            if (is_dir($tempDir)) {
                 rmdir($tempDir);
             }
 
@@ -123,7 +123,7 @@ final readonly class PhelFunctionRuntimeLoader
     /**
      * @param list<string> $namespaces
      *
-     * @return array{0: string, 1: ?string}
+     * @return array{0: string, 1: string}
      */
     private function writeDocumentSource(array $namespaces): array
     {

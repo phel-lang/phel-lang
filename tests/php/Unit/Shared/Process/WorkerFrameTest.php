@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace PhelTest\Unit\Shared\Process;
 
 use Phel\Shared\Process\WorkerFrame;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 use function fclose;
 use function fopen;
 use function fseek;
 use function fwrite;
 use function str_repeat;
+use function substr;
 
 final class WorkerFrameTest extends TestCase
 {
@@ -68,5 +71,40 @@ final class WorkerFrameTest extends TestCase
         $decoded = WorkerFrame::decodeBody('{"a":1,"b":[2,3]}');
 
         self::assertSame(['a' => 1, 'b' => [2, 3]], $decoded);
+    }
+
+    public function test_it_takes_one_frame_at_a_time_from_a_buffer(): void
+    {
+        $second = WorkerFrame::encode(['n' => 2]);
+        $buffer = WorkerFrame::encode(['n' => 1]) . substr($second, 0, 11);
+
+        self::assertSame(['n' => 1], WorkerFrame::takeFrom($buffer));
+        self::assertNull(WorkerFrame::takeFrom($buffer));
+
+        $buffer .= substr($second, 11);
+        self::assertSame(['n' => 2], WorkerFrame::takeFrom($buffer));
+        self::assertSame('', $buffer);
+    }
+
+    #[DataProvider('provideBrokenBuffers')]
+    public function test_a_buffer_that_is_no_frame_keeps_its_bytes(string $bytes): void
+    {
+        $buffer = $bytes;
+
+        try {
+            WorkerFrame::takeFrom($buffer);
+            self::fail('Expected the buffer to be rejected');
+        } catch (RuntimeException) {
+            self::assertSame($bytes, $buffer);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideBrokenBuffers(): iterable
+    {
+        yield 'no header' => ["PHP Warning: something\n"];
+        yield 'body is not JSON' => ["00000003\n{x}"];
     }
 }

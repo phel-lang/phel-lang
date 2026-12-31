@@ -41,7 +41,7 @@ use function sprintf;
  * Every binding added here except `v` carries
  * {@see ReturnTypeInferrer::SYNTHETIC_BINDING}: the operators in them are
  * the compiler's, and must not count as the user's evidence for a return
- * type. `[]` and `[& r]` expand exactly as before this fast path.
+ * type. `[]` and `[& r]` read nothing by index.
  *
  * @phpstan-import-type BindingTuple from DeconstructorInterface
  *

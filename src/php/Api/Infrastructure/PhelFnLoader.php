@@ -12,6 +12,8 @@ use Phel\Lang\Collections\Map\PersistentMapInterface;
 use function in_array;
 
 /**
+ * @phpstan-import-type NativeSymbolDoc from PhelFnLoaderInterface
+ *
  * @internal
  */
 final readonly class PhelFnLoader implements PhelFnLoaderInterface
@@ -21,15 +23,7 @@ final readonly class PhelFnLoader implements PhelFnLoaderInterface
     ) {}
 
     /**
-     * @return array<string,array{
-     *     doc?: string,
-     *     signatures?: list<string>,
-     *     desc?: string,
-     *     docUrl?: string,
-     *     example?: string,
-     *     file?: string,
-     *     line?: int,
-     * }>
+     * @return array<string, NativeSymbolDoc>
      */
     public function getNormalizedNativeSymbols(): array
     {

@@ -29,6 +29,14 @@
     (is (= "cde" (slurp target-file {:offset 2, :length 3})) "offset and length combine")
     (php/unlink target-file)))
 
+(deftest test-slurp-that-throws-keeps-php-warnings-on
+  (let [level (php/error_reporting)]
+    (is (thrown? ValueError (slurp php/__FILE__ {:length -5})))
+    (is (= level (php/error_reporting)) "after the read threw")
+    (is (thrown? ValueError (slurp "a\0b")))
+    (is (= level (php/error_reporting)) "after the path check threw")
+    (php/error_reporting level)))
+
 (deftest test-slurp-checks-a-path-no-wrapper-answers-to
   ;; PHP reads a scheme it has no wrapper for as a literal filename, so the
   ;; filesystem checks have to run for it. A relative directory may legally be

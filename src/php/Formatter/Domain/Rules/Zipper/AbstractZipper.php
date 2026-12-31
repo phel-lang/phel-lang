@@ -245,24 +245,6 @@ abstract class AbstractZipper
      *
      * @throws ZipperException
      */
-    public function insertLeft(mixed $node): static
-    {
-        if ($this->isTop()) {
-            throw ZipperException::cannotInsertLeftOnRootNode();
-        }
-
-        $this->hasChanged = true;
-        array_splice($this->siblings, $this->index, 0, [$node]);
-        ++$this->index;
-
-        return $this;
-    }
-
-    /**
-     * @param T $node
-     *
-     * @throws ZipperException
-     */
     public function insertRight(mixed $node): static
     {
         if ($this->isTop()) {
@@ -273,37 +255,6 @@ abstract class AbstractZipper
         array_splice($this->siblings, $this->index + 1, 0, [$node]);
 
         return $this;
-    }
-
-    /**
-     * @param T $node
-     */
-    public function replace(mixed $node): static
-    {
-        $this->hasChanged = true;
-        $this->node = $node;
-
-        return $this;
-    }
-
-    /**
-     * @param T $node
-     */
-    public function insertChild(mixed $node): static
-    {
-        return $this->replace(
-            $this->makeNode($this->node, [$node, ...$this->getChildren()]),
-        );
-    }
-
-    /**
-     * @param T $node
-     */
-    public function appendChild(mixed $node): static
-    {
-        return $this->replace(
-            $this->makeNode($this->node, [...$this->getChildren(), $node]),
-        );
     }
 
     /**

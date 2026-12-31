@@ -373,9 +373,8 @@ final readonly class CallEmitter implements NodeEmitterInterface
      * Emits `($__phel_call_N ??= \\Phel::fnSlot(ns, name))->invokeArityN(args)`.
      * The slot holds an `AbstractFn` whatever the global is (a closure it was
      * redefined to comes wrapped), so the call needs no guard and the callee
-     * and the arguments are written once. They used to be written in both
-     * arms of an `instanceof` ternary, which doubled the code at every nested
-     * level (#3354).
+     * and the arguments are written once. Writing them in both arms of an
+     * `instanceof` ternary would double the code at every nested level (#3354).
      */
     private function emitArityShortcut(CallNode $node): void
     {

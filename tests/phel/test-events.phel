@@ -11,7 +11,7 @@
 (def- fixture-ns 'phel-test.fixtures.tagged-tests)
 
 (deftest test-every-test-is-bracketed-by-begin-and-end-events
-  (let [{:events events} (h/snapshot-run fixture-ns {:reporters []})
+  (let [{events :events} (h/snapshot-run fixture-ns {:reporters []})
         begins           (events-of events :begin-test)
         ends             (events-of events :end-test)]
     (is (= 3 (count begins)) "one :begin-test per fixture test")
@@ -21,14 +21,14 @@
     (is (every? (fn [e] (number? (:duration-ms e))) ends) "the end event carries the duration")))
 
 (deftest test-begin-test-precedes-the-tests-assertions
-  (let [{:events events}       (h/snapshot-run fixture-ns {:reporters []})
+  (let [{events :events}       (h/snapshot-run fixture-ns {:reporters []})
         before-first-assertion (take-while (fn [e] (not (contains? e :state))) events)]
     (is (some (fn [e] (= :begin-test (:type e))) before-first-assertion)
         ":begin-test arrives before the first assertion of the run")))
 
 (deftest test-the-event-hook-sees-every-event-without-replacing-the-reporters
   (let [seen             (atom [])
-        {:events events} (binding [t/*event-hook* (fn [e] (swap! seen conj (:type e)))]
+        {events :events} (binding [t/*event-hook* (fn [e] (swap! seen conj (:type e)))]
                            (h/snapshot-run fixture-ns {:reporters []}))]
     (is (= (map :type events) @seen) "the hook receives the same events the reporters do, in order")
     (is (some (fn [type] (= :end-test type)) @seen) "including the per-test lifecycle events")))

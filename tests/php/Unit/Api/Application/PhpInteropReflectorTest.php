@@ -70,7 +70,6 @@ final class PhpInteropReflectorTest extends TestCase
     {
         self::assertSame([], $this->reflector->instanceMembers('\\This\\Does\\Not\\Exist'));
         self::assertSame([], $this->reflector->staticMembers('\\This\\Does\\Not\\Exist'));
-        self::assertNull($this->reflector->methodSignature('\\Nope', 'foo'));
     }
 
     public function test_class_names_complete_from_declared_classes(): void
@@ -130,7 +129,7 @@ final class PhpInteropReflectorTest extends TestCase
 
     public function test_method_signature_for_known_method(): void
     {
-        $signature = $this->reflector->methodSignature('\\DateTimeImmutable', 'setTimestamp');
+        $signature = $this->reflector->methodSignatureInfo('\\DateTimeImmutable', 'setTimestamp')?->label;
 
         self::assertNotNull($signature);
         self::assertStringContainsString('setTimestamp(', $signature);
@@ -138,7 +137,7 @@ final class PhpInteropReflectorTest extends TestCase
 
     public function test_function_signature_for_known_function(): void
     {
-        $signature = $this->reflector->functionSignature('strlen');
+        $signature = $this->reflector->functionSignatureInfo('strlen')?->label;
 
         self::assertNotNull($signature);
         self::assertStringContainsString('strlen(', $signature);
@@ -147,7 +146,7 @@ final class PhpInteropReflectorTest extends TestCase
 
     public function test_function_signature_null_for_unknown(): void
     {
-        self::assertNull($this->reflector->functionSignature('this_function_does_not_exist_zzz'));
+        self::assertNull($this->reflector->functionSignatureInfo('this_function_does_not_exist_zzz'));
     }
 
     public function test_method_signature_info_exposes_parameter_substrings(): void
@@ -173,12 +172,6 @@ final class PhpInteropReflectorTest extends TestCase
     {
         self::assertNull($this->reflector->methodSignatureInfo('\\Nope', 'foo'));
         self::assertNull($this->reflector->methodSignatureInfo('\\DateTimeImmutable', 'noSuchMethod'));
-    }
-
-    public function test_class_exists_reflects_known_and_unknown_classes(): void
-    {
-        self::assertTrue($this->reflector->classExists('\\DateTimeImmutable'));
-        self::assertFalse($this->reflector->classExists('\\This\\Does\\Not\\Exist'));
     }
 
     public function test_instance_member_info_resolves_public_property(): void

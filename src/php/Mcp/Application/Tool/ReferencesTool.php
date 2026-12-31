@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Mcp\Application\Tool;
 
+use Phel\Mcp\Application\ListLimit;
 use Phel\Mcp\Application\ProjectIndexCache;
 use Phel\Mcp\Domain\Tool\CancellationToken;
 use Phel\Mcp\Domain\Tool\ToolArguments;

@@ -10,6 +10,7 @@ use Phel\Formatter\FormatterConfig;
 use Phel\Formatter\FormatterFacade;
 use Phel\Shared\ExistingPaths;
 use Phel\Shared\ProjectRootResolver;
+use Phel\Shared\ScalarCoercion;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -73,8 +74,7 @@ HELP)
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        /** @var list<string> $paths */
-        $paths = $input->getArgument('paths');
+        $paths = ScalarCoercion::toStringList($input->getArgument('paths'));
         if ($paths === $this->getConfig()->getFormatDirs()) {
             $paths = $this->fromProjectRoot($paths);
         }
@@ -84,8 +84,7 @@ HELP)
         }
 
         $dryRun = (bool) $input->getOption('dry-run');
-        /** @var list<string> $excludeOption */
-        $excludeOption = (array) $input->getOption(self::OPT_EXCLUDE);
+        $excludeOption = ScalarCoercion::toStringList($input->getOption(self::OPT_EXCLUDE));
         $exclude = array_values(array_unique([...$this->getConfig()->getFormatExclude(), ...$excludeOption]));
 
         $result = $this->getFacade()->format($paths, $output, $dryRun, $exclude);

@@ -41,7 +41,7 @@ final class EvalOpTest extends TestCase
         self::assertSame('user', $responses[0]->payload['ns']);
         self::assertSame('3', $responses[0]->payload['*1']);
         self::assertContains('done', $responses[1]->payload['status']);
-        self::assertSame(3, $session->lastValue());
+        self::assertSame(3, $session->value(1));
     }
 
     public function test_it_emits_stdout_before_value(): void

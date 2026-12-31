@@ -4,12 +4,21 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Architecture;
 
+use Phel\Phel;
 use PhelTest\Support\Paths;
+use PhpToken;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
+use ReflectionClass;
 use SplFileInfo;
 
+use function array_filter;
+use function array_unique;
+use function array_values;
+use function count;
 use function dirname;
+use function in_array;
+use function ltrim;
 use function sprintf;
 
 /**
@@ -47,6 +56,49 @@ trait ScansPhpSourcesTrait
         ksort($files);
 
         return $files;
+    }
+
+    /**
+     * The members of the composition root `Phel\Phel` that a file reaches
+     * through either of its names, sorted. The public `\Phel` extends it, so
+     * `use Phel;` reaches bootstrap state too; what `\Phel` adds is a front for
+     * `Lang\Registry` and `Lang\TypeFactory`, and does not count.
+     *
+     * @return list<string>
+     */
+    private function compositionRootMembersUsedIn(string $contents): array
+    {
+        $tokens = array_values(array_filter(
+            PhpToken::tokenize($contents),
+            static fn(PhpToken $token): bool => !$token->isIgnorable(),
+        ));
+        $root = new ReflectionClass(Phel::class);
+        $names = ['Phel', Phel::class];
+        if (preg_match_all('/^use\s+\\\\?Phel(?:\\\\Phel)?\s+as\s+(\w+)\s*;/mi', $contents, $aliases) > 0) {
+            $names = [...$names, ...$aliases[1]];
+        }
+
+        $members = [];
+
+        for ($i = 0; $i < count($tokens) - 2; ++$i) {
+            if (!in_array(ltrim($tokens[$i]->text, '\\'), $names, true)) {
+                continue;
+            }
+
+            if (!$tokens[$i + 1]->is(T_DOUBLE_COLON)) {
+                continue;
+            }
+
+            $member = $tokens[$i + 2]->text;
+            if ($root->hasMethod($member) || $root->hasConstant($member)) {
+                $members[] = $member;
+            }
+        }
+
+        $members = array_values(array_unique($members));
+        sort($members);
+
+        return $members;
     }
 
     /**

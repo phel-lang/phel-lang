@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Phel\Mcp\Application;
 
-use Phel\Mcp\Application\Tool\ListLimit;
 use Phel\Mcp\Domain\Tool\InvalidToolArgumentException;
 use Phel\Mcp\Domain\Tool\ToolArguments;
 use Phel\Shared\Api\Diagnostic;

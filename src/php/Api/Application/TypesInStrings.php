@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Phel\Api\Application;
 
+use Phel\Compiler\Domain\Lexer\Exceptions\LexerValueException;
 use Phel\Shared\Api\Location;
 use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\Parser\Node\Token;
-use Throwable;
 
 use function array_last;
 use function explode;
@@ -57,7 +57,7 @@ final readonly class TypesInStrings
                     $isTag = $token->getType() === Token::T_CARET || $token->getCode() === ':tag';
                 }
             }
-        } catch (Throwable) {
+        } catch (LexerValueException) {
             // The rest of a source with an open string is unread, and a rename knows that.
         }
 

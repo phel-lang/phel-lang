@@ -10,19 +10,15 @@ use Phel\Shared\Facade\CommandFacadeInterface;
 use Phel\Shared\Facade\RunFacadeInterface;
 use Phel\Shared\NamespaceInformation;
 use Phel\Shared\PathContainment;
+use Phel\Shared\PhelFiles;
 use Phel\Shared\Process\GitChangedFiles;
 use Phel\Shared\Process\GitUnavailableException;
-use Phel\Shared\ScalarCoercion;
-use RecursiveDirectoryIterator;
-use RecursiveIteratorIterator;
-use RegexIterator;
 use UnexpectedValueException;
 
 use function array_filter;
 use function array_keys;
 use function array_values;
 use function getcwd;
-use function is_array;
 use function is_dir;
 use function is_file;
 use function realpath;
@@ -164,15 +160,8 @@ final readonly class MutationPlanner
             }
 
             try {
-                $iterator = new RegexIterator(
-                    new RecursiveIteratorIterator(new RecursiveDirectoryIterator($real, RecursiveDirectoryIterator::SKIP_DOTS)),
-                    '/^.+\.phel$/i',
-                    RegexIterator::GET_MATCH,
-                );
-                foreach ($iterator as $match) {
-                    if (is_array($match) && isset($match[0])) {
-                        $files[ScalarCoercion::toString($match[0])] = true;
-                    }
+                foreach (PhelFiles::readableUnder($real) as $file) {
+                    $files[$file] = true;
                 }
             } catch (UnexpectedValueException) {
                 continue;

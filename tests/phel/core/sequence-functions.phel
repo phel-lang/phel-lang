@@ -427,9 +427,9 @@
     (is (= m (apply-meta (sorted-set 1))) "empty preserves meta on a sorted set")))
 
 (deftest test-empty-keeps-sorted-type
-  (is (php/instanceof (empty (sorted-map :b 1 :a 2)) \Phel\Lang\Collections\SortedMap\PersistentSortedMap)
+  (is (php/instanceof (empty (sorted-map :b 1 :a 2)) Phel.Lang.Collections.SortedMap.PersistentSortedMap)
       "empty of a sorted map is a sorted map")
-  (is (php/instanceof (empty (sorted-set 2 1)) \Phel\Lang\Collections\SortedSet\PersistentSortedSet)
+  (is (php/instanceof (empty (sorted-set 2 1)) Phel.Lang.Collections.SortedSet.PersistentSortedSet)
       "empty of a sorted set is a sorted set")
   (is (= {} (empty (sorted-map :a 1))) "and it is empty")
   (is (= [:c :b :a] (keys (assoc (empty (sorted-map-by #(compare %2 %1) :x 1)) :a 1 :c 3 :b 2)))

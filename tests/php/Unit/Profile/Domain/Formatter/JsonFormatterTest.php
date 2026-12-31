@@ -63,6 +63,15 @@ final class JsonFormatterTest extends TestCase
         );
     }
 
+    public function test_a_path_that_is_not_utf8_still_gives_a_report(): void
+    {
+        $report = new ProfileReport([], ["caf\xE9.phel" => ['lex' => 1.0]], 0.0);
+
+        $decoded = json_decode(new JsonFormatter()->render($report), true);
+
+        self::assertSame("caf\u{FFFD}.phel", $decoded['compile_phases'][0]['source']);
+    }
+
     public function test_it_does_not_escape_slashes_in_output(): void
     {
         $report = new ProfileReport([], ['a/b/c.phel' => ['lex' => 1.0]], 0.0);

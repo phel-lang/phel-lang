@@ -230,10 +230,8 @@ HELP);
             throw new InvalidArgumentException('--timeout-factor must be a positive number.');
         }
 
-        /** @var list<string> $paths */
-        $paths = (array) $input->getArgument(self::ARG_PATHS);
-        /** @var list<string> $tests */
-        $tests = (array) $input->getOption(self::OPT_TESTS);
+        $paths = ScalarCoercion::toStringList($input->getArgument(self::ARG_PATHS));
+        $tests = ScalarCoercion::toStringList($input->getOption(self::OPT_TESTS));
         $changed = $input->getOption(self::OPT_CHANGED);
         $excludeTags = array_values(array_filter(
             array_map(static fn(mixed $tag): string => trim(ScalarCoercion::toString($tag)), (array) $input->getOption(self::OPT_EXCLUDE)),

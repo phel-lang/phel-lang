@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Api\Application;
 
+use Phel\Shared\Api\ProjectIndex;
 use Phel\Shared\Munge;
 
 use function str_starts_with;
@@ -14,13 +15,15 @@ use function substr;
  * A file that starts with `in-ns` uses the aliases, `:refer`s and imports of the
  * file with the `ns` form.
  *
+ * @phpstan-import-type NamespaceRequires from ProjectIndex
+ *
  * @internal
  */
 final readonly class RequiredNames
 {
     /**
-     * @param string                                                                                                     $ownNamespace with dots
-     * @param array{aliases: array<string, string>, refers: array<string, string>, imports?: array<string, string>}|null $requires     null when the file has the `ns` form itself
+     * @param string                 $ownNamespace with dots
+     * @param NamespaceRequires|null $requires     null when the file has the `ns` form itself
      */
     public function __construct(
         private string $ownNamespace,

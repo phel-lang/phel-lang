@@ -39,11 +39,6 @@ final readonly class LintResult
         return $this->countBySeverity(Diagnostic::SEVERITY_INFO);
     }
 
-    public function hintCount(): int
-    {
-        return $this->countBySeverity(Diagnostic::SEVERITY_HINT);
-    }
-
     public function hasErrors(): bool
     {
         return $this->errorCount() > 0;
@@ -64,6 +59,9 @@ final readonly class LintResult
      *     startCol: int,
      *     endLine: int,
      *     endCol: int,
+     *     errorCode: string|null,
+     *     suggestions: list<string>,
+     *     fix: string|null,
      * }>
      */
     public function toArray(): array

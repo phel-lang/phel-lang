@@ -22,6 +22,8 @@ use function sort;
  * the denominator. Only files under the project source directories are kept;
  * vendor and the bundled core library are excluded.
  *
+ * @phpstan-import-type CompiledFileLineMap from CommandFacadeInterface
+ *
  * @internal
  */
 final readonly class CoverageAggregator
@@ -79,7 +81,7 @@ final readonly class CoverageAggregator
     public function attribute(array $hitLinesByTest): PerTestCoverageReport
     {
         $normalizedDirs = $this->normalizedProjectDirs();
-        /** @var array<string, array{filename: string, lines: array<int, int>}|null> $mapsByPhpFile null = not a project file */
+        /** @var array<string, CompiledFileLineMap|null> $mapsByPhpFile null = not a project file */
         $mapsByPhpFile = [];
         /** @var array<string, array<string, array<int, true>>> $linesByTest */
         $linesByTest = [];
@@ -120,7 +122,7 @@ final readonly class CoverageAggregator
     /**
      * @param list<string> $normalizedDirs
      *
-     * @return array{filename: string, lines: array<int, int>}|null
+     * @return CompiledFileLineMap|null
      */
     private function projectLineMap(string $phpFile, array $normalizedDirs): ?array
     {
@@ -183,9 +185,8 @@ final readonly class CoverageAggregator
     {
         $real = realpath($phelFile);
         $candidate = $real === false ? $phelFile : $real;
-        $paths = new PathContainment();
 
-        return array_any($normalizedDirs, static fn(string $dir): bool => $paths->isUnder($candidate, $dir));
+        return new PathContainment()->isUnderAny($candidate, $normalizedDirs);
     }
 
     /**

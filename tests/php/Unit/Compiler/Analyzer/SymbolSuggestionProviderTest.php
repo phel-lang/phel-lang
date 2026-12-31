@@ -64,7 +64,6 @@ final class SymbolSuggestionProviderTest extends TestCase
 
         $suggestions = $this->provider->findSimilar('ma', $availableSymbols);
 
-        // Should return at most 3 suggestions
         self::assertLessThanOrEqual(3, count($suggestions));
     }
 

@@ -416,7 +416,6 @@ final class TransientVector implements TransientVectorInterface, Stringable
                 return $tail;
             }
 
-            /** @var array<int, mixed> $node */
             $node = $this->root;
             for ($level = $this->shift; $level > 0; $level -= self::SHIFT) {
                 /** @var array<int, mixed> $node */
@@ -430,9 +429,6 @@ final class TransientVector implements TransientVectorInterface, Stringable
         throw new IndexOutOfBoundsException('Index out of bounds');
     }
 
-    /**
-     * Computes the tail offset of this vector based on the count.
-     */
     private function tailOffset(): int
     {
         if ($this->count < self::BRANCH_FACTOR) {

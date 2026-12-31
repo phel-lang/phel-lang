@@ -30,9 +30,7 @@ use function sprintf;
  */
 final readonly class InvalidDestructuringRule implements LintRuleInterface
 {
-    private const array LET_LIKE_FORMS = ['let', 'loop', 'if-let', 'when-let', 'binding'];
-
-    private const array FN_FORMS = ['fn', 'defn', 'defn-', 'defmacro', 'defmacro-'];
+    private const array LET_LIKE_FORMS = [...LocalBindingForms::LET_FORMS, 'binding'];
 
     /**
      * Their head mixes `binding coll` pairs, `binding :verb expr` triples and
@@ -65,7 +63,7 @@ final readonly class InvalidDestructuringRule implements LintRuleInterface
                     $this->inspectLet($node, $analysis->uri, $result);
                 } elseif (in_array($name, self::FOR_FORMS, true)) {
                     $this->inspectFor($name, $node, $analysis->uri, $result);
-                } elseif (in_array($name, self::FN_FORMS, true)) {
+                } elseif (in_array($name, LocalBindingForms::FN_FORMS, true)) {
                     $this->inspectFn($node, $analysis->uri, $result);
                 }
             });

@@ -81,7 +81,7 @@ final class ProvidesAttributeTest extends GacelaTestCase
 
     public function test_run_facade_version_resolves_without_console_dependency(): void
     {
-        // Run no longer depends on Console for its version; both resolve the
+        // Run does not depend on Console for its version; both resolve the
         // same string straight from the Shared VersionResolver.
         $runVersion = new RunFacade()->getVersion();
         $consoleVersion = new ConsoleFacade()->getVersion();

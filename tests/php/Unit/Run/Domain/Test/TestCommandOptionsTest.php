@@ -11,7 +11,7 @@ final class TestCommandOptionsTest extends TestCase
 {
     public function test_empty_filter(): void
     {
-        $options = TestCommandOptions::empty();
+        $options = TestCommandOptions::fromArray([]);
 
         self::assertSame('{:filter nil :testdox false :fail-fast false :stack-trace false}', $options->asPhelHashMap());
     }
@@ -241,7 +241,7 @@ final class TestCommandOptionsTest extends TestCase
 
     public function test_empty_then_populated_produces_stable_shape(): void
     {
-        $empty = TestCommandOptions::empty();
+        $empty = TestCommandOptions::fromArray([]);
         $populated = TestCommandOptions::fromArray([
             TestCommandOptions::INCLUDE => ['integration'],
         ]);

@@ -9,7 +9,6 @@ use Phel\Api\Transfer\PhpInteropSignature;
 use Phel\Api\Transfer\PhpInteropType;
 use Phel\Shared\Api\Completion;
 use ReflectionClass;
-use ReflectionException;
 use ReflectionMethod;
 use ReflectionProperty;
 
@@ -187,22 +186,9 @@ final readonly class PhpInteropReflector
         return $this->globals->globalVariables($prefix);
     }
 
-    public function functionSignature(string $function): ?string
-    {
-        return $this->globals->functionSignature($function);
-    }
-
     public function functionSignatureInfo(string $function): ?PhpInteropSignature
     {
         return $this->globals->functionSignatureInfo($function);
-    }
-
-    /**
-     * `name(params): return` for a class method, or null when unresolvable.
-     */
-    public function methodSignature(string $class, string $method): ?string
-    {
-        return $this->methodSignatureInfo($class, $method)?->label;
     }
 
     /**
@@ -235,36 +221,24 @@ final readonly class PhpInteropReflector
         $signatures = [];
         foreach ($this->objectAlternatives($class) as $classes) {
             foreach ($classes as $name) {
-                try {
-                    $reflection = PhpClassReflection::find($name);
-                    if (!$reflection instanceof ReflectionClass || !$reflection->hasMethod($method)) {
-                        continue;
-                    }
-
-                    $reflectedMethod = $reflection->getMethod($method);
-                    if ($this->isComposite($class) && (!$reflectedMethod->isPublic() || $reflectedMethod->isStatic())) {
-                        continue;
-                    }
-
-                    $signature = $this->methodInfo($reflectedMethod);
-                    $signatures[$signature->label] = $signature;
-                } catch (ReflectionException) {
+                $reflection = PhpClassReflection::find($name);
+                if (!$reflection instanceof ReflectionClass || !$reflection->hasMethod($method)) {
                     continue;
                 }
+
+                $reflectedMethod = $reflection->getMethod($method);
+                if ($this->isComposite($class) && (!$reflectedMethod->isPublic() || $reflectedMethod->isStatic())) {
+                    continue;
+                }
+
+                $signature = $this->methodInfo($reflectedMethod);
+                $signatures[$signature->label] = $signature;
             }
         }
 
         ksort($signatures);
 
         return array_values($signatures);
-    }
-
-    /**
-     * Whether the given class or interface can be reflected.
-     */
-    public function classExists(string $class): bool
-    {
-        return PhpClassReflection::find($class) instanceof ReflectionClass;
     }
 
     /**
@@ -325,16 +299,7 @@ final readonly class PhpInteropReflector
             return $this->staticPropertyInfo($reflection, substr($member, 1));
         }
 
-        if (!$reflection->hasConstant($member)) {
-            return null;
-        }
-
-        try {
-            $constant = $reflection->getReflectionConstant($member);
-        } catch (ReflectionException) {
-            return null;
-        }
-
+        $constant = $reflection->getReflectionConstant($member);
         if ($constant === false || !$constant->isPublic()) {
             return null;
         }

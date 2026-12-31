@@ -37,7 +37,6 @@ final class CombineGenerator
     public static function concat(mixed ...$iterables): Generator
     {
         foreach ($iterables as $iterable) {
-            // Skip null arguments - cannot concatenate null
             if ($iterable === null) {
                 continue;
             }
@@ -153,8 +152,6 @@ final class CombineGenerator
     }
 
     /**
-     * Checks if all iterators in the array are still valid.
-     *
      * @param Iterator<mixed, mixed>[] $iterators
      */
     private static function allIteratorsValid(array $iterators): bool

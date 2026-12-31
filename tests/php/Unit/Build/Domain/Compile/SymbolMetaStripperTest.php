@@ -19,7 +19,7 @@ final class SymbolMetaStripperTest extends TestCase
   "user",
   "x",
   1,
-  \Phel::locationMeta(
+  static fn() => \Phel::locationMeta(
     \Phel::location("string", 1, 0),
     \Phel::location("string", 1, 10)
   )
@@ -43,7 +43,7 @@ PHP;
       return $x;
     }
   },
-  \Phel::locationMeta(
+  static fn() => \Phel::locationMeta(
     \Phel::location("string", 2, 0),
     \Phel::location("string", 2, 20),
     \Phel\Lang\Keyword::create("doc"), "```phel\n(f x) ; => (identity (x))\n```\n",
@@ -100,6 +100,15 @@ PHP;
         self::assertSame($code, SymbolMetaStripper::strip($code));
     }
 
+    public function test_a_value_with_the_shape_of_a_location_stays(): void
+    {
+        $code = <<<'PHP'
+\f(1, \Phel::locationMeta(\Phel::location("s", 1, 0), \Phel::location("s", 1, 5)));
+PHP;
+
+        self::assertSame($code, SymbolMetaStripper::strip($code));
+    }
+
     public function test_strips_every_occurrence(): void
     {
         $one = <<<'PHP'
@@ -107,7 +116,7 @@ PHP;
   "user",
   "a",
   1,
-  \Phel::locationMeta(\Phel::location("s", 1, 0), \Phel::location("s", 1, 5))
+  static fn() => \Phel::locationMeta(\Phel::location("s", 1, 0), \Phel::location("s", 1, 5))
 );
 
 PHP;

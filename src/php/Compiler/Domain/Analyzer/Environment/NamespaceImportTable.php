@@ -6,6 +6,7 @@ namespace Phel\Compiler\Domain\Analyzer\Environment;
 
 use Phel\Compiler\Domain\Analyzer\Exceptions\DuplicateDefinitionException;
 use Phel\Lang\Symbol;
+use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\Munge;
 
 use function array_key_exists;
@@ -14,11 +15,12 @@ use function in_array;
 use function strtolower;
 
 /**
+ * @phpstan-import-type CoreRestriction from CompilerFacadeInterface
  * @phpstan-import-type EnvironmentSnapshot from GlobalEnvironmentInterface
  *
  * @phpstan-type ImportSnapshot array{
  *     refers: array<string, array<string, Symbol>>,
- *     coreRestrictions: array<string, array{only: list<string>|null, exclude: list<string>}>,
+ *     coreRestrictions: array<string, CoreRestriction>,
  *     requireAliases: array<string, array<string, Symbol>>,
  *     useAliases: array<string, array<string, Symbol>>,
  *     interfaces: array<string, array<string, Symbol>>,
@@ -36,7 +38,7 @@ final class NamespaceImportTable
      * Per-namespace `(:refer-clojure ...)` filter over the bare `phel.core`
      * names. A namespace without an entry sees all of them.
      *
-     * @var array<string, array{only: list<string>|null, exclude: list<string>}>
+     * @var array<string, CoreRestriction>
      */
     private array $coreRestrictions = [];
 
@@ -126,7 +128,7 @@ final class NamespaceImportTable
      * Limits the bare `phel.core` names `$namespace` sees: a name resolves when it
      * is in `only` (if given) and not in `exclude`. Null lifts it.
      *
-     * @param array{only: list<string>|null, exclude: list<string>}|null $restriction
+     * @param CoreRestriction|null $restriction
      */
     public function setCoreRestriction(string $namespace, ?array $restriction): void
     {
@@ -140,7 +142,7 @@ final class NamespaceImportTable
     }
 
     /**
-     * @return array{only: list<string>|null, exclude: list<string>}|null
+     * @return CoreRestriction|null
      */
     public function getCoreRestriction(string $namespace): ?array
     {

@@ -153,8 +153,7 @@ final class BenchCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        /** @var list<string> $requestedPaths */
-        $requestedPaths = (array) $input->getArgument(self::ARG_PATHS);
+        $requestedPaths = ScalarCoercion::toStringList($input->getArgument(self::ARG_PATHS));
         if (!RequestedPaths::reportMissing($requestedPaths, $this->getFacade(), $output)) {
             return self::INVALID;
         }
@@ -184,8 +183,7 @@ final class BenchCommand extends Command
         }
 
         try {
-            /** @var list<string> $paths */
-            $paths = (array) $input->getArgument(self::ARG_PATHS);
+            $paths = ScalarCoercion::toStringList($input->getArgument(self::ARG_PATHS));
             $namespaces = $this->loadNamespaces($this->getFacade()->getDependenciesFromPaths($paths, ['phel.bench']));
 
             if ($namespaces === []) {
@@ -255,8 +253,7 @@ final class BenchCommand extends Command
             }
         }
 
-        /** @var list<string> $paths */
-        $paths = (array) $input->getArgument(self::ARG_PATHS);
+        $paths = ScalarCoercion::toStringList($input->getArgument(self::ARG_PATHS));
 
         return new AbBenchOptions(
             $ref,

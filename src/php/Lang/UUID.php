@@ -64,9 +64,6 @@ final readonly class UUID implements TypeInterface, Stringable
         return new self(strtolower($value));
     }
 
-    /**
-     * Generates a random version 4 UUID.
-     */
     public static function randomV4(): self
     {
         $bytes = random_bytes(16);

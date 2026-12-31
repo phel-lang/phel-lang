@@ -46,11 +46,6 @@ final class ZipperException extends RuntimeException
         return new self('Cannot go down on a node with zero children');
     }
 
-    public static function cannotInsertLeftOnRootNode(): self
-    {
-        return new self('Cannot insert left on the root node');
-    }
-
     public static function cannotInsertRightOnRootNode(): self
     {
         return new self('Cannot insert right on the root node');

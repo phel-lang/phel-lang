@@ -23,8 +23,6 @@ use function implode;
  */
 final readonly class LookupOp implements OpHandlerInterface
 {
-    private const string DEFAULT_NAMESPACE = 'user';
-
     public function __construct(
         private ApiFacadeInterface $apiFacade,
         private string $opName = 'lookup',
@@ -98,6 +96,6 @@ final readonly class LookupOp implements OpHandlerInterface
             }
         }
 
-        return self::DEFAULT_NAMESPACE;
+        return Session::DEFAULT_NAMESPACE;
     }
 }

@@ -24,10 +24,10 @@ use function str_replace;
  * first prompt is shown. This bench measures that closure evaluation for the
  * two seed strategies so the lazy-loading win is quantifiable:
  *
- * - `bench_lazy_boot` seeds only the startup namespace + `phel.core` (the new
- *   behavior); other bundled `phel.*` modules load lazily on first reference.
- * - `bench_eager_all_boot` seeds every bundled `phel.*` module (the old
- *   behavior) for a before/after delta.
+ * - `bench_lazy_boot` seeds only the startup namespace + `phel.core`, as the
+ *   REPL does; other bundled `phel.*` modules load lazily on first reference.
+ * - `bench_eager_all_boot` seeds every bundled `phel.*` module, as the
+ *   baseline the lazy strategy is compared with.
  *
  * Each iteration runs in a fresh phpbench subprocess (remote executor), so
  * `@Iterations(N)` gives N cold-start samples; the median is what we compare.
@@ -68,7 +68,7 @@ final class ReplBootBench
     }
 
     /**
-     * New behavior: seed only the startup namespace + `phel.core`.
+     * Lazy: seed only the startup namespace + `phel.core`.
      *
      * @Revs(1)
      *
@@ -82,7 +82,7 @@ final class ReplBootBench
     }
 
     /**
-     * Old behavior: seed every bundled `phel.*` module eagerly.
+     * Eager: seed every bundled `phel.*` module eagerly.
      *
      * @Revs(1)
      *

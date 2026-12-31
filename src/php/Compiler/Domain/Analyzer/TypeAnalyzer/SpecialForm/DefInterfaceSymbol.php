@@ -54,9 +54,7 @@ final class DefInterfaceSymbol implements SpecialFormAnalyzerInterface
 
         $this->analyzer->addInterface($this->analyzer->getNamespace(), $interfaceSymbol);
 
-        /** @var PersistentListInterface<mixed> $rest */
         $rest = $list->rest();
-        /** @var PersistentListInterface<mixed>|null $bodyList */
         $bodyList = $rest->cdr();
 
         [$methods, $consts] = $this->methodsAndConsts($bodyList);

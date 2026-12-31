@@ -92,15 +92,12 @@ final readonly class MethodBodyAnalyzer
         NodeEnvironmentInterface $env,
         ?string $returnType,
     ): FnNode {
-        /** @var PersistentVectorInterface<mixed> $argumentsRest */
         $argumentsRest = $arguments->rest();
         if ($returnType !== null) {
             $argumentsRest = $argumentsRest->withMeta(Phel::map(Keyword::create('tag'), $returnType));
         }
 
-        /** @var PersistentListInterface<mixed> $listRest1 */
         $listRest1 = $list->rest();
-        /** @var PersistentListInterface<mixed> $listRest2 */
         $listRest2 = $listRest1->rest();
         $fnNode = $this->analyzer->analyze(
             Phel::list([

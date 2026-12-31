@@ -15,8 +15,8 @@
   builder private, so a test that needs to drive a reporter through a summary
   mid-run assembles the event from the public `get-stats` snapshot."
   []
-  (let [{:failed failures :skipped skips :counts counts}          (t/get-stats)
-        {:failed failed :error error :pass pass :skipped skipped} counts]
+  (let [{failures :failed skips :skipped counts :counts}          (t/get-stats)
+        {failed :failed error :error pass :pass skipped :skipped} counts]
     {:type :summary
      :failures failures
      :skips skips

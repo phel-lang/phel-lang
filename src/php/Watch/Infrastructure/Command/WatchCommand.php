@@ -102,8 +102,7 @@ HELP)
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        /** @var list<string> $paths */
-        $paths = (array) $input->getArgument(self::ARG_PATHS);
+        $paths = ScalarCoercion::toStringList($input->getArgument(self::ARG_PATHS));
         if (!ExistingPaths::reportMissing($paths, $output)) {
             return self::INVALID;
         }

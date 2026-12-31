@@ -10,6 +10,7 @@ use Phel;
 use Phel\Lsp\LspConfig;
 use Phel\Lsp\LspFacade;
 use Phel\Lsp\LspFactory;
+use Phel\Shared\StandardError;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -67,14 +68,14 @@ HELP);
         $stdin = defined('STDIN') ? STDIN : fopen('php://stdin', 'rb');
         $stdout = defined('STDOUT') ? STDOUT : fopen('php://stdout', 'wb');
         if ($stdin === false || $stdout === false) {
-            $output->writeln('<error>Cannot open stdio streams for LSP server.</error>');
+            StandardError::of($output)->writeln('<error>Cannot open stdio streams for LSP server.</error>');
             return self::FAILURE;
         }
 
         try {
             return $this->getFacade()->createServer($stdout)->serve($stdin, $stdout);
         } catch (Throwable $throwable) {
-            $output->writeln(sprintf('<error>LSP server crashed: %s</error>', $throwable->getMessage()));
+            StandardError::of($output)->writeln(sprintf('<error>LSP server crashed: %s</error>', $throwable->getMessage()));
             return self::FAILURE;
         }
     }

@@ -29,7 +29,7 @@ use function substr;
  *   `\C/.m`     -> `(fn [o & args] ...)`          instance method as a value
  *
  * A class carrying a constant and a static method of the same name resolves to
- * the constant, which is what happened before this expansion existed; the
+ * the constant; the
  * method stays reachable as `(fn [x] (\C/m x))`.
  *
  * `\C/new` is deliberately not a constructor: `Foo::new()` is a legal, common

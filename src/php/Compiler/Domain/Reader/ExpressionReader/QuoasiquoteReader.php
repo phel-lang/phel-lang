@@ -26,9 +26,8 @@ final readonly class QuoasiquoteReader
     /**
      * @throws ReaderException
      */
-    public function read(QuoteNode $node, NodeInterface $root): float|bool|int|string|TypeInterface|null
+    public function read(QuoteNode $node, NodeInterface $root): mixed
     {
-        /** @var bool|float|int|string|TypeInterface|null $expression */
         $expression = $this->reader->readExpression($node->getExpression(), $root);
 
         try {

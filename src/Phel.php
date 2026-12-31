@@ -52,8 +52,6 @@ final class Phel extends InternalPhel
      *
      * @see GlobalVarEmitter
      *
-     * @psalm-suppress UnsupportedReferenceUsage
-     *
      * @return mixed reference to the stored definition
      */
     public static function &getDefinitionReference(string $ns, string $name): mixed

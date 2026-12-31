@@ -25,6 +25,7 @@ use Phel\Shared\Api\ProjectIndex;
  * @phpstan-type SignatureInformation array{label: string, parameters: list<SignatureParameter>, documentation?: string}
  * @phpstan-type SignatureHelp array{signatures: list<SignatureInformation>, activeSignature: int, activeParameter: int}
  * @phpstan-type FunctionDoc array{namespace: string, name: string, requireNs: string|null, require: string|null, signatures: list<string>, doc: string, description: string, example: string, githubUrl: string, docUrl: string}
+ * @phpstan-type SymbolInFile array{namespace: string, name: string, isLocal: bool, definition: ?Definition, function: ?PhelFunction}
  */
 interface ApiFacadeInterface
 {
@@ -146,7 +147,7 @@ interface ApiFacadeInterface
      * definition of the project or a function of the library. Read as the
      * compiler does, through the `:refer`s and aliases of that source.
      *
-     * @return array{namespace: string, name: string, isLocal: bool, definition: ?Definition, function: ?PhelFunction}
+     * @return SymbolInFile
      */
     public function symbolAt(string $source, string $uri, int $line, int $col, string $word, ProjectIndex $index): array;
 

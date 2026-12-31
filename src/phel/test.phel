@@ -80,7 +80,7 @@
 
 (defn- should-stop? []
   (and (deref fail-fast?)
-       (let [{:failed f, :error e} (get (deref stats) :counts)]
+       (let [{f :failed, e :error} (get (deref stats) :counts)]
          (pos? (+ f e)))))
 
 (defn- testing-contexts-str []
@@ -552,10 +552,10 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
       (php/substr file (php/strlen root))
       file)))
 
-(defn- location-str [{:file file, :line line}]
+(defn- location-str [{file :file, line :line}]
   (str (relative-path file) ":" line))
 
-(defn- print-headline [prefix {:test-name test-name, :message message, :location location}]
+(defn- print-headline [prefix {test-name :test-name, message :message, location :location}]
   (print prefix)
   (when test-name
     (print (str " " test-name)))
@@ -778,7 +778,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
          (map relative-path)
          (take-while (fn [line] (not= line headline))))))
 
-(defn- print-error-details [{:exception exception, :form form, :location location}]
+(defn- print-error-details [{exception :exception, form :form, location :location}]
   (print-label "              Form" form)
   (println "             threw:" (php/get_class exception))
   (let [details   (.getRuntimeErrorDetails (new CommandFacade) exception)
@@ -798,22 +798,22 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
   (print-error-headline data)
   (print-error-details data))
 
-(defn- print-predicate-failure [{:pred pred, :form form, :result result}]
+(defn- print-predicate-failure [{pred :pred, form :form, result :result}]
   (print-form-evaluated "                 Form" form
                         "         evaluated to" result)
   (print-label "  but doesn't satisfy" pred))
 
-(defn- print-predicate-not-failure [{:pred pred, :form form, :result result}]
+(defn- print-predicate-not-failure [{pred :pred, form :form, result :result}]
   (print-form-evaluated "              Form" form
                         "      evaluated to" result)
   (print-label "  but does satisfy" pred " (it shouldn't)"))
 
 (defn- binary-call
   "The call with the values of its two operands, in the order they were written."
-  [{:pred pred, :expected expected, :result result}]
+  [{pred :pred, expected :expected, result :result}]
   (list pred expected result))
 
-(defn- print-binary-failure [{:pred pred, :expected expected, :form form, :result result, :as data}]
+(defn- print-binary-failure [{pred :pred, expected :expected, form :form, result :result, :as data}]
   (if (= pred '=)
     (do
       (print-label "      Form" form)
@@ -827,7 +827,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
       (print-label "          Form" form)
       (print-label "  evaluated to" (binary-call data) "(which is not truthy)"))))
 
-(defn- print-binary-not-failure [{:pred pred, :expected expected, :form form, :result result, :as data}]
+(defn- print-binary-not-failure [{pred :pred, expected :expected, form :form, result :result, :as data}]
   (print-label "          Form" form)
   (if (= pred '=)
     (do
@@ -838,11 +838,11 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
              (collection-diff-applicable? expected result))
     (print-collection-diff expected result)))
 
-(defn- print-thrown-failure [{:form form, :exception-symbol exception-symbol}]
+(defn- print-thrown-failure [{form :form, exception-symbol :exception-symbol}]
   (print-label "    expected" form)
   (println "  to throw a:" exception-symbol "(it didn't)"))
 
-(defn- print-thrown-with-msg-failure [{:form form, :exception-symbol exception-symbol, :expected-message expected-message, :actual-message actual-message}]
+(defn- print-thrown-with-msg-failure [{form :form, exception-symbol :exception-symbol, expected-message :expected-message, actual-message :actual-message}]
   (if (nil? actual-message)
     (do
       (print-label "    expected" form)
@@ -853,7 +853,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
       (println "  with message:" expected-message)
       (println "       but got:" actual-message))))
 
-(defn- print-any-failure [{:form form, :result result}]
+(defn- print-any-failure [{form :form, result :result}]
   (print-label "          Form" form)
   (print-label "  evaluated to" result "(which is not truthy)"))
 
@@ -1034,7 +1034,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
 (defn- tap-expected-and-actual
   "What a comparison should have been and what it was. Only the first operand of
   `=` is an expected value; any other call stands for itself."
-  [{:type type, :pred pred, :form form, :expected expected, :result result, :as event}]
+  [{type :type, pred :pred, form :form, expected :expected, result :result, :as event}]
   (cond
     (and (= type :binary) (= pred '=)) [expected result]
     (= type :binary)                   [form (list 'not (binary-call event))]
@@ -1099,11 +1099,11 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
          :output-path nil}))
 
 ;; ENT_XML1 renders a single quote as `&apos;` where the HTML entity tables
-;; give `&#039;`, so these flags produce exactly the five escapes the chain of
-;; `phel.string/replace` calls used to: `&amp; &lt; &gt; &quot; &apos;`.
+;; give `&#039;`, so these flags produce exactly the five escapes a chain of
+;; `phel.string/replace` calls would: `&amp; &lt; &gt; &quot; &apos;`.
 ;; ENT_SUBSTITUTE replaces an invalid UTF-8 sequence with U+FFFD; without it
 ;; `htmlspecialchars` returns an empty string and the whole attribute would
-;; vanish. The old chain passed the raw byte through, which is not valid XML.
+;; vanish. Passing the raw byte through would not be valid XML.
 (def- junit-xml-flags (bit-or php/ENT_QUOTES php/ENT_XML1 php/ENT_SUBSTITUTE))
 
 (defn- junit-xml-escape [value]
@@ -1175,7 +1175,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
 
 (defn- junit-render [state]
   (let [suites (get state :testsuites)
-        parts  (for [{:name ns-name, :tests t, :failures f, :errors e, :skipped sk, :time tm, :cases cases} :in suites]
+        parts  (for [{ns-name :name, t :tests, f :failures, e :errors, sk :skipped, tm :time, cases :cases} :in suites]
                  (str "<testsuite "
                       (junit-attr :name ns-name) " "
                       (junit-attr :tests t) " "
@@ -1305,7 +1305,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
 (def- github-group (atom {:ns nil, :open false}))
 
 (defn- github-open-group! []
-  (let [{:ns ns, :open open} (deref github-group)]
+  (let [{ns :ns, open :open} (deref github-group)]
     (when (and ns (not open))
       (swap! github-group assoc :open true)
       (println (str "::group::" ns)))))
@@ -1428,7 +1428,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
 
 (defn- summary-event
   [snapshot]
-  (let [{:failed failed, :error error, :pass pass, :skipped skipped}
+  (let [{failed :failed, error :error, pass :pass, skipped :skipped}
         (:counts snapshot)
         failures                                                     (:failed snapshot)
         skips                                                        (:skipped snapshot)
@@ -1560,7 +1560,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
   [options ns-name tests]
   (let [sel-opts (selector-options options)]
     (reduce
-     (fn [acc {:fn f, :meta m}]
+     (fn [acc {f :fn, m :meta}]
        (if-let [reason (skip-reason sel-opts ns-name m)]
          (update acc :skip conj {:fn f, :meta m, :reason reason})
          (update acc :keep conj {:fn f, :meta m})))
@@ -1568,7 +1568,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
      tests)))
 
 (defn- emit-skip-events! [ns-name skipped]
-  (dofor [{:meta m, :reason reason} :in skipped]
+  (dofor [{m :meta, reason :reason} :in skipped]
     (report {:type :skipped
              :ns ns-name
              :test-name (:test-name m)
@@ -1603,7 +1603,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
         filter-patterns (:filters options)
         only-tests      (:only-tests options)
         focused?        (deref focus-mode)]
-    (fn [{:meta m}]
+    (fn [{m :meta}]
       (let [tname (:test-name m)]
         (and (legacy-filter-matches? filter-value tname)
              (selector/matches-filter? filter-patterns tname)
@@ -1620,8 +1620,8 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
      (fn [acc namespace]
        (let [ns-name  (name namespace)
              visible  (filter (visible-test-pred options ns-name) (find-test-vars ns-name))
-             selected (filter (fn [{:meta m}] (selector/keep-test? sel-opts ns-name m)) visible)
-             focused  (filter (fn [{:meta m}] (true? (:focus m))) selected)]
+             selected (filter (fn [{m :meta}] (selector/keep-test? sel-opts ns-name m)) visible)
+             focused  (filter (fn [{m :meta}] (true? (:focus m))) selected)]
          (-> acc
              (update :selected + (count selected))
              (update :focused + (count focused)))))
@@ -1633,13 +1633,13 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
   test carries `^:focus`. Announces it through the reporters, so the
   narrowing is never silent."
   [options namespaces]
-  (let [{:selected selected, :focused focused} (focus-scan options namespaces)]
+  (let [{selected :selected, focused :focused} (focus-scan options namespaces)]
     (when (pos? focused)
       (reset! focus-mode true)
       (report {:type :focused-run, :focused focused, :ignored (- selected focused)}))))
 
 (defn- failure-count []
-  (let [{:failed f, :error e} (get (deref stats) :counts)]
+  (let [{f :failed, e :error} (get (deref stats) :counts)]
     (+ f e)))
 
 (defn- longest-first [n tests]
@@ -1650,7 +1650,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
 (defn- record-test-time!
   "Between two sorts there are up to twice as many tests as the run keeps."
   [ns test-name duration-ms]
-  (let [{:limit limit, :floor floor, :tests kept} (deref timings)]
+  (let [{limit :limit, floor :floor, kept :tests} (deref timings)]
     (when (> duration-ms floor)
       (let [tests (conj kept {:ns ns, :test-name test-name, :duration-ms duration-ms})]
         (if (< (- (count tests) limit) limit)
@@ -1694,7 +1694,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
   "Runs one test body through its fixtures. A `skip!` unwinds to here and
   becomes a `:skipped` event with the reason; anything else the body throws
   becomes an `:error` event for this test, so the run goes on."
-  [ns test-name each-wrap {:fn f, :meta m}]
+  [ns test-name each-wrap {f :fn, m :meta}]
   (try
     (each-wrap f)
     (catch Phel.Lang.SkipTestException e
@@ -1803,7 +1803,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
 (defn- list-tests-for-ns! [options ns-name]
   (let [sel-opts (selector-options options)]
     (reduce
-     (fn [count {:meta m}]
+     (fn [count {m :meta}]
        (let [test-name (:test-name m)
              skip      (skip-reason sel-opts ns-name m)
              tags      (or (:tags m) [])
@@ -1845,7 +1845,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
   {:example "(get-slowest-tests 1) ; => [{:ns \"my-app.test\", :test-name \"foo-test\", :duration-ms 12.5}]"
    :see-also ["get-stats" "get-failed-tests"]}
   [n]
-  (let [{:limit limit, :tests tests} (deref timings)]
+  (let [{limit :limit, tests :tests} (deref timings)]
     (longest-first (min n limit) tests)))
 
 (defn- print-slowest! [options]
@@ -1897,7 +1897,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
   (dofor [namespace :in namespaces
           :when (not (should-stop?))]
     (run-one-ns! options namespace))
-  (foreach [{:ns ns, :file file, :message message} (or (:load-errors options) [])]
+  (foreach [{ns :ns, file :file, message :message} (or (:load-errors options) [])]
     (report {:type :begin-test-ns, :ns ns})
     (report {:type :error, :state :error, :ns ns, :test-name ns, :message message, :location {:file file, :line 1}
              :exception-symbol "CompileError"})
@@ -1956,7 +1956,7 @@ Metadata attached to `test-name` is forwarded to the defined function so selecto
   "Checks if all tests passed."
   {:example "(successful?) # => true"}
   []
-  (let [{:failed failed, :error error} (get (deref stats) :counts)]
+  (let [{failed :failed, error :error} (get (deref stats) :counts)]
     (zero? (+ failed error))))
 
 (defn get-stats

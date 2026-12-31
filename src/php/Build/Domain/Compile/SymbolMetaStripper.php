@@ -92,8 +92,9 @@ final readonly class SymbolMetaStripper
     }
 
     /**
-     * When the token at `$commaIndex` starts a `, \Phel::locationMeta( ... )`
-     * argument, returns the index of its closing paren; `null` otherwise.
+     * When the token at `$commaIndex` starts a
+     * `, static fn() => \Phel::locationMeta( ... )` argument, returns the
+     * index of its closing paren; `null` otherwise.
      *
      * @param list<array{int, string, int}|string> $tokens
      */
@@ -104,10 +105,11 @@ final readonly class SymbolMetaStripper
             ++$j;
         }
 
-        $j = self::skipThunkPrefix($tokens, $tokenCount, $j);
+        $j = self::thunkBody($tokens, $tokenCount, $j);
 
         if (
-            $j + 3 >= $tokenCount
+            $j === null
+            || $j + 3 >= $tokenCount
             || !is_array($tokens[$j]) || $tokens[$j][1] !== '\Phel'
             || !is_array($tokens[$j + 1]) || $tokens[$j + 1][0] !== T_DOUBLE_COLON
             || !is_array($tokens[$j + 2]) || $tokens[$j + 2][1] !== 'locationMeta'
@@ -134,19 +136,19 @@ final readonly class SymbolMetaStripper
     /**
      * The meta argument is emitted as `static fn() => \Phel::locationMeta(…)`
      * so loading a namespace does not build a map per definition (DefEmitter).
-     * Skipping the prefix lets the same matcher recognise both that form and
-     * the bare call an older artifact carries.
+     * Returns the index of what the function returns; `null` for anything else,
+     * such as a value of the program that has the shape of a location.
      *
      * @param list<array{int, string, int}|string> $tokens
      */
-    private static function skipThunkPrefix(array $tokens, int $tokenCount, int $index): int
+    private static function thunkBody(array $tokens, int $tokenCount, int $index): ?int
     {
         $expected = [T_STATIC, T_FN];
         $j = $index;
 
         foreach ($expected as $tokenType) {
             if ($j >= $tokenCount || !is_array($tokens[$j]) || $tokens[$j][0] !== $tokenType) {
-                return $index;
+                return null;
             }
 
             ++$j;
@@ -156,7 +158,7 @@ final readonly class SymbolMetaStripper
         }
 
         if ($j + 1 >= $tokenCount || $tokens[$j] !== '(' || $tokens[$j + 1] !== ')') {
-            return $index;
+            return null;
         }
 
         $j += 2;
@@ -165,7 +167,7 @@ final readonly class SymbolMetaStripper
         }
 
         if ($j >= $tokenCount || !is_array($tokens[$j]) || $tokens[$j][0] !== T_DOUBLE_ARROW) {
-            return $index;
+            return null;
         }
 
         ++$j;

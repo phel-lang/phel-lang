@@ -107,7 +107,6 @@ abstract class AbstractShellWatcher implements FileWatcherInterface
 
         $debouncer = new EventDebouncer($this->clock, $this->debounceMs);
 
-        /** @psalm-suppress RedundantCondition */
         while ($this->isRunning() && $this->isAlive()) {
             // phpstan sees $stdout as resource|null and needs the guard before
             // fgets; psalm narrows it to non-null here and flags the check.

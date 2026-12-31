@@ -56,14 +56,14 @@
   ;; The layout follows the value's shape, so `:type` meta is ignored here.
   (let [t (type (if (get (meta form) :type) (vary-meta form dissoc :type) form))]
     (if (not (or (= t :vector) (= t :list) (= t :hash-map) (= t :set) (= t :struct)))
-      ;; Leaves take no measurement. `flat` used to be computed before the
-      ;; dispatch, so every scalar in the tree paid a full print that this
-      ;; branch then threw away.
+      ;; Leaves take no measurement. Computing `flat` before the dispatch would
+      ;; make every scalar in the tree pay a full print that this branch
+      ;; throws away.
       (render-value printer form)
       (let [flat (print-value form)]
         (if (<= (count flat) (- width indent))
           ;; When it fits and the printer is the plain readable one, `flat` is
-          ;; already the answer; it used to be printed a second time. A colored
+          ;; already the answer, so it is not printed a second time. A colored
           ;; printer renders differently, so that one still prints.
           (if (identical? printer readable-printer)
             flat

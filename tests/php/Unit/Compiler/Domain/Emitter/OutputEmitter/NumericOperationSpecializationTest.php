@@ -4,25 +4,22 @@ declare(strict_types=1);
 
 namespace PhelTest\Unit\Compiler\Domain\Emitter\OutputEmitter;
 
-use Phel;
-use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\CallNode;
-use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LiteralNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LocalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpVarNode;
-use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironmentInterface;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\NumericOperationSpecialization;
-use Phel\Lang\Keyword;
 use Phel\Lang\Symbol;
-use Phel\Shared\CompilerConstants;
+use PhelTest\Support\BuildsCallNodesTrait;
 use PHPUnit\Framework\TestCase;
 
 use function sprintf;
 
 final class NumericOperationSpecializationTest extends TestCase
 {
+    use BuildsCallNodesTrait;
+
     public function test_not_eq_peephole_fires_when_inner_eq_is_typed(): void
     {
         $this->env();
@@ -326,28 +323,6 @@ final class NumericOperationSpecializationTest extends TestCase
         self::assertNull(NumericOperationSpecialization::typedIncDecOp($node));
     }
 
-    private function env(): NodeEnvironment
-    {
-        return NodeEnvironment::empty()->withExpressionContext();
-    }
-
-    /**
-     * @param list<AbstractNode> $args
-     */
-    private function coreCall(string $name, array $args): CallNode
-    {
-        return new CallNode(
-            $this->env(),
-            new GlobalVarNode(
-                $this->env(),
-                CompilerConstants::PHEL_CORE_NAMESPACE,
-                Symbol::create($name),
-                Phel::map(),
-            ),
-            $args,
-        );
-    }
-
     /**
      * A `(php/<fn> x)` call node. `is_int` is on
      * `BooleanExprDetector::BOOL_PHP_FUNCTIONS`, `strlen` is not, which is
@@ -360,18 +335,5 @@ final class NumericOperationSpecializationTest extends TestCase
             new PhpVarNode($this->env(), $phpFunction),
             [new LocalVarNode($this->env(), Symbol::create('x'))],
         );
-    }
-
-    private function localWithTag(string $name, string $tag): LocalVarNode
-    {
-        $sym = Symbol::create($name);
-        $meta = Phel::map(Keyword::create('tag'), $tag);
-        $locals = [$sym->withMeta($meta)];
-
-        $env = NodeEnvironment::empty()
-            ->withExpressionContext()
-            ->withMergedLocals($locals);
-
-        return new LocalVarNode($env, $sym);
     }
 }

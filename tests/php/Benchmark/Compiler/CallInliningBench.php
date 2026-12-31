@@ -18,15 +18,11 @@ use PhpBench\Benchmark\Metadata\Annotations\Warmup;
  *
  *   1. status-quo: cached `$__phel_call_N ??= \Phel::getDefinition(...)`
  *      followed by `->__invoke($arg)` on the resolved `AbstractFn`.
- *      What `CallEmitter` produces today.
+ *      What `CallEmitter` emits for a call it does not inline.
  *   2. inlined:    callee body spliced at the call site with the
  *      argument substituted; no dispatch, no PHP frame.
  *   3. direct:     post-fold lower bound; the literal result that
  *      const-folding through the inlined args would collapse to.
- *
- * Per the `bench-before-perf-refactor` rule, this bench must land
- * before any inliner implementation PR so the ship decision is
- * data-driven.
  *
  * @BeforeMethods("setUp")
  */

@@ -6,7 +6,6 @@ namespace Phel\Run\Application\Test\Coverage;
 
 use function count;
 use function ksort;
-use function sort;
 
 /**
  * Per-`.phel`-file coverage: which source lines are coverable (have compiled
@@ -49,25 +48,6 @@ final readonly class CoverageFile
         }
 
         return (float) $this->coveredCount() / (float) $coverable * 100.0;
-    }
-
-    /**
-     * Lines that are coverable but never executed, ascending.
-     *
-     * @return list<int>
-     */
-    public function uncoveredLines(): array
-    {
-        $lines = [];
-        foreach ($this->coverable as $line => $isCovered) {
-            if (!$isCovered) {
-                $lines[] = $line;
-            }
-        }
-
-        sort($lines);
-
-        return $lines;
     }
 
     /**

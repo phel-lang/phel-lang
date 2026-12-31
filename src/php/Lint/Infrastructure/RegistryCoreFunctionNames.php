@@ -9,6 +9,7 @@ use Phel\Lang\FnInterface;
 use Phel\Lang\Keyword;
 use Phel\Lang\Registry;
 use Phel\Lint\Domain\CoreFunctionNamesInterface;
+use Phel\Shared\CompilerConstants;
 
 /**
  * Reads the public `phel.core` functions from the runtime registry on first
@@ -19,8 +20,6 @@ use Phel\Lint\Domain\CoreFunctionNamesInterface;
  */
 final class RegistryCoreFunctionNames implements CoreFunctionNamesInterface
 {
-    private const string CORE_NAMESPACE = 'phel.core';
-
     /** @var array<string, true>|null */
     private ?array $names = null;
 
@@ -41,12 +40,12 @@ final class RegistryCoreFunctionNames implements CoreFunctionNamesInterface
         $macro = Keyword::create('macro');
 
         $names = [];
-        foreach ($registry->getDefinitionInNamespace(self::CORE_NAMESPACE) as $name => $value) {
+        foreach ($registry->getDefinitionInNamespace(CompilerConstants::PHEL_CORE_NAMESPACE) as $name => $value) {
             if (!$value instanceof FnInterface) {
                 continue;
             }
 
-            $meta = $registry->getDefinitionMetaData(self::CORE_NAMESPACE, $name);
+            $meta = $registry->getDefinitionMetaData(CompilerConstants::PHEL_CORE_NAMESPACE, $name);
             if ($meta instanceof PersistentMapInterface
                 && ($meta->find($private) === true || $meta->find($macro) === true)
             ) {

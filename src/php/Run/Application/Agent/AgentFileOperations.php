@@ -19,7 +19,7 @@ use function str_replace;
 
 /**
  * Every filesystem write `agent-install` performs, with its return value
- * checked. A failed `copy()` used to be reported to the user as a successful
+ * checked. An unchecked `copy()` failure reads to the user as a successful
  * install, which is the worst outcome for a command whose whole job is putting
  * files where someone expects to find them.
  *
@@ -27,6 +27,8 @@ use function str_replace;
  */
 final class AgentFileOperations
 {
+    public const string BACKUP_SUFFIX = '.pre-phel.bak';
+
     /** Change detection only, never a security boundary. */
     private const string HASH_ALGO = 'xxh128';
 
@@ -48,9 +50,9 @@ final class AgentFileOperations
      */
     public static function freeBackupName(string $path): string
     {
-        $name = $path . AgentInstaller::BACKUP_SUFFIX;
+        $name = $path . self::BACKUP_SUFFIX;
         for ($n = 1; file_exists($name) || is_link($name); ++$n) {
-            $name = $path . AgentInstaller::BACKUP_SUFFIX . '.' . $n;
+            $name = $path . self::BACKUP_SUFFIX . '.' . $n;
         }
 
         return $name;

@@ -112,7 +112,6 @@ final class PhpNamespaceCacheTest extends TestCase
         self::assertNotNull($cache->get('/repo/src/phel/util.phel'));
         self::assertNull($cache->get('/repo/.claude/worktrees/a/src/phel/util.phel'));
         self::assertNull($cache->get('/repo/vendor/foo/bar.phel'));
-        self::assertSame(['/repo/src/phel/util.phel'], $cache->getAllFiles());
     }
 
     /**
@@ -142,7 +141,8 @@ final class PhpNamespaceCacheTest extends TestCase
 
         $reloaded = new PhpNamespaceCache($this->cacheFile);
 
-        self::assertSame([$liveFile], $reloaded->getAllFiles());
+        self::assertNotNull($reloaded->get($liveFile));
+        self::assertNull($reloaded->get($this->tmpDir . '/gone.phel'));
 
         unlink($liveFile);
     }
@@ -210,7 +210,7 @@ final class PhpNamespaceCacheTest extends TestCase
             ],
         ], version: '1.0');
 
-        self::assertSame([], new PhpNamespaceCache($this->cacheFile)->getAllFiles());
+        self::assertNull(new PhpNamespaceCache($this->cacheFile)->get('/repo/src/x.phel'));
     }
 
     /**

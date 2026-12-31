@@ -17,6 +17,7 @@ use Phel\Config\StrictPhpConfigReader;
 use Phel\Filesystem\FilesystemFacade;
 use Phel\Run\RunFacade;
 use Phel\Shared\PhelProjectDirectory;
+use Phel\Shared\PhpErrorOutput;
 use Phel\Shared\ScalarCoercion;
 use Phel\Shared\VersionResolver;
 use ReflectionClass;
@@ -26,7 +27,6 @@ use Throwable;
 use function defined;
 use function dirname;
 use function in_array;
-use function ini_get;
 use function is_array;
 use function sprintf;
 
@@ -212,14 +212,14 @@ class Phel
         set_exception_handler(static function (Throwable $throwable) use ($projectRootDir): void {
             $report = self::renderUncaught($throwable, $projectRootDir);
 
-            if (self::iniEnabled('log_errors')) {
+            if (PhpErrorOutput::isOn('log_errors')) {
                 // The log is a machine sink, so it gets the text without the
                 // escapes a terminal would render. The `display_errors` write
                 // below keeps them, and honours `NO_COLOR` like the rest.
                 error_log(self::withoutAnsi($report));
             }
 
-            if (self::iniEnabled('display_errors')) {
+            if (PhpErrorOutput::isOn('display_errors')) {
                 // `php://stderr` rather than the `STDERR` constant, which only
                 // the CLI SAPI defines, and rather than the response body,
                 // which is where a web SAPI would put it.
@@ -434,18 +434,6 @@ class Phel
     private static function withoutAnsi(string $text): string
     {
         return ScalarCoercion::toString(preg_replace('/\033\[[0-9;]*m/', '', $text), $text);
-    }
-
-    /**
-     * An ini flag PHP reports as a string: `"0"` and `"off"` are off, and
-     * `display_errors` additionally takes `"stderr"` / `"stdout"`, which
-     * `filter_var()`'s boolean filter would read as off.
-     */
-    private static function iniEnabled(string $option): bool
-    {
-        $value = strtolower(trim(ScalarCoercion::toString(ini_get($option), '')));
-
-        return !in_array($value, ['', '0', 'off', 'false', 'no'], true);
     }
 
     private static function renderUncaught(Throwable $throwable, string $projectRootDir): string

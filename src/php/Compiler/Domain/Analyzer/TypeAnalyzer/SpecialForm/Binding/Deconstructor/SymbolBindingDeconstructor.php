@@ -7,7 +7,6 @@ namespace Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm\Binding\Deconst
 use Phel\Compiler\Domain\Analyzer\Environment\UnderscoreLocal;
 use Phel\Compiler\Domain\Analyzer\TypeAnalyzer\SpecialForm\Binding\DeconstructorInterface;
 use Phel\Lang\Symbol;
-use Phel\Lang\TypeInterface;
 
 /**
  * @phpstan-import-type BindingTuple from DeconstructorInterface
@@ -17,9 +16,9 @@ use Phel\Lang\TypeInterface;
 final class SymbolBindingDeconstructor implements BindingDeconstructorInterface
 {
     /**
-     * @param list<BindingTuple>                       $bindings
-     * @param Symbol                                   $binding  The binding form
-     * @param bool|float|int|string|TypeInterface|null $value    The value form
+     * @param list<BindingTuple> $bindings
+     * @param Symbol             $binding  The binding form
+     * @param mixed              $value    The value form
      */
     public function deconstruct(array &$bindings, $binding, $value): void
     {

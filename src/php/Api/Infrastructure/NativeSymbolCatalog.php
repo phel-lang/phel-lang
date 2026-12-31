@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phel\Api\Infrastructure;
 
+use Phel\Api\Domain\PhelFnLoaderInterface;
 use Phel\Lang\Symbol;
 
 /**
@@ -18,21 +19,13 @@ use Phel\Lang\Symbol;
  * introduces a new namespace, also register that namespace in
  * {@see \Phel\Api\ApiConfig::allNamespaces()} so it is surfaced by the loader.
  *
+ * @phpstan-import-type NativeSymbolDoc from PhelFnLoaderInterface
+ *
  * @internal
  */
 final class NativeSymbolCatalog
 {
-    /**
-     * @var array<string,array{
-     *     doc?: string,
-     *     signatures?: list<string>,
-     *     desc?: string,
-     *     docUrl?: string,
-     *     example?: string,
-     *     file?: string,
-     *     line?: int,
-     * }>
-     */
+    /** @var array<string, NativeSymbolDoc> */
     private const array DEFINITIONS = [
         '*file*' => [
             'doc' => '```phel
@@ -523,15 +516,7 @@ Creates a new vector. If no argument is provided, an empty vector is created. Sh
     ];
 
     /**
-     * @return array<string,array{
-     *     doc?: string,
-     *     signatures?: list<string>,
-     *     desc?: string,
-     *     docUrl?: string,
-     *     example?: string,
-     *     file?: string,
-     *     line?: int,
-     * }>
+     * @return array<string, NativeSymbolDoc>
      */
     public static function definitions(): array
     {

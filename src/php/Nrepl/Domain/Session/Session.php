@@ -92,14 +92,6 @@ final class Session
     }
 
     /**
-     * The value of the most recent successful evaluation (`*1`), or null.
-     */
-    public function lastValue(): mixed
-    {
-        return $this->value(1);
-    }
-
-    /**
      * The value $position evaluations ago — 1 is the most recent (`*1`) through
      * 3 (`*3`) — or null when the session has not produced that many yet.
      */

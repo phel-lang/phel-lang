@@ -44,8 +44,6 @@ use function in_array;
  */
 final readonly class MutantGenerator
 {
-    private const array DEFINITION_HEADS = ['defn', 'defn-'];
-
     private const array NAMESPACE_HEADS = ['ns', 'in-ns'];
 
     private const string DEFAULT_NAMESPACE = 'user';
@@ -102,7 +100,7 @@ final readonly class MutantGenerator
                 continue;
             }
 
-            if (!in_array($this->headOf($form), self::DEFINITION_HEADS, true)) {
+            if (!in_array($this->headOf($form), Nodes::DEFINITION_HEADS, true)) {
                 continue;
             }
 

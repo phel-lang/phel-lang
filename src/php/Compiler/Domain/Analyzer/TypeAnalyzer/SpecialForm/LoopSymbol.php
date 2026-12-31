@@ -82,9 +82,7 @@ final readonly class LoopSymbol implements SpecialFormAnalyzerInterface
         }
 
         if ($lets !== []) {
-            /** @var PersistentListInterface<mixed> $rest1 */
             $rest1 = $list->rest();
-            /** @var PersistentListInterface<mixed> $rest2 */
             $rest2 = $rest1->rest();
             $bodyExpr = $rest2->toArray();
             $letSym = Symbol::create(Symbol::NAME_LET)->copyLocationFrom($list->get(0));
@@ -110,9 +108,7 @@ final readonly class LoopSymbol implements SpecialFormAnalyzerInterface
      */
     private function analyzeLetOrLoop(PersistentListInterface $list, NodeEnvironmentInterface $env): LetNode
     {
-        /** @var PersistentListInterface<mixed> $rest1 */
         $rest1 = $list->rest();
-        /** @var PersistentListInterface<mixed> $rest2 */
         $rest2 = $rest1->rest();
         $exprs = $rest2->toArray();
 

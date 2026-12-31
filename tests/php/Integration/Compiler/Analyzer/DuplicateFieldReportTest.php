@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace PhelTest\Integration\Compiler\Analyzer;
 
-use Phel\Shared\CompileOptions;
-use Phel\Shared\Exceptions\CompilerException;
 use PhelTest\Integration\Compiler\AbstractCompilerRuntimeTestCase;
-use PhelTest\Support\RendersExceptionReportTrait;
+use PhelTest\Support\RendersRejectionReportTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function sprintf;
@@ -21,7 +19,7 @@ use function sprintf;
  */
 final class DuplicateFieldReportTest extends AbstractCompilerRuntimeTestCase
 {
-    use RendersExceptionReportTrait;
+    use RendersRejectionReportTrait;
 
     private const string SOURCE = 'field.phel';
 
@@ -90,19 +88,5 @@ final class DuplicateFieldReportTest extends AbstractCompilerRuntimeTestCase
         yield 'hasher' => ['hasher'];
         yield 'equalizer' => ['equalizer'];
         yield 'meta' => ['meta'];
-    }
-
-    private function report(string $phelCode): string
-    {
-        try {
-            $this->compilerFacade->compile($phelCode, new CompileOptions()->setSource(self::SOURCE));
-        } catch (CompilerException $compilerException) {
-            return $this->exceptionReport(
-                $compilerException->getNestedException(),
-                $compilerException->getCodeSnippet(),
-            );
-        }
-
-        self::fail('Expected the compiler to reject: ' . $phelCode);
     }
 }

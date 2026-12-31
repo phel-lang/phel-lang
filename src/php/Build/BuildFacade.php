@@ -8,6 +8,7 @@ use Gacela\Framework\AbstractFacade;
 use Gacela\Framework\Health\ModuleHealthCheckInterface;
 use Gacela\Framework\ServiceResolver\ServiceMap;
 use Phel;
+use Phel\Build\Domain\Compile\BuildMode;
 use Phel\Lang\Collections\Map\PersistentMapInterface;
 use Phel\Lang\Keyword;
 use Phel\Lang\Registry;
@@ -30,30 +31,17 @@ final class BuildFacade extends AbstractFacade implements BuildFacadeInterface
 {
     public static function enableBuildMode(): void
     {
-        // Direct registry write avoids `Phel::__callStatic` reflection on
-        // this hot path (fired twice per `(load ...)` call).
-        Registry::getInstance()->addDefinition(
-            CompilerConstants::PHEL_CORE_NAMESPACE,
-            BuildConstants::BUILD_MODE,
-            true,
-        );
+        BuildMode::enable();
     }
 
     public static function disableBuildMode(): void
     {
-        Registry::getInstance()->addDefinition(
-            CompilerConstants::PHEL_CORE_NAMESPACE,
-            BuildConstants::BUILD_MODE,
-            false,
-        );
+        BuildMode::disable();
     }
 
     public static function isBuildMode(): bool
     {
-        return Registry::getInstance()->getDefinition(
-            CompilerConstants::PHEL_CORE_NAMESPACE,
-            BuildConstants::BUILD_MODE,
-        ) === true;
+        return BuildMode::isEnabled();
     }
 
     /**

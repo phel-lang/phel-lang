@@ -11,13 +11,13 @@ use Phel\Build\Domain\Extractor\ExcludedScanPaths;
 use Phel\Build\Domain\Extractor\ExtractorException;
 use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
 use Phel\Build\Domain\Extractor\TopologicalNamespaceSorter;
-use Phel\Build\Infrastructure\Cache\NullNamespaceCache;
 use Phel\Build\Infrastructure\Cache\PhpScanIndexCache;
 use Phel\Build\Infrastructure\IO\SystemFileIo;
 use Phel\Compiler\CompilerFacade;
 use Phel\Shared\Exceptions\CompilerException;
 use Phel\Shared\NamespaceInformation;
 use PhelTest\Support\CountingScanFileStream;
+use PhelTest\Support\NullNamespaceCache;
 use PhelTest\Support\Paths;
 use PhelTest\Support\RemoveDirTrait;
 use PHPUnit\Framework\TestCase;
@@ -78,6 +78,38 @@ final class CachedNamespaceExtractorScanIndexTest extends TestCase
 
         self::assertSame(0, $callCount, 'Warm run must not invoke the inner extractor (no walk).');
         self::assertSame('app\\main', $warmResult[0]->getNamespace());
+    }
+
+    public function test_an_unreadable_directory_hides_only_itself_until_it_can_be_read(): void
+    {
+        foreach (['aaa', 'locked', 'zzz'] as $name) {
+            mkdir($this->dir . '/' . $name);
+            $this->writePhel($name . '/file.phel', '(ns app.' . $name . ')');
+            touch($this->dir . '/' . $name, time() - 10);
+        }
+
+        touch($this->dir . '/.cache', time() - 10);
+        touch($this->dir, time() - 10);
+        $callCount = 0;
+        chmod($this->dir . '/locked', 0);
+        clearstatcache();
+        try {
+            if (is_readable($this->dir . '/locked')) {
+                self::markTestSkipped('chmod has no effect (running as root or on Windows)');
+            }
+
+            $cache = $this->scanIndexCache();
+            $locked = $this->makeExtractor($cache, $callCount)->getNamespacesFromDirectories([$this->dir]);
+            $cache->save();
+        } finally {
+            chmod($this->dir . '/locked', 0777);
+        }
+
+        clearstatcache();
+        $unlocked = $this->makeExtractor($this->scanIndexCache(), $callCount)->getNamespacesFromDirectories([$this->dir]);
+
+        self::assertEqualsCanonicalizing(['app.aaa', 'app.zzz'], $this->namespacesOf($locked));
+        self::assertEqualsCanonicalizing(['app.aaa', 'app.locked', 'app.zzz'], $this->namespacesOf($unlocked));
     }
 
     public function test_fifty_file_warm_scan_opens_no_directories(): void

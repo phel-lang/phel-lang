@@ -5,8 +5,8 @@
 
 ;; `dissoc`'s two-argument arity answers a map target itself instead of
 ;; delegating to `dissoc-one`, and `dissoc-one` reaches its map and set
-;; branches by their own `instanceof` rather than through `map-target?` and
-;; `set-target?`. Every target has to keep answering what it did.
+;; branches by their own `instanceof` rather than through a predicate
+;; call. Every target has to keep answering what it did.
 
 (deftest test-map-targets
   (is (= {:a 1} (dissoc {:a 1, :b 2} :b)) "an existing key is removed")

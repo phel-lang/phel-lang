@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace PhelTest\Integration\Compiler;
 
-use Phel\Shared\CompileOptions;
-use Phel\Shared\Exceptions\CompilerException;
-use PhelTest\Support\RendersExceptionReportTrait;
+use PhelTest\Support\RendersRejectionReportTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -15,7 +13,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 final class FallbackErrorCodeReportTest extends AbstractCompilerRuntimeTestCase
 {
-    use RendersExceptionReportTrait;
+    use RendersRejectionReportTrait;
 
     private const string SOURCE = 'fallback.phel';
 
@@ -74,19 +72,5 @@ final class FallbackErrorCodeReportTest extends AbstractCompilerRuntimeTestCase
     public function test_the_report_opens_with_the_code_analyze_reports(string $phelCode, string $expected): void
     {
         self::assertSame($expected, $this->report($phelCode));
-    }
-
-    private function report(string $phelCode): string
-    {
-        try {
-            $this->compilerFacade->compile($phelCode, new CompileOptions()->setSource(self::SOURCE));
-        } catch (CompilerException $compilerException) {
-            return $this->exceptionReport(
-                $compilerException->getNestedException(),
-                $compilerException->getCodeSnippet(),
-            );
-        }
-
-        self::fail('Expected the compiler to reject: ' . $phelCode);
     }
 }

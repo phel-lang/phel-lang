@@ -62,8 +62,6 @@ final class VLQ
     }
 
     /**
-     * Decodes a VLQ-Based-64 encoded string and return an array of numbers.
-     *
      * @return list<int>
      */
     public function decode(string $string): array
@@ -106,8 +104,6 @@ final class VLQ
     }
 
     /**
-     * Encodes a list of number to a VLQ-base64 encoded string.
-     *
      * @param list<int> $numbers A list of numbers to encode
      */
     public function encodeIntegers(array $numbers): string
@@ -120,9 +116,6 @@ final class VLQ
         return $result;
     }
 
-    /**
-     * Encodes a number to a VLQ-base64 encoded string.
-     */
     public function encodeInteger(int $num): string
     {
         $originalNum = $num;

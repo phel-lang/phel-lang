@@ -224,7 +224,7 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
             }
         }
 
-        [$selfNs, $selfNameStr] = $this->splitBoundTo($env->getBoundTo());
+        [$selfNs, $selfNameStr] = BoundTo::split($env->getBoundTo());
 
         // A fn nested in the def'd fn's body inherits its boundTo, but a call
         // to the def name there is a call to the outer fn, not a jump in this
@@ -308,34 +308,6 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
         }
 
         return $checked;
-    }
-
-    /**
-     * Splits a `boundTo` string of the form `"namespace\\name"` (set by
-     * `DefSymbol` when analyzing a `(defn ...)` body) into the analyzer's
-     * dot-separated namespace + bare name. Returns `[null, null]` when
-     * the fn is anonymous: cross-fn self-skip needs both halves to fire.
-     *
-     * @return array{0: ?string, 1: ?string}
-     */
-    private function splitBoundTo(string $boundTo): array
-    {
-        if ($boundTo === '') {
-            return [null, null];
-        }
-
-        $pos = strrpos($boundTo, '\\');
-        if ($pos === false) {
-            return [null, null];
-        }
-
-        $ns = str_replace('\\', '.', substr($boundTo, 0, $pos));
-        $name = substr($boundTo, $pos + 1);
-        if ($ns === '' || $name === '') {
-            return [null, null];
-        }
-
-        return [$ns, $name];
     }
 
     /**

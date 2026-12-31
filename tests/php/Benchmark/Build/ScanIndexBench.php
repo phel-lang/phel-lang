@@ -12,12 +12,12 @@ use Phel\Build\Application\NamespaceExtractor;
 use Phel\Build\Domain\Extractor\ExcludedScanPaths;
 use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
 use Phel\Build\Domain\Extractor\TopologicalNamespaceSorter;
-use Phel\Build\Infrastructure\Cache\NullNamespaceCache;
 use Phel\Build\Infrastructure\Cache\PhpScanIndexCache;
 use Phel\Build\Infrastructure\IO\SystemFileIo;
 use Phel\Compiler\CompilerFacade;
 use Phel\Compiler\Infrastructure\GlobalEnvironmentSingleton;
 use Phel\Shared\NamespaceInformation;
+use PhelTest\Support\NullNamespaceCache;
 use PhpBench\Benchmark\Metadata\Annotations\BeforeMethods;
 use PhpBench\Benchmark\Metadata\Annotations\Iterations;
 use PhpBench\Benchmark\Metadata\Annotations\Revs;
@@ -115,9 +115,11 @@ final class ScanIndexBench
      */
     public function bench_cold_scan(): void
     {
-        $cache = new PhpScanIndexCache($this->scanIndexFile);
-        $cache->clear();
-        $this->makeExtractor($cache)->getNamespacesFromDirectories($this->directories);
+        if (is_file($this->scanIndexFile)) {
+            unlink($this->scanIndexFile);
+        }
+
+        $this->makeExtractor(new PhpScanIndexCache($this->scanIndexFile))->getNamespacesFromDirectories($this->directories);
     }
 
     /**

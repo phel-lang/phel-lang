@@ -30,6 +30,4 @@ interface ScanIndexCacheInterface
      * @param list<string>                  $skippedFiles files the scan could not read a namespace from; stamped like the rest so an edit invalidates the entry
      */
     public function put(string $dirSetKey, array $perDir, array $infos, int $recordedAt = 0, array $skippedFiles = []): void;
-
-    public function clear(): void;
 }

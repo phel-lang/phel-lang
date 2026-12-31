@@ -382,10 +382,7 @@ final class DynamicScope
         if (!$fiber instanceof Fiber) {
             return $this->mainStack;
         }
-
-        /** @var list<array<string, mixed>> $stack */
-        $stack = $this->fiberStacks[$fiber] ?? [];
-        return $stack;
+        return $this->fiberStacks[$fiber] ?? [];
     }
 
     /**

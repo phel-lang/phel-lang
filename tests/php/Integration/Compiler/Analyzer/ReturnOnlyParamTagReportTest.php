@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace PhelTest\Integration\Compiler\Analyzer;
 
 use Phel\Shared\CompileOptions;
-use Phel\Shared\Exceptions\CompilerException;
 use PhelTest\Integration\Compiler\AbstractCompilerRuntimeTestCase;
-use PhelTest\Support\RendersExceptionReportTrait;
+use PhelTest\Support\RendersRejectionReportTrait;
 use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 
 /**
@@ -16,7 +15,7 @@ use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
  */
 final class ReturnOnlyParamTagReportTest extends AbstractCompilerRuntimeTestCase
 {
-    use RendersExceptionReportTrait;
+    use RendersRejectionReportTrait;
 
     private const string SOURCE = 'tag.phel';
 
@@ -46,19 +45,5 @@ final class ReturnOnlyParamTagReportTest extends AbstractCompilerRuntimeTestCase
     public function test_void_stays_valid_as_a_return_type(): void
     {
         $this->compilerFacade->compile("(ns tag.c)\n(defn f ^void [s] (println s))", new CompileOptions()->setSource(self::SOURCE));
-    }
-
-    private function report(string $phelCode): string
-    {
-        try {
-            $this->compilerFacade->compile($phelCode, new CompileOptions()->setSource(self::SOURCE));
-        } catch (CompilerException $compilerException) {
-            return $this->exceptionReport(
-                $compilerException->getNestedException(),
-                $compilerException->getCodeSnippet(),
-            );
-        }
-
-        self::fail('Expected the compiler to reject: ' . $phelCode);
     }
 }

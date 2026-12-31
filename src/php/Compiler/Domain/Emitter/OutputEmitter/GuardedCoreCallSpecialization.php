@@ -113,12 +113,8 @@ final readonly class GuardedCoreCallSpecialization
 
         $args = $node->getArguments();
 
-        if (isset(self::ORDERING_OPS[$name])) {
-            return self::isOrderingEligible($node, $args) ? $name : null;
-        }
-
-        if (isset(self::ARITHMETIC_OPS[$name])) {
-            return self::isArithmeticEligible($node, $args) ? $name : null;
+        if (isset(self::ORDERING_OPS[$name]) || isset(self::ARITHMETIC_OPS[$name])) {
+            return self::isNumericEligible($node, $args) ? $name : null;
         }
 
         if ($name === '=' || $name === 'not=') {
@@ -209,31 +205,11 @@ final readonly class GuardedCoreCallSpecialization
     }
 
     /**
-     * @param list<AbstractNode> $args
-     */
-    private static function isOrderingEligible(CallNode $node, array $args): bool
-    {
-        if (count($args) !== 2 || NumericOperationSpecialization::isTypedBinaryOp($node)) {
-            return false;
-        }
-
-        foreach ($args as $arg) {
-            if (self::isNonScalarConstant($arg)
-                || ($arg instanceof LiteralNode && !self::isIntLiteral($arg) && !self::isFloatLiteral($arg))
-            ) {
-                return false;
-            }
-        }
-
-        return self::hasNonLiteralOperand($args);
-    }
-
-    /**
      * Any operands but a pair of literals, with a literal operand a number.
      *
      * @param list<AbstractNode> $args
      */
-    private static function isArithmeticEligible(CallNode $node, array $args): bool
+    private static function isNumericEligible(CallNode $node, array $args): bool
     {
         if (count($args) !== 2 || NumericOperationSpecialization::isTypedBinaryOp($node)) {
             return false;

@@ -13,7 +13,7 @@ use Phel\Compiler\Domain\Analyzer\Exceptions\GlobalEnvironmentAlreadyInitialized
  * Static accessor preserved for the compiled-PHP ABI: the emitter writes
  * literal `\Phel\Compiler\Infrastructure\GlobalEnvironmentSingleton::getInstance()`
  * calls into generated code, so cached `.phel` artefacts depend on this
- * exact FQN. State now lives in `Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentRegistry`;
+ * exact FQN. State lives in `Phel\Compiler\Domain\Analyzer\Environment\GlobalEnvironmentRegistry`;
  * each method here is a thin forwarder.
  *
  * For new code prefer injecting `GlobalEnvironmentManagerInterface`.

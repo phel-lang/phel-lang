@@ -37,7 +37,7 @@ Run does not depend on Console (version via `Shared\VersionResolver`).
 Non-facade edges:
 - **Config**: `PhelConfig` / `PhelBuildConfig` read directly.
 - **HttpClient**: `Infrastructure/SelfUpdate/GithubReleaseSource.php` calls `StreamTransport::send()` by class name. The module has no facade by decision (#2261), so `phpstan.neon` pins that one reference.
-- **Phel**: `Infrastructure/Command/RunCommand.php` calls `Phel::setupRuntimeArgs()`, the accepted `Phel <-> Run` cycle kept one file wide. `ModuleDependencyCycleTest` fails if a second Run file imports the root; `CompositionRootBoundaryTest` fails if `RunCommand` calls more than `setupRuntimeArgs()`.
+- **Phel**: `RunCommand` and `ReplCommand` (`Infrastructure/Command/`) call `Phel::setupRuntimeArgs()`, the accepted `Phel <-> Run` cycle. `ModuleDependencyCycleTest` fails if a third Run file uses the root; `CompositionRootBoundaryTest` fails if one of them uses more than `setupRuntimeArgs()`.
 
 ## Commands
 

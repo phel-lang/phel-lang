@@ -113,11 +113,11 @@ final class TokenStream implements Iterator
      * whitespace-, comment- or `#_`-only source, which
      * {@see self::removeLeadingWhitespace()} strips to nothing) and a stream
      * that has been advanced past its end (`clearReadTokens()` then finds no
-     * current token). Both used to index `$tokens[0]` on an empty array and
-     * die with "Call to a member function getStartLocation() on null" instead
-     * of reporting the original error. They now degrade: first to the trivia
-     * itself, which still carries real locations, then to an empty snippet at
-     * an unknown location.
+     * current token). Indexing `$tokens[0]` on an empty array would die with
+     * "Call to a member function getStartLocation() on null" instead of
+     * reporting the original error, so the snippet degrades: first to the
+     * trivia itself, which still carries real locations, then to an empty
+     * snippet at an unknown location.
      */
     public function getCodeSnippet(): CodeSnippet
     {
@@ -161,8 +161,6 @@ final class TokenStream implements Iterator
     }
 
     /**
-     * Concatenates all Tokens to a string.
-     *
      * @param list<Token> $readTokens The tokens read so far
      */
     private function getCode(array $readTokens): string

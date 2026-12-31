@@ -42,7 +42,7 @@ final class QualifiedMemberValueRuntimeTest extends AbstractCompilerRuntimeTestC
     public function test_a_static_method_is_usable_as_a_value(): void
     {
         $result = $this->compilerFacade->eval(
-            sprintf('(to-php-array (map %s/upper ["a" "b"]))', self::FIXTURE),
+            sprintf('(to-array (map %s/upper ["a" "b"]))', self::FIXTURE),
             new CompileOptions(),
         );
 
@@ -53,7 +53,7 @@ final class QualifiedMemberValueRuntimeTest extends AbstractCompilerRuntimeTestC
     {
         $result = $this->compilerFacade->eval(
             sprintf(
-                '(to-php-array (map %s/.label [(new %s 1) (new %s 2)]))',
+                '(to-array (map %s/.label [(new %s 1) (new %s 2)]))',
                 self::FIXTURE,
                 self::FIXTURE,
                 self::FIXTURE,

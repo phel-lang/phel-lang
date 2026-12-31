@@ -108,10 +108,10 @@
 
 (deftest test-walk-sorted-collections
   (let [result (postwalk identity (sorted-map :b 1 :a 2))]
-    (is (php/instanceof result \Phel\Lang\Collections\SortedMap\PersistentSortedMap) "a sorted map stays sorted")
+    (is (php/instanceof result Phel.Lang.Collections.SortedMap.PersistentSortedMap) "a sorted map stays sorted")
     (is (= [:a :b] (keys result)) "in key order"))
   (let [result (postwalk identity (sorted-set 2 1))]
-    (is (php/instanceof result \Phel\Lang\Collections\SortedSet\PersistentSortedSet) "a sorted set stays sorted")
+    (is (php/instanceof result Phel.Lang.Collections.SortedSet.PersistentSortedSet) "a sorted set stays sorted")
     (is (= [1 2] (vec result)) "in order"))
   (is (= [30 20 10] (keys (postwalk #(if (int? %) (* 10 %) %) (sorted-map-by > 1 :a 2 :b 3 :c))))
       "a sorted map keeps its comparator after its keys are rewritten")
@@ -142,11 +142,11 @@
 
 (deftest test-walk-queue
   (let [result (walk inc identity (conj (queue) 1))]
-    (is (php/instanceof result \Phel\Lang\Collections\Queue\PersistentQueue) "a queue stays a queue")
+    (is (php/instanceof result Phel.Lang.Collections.Queue.PersistentQueue) "a queue stays a queue")
     (is (= [2] (vec result)) "holding the walked element"))
   (is (= [2 3 4] (vec (walk inc identity (conj (queue) 1 2 3)))) "in the same order")
   (let [result (postwalk #(if (int? %) (inc %) %) {:q (conj (queue) 1 2)})]
-    (is (php/instanceof (get result :q) \Phel\Lang\Collections\Queue\PersistentQueue) "a queue nested in a map is walked")
+    (is (php/instanceof (get result :q) Phel.Lang.Collections.Queue.PersistentQueue) "a queue nested in a map is walked")
     (is (= [2 3] (vec (get result :q))) "and keeps its order")))
 
 ;; ----------------------
@@ -318,7 +318,7 @@
       "a generic walker that rewrites struct keys keeps the fields, as a Clojure record keeps them")
   (is (= {:x 1 :y 2} (keywordize-keys (point 1 2))) "keywordize-keys turns a struct into a hash map")
   (is (not (struct? (keywordize-keys (point 1 2)))) "which is no longer a struct")
-  (is (not (php/instanceof (keywordize-keys (sorted-map "a" 1)) \Phel\Lang\Collections\SortedMap\PersistentSortedMap))
+  (is (not (php/instanceof (keywordize-keys (sorted-map "a" 1)) Phel.Lang.Collections.SortedMap.PersistentSortedMap))
       "a sorted map becomes a hash map"))
 
 (deftest test-peek-and-empty-on-a-walked-seq

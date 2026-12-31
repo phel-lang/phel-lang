@@ -54,7 +54,7 @@ final class JsonRpcFraming
      */
     public function writeMessage($stream, array $message): void
     {
-        $json = json_encode($message, JSON_THROW_ON_ERROR);
+        $json = json_encode($message, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
         fwrite($stream, $json . "\n");
         fflush($stream);
     }

@@ -32,6 +32,8 @@ use const JSON_UNESCAPED_SLASHES;
  * `docs/errors/` are generated from, and Lint's rule catalog, so this
  * command only renders.
  *
+ * @phpstan-import-type RuleExplanation from LintRuleExplainerInterface
+ *
  * @internal
  */
 final class ExplainCommand extends Command
@@ -120,7 +122,7 @@ HELP)
     }
 
     /**
-     * @return array{code: string, title: string, summary: string, example: string, fix: string}|null
+     * @return RuleExplanation|null
      */
     private function find(string $code): ?array
     {
@@ -138,7 +140,7 @@ HELP)
     }
 
     /**
-     * @return array{code: string, title: string, summary: string, example: string, fix: string}
+     * @return RuleExplanation
      */
     private function entry(string $code, string $title, string $summary, string $example, string $fix): array
     {
@@ -169,7 +171,7 @@ HELP)
     }
 
     /**
-     * @return list<array{code: string, title: string, summary: string, example: string, fix: string}>
+     * @return list<RuleExplanation>
      */
     private function lintRules(): array
     {
@@ -177,7 +179,7 @@ HELP)
     }
 
     /**
-     * @param array{code: string, title: string, summary: string, example: string, fix: string} $entry
+     * @param RuleExplanation $entry
      */
     private function writeExplanation(OutputInterface $output, array $entry): void
     {

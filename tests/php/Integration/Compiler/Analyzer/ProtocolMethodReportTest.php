@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace PhelTest\Integration\Compiler\Analyzer;
 
-use Phel\Shared\CompileOptions;
-use Phel\Shared\Exceptions\CompilerException;
 use PhelTest\Integration\Compiler\AbstractCompilerRuntimeTestCase;
-use PhelTest\Support\RendersExceptionReportTrait;
+use PhelTest\Support\RendersRejectionReportTrait;
 
 /**
  * A method the protocol does not declare used to surface as `Cannot resolve
@@ -15,7 +13,7 @@ use PhelTest\Support\RendersExceptionReportTrait;
  */
 final class ProtocolMethodReportTest extends AbstractCompilerRuntimeTestCase
 {
-    use RendersExceptionReportTrait;
+    use RendersRejectionReportTrait;
 
     private const string SOURCE = 'protocol-method.phel';
 
@@ -72,19 +70,5 @@ final class ProtocolMethodReportTest extends AbstractCompilerRuntimeTestCase
             'Cause: extend-type: \Countable is a PHP interface. A record, a type, a struct or reify can implement one',
             $this->report("(ns protocol-method.e)\n(extend-type :string \\Countable (count [this] 1))"),
         );
-    }
-
-    private function report(string $phelCode): string
-    {
-        try {
-            $this->compilerFacade->compile($phelCode, new CompileOptions()->setSource(self::SOURCE));
-        } catch (CompilerException $compilerException) {
-            return $this->exceptionReport(
-                $compilerException->getNestedException(),
-                $compilerException->getCodeSnippet(),
-            );
-        }
-
-        self::fail('Expected the compiler to reject: ' . $phelCode);
     }
 }

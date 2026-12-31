@@ -12,9 +12,8 @@ use PhpBench\Benchmark\Metadata\Annotations\Revs;
  * Multi-arity fn values created at runtime, the shape `comp` and `partial`
  * hand back: a four-arity fn per call (#3355).
  *
- * Each arity used to be a `Closure` built in the class constructor, so every
- * `(comp f g)` or `(partial f x)` allocated four closures before it was ever
- * called. The arities are methods now. The `create_and_call` subjects pay
+ * The arities are methods, so `(comp f g)` or `(partial f x)` allocates no
+ * closure per arity. The `create_and_call` subjects pay
  * one creation and one call, the way `(map (comp f g) xs)` or a `partial`
  * built inside a loop does; `bench_call_created` calls a value made once,
  * through `__invoke`, which is what a caller holding the fn in a local does.

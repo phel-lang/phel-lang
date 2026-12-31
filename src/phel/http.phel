@@ -443,7 +443,7 @@
     :headers {:content-type "text/html; charset=utf-8"}
     :body    body}))
 
-(defn- emit-status-line [{:status status, :reason reason, :version version}]
+(defn- emit-status-line [{status :status, reason :reason, version :version}]
   (when-not (php/headers_sent)
     (let [version (or version "1.1")
           status  (or status 200)
@@ -483,7 +483,7 @@
   `php/header`. A header replaces one PHP already set, except `Set-Cookie`,
   every value after the first, and a second key with the same name. A nil
   value sends nothing, as in Ring."
-  [{:status status, :headers headers}]
+  [{status :status, headers :headers}]
   (let [status (or status 200)
         seen   (transient #{})
         acc    (transient [])]

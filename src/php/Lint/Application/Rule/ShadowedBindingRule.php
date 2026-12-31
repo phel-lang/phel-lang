@@ -30,10 +30,6 @@ use function sprintf;
  */
 final readonly class ShadowedBindingRule implements LintRuleInterface
 {
-    private const array LET_FORMS = ['let', 'loop', 'if-let', 'when-let'];
-
-    private const array FN_FORMS = ['fn', 'defn', 'defn-', 'defmacro', 'defmacro-'];
-
     public function code(): string
     {
         return LintRuleCodes::SHADOWED_BINDING;
@@ -59,11 +55,11 @@ final readonly class ShadowedBindingRule implements LintRuleInterface
             $head = $form->get(0);
             if ($head instanceof Symbol) {
                 $name = $head->getName();
-                if (in_array($name, self::LET_FORMS, true)) {
+                if (in_array($name, LocalBindingForms::LET_FORMS, true)) {
                     $scope = $this->handleLet($form, $scope, $uri, $result);
                 } elseif (IterationHead::isIterationForm($name)) {
                     $scope = $this->handleIterationHead($name, $form, $scope, $uri, $result);
-                } elseif (in_array($name, self::FN_FORMS, true)) {
+                } elseif (in_array($name, LocalBindingForms::FN_FORMS, true)) {
                     $this->walkFnForm($form, $scope, $uri, $result);
 
                     return;

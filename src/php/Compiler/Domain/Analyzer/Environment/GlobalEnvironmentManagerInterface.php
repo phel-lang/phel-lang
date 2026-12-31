@@ -11,7 +11,7 @@ namespace Phel\Compiler\Domain\Analyzer\Environment;
  *
  * Application and Infrastructure both depend on this contract; the legacy
  * static accessor in `Phel\Compiler\Infrastructure\GlobalEnvironmentSingleton`
- * is now a thin forwarder onto the same registry, preserved only for the
+ * is a thin forwarder onto the same registry, preserved only for the
  * compiled-PHP ABI (the emitter writes literal references to it into
  * generated code).
  *

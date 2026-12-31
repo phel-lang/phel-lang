@@ -35,8 +35,8 @@ final readonly class AtomParser
 {
     // Anchored end-to-end so the whole token is consumed. The name part
     // allows `/` after its first char, matching Clojure: `:a/b/c` is
-    // namespace `a` with name `b/c` (previously the trailing `/c` was
-    // silently dropped). `:/` is handled before this regex; `:/foo` fails.
+    // namespace `a` with name `b/c`.
+    // `:/` is handled before this regex; `:/foo` fails.
     private const string REGEX_KEYWORD = '/^:(?<second_colon>:?)((?<namespace>[^\/]+)\/)?(?<keyword>[^\/].*)$/';
 
     private const string REGEX_BINARY_NUMBER = '/^([+-])?0[bB]([01]+(?:_[01]+)*)$/';

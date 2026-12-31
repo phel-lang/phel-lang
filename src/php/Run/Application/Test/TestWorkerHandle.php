@@ -17,14 +17,12 @@ use function fwrite;
 use function implode;
 use function is_resource;
 use function microtime;
-use function preg_match;
 use function proc_close;
 use function proc_get_status;
 use function proc_open;
 use function proc_terminate;
 use function sprintf;
 use function stream_set_blocking;
-use function strlen;
 use function substr;
 use function sys_get_temp_dir;
 use function tempnam;
@@ -132,7 +130,6 @@ final class TestWorkerHandle
      */
     public function openStderrHandle()
     {
-        /** @psalm-suppress PossiblyInvalidArgument */
         if (!is_resource($this->stderr) || feof($this->stderr)) {
             return null;
         }
@@ -387,33 +384,16 @@ final class TestWorkerHandle
      */
     private function extractFrame(): ?array
     {
-        $headerSize = WorkerFrame::headerSize();
-        if ($this->corruptStdout || strlen($this->readBuffer) < $headerSize) {
-            return null;
-        }
-
-        if (preg_match(sprintf('/^[0-9a-f]{%d}\n/', $headerSize - 1), $this->readBuffer) !== 1) {
-            $this->corruptStdout = true;
-            return null;
-        }
-
-        $length = (int) hexdec(substr($this->readBuffer, 0, $headerSize - 1));
-        $total = $headerSize + $length;
-        if (strlen($this->readBuffer) < $total) {
+        if ($this->corruptStdout) {
             return null;
         }
 
         try {
-            $frame = WorkerFrame::decodeBody(substr($this->readBuffer, $headerSize, $length));
+            return WorkerFrame::takeFrom($this->readBuffer);
         } catch (RuntimeException) {
-            // Keep the bytes: they are what the crash report shows.
             $this->corruptStdout = true;
             return null;
         }
-
-        $this->readBuffer = substr($this->readBuffer, $total);
-
-        return $frame;
     }
 
     private function writeAll(string $data): void

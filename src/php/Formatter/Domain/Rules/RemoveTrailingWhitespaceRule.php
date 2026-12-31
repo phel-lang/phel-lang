@@ -25,7 +25,6 @@ final readonly class RemoveTrailingWhitespaceRule implements RuleInterface
     {
         $node = $loc;
         while (!$node->isEnd()) {
-            /** @var ParseTreeZipper $node */
             $node = $node->next();
             if ($this->isTrailingWhitespace($node)) {
                 /** @var ParseTreeZipper $node */

@@ -127,8 +127,7 @@ final class NativeSymbolCatalogTest extends TestCase
 
     /**
      * The special-form symbol names registered in the analyzer, read from its
-     * enumerable dispatch registry (the single source of truth, replacing the
-     * old `match ($symbolName)` block this test used to scrape from source).
+     * enumerable dispatch registry, the single source of truth.
      *
      * @return list<string>
      */

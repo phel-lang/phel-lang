@@ -251,7 +251,7 @@ final class Reader implements ReaderInterface
     /**
      * @throws NotValidQuoteNodeException
      */
-    private function readQuoteNode(QuoteNode $node, NodeInterface $root): float|bool|int|string|TypeInterface|null
+    private function readQuoteNode(QuoteNode $node, NodeInterface $root): mixed
     {
         if ($node->getTokenType() === Token::T_QUOTE) {
             return $this->readerFactory

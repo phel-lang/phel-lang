@@ -210,12 +210,10 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
             return $this->cdr();
         }
 
-        // Need to realize the next chunk
         if (!$this->thunk instanceof MemoizedThunk) {
             return null;
         }
 
-        // Invoke the memoized thunk (safe to call multiple times)
         $result = $this->thunk->invoke();
 
         if ($result instanceof LazySeqInterface) {
@@ -291,7 +289,6 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
     {
         $result = [];
 
-        // Use the iterator which properly handles all chunks
         foreach ($this as $value) {
             $result[] = $value;
         }
@@ -314,12 +311,10 @@ final class ChunkedSeq extends AbstractType implements LazySeqInterface, Countab
                 yield $value;
             }
 
-            // Move to next chunk
             if (!$current->thunk instanceof MemoizedThunk) {
                 break;
             }
 
-            // Invoke the memoized thunk (safe to call multiple times)
             $rest = $current->thunk->invoke();
 
             if ($rest instanceof self) {

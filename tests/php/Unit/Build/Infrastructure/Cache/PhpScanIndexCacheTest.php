@@ -84,17 +84,17 @@ final class PhpScanIndexCacheTest extends TestCase
     }
 
     /**
-     * `clear()` is no barrier against a process that is still running: its
+     * Deleting the file is no barrier against a process that is still running: its
      * next flush writes back what it holds in memory, as the in-place write
      * did before the rename. That is safe because a read validates every
      * entry against the directory fingerprint and file mtimes.
      */
-    public function test_a_live_instance_saves_its_entries_after_another_clears(): void
+    public function test_a_live_instance_saves_its_entries_after_another_process_deletes_the_file(): void
     {
         $live = new PhpScanIndexCache($this->cacheFile);
         $live->put($this->liveDir, $this->fingerprintOfLiveDir(), [$this->liveInfo()]);
 
-        new PhpScanIndexCache($this->cacheFile)->clear();
+        @unlink($this->cacheFile);
         $live->save();
 
         self::assertNotNull(new PhpScanIndexCache($this->cacheFile)->get($this->liveDir));

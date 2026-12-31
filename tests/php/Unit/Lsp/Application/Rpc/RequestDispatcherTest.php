@@ -135,20 +135,6 @@ final class RequestDispatcherTest extends TestCase
         self::assertNull($dispatcher->dispatch(['method' => 'note'], $this->newSession()));
     }
 
-    public function test_known_methods_returns_registered_names(): void
-    {
-        $dispatcher = new RequestDispatcher(new ResponseBuilder());
-        $dispatcher->register($this->newHandler('a', false, static fn(): null => null));
-        $dispatcher->register($this->newHandler('b', true, static fn(): null => null));
-
-        $methods = $dispatcher->knownMethods();
-
-        self::assertContains('a', $methods);
-        self::assertContains('b', $methods);
-        self::assertTrue($dispatcher->hasMethod('a'));
-        self::assertFalse($dispatcher->hasMethod('missing'));
-    }
-
     private function newSession(): Session
     {
         return new Session(new DocumentStore(), new class() implements NotificationSink {

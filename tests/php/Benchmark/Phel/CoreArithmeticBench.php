@@ -339,9 +339,8 @@ final class CoreArithmeticBench extends CoreBenchCase
     /**
      * The runtime body of `bit-and`, which only `apply` and higher-order use
      * reach: a direct call expands through `:inline` to `php/&` and would
-     * measure nothing. Calling the resolved fn from PHP is that runtime path.
-     * It used to build a rest argument, `concat` it, walk it for nil and reduce
-     * with a closure on every call (#2973).
+     * measure nothing. Calling the resolved fn from PHP is that runtime path,
+     * which must not build a rest argument per call (#2973).
      *
      * @Revs(1000)
      */

@@ -8,7 +8,6 @@ use Phel;
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\BindingNode;
 use Phel\Compiler\Domain\Analyzer\Ast\DoNode;
-use Phel\Compiler\Domain\Analyzer\Ast\GlobalVarNode;
 use Phel\Compiler\Domain\Analyzer\Ast\IfNode;
 use Phel\Compiler\Domain\Analyzer\Ast\LetNode;
 use Phel\Compiler\Domain\Analyzer\Ast\RecurNode;
@@ -21,9 +20,6 @@ use Phel\Shared\TagResolver;
 use function array_all;
 use function array_map;
 use function count;
-use function str_replace;
-use function strrpos;
-use function substr;
 
 /**
  * Publishes inferred binding tags in the order the analyzer needs them.
@@ -53,7 +49,7 @@ final class BindingTypeInferrer
      */
     public function graftLetBindings(array $bindings, string $boundTo = '', ?PersistentListInterface $form = null): void
     {
-        $typer = new BindingInitTyper(...$this->splitBoundTo($boundTo));
+        $typer = new BindingInitTyper(...BoundTo::split($boundTo));
         $byReference = null;
         foreach ($bindings as $binding) {
             $type = $typer->typeOf($binding->getInitExpr());
@@ -107,7 +103,7 @@ final class BindingTypeInferrer
      */
     public function graftLoopBindings(array $bindings, AbstractNode $body, string $boundTo = '', array $byReference = []): void
     {
-        $typer = new BindingInitTyper(...$this->splitBoundTo($boundTo));
+        $typer = new BindingInitTyper(...BoundTo::split($boundTo));
 
         // Seed each binding's type (a user-written tag, else the inferred init
         // type) first, so a recur arg that reads a sibling counter (or the
@@ -330,7 +326,7 @@ final class BindingTypeInferrer
         // Mirror onto the shadow — the unique instance a reference resolves to
         // (LetEmitter names the variable after it). Binding the tag there lets
         // `LocalVarNode::getInferredType` read it exactly, so a name reused in a
-        // nested scope no longer inherits the outer binding's tag.
+        // nested scope does not inherit the outer binding's tag.
         $shadow = $binding->getShadow();
         $binding->getEnv()->publishInferredType($shadow, $tag, $fromConstructor);
         // Keep constructor provenance in the environment when another binding reads this shadow.
@@ -342,30 +338,6 @@ final class BindingTypeInferrer
     private function declaredTag(Symbol $symbol): ?string
     {
         return TagResolver::fromMeta($symbol->getMeta());
-    }
-
-    /**
-     * Splits a `"namespace\\name"` bound-to string (the enclosing def, set by
-     * {@see DefSymbol}) into the analyzer's dot-separated namespace and bare
-     * name, matching {@see GlobalVarNode::getNamespace()}. Returns `[null, null]`
-     * for an anonymous fn so the self-call guard never fires spuriously.
-     *
-     * @return array{0: ?string, 1: ?string}
-     */
-    private function splitBoundTo(string $boundTo): array
-    {
-        $pos = strrpos($boundTo, '\\');
-        if ($pos === false) {
-            return [null, null];
-        }
-
-        $ns = str_replace('\\', '.', substr($boundTo, 0, $pos));
-        $name = substr($boundTo, $pos + 1);
-        if ($ns === '' || $name === '') {
-            return [null, null];
-        }
-
-        return [$ns, $name];
     }
 
     private function withTag(Symbol $symbol, string $type): Symbol

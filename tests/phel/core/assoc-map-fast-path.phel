@@ -5,8 +5,8 @@
 
 ;; `assoc`'s three-argument arity answers a map target itself instead of
 ;; delegating to `assoc-pair`, and `assoc-pair` reaches its map and vector
-;; branches by their own `instanceof` rather than through `map-target?` and
-;; `vector-target?`. Both change which branch a collection lands on, so every
+;; branches by their own `instanceof` rather than through a predicate
+;; call. Both change which branch a collection lands on, so every
 ;; target has to keep answering what it did.
 
 (deftest test-map-targets

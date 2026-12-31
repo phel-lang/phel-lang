@@ -19,7 +19,7 @@ use function substr;
  */
 final class VendorPhelLibraries
 {
-    private const string PHEL_PACKAGE = 'phel-lang/phel-lang';
+    public const string PHEL_PACKAGE = 'phel-lang/phel-lang';
 
     /**
      * @param list<string> $phelDirectories   every Phel source dir in use

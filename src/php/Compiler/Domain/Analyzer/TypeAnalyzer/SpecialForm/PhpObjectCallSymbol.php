@@ -141,8 +141,8 @@ final readonly class PhpObjectCallSymbol implements SpecialFormAnalyzerInterface
     /**
      * The `$` sigil names a static property, and PHP spells every other member
      * without it. Emitted verbatim anywhere else it reads as a PHP *variable*
-     * of that name, which no Phel binding ever defines: `(php/-> o $foo)` used
-     * to compile to `$o->$foo` and read `$o->{''}` after two warnings (#2915).
+     * of that name, which no Phel binding ever defines: `(php/-> o $foo)` would
+     * compile to `$o->$foo` and read `$o->{''}` after two warnings (#2915).
      *
      * @param PersistentListInterface<mixed>|Symbol $segment
      * @param PersistentListInterface<mixed>        $list

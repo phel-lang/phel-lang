@@ -195,7 +195,7 @@ final readonly class NamespaceCollector
                 continue;
             }
 
-            if (!$this->isFileUnderAny($info->getFile(), $bundledRoots)) {
+            if (!$this->paths->isUnderAny($info->getFile(), $bundledRoots)) {
                 continue;
             }
 
@@ -318,7 +318,7 @@ final readonly class NamespaceCollector
 
         $namespaces = [];
         foreach ($this->buildFacade->getNamespaceFromDirectories($testDirectories, failOnInvalidNsForm: true) as $info) {
-            if ($this->isFileUnderAny($info->getFile(), $testRoots)) {
+            if ($this->paths->isUnderAny($info->getFile(), $testRoots)) {
                 $namespaces[$info->getNamespace()] = true;
             }
         }
@@ -340,13 +340,5 @@ final readonly class NamespaceCollector
         }
 
         return $roots;
-    }
-
-    /**
-     * @param list<string> $roots
-     */
-    private function isFileUnderAny(string $file, array $roots): bool
-    {
-        return array_any($roots, fn(string $root): bool => $this->paths->isUnder($file, $root));
     }
 }

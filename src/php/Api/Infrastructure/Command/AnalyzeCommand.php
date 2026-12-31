@@ -27,6 +27,7 @@ use function realpath;
 use function sort;
 use function sprintf;
 
+use const JSON_INVALID_UTF8_SUBSTITUTE;
 use const JSON_PRETTY_PRINT;
 use const JSON_THROW_ON_ERROR;
 
@@ -100,7 +101,7 @@ HELP)
         }
 
         $payload = array_map(static fn(Diagnostic $d): array => $d->toArray(), $diagnostics);
-        $output->writeln(json_encode($payload, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT));
+        $output->writeln(json_encode($payload, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_INVALID_UTF8_SUBSTITUTE));
 
         $hasError = array_any($diagnostics, static fn(Diagnostic $d): bool => $d->severity === Diagnostic::SEVERITY_ERROR);
 

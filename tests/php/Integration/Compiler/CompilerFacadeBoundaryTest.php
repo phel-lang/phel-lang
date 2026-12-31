@@ -61,8 +61,8 @@ final class CompilerFacadeBoundaryTest extends TestCase
     public function test_enabling_deprecation_warnings_reaches_the_detectors(): void
     {
         // The switch is what every detector reads, so flipping it through the
-        // facade has to make one of them fire. This is the coverage that used
-        // to sit on the CLI flag, which no longer touches the switch.
+        // facade has to make one of them fire. The CLI flag does not touch the
+        // switch.
         DeprecationWarnings::disable();
         $this->captureDeprecationsWithoutEnabling();
 

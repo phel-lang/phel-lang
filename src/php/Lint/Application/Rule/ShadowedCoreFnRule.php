@@ -29,10 +29,6 @@ use function sprintf;
  */
 final readonly class ShadowedCoreFnRule implements LintRuleInterface
 {
-    private const array LET_FORMS = ['let', 'loop', 'if-let', 'when-let'];
-
-    private const array FN_FORMS = ['fn', 'defn', 'defn-', 'defmacro', 'defmacro-'];
-
     public function __construct(
         private CoreFunctionNamesInterface $coreFunctions,
     ) {}
@@ -97,7 +93,7 @@ final readonly class ShadowedCoreFnRule implements LintRuleInterface
      */
     private function checkBindings(string $formName, PersistentListInterface $form, string $uri, array &$result): void
     {
-        if (in_array($formName, self::FN_FORMS, true)) {
+        if (in_array($formName, LocalBindingForms::FN_FORMS, true)) {
             foreach (FnParamVectors::of($form) as $params) {
                 foreach ($params as $param) {
                     $this->check($param, $uri, $result);
@@ -116,7 +112,7 @@ final readonly class ShadowedCoreFnRule implements LintRuleInterface
             return;
         }
 
-        if (in_array($formName, self::LET_FORMS, true)) {
+        if (in_array($formName, LocalBindingForms::LET_FORMS, true)) {
             $size = count($head);
             for ($i = 0; $i < $size; $i += 2) {
                 $this->check($head->get($i), $uri, $result);

@@ -108,6 +108,8 @@ These Shared and Lang classes are internal despite their namespace:
 - `Phel\Shared\EnvVar`
 - `Phel\Shared\FloatFormatter`
 - `Phel\Shared\PathContainment`
+- `Phel\Shared\PhelFiles`
+- `Phel\Shared\PhpErrorOutput`
 - `Phel\Shared\SymbolicLink`
 - `Phel\Shared\Process\ExternalProgram`
 - `Phel\Shared\Exceptions\SourceMappedErrorHandler`
@@ -121,6 +123,7 @@ These Shared and Lang classes are internal despite their namespace:
 The same applies to these individual members of otherwise public classes:
 `OptimizationLevel::pin()`, `NoColor::followOutput()`,
 `ExistingPaths::reportMissing()`, `CpuCountDetector::fromEnv()`,
+`WorkerFrame::takeFrom()`,
 `PhelProjectDirectory::{cacheDirOverride,dirOverride,isAbsolutePath}()`,
 `ClassNotFoundHint::javaClassHint()`,
 `FrameworkNamespaces::{clojureTarget,isPhel}()`, `IterationHead::forStep()`,

@@ -462,8 +462,8 @@ This is a convenience function for converting strings to character sequences. Pr
   "Removes all trailing newline or return characters from string."
   {:example "(trim-newline \"hello\\n\\n\") ; => \"hello\""}
   [s]
-  ;; The guard used to be incidental: `mb_strlen` raised on a non-string before
-  ;; the walk began. `rtrim` would accept one, so state it.
+  ;; `rtrim` accepts a non-string where `mb_strlen` raises, so the guard is
+  ;; explicit.
   (assert-string s)
   ;; `rtrim` rather than an `mb_substr` walk: `\n` and `\r` are ASCII, and
   ;; UTF-8 is self-synchronizing, so a trailing 0x0A or 0x0D byte can never be

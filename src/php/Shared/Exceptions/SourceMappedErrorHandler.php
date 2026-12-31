@@ -5,13 +5,12 @@ declare(strict_types=1);
 namespace Phel\Shared\Exceptions;
 
 use Closure;
+use Phel\Shared\PhpErrorOutput;
 
 use function error_log;
-use function error_reporting;
 use function fclose;
 use function fopen;
 use function fwrite;
-use function in_array;
 use function ini_get;
 use function ini_set;
 use function set_error_handler;
@@ -61,7 +60,7 @@ final readonly class SourceMappedErrorHandler
     public function __invoke(int $level, string $message, string $file = '', int $line = 0): bool
     {
         $mapping = self::LEVELS[$level] ?? null;
-        if ($mapping === null || !$this->wouldReport($level)) {
+        if ($mapping === null || !PhpErrorOutput::reports($level)) {
             return false;
         }
 
@@ -74,11 +73,11 @@ final readonly class SourceMappedErrorHandler
 
         $text = sprintf('%s in %s on line %d', $message, $source[0], $source[1]);
 
-        if ($this->iniEnabled('log_errors')) {
+        if (PhpErrorOutput::isOn('log_errors')) {
             error_log(sprintf('PHP %s:  %s', $label, $text));
         }
 
-        if ($this->iniEnabled('display_errors')) {
+        if (PhpErrorOutput::isOn('display_errors')) {
             $stream = fopen($this->displayStream(), 'w');
             if ($stream !== false) {
                 fwrite($stream, sprintf('%s%s: %s%s', PHP_EOL, $label, $text, PHP_EOL));
@@ -94,19 +93,6 @@ final readonly class SourceMappedErrorHandler
     public function install(): void
     {
         set_error_handler($this);
-    }
-
-    /**
-     * Whether PHP itself would show or log this level. When it would not,
-     * PHP handles it, which also skips the source lookup.
-     */
-    private function wouldReport(int $level): bool
-    {
-        if ((error_reporting() & $level) === 0) {
-            return false;
-        }
-
-        return $this->iniEnabled('display_errors') || $this->iniEnabled('log_errors');
     }
 
     /**
@@ -141,12 +127,5 @@ final readonly class SourceMappedErrorHandler
     private function displayStream(): string
     {
         return strtolower(trim((string) ini_get('display_errors'))) === 'stderr' ? 'php://stderr' : 'php://output';
-    }
-
-    private function iniEnabled(string $directive): bool
-    {
-        $value = strtolower(trim((string) ini_get($directive)));
-
-        return !in_array($value, ['', '0', 'off', 'no', 'false'], true);
     }
 }

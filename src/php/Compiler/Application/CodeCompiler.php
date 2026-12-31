@@ -254,6 +254,8 @@ final readonly class CodeCompiler implements CodeCompilerInterface
     }
 
     /**
+     * @param Closure(mixed): void $compileForm
+     *
      * @throws CompilerException
      */
     private function analyze(mixed $form, ReaderResult $readerResult, CompileOptions $compileOptions, Closure $compileForm): AbstractNode

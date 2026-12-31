@@ -6,7 +6,6 @@ namespace Phel\Lsp\Application\Document;
 
 use Phel\Lsp\Application\Convert\PositionConverter;
 
-use function count;
 use function explode;
 use function max;
 use function mb_strlen;
@@ -61,11 +60,6 @@ final class Document
         $before = substr($this->text, 0, $startOffset);
         $after = substr($this->text, $endOffset);
         $this->text = $before . $newText . $after;
-    }
-
-    public function lineCount(): int
-    {
-        return count(explode("\n", str_replace("\r\n", "\n", $this->text)));
     }
 
     /**

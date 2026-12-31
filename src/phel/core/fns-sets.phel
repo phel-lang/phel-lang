@@ -42,9 +42,9 @@
   {:example "(union (hash-set 1 2) (hash-set 2 3)) ; => #{1 2 3}"
    :see-also ["intersection" "difference"]}
   ;; Fixed arities, and the first collection seeds the result rather than being
-  ;; re-added one element at a time. A union of two sets used to add |s1| + |s2|
-  ;; elements to a fresh set; it now adds |s2| to a transient of the first, the
-  ;; way `intersection` and `difference` already worked (#2973, #3021).
+  ;; re-added one element at a time. A union of two sets adds |s2| elements to
+  ;; a transient of the first, not |s1| + |s2| to a fresh set, the way
+  ;; `intersection` and `difference` work (#2973, #3021).
   ([] (hash-set))
   ([s] (persistent (union-target s)))
   ([s1 s2]
@@ -290,11 +290,11 @@
   {:example "((juxt inc dec #(* % 2)) 10) ; => [11 9 20]"
    :see-also ["comp" "partial"]}
   ;; As with `partial` and `fnil`, the returned closure is what runs per call,
-  ;; so it is the thing that must not be variadic. The old single
-  ;; `(fn [& args] (reduce #(conj %1 (apply %2 args)) [] fs))` built a rest
-  ;; vector, ran `reduce` over the function list, and went through `apply` once
-  ;; per function, on every call (#3021). The function count is known here,
-  ;; once, so dispatch on it now and hand back real arities.
+  ;; so it is the thing that must not be variadic. A single
+  ;; `(fn [& args] (reduce #(conj %1 (apply %2 args)) [] fs))` would build a
+  ;; rest vector, run `reduce` over the function list, and go through `apply`
+  ;; once per function, on every call (#3021). The function count is known here,
+  ;; once, so dispatch on it here and hand back real arities.
   ([f]
    (fn
      ([] [(f)])
@@ -330,10 +330,10 @@
    :see-also ["comp" "apply"]}
   ;; The returned closure is what runs per call, so it is the thing that must
   ;; not be variadic. The bound argument count is known here, once, so dispatch
-  ;; on it now and hand back a closure with real arities; the previous single
-  ;; `#(apply f (concat args %&))` rebuilt a rest vector, built a lazy seq with
-  ;; `concat`, and went through `apply` on every call, which cost 44x the call
-  ;; it was wrapping (#3021). Clojure specialises the same three counts.
+  ;; on it here and hand back a closure with real arities; a single
+  ;; `#(apply f (concat args %&))` rebuilds a rest vector, builds a lazy seq with
+  ;; `concat`, and goes through `apply` on every call, which costs 44x the call
+  ;; it wraps (#3021). Clojure specialises the same three counts.
   [f & args]
   (case (count args)
     1 (let [a (first args)]
