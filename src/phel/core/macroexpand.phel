@@ -2,6 +2,7 @@
 
 (use Phel)
 (use Phel.Compiler.Domain.Analyzer.Ast.GlobalVarNode)
+(use Phel.Lang.Collections.LinkedList.PersistentListInterface)
 
 ;; Runtime macro introspection: `macroexpand-1` expands once, `macroexpand`
 ;; expands until fixed point. Useful for debugging macros and for tooling —
@@ -14,18 +15,18 @@
   {:example "(macroexpand-1 '(when true 1)) ; => (if true (do 1))"
    :see-also ["macroexpand"]}
   [form]
-  (if (and (list? form) (not (empty? form)))
+  ;; Not `list?`: the compiler calls a macro in a `seq` of a vector, too.
+  (if (and (php/instanceof form PersistentListInterface) (not (empty? form)))
     (let [op (first form)]
       (if (symbol? op)
         (let [node (get-global-var-node op)]
           (if (php/instanceof node GlobalVarNode)
-            (let [meta (.getMeta node)]
-              (if (:macro meta)
-                (let [ns       (php/str_replace "-" "_" (.getNamespace node)) ; registry keys are munged
-                      name     (.getName (.getName node))
-                      macro-fn (Phel/getDefinition ns name)
-                      args     (rest form)]
-                  (apply macro-fn form {} args))
+            (let [ns       (php/str_replace "-" "_" (.getNamespace node)) ; registry keys are munged
+                  name     (.getName (.getName node))
+                  macro-fn (Phel/getDefinition ns name)]
+              ;; A declared macro has no function yet.
+              (if (and (.isMacro node) (php/is_callable macro-fn))
+                (apply macro-fn form {} (rest form))
                 form))
             form))
         form))
@@ -36,7 +37,10 @@
   [form]
   (loop [f form]
     (let [e (macroexpand-1 f)]
-      ;; `=` would never end for a form that holds a NaN.
-      (if (or (identical? e f) (not (list? e)))
+      ;; `identical?` ends for a form that holds a NaN, `=` for a macro that
+      ;; expands to its own call.
+      (if (or (identical? e f)
+              (not (php/instanceof e PersistentListInterface))
+              (= e f))
         e
         (recur e)))))

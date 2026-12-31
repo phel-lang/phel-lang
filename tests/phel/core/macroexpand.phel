@@ -12,3 +12,32 @@
 (deftest test-macroexpand-inline
   (is (= '(inc 1)
          (macroexpand-1 '(inc 1)))))
+
+(defmacro expands-to-itself [] '(phel-test.core.macroexpand/expands-to-itself))
+
+(defmacro gives-a-seq [& body] (seq (apply vector 'when body)))
+
+(defmacro gives-a-date [] #inst "2024-01-15T10:30:00Z")
+
+(deftest test-macroexpand-ends-for-a-macro-that-expands-to-its-own-call
+  (is (= '(phel-test.core.macroexpand/expands-to-itself)
+         (macroexpand '(phel-test.core.macroexpand/expands-to-itself)))))
+
+(deftest test-macroexpand-goes-on-behind-a-seq
+  (is (= '(if true (do 1))
+         (macroexpand '(phel-test.core.macroexpand/gives-a-seq true 1)))))
+
+(deftest test-macroexpand-takes-a-host-value
+  (is (= "2024" (.format (macroexpand #inst "2024-01-15T10:30:00Z") "Y")))
+  (is (= "2024" (.format (macroexpand '(phel-test.core.macroexpand/gives-a-date)) "Y")))
+  (is (= "2024" (.format (macroexpand-1 '(phel-test.core.macroexpand/gives-a-date)) "Y"))))
+
+(declare ^:macro without-a-body)
+
+(deftest test-macroexpand-leaves-a-declared-macro-alone
+  (is (= '(phel-test.core.macroexpand/without-a-body 1)
+         (macroexpand-1 '(phel-test.core.macroexpand/without-a-body 1)))))
+
+(deftest test-macroexpand-ends-for-nan
+  (is (nan? (macroexpand ##NaN)))
+  (is (= 'if (first (macroexpand '(when ##NaN 1))))))

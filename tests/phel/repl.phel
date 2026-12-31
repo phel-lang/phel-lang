@@ -400,6 +400,16 @@
     (is (list? expanded) "macroexpand-form returns a list")
     (is (= 'def (first expanded)) "defn fully expands to def")))
 
+(defmacro gives-a-date [] #inst "2024-01-15T10:30:00Z")
+
+(deftest test-macroexpand-takes-a-macro-that-returns-a-host-value
+  (doseq [f [macroexpand macroexpand-1 macroexpand-form macroexpand-1-form]]
+    (is (= "2024" (.format (f '(phel-test.repl/gives-a-date)) "Y")))))
+
+(deftest test-macroexpand-takes-a-host-value
+  (doseq [f [macroexpand macroexpand-1 macroexpand-form macroexpand-1-form]]
+    (is (= "2024" (.format (f #inst "2024-01-15T10:30:00Z") "Y")))))
+
 (deftest test-macroexpand-form-non-macro-unchanged
   (let [form     '(php/+ 1 2)
         expanded (macroexpand-form form)]

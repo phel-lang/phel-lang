@@ -75,7 +75,7 @@ $emit   = $facade->compile('(print "hi")', new CompileOptions());
 
 **Source locations.** Every readable form, AST node, and emitted line carries a `SourceLocation` (file + line + col). Parse tree node: ask first/last token. AST node: stored in constructor. Emitted PHP: reverse via source map in `Compiler/Domain/Emitter/OutputEmitter/SourceMap/`.
 
-**Macroexpand from PHP.** `CompilerFacade::macroexpand1($form)`, `macroexpand($form)`. Returns Phel forms. Same path nREPL uses.
+**Macroexpand from PHP.** `CompilerFacade::macroexpand1($form)`, `macroexpand($form)`. Returns Phel forms.
 
 **Introspect a namespace at runtime.** `ApiFacade` provides symbol search, doc, `:see-also` and source locations for Phel's own tooling; its PHP API is internal. A PHP host can inspect definitions through `\Phel` and the public `Lang\Registry` methods.
 

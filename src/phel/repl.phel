@@ -725,20 +725,18 @@ Returns nil. Prints one name per line, sorted alphabetically."
   (run-tests-collecting {} [(Symbol/create (canonical-ns ns-str))]))
 
 (defn macroexpand-1-form
-  "Expands the given form once if it is a macro call. Takes a quoted form and returns the expanded form, or the original form unchanged if it is not a macro call. Uses the CompilerFacade to perform the expansion without going through analyze+emit."
+  "Expands the given form once if it is a macro call. Takes a quoted form and returns the expanded form, or the original form unchanged if it is not a macro call."
   {:example "(macroexpand-1-form '(defn foo [x] x))"
    :see-also ["macroexpand-form" "macroexpand-1" "macroexpand"]}
   [form]
-  (let [cf (new CompilerFacade)]
-    (.macroexpand1 cf form)))
+  (phel.core/macroexpand-1 form))
 
 (defn macroexpand-form
-  "Recursively expands the given form until it is no longer a macro call. Takes a quoted form and returns the fully expanded form. Uses the CompilerFacade to perform the expansion without going through analyze+emit."
+  "Recursively expands the given form until it is no longer a macro call. Takes a quoted form and returns the fully expanded form."
   {:example "(macroexpand-form '(defn foo [x] x))"
    :see-also ["macroexpand-1-form" "macroexpand-1" "macroexpand"]}
   [form]
-  (let [cf (new CompilerFacade)]
-    (.macroexpand cf form)))
+  (phel.core/macroexpand form))
 
 (defn macroexpand-1
   "Expands the given form once if it is a macro call. The form must be quoted to prevent evaluation, matching Clojure semantics."
