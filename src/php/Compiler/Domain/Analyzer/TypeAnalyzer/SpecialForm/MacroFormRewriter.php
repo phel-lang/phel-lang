@@ -154,9 +154,9 @@ final readonly class MacroFormRewriter
             return $params;
         }
 
-        $merged = ($existing ?? Phel::map())->put(Keyword::create('tag'), $tag);
+        $merged = ($existing ?? Phel::map())->put(Keyword::create('tag'), ExpandedTagFilter::settled($tag, $params));
 
-        return $params->withMeta($merged);
+        return $params->withMeta($merged)->copyLocationFrom($params);
     }
 
     /**

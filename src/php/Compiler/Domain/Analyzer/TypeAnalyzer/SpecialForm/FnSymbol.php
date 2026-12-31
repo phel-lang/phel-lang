@@ -321,8 +321,9 @@ final readonly class FnSymbol implements SpecialFormAnalyzerInterface
     private function canonicalizeTags(PersistentListInterface $list): PersistentListInterface
     {
         $paramVector = $this->verifyArguments($list);
-        $this->rejectReturnOnlyParamTags($paramVector);
-        $canonical = TagCanonicalizer::paramVector($paramVector, $this->analyzer);
+        $known = ExpandedTagFilter::paramVector($paramVector, $this->analyzer);
+        $this->rejectReturnOnlyParamTags($known);
+        $canonical = TagCanonicalizer::paramVector($known, $this->analyzer);
         TypeTagGuard::assertParamVector($canonical, $this->analyzer);
         if ($canonical === $paramVector) {
             return $list;

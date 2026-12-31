@@ -18,8 +18,10 @@ use Phel\Lang\SourceLocation;
 use Phel\Lang\Symbol;
 use Phel\Lang\TypeInterface;
 use Phel\Shared\Exceptions\ErrorCode;
+use Phel\Shared\Munge;
 use Phel\Shared\TagResolver;
 
+use function array_any;
 use function array_keys;
 use function array_merge;
 use function array_pop;
@@ -46,7 +48,7 @@ final class TypeTagGuard
         'mixed', 'void', 'never', 'null', 'false', 'true', 'self', 'static', 'parent',
     ];
 
-    private const array CLOJURE_PRIMITIVES = [
+    public const array CLOJURE_PRIMITIVES = [
         'long' => 'int',
         'integer' => 'int',
         'double' => 'float',
@@ -76,6 +78,20 @@ final class TypeTagGuard
         } finally {
             array_pop(self::$declaring);
         }
+    }
+
+    /**
+     * @param string $class with or without its PHP namespace
+     */
+    public static function isDeclaring(string $class, AnalyzerInterface $analyzer): bool
+    {
+        $munge = new Munge();
+        $namespace = $munge->encodePhpNs($analyzer->getNamespace()) . '\\';
+
+        return array_any(
+            self::$declaring,
+            static fn(string $type): bool => $class === $type || $class === $namespace . $munge->encode($type),
+        );
     }
 
     /**

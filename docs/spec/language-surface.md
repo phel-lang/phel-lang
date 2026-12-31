@@ -39,8 +39,9 @@ The lexer's token set decides whether a file parses at all. Every entry is froze
 Metadata is part of a quoted form: `(meta '^:k [1])` is `{:k true}`, and a macro
 that gives `` `(def ^:dynamic *q* 1) `` defines a dynamic var. In a quasiquote an
 unquote inside of the metadata is evaluated, and a tag names the type that the
-namespace of the template imports, declares or refers. Metadata in front of an unquote, `^:k ~x`, is
-dropped, as in Clojure; use `~(with-meta x {:k true})`.
+namespace of the template imports, declares or refers. A tag that a macro writes
+and that names no type, such as `^long`, is left out with a warning; typed in
+place it is an error. Metadata in front of an unquote, `^:k ~x`, is dropped, as in Clojure; use `~(with-meta x {:k true})`.
 One difference stays: a quoted symbol right in the call of `meta` names a
 definition, so `(meta 'foo)` is what `def` registered and not the metadata of the
 symbol.

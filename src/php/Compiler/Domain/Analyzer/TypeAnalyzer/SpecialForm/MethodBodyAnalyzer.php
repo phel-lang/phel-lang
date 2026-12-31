@@ -94,7 +94,7 @@ final readonly class MethodBodyAnalyzer
     ): FnNode {
         $argumentsRest = $arguments->rest();
         if ($returnType !== null) {
-            $argumentsRest = $argumentsRest->withMeta(Phel::map(Keyword::create('tag'), $returnType));
+            $argumentsRest = $argumentsRest->withMeta(Phel::map(Keyword::create('tag'), ExpandedTagFilter::settled($returnType, $arguments)));
         }
 
         $listRest1 = $list->rest();
