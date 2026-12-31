@@ -94,6 +94,41 @@ final class TemplateTagWarningTest extends TestCase
         self::assertStringContainsString('Unable to resolve classname: long', $run->stdout . $run->stderr);
     }
 
+    public function test_a_tag_on_the_name_of_a_function(): void
+    {
+        $run = $this->phel(<<<'PHEL'
+            (ns app.main)
+            (defmacro m [] `(defn ^long three [] 3))
+            (m)
+            (println (three))
+            PHEL);
+
+        self::assertSame("3\n", $run->stdout, $run->stderr);
+        self::assertStringContainsString('^long', $run->stderr);
+    }
+
+    #[DataProvider('provideTypedNames')]
+    public function test_a_tag_typed_on_the_name_of_a_function_keeps_its_check(string $code, string $expected): void
+    {
+        $run = $this->phel("(ns app.main)\n(defmacro def-same [n] `(defn ~n [x#] x#))\n" . $code);
+
+        self::assertStringContainsString($expected, $run->stdout . $run->stderr);
+        self::assertStringNotContainsString('writes the tag', $run->stderr);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideTypedNames(): iterable
+    {
+        $checked = '(println (try (f 3) (catch TypeError e "checked")))';
+
+        yield 'a primitive of Clojure' => ['(defn ^long f [x] x)', 'Unable to resolve classname: long'];
+        yield 'a class that PHP does not know' => ['(defn ^app.other.Thing f [x] x)' . $checked, 'checked'];
+        yield 'a type further down' => ['(defn ^Later f [x] x)(defstruct Later [n])' . $checked, 'checked'];
+        yield 'through a macro' => ['(def-same ^Nope f)' . $checked, 'checked'];
+    }
+
     public function test_code_from_a_prompt(): void
     {
         $run = $this->phel('', 'eval', '(do (defmacro m [] `(fn [^Number x# ^ints y# ^my-type z#] z#)) ((m) 1 2 3))');
@@ -122,11 +157,15 @@ final class TemplateTagWarningTest extends TestCase
         $run = $this->phel(<<<'PHEL'
             (ns app.main)
             (defmacro m [] `(fn [^void a# ^self b# ^static c# ^?mixed d#] [a# b# c# d#]))
-            (defmacro n [] `(fn ^void [^mixed x#] nil))
-            (println ((m) 1 2 3 4) ((n) 1))
+            (defmacro n [] `(fn ^void [^mixed x#] x#))
+            (defmacro def-types []
+              `(do (defstruct Box [^static a ^callable b])
+                   (definterface Runs (run [this# ^static x#]))))
+            (def-types)
+            (println ((m) 1 2 3 4) ((n) 1) (:a (Box 5 inc)))
             PHEL);
 
-        self::assertSame("[1 2 3 4] nil\n", $run->stdout, $run->stderr);
+        self::assertSame("[1 2 3 4] 1 5\n", $run->stdout, $run->stderr);
     }
 
     public function test_a_plain_quote_in_a_macro(): void

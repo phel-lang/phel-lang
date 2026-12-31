@@ -203,7 +203,7 @@ final class DefInterfaceSymbol implements SpecialFormAnalyzerInterface
             }
 
             $argumentNames[$argument->getName()] = true;
-            $argumentSymbol = TagCanonicalizer::symbol(ExpandedTagFilter::symbol($argument, $arguments, $this->analyzer), $this->analyzer);
+            $argumentSymbol = TagCanonicalizer::symbol(ExpandedTagFilter::interfaceArgument($argument, $arguments, $this->analyzer), $this->analyzer);
             TypeTagGuard::assertSymbol($argumentSymbol, $this->analyzer);
             $argumentSymbols[] = $argumentSymbol;
         }
@@ -212,7 +212,7 @@ final class DefInterfaceSymbol implements SpecialFormAnalyzerInterface
             throw AnalyzerException::withLocation('Method comments must be strings', $method, errorCode: ErrorCode::INTERFACE_ERROR);
         }
 
-        $methodName = TagCanonicalizer::symbol(ExpandedTagFilter::symbol($name, $method, $this->analyzer, []), $this->analyzer);
+        $methodName = TagCanonicalizer::symbol(ExpandedTagFilter::interfaceMethodName($name, $method, $this->analyzer), $this->analyzer);
         TypeTagGuard::assertSymbol($methodName, $this->analyzer);
 
         return new DefInterfaceMethod(

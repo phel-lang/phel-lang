@@ -19,7 +19,10 @@ use Phel\Shared\TagResolver;
 
 use function array_filter;
 use function array_find;
+use function array_intersect;
+use function array_unique;
 use function count;
+use function explode;
 use function in_array;
 use function is_string;
 use function ltrim;
@@ -43,14 +46,15 @@ use const PREG_SPLIT_NO_EMPTY;
  */
 final class ExpandedTagFilter
 {
-    /** They are types of PHP, but not for a value that is passed to a function. */
-    private const array NO_PARAMETER_TYPES = ['void', 'never'];
+    /**
+     * Words of PHP that are no type for a function: it always gives a value, and
+     * its class is one that Phel makes.
+     */
+    private const array NO_FUNCTION_TYPES = ['void', 'never', 'self', 'static', 'parent'];
 
-    /** The class would be the one that Phel makes for the function. */
-    private const array CLASS_SCOPE_TYPES = ['self', 'static', 'parent'];
+    private const array NO_PROPERTY_TYPES = [...self::NO_FUNCTION_TYPES, 'callable'];
 
-    /** PHP rejects them as a part of a bigger type. */
-    private const array STANDALONE_TYPES = ['mixed', 'void', 'never'];
+    private const array NO_INTERFACE_ARGUMENT_TYPES = ['void', 'never', 'static', 'parent'];
 
     /**
      * @param PersistentVectorInterface<mixed> $params
@@ -63,27 +67,70 @@ final class ExpandedTagFilter
         for ($i = 0, $n = count($params); $i < $n; ++$i) {
             $param = $params->get($i);
             if ($param instanceof Symbol) {
-                $filtered = self::symbol($param, $params, $analyzer, [...self::NO_PARAMETER_TYPES, ...self::CLASS_SCOPE_TYPES]);
+                $filtered = self::symbol($param, $params, $analyzer, self::NO_FUNCTION_TYPES);
                 if ($filtered !== $param) {
                     $result = $result->update($i, $filtered);
                 }
             }
         }
 
-        $meta = self::meta($params, $params, $analyzer, self::CLASS_SCOPE_TYPES);
+        $meta = self::meta($params, $params, $analyzer, self::NO_FUNCTION_TYPES);
 
         return $meta === $params->getMeta() ? $result : $result->withMeta($meta);
     }
 
     /**
-     * @param PersistentListInterface<mixed>|PersistentVectorInterface<mixed>|Symbol $form     the symbol stands in
-     * @param list<string>                                                           $rejected PHP types that are none here
+     * A tag that the compiler itself puts on a function, judged already. With a
+     * place it does not look like one that a macro wrote.
      */
-    public static function symbol(
+    public static function settled(Symbol|string $tag): Symbol
+    {
+        $symbol = $tag instanceof Symbol ? clone $tag : Symbol::createForNamespace(null, $tag);
+
+        return $symbol->setStartLocation(SourceLocation::unknown());
+    }
+
+    /**
+     * @param PersistentListInterface<mixed> $def
+     */
+    public static function definitionName(Symbol $name, PersistentListInterface $def, AnalyzerInterface $analyzer): Symbol
+    {
+        return self::symbol($name, $def, $analyzer, self::NO_FUNCTION_TYPES);
+    }
+
+    /**
+     * @param PersistentVectorInterface<mixed> $fields
+     */
+    public static function structField(Symbol $field, PersistentVectorInterface $fields, AnalyzerInterface $analyzer): Symbol
+    {
+        return self::symbol($field, $fields, $analyzer, self::NO_PROPERTY_TYPES);
+    }
+
+    /**
+     * @param PersistentVectorInterface<mixed> $arguments
+     */
+    public static function interfaceArgument(Symbol $argument, PersistentVectorInterface $arguments, AnalyzerInterface $analyzer): Symbol
+    {
+        return self::symbol($argument, $arguments, $analyzer, self::NO_INTERFACE_ARGUMENT_TYPES);
+    }
+
+    /**
+     * @param PersistentListInterface<mixed> $method
+     */
+    public static function interfaceMethodName(Symbol $name, PersistentListInterface $method, AnalyzerInterface $analyzer): Symbol
+    {
+        return self::symbol($name, $method, $analyzer, ['parent']);
+    }
+
+    /**
+     * @param PersistentListInterface<mixed>|PersistentVectorInterface<mixed> $form     the symbol stands in
+     * @param list<string>                                                    $rejected PHP types that are none here
+     */
+    private static function symbol(
         Symbol $symbol,
-        Symbol|PersistentVectorInterface|PersistentListInterface $form,
+        PersistentVectorInterface|PersistentListInterface $form,
         AnalyzerInterface $analyzer,
-        array $rejected = self::NO_PARAMETER_TYPES,
+        array $rejected,
     ): Symbol {
         $meta = self::meta($symbol, $form, $analyzer, $rejected);
 
@@ -91,15 +138,15 @@ final class ExpandedTagFilter
     }
 
     /**
-     * @param PersistentVectorInterface<mixed>|Symbol                                $owner
-     * @param PersistentListInterface<mixed>|PersistentVectorInterface<mixed>|Symbol $form
-     * @param list<string>                                                           $rejected
+     * @param PersistentVectorInterface<mixed>|Symbol                         $owner
+     * @param PersistentListInterface<mixed>|PersistentVectorInterface<mixed> $form
+     * @param list<string>                                                    $rejected
      *
      * @return PersistentMapInterface<mixed, mixed>|null
      */
     private static function meta(
         Symbol|PersistentVectorInterface $owner,
-        Symbol|PersistentVectorInterface|PersistentListInterface $form,
+        PersistentVectorInterface|PersistentListInterface $form,
         AnalyzerInterface $analyzer,
         array $rejected,
     ): ?PersistentMapInterface {
@@ -116,8 +163,8 @@ final class ExpandedTagFilter
             return $meta;
         }
 
-        $origin = $owner->getStartLocation()?->getExpansionOrigin() ?? $form->getStartLocation()?->getExpansionOrigin();
         if (!self::isDefinedHere($unknown, $analyzer)) {
+            $origin = $owner->getStartLocation()?->getExpansionOrigin() ?? $form->getStartLocation()?->getExpansionOrigin();
             self::warn($unknown, $origin, $form->getStartLocation());
         }
 
@@ -126,8 +173,7 @@ final class ExpandedTagFilter
 
     /**
      * The reader gives each symbol its place, and code from a template has none.
-     * `defn` moves the tag of a name to the parameters, so a string that a macro
-     * of the library handed on counts as typed.
+     * A string has no place, so there it is the one of the form with the tag.
      *
      * @param PersistentVectorInterface<mixed>|Symbol $owner
      */
@@ -168,12 +214,30 @@ final class ExpandedTagFilter
             return null;
         }
 
-        $names = preg_split('/[|&?()\s]+/', $written, flags: PREG_SPLIT_NO_EMPTY) ?: [];
-        if ($names !== [$written]) {
-            $rejected = [...$rejected, ...self::STANDALONE_TYPES];
+        if (!self::isValidUnion($written)) {
+            return $written;
         }
 
-        return array_find($names, static fn(string $name): bool => !self::isType($name, $analyzer, $rejected));
+        return array_find(
+            preg_split('/[|&?()\s]+/', $written, flags: PREG_SPLIT_NO_EMPTY) ?: [],
+            static fn(string $name): bool => !self::isType($name, $analyzer, $rejected),
+        );
+    }
+
+    /**
+     * PHP does not compile `?mixed`, `?int|string`, `int|int` or `bool|false`.
+     */
+    private static function isValidUnion(string $type): bool
+    {
+        $names = explode('|', strtolower(ltrim($type, '?')));
+        if ($names === [strtolower($type)]) {
+            return true;
+        }
+
+        return array_intersect($names, ['mixed', 'void', 'never']) === []
+            && count(array_unique($names)) === count($names)
+            && (!str_starts_with($type, '?') || (count($names) === 1 && $names !== ['null']))
+            && (!in_array('bool', $names, true) || array_intersect($names, ['true', 'false']) === []);
     }
 
     /**

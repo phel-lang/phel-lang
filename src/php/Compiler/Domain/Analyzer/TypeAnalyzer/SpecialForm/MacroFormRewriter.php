@@ -57,9 +57,11 @@ final readonly class MacroFormRewriter
             return $init;
         }
 
+        $settled = ExpandedTagFilter::settled($tag);
+
         return $this->rewriteFnParamVectors(
             $init,
-            fn(PersistentVectorInterface $params): PersistentVectorInterface => $this->withReturnTypeTag($params, $tag),
+            fn(PersistentVectorInterface $params): PersistentVectorInterface => $this->withReturnTypeTag($params, $settled),
         );
     }
 
@@ -145,7 +147,7 @@ final readonly class MacroFormRewriter
      *
      * @return PersistentVectorInterface<mixed>
      */
-    private function withReturnTypeTag(PersistentVectorInterface $params, Symbol|string $tag): PersistentVectorInterface
+    private function withReturnTypeTag(PersistentVectorInterface $params, Symbol $tag): PersistentVectorInterface
     {
         $existing = $params->getMeta();
         if ($existing instanceof PersistentMapInterface
@@ -156,7 +158,7 @@ final readonly class MacroFormRewriter
 
         $merged = ($existing ?? Phel::map())->put(Keyword::create('tag'), $tag);
 
-        return $params->withMeta($merged);
+        return $params->withMeta($merged)->copyLocationFrom($params);
     }
 
     /**

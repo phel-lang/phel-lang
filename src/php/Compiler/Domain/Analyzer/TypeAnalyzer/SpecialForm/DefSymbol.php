@@ -234,6 +234,15 @@ final readonly class DefSymbol implements SpecialFormAnalyzerInterface
         // (`(def ^:dynamic *x* 1)`). Merge those flags into the def's
         // metadata map so runtime code can read them off the var.
         $nameForm = $list->get(1);
+        if ($nameForm instanceof Symbol) {
+            $known = ExpandedTagFilter::definitionName($nameForm, $list, $this->analyzer);
+            if ($known !== $nameForm) {
+                // `defn` has copied the metadata of the name.
+                $meta = $meta->remove(Keyword::create('tag'));
+                $nameForm = $known;
+            }
+        }
+
         $nameMeta = $nameForm instanceof Symbol ? $nameForm->getMeta() : null;
         if ($nameMeta instanceof PersistentMapInterface) {
             foreach ($nameMeta->getIterator() as $key => $value) {
