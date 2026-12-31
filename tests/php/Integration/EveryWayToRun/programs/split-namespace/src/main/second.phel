@@ -1,0 +1,3 @@
+(in-ns app.main)
+(defmacro twice-of [x] `(* 2 ~x))
+(defn second-part [] "second")

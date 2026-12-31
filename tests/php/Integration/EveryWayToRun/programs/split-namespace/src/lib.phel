@@ -1,0 +1,2 @@
+(ns app.lib)
+(defmacro version [] "lib1")

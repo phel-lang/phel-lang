@@ -1,0 +1,5 @@
+(ns app.main
+  (:require app.lib :as lib))
+(load "main/first")
+(load "main/second")
+(println (first-part) (second-part) (deepest) (twice-of 4))

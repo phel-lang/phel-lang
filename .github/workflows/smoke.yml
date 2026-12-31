@@ -114,6 +114,9 @@ jobs:
         # actually guard PHAR-only behaviour (e.g. the broken-config clean exit).
         run: vendor/bin/phpunit --testsuite=integration --filter PharExecutionTest
 
+      - name: Compare phel run and a built app, both from the phar
+        run: vendor/bin/phpunit tests/php/Integration/EveryWayToRun/PharTest.php
+
       - name: Boot PHAR from a clean directory
         working-directory: /tmp
         run: |

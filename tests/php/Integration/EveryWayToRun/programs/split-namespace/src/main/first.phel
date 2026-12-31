@@ -1,0 +1,3 @@
+(in-ns app.main)
+(load "main/deepest")
+(defn first-part [] (lib/version))

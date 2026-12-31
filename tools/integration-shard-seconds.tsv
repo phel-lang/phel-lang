@@ -5,6 +5,7 @@
 # The Mcp* and ApiDaemon* rows share the seconds of the classes #4099 split,
 # in proportion to their test count, until a run measures them.
 104	tests/php/Integration/Mutate/MutateCommandTest.php
+100	tests/php/Integration/EveryWayToRun/SourceInstallTest.php
 87	tests/php/Integration/Run/Command/Run/RunCommandTest.php
 84	tests/php/Integration/Build/Command/BuildCommandTest.php
 78	tests/php/Integration/Compiler/SameFileArityCheckTest.php

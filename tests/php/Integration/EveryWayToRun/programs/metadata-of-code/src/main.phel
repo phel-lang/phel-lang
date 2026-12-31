@@ -1,0 +1,11 @@
+(ns app.main)
+(defmacro def-limit [] `(def ^:dynamic *limit* 1))
+(def-limit)
+
+;; #4359: quoted code keeps its metadata.
+(println (binding [*limit* 2] *limit*) (meta '^:k [1]))
+
+;; #4358 #4330: equal literals with different metadata, and metadata read anew.
+(println (map meta [^:a [1] ^:b [1] [1]]))
+(println (map (fn [a] (:b (meta ^{:b a} [1]))) [1 2]))
+(println (.format #inst "2024-01-02T03:04:05Z" "Y-m-d") #uuid "00000000-0000-0000-0000-000000000001")

@@ -74,7 +74,7 @@ Compiler:
 - A built app and `phel.phar` convert PHP arguments as `phel run` does: `(php/str_repeat 5 3)` is `"555"`. A literal of the wrong type is always reported (`PHEL003`). (#4244 #4260 #4262 #4275)
 - `phel export` stops when two functions become one PHP method, as `add` and `add?` do. Such an error leaves the last export in place. (#4342)
 - `(load ...)` takes the file beside its namespace first, and `with-redefs` reaches the calls in it. Required namespaces load in the order they are listed. (#4259 #4261 #4279 #4283)
-- Types by name: `(new Oops "x")` and `(instance? Oops e)` work for a `defexception`, which can have another one as its parent. Types of another namespace work as `^shapes/Point`, `(:use app.shapes.Point)` and `(extend-type shapes/Point ...)`. (#4336)
+- Types by name: `(new Oops "x")` and `(instance? Oops e)` work for a `defexception`, which can have another one as its parent. Types of another namespace work as `^shapes/Point`, `(:use app.shapes.Point)` and `(extend-type shapes/Point ...)`. A second `phel build` finds the interfaces and enums of a file that did not change. (#4336 #PR)
 - Definitions: `def` and `defonce` work inside any form, such as `[(def x 1)]`, and at the REPL. `^:by-ref` parameters keep their writes in a function with several arities. Names such as `*opts*`, `-x` and `a$b` work. (#4239 #4242 #4247 #4271 #4272 #4332)
 - `(defn error [x] ...)` no longer warns that it hides the PHP class `Error`, which stays in reach. (#4360)
 - The notice about the `\` separator says how to reach a PHP name in a lower-case namespace: `(:use acme.tools.Box :as Box)` for the members of a class, `php/acme.tools.run` for a function. (#4367)

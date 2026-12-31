@@ -1,0 +1,5 @@
+(ns app.main)
+(defn fail [x] (throw (new RuntimeException (str "boom " x))))
+(println "before")
+(when-not *build-mode* (fail 1))
+(println "after")

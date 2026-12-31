@@ -1,0 +1,9 @@
+(ns app.main)
+
+;; #4260: built files and the library in phel.phar were compiled with strict types.
+(println (php/str_repeat 5 3) (php/strlen 'four) (find-ns 'phel.core))
+(println *argv*)
+
+;; #4358: an output parameter can change its type, and an array is written in place.
+(println (let [out []] (php/preg_match "/b+/" "abbc" (php/ref out)) (count out)))
+(println (let [a (php/array 1 2)] (do (php/apush a 3) (php/count a))))

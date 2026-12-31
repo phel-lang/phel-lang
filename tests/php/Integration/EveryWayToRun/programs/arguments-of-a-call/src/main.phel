@@ -1,0 +1,16 @@
+(ns app.main)
+(def log (atom []))
+(defn note [x] (swap! log conj x) x)
+(defn sub [a b] (- a b))
+(defn small? [x] (if (php/< x 10) x :big))
+(defn floaty [x] (zero? x))
+
+;; #4330 #4344: an argument ran twice, late or never when the call was replaced.
+(println (vector? (note [1])) (first (str (note "ab"))) (< 1 (note 2) 3) (count [(note :one)]))
+(println (let [b 10] (sub b (or (note nil) 5))) (sub (note 7) (note 3)))
+(println @log)
+
+;; #4335 #4358: a type guessed from the use of a parameter changed the value.
+(println (small? 1.5) (floaty 0.0) (php/** -2 2) (php/- 3))
+(println ((if (php/function_exists "strlen") (fn [x] (str x "!")) (fn [x] (php/+ x 1))) "a"))
+(println (loop [i 0 acc []] (if (< i 3) (recur (inc i) (conj acc (fn [] i))) (mapv (fn [f] (f)) acc))))

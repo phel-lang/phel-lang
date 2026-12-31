@@ -1,0 +1,9 @@
+(ns app.main
+  (:require app.lib :as lib))
+(defn in-primary [] (lib/value))
+(load "main/part")
+(println (in-primary) (in-part))
+
+;; A built app keeps the function it found first, unless `^:redef` marks it.
+(println (with-redefs [lib/value (fn [] :fake)] [(in-primary) (in-part)]))
+(println (binding [lib/*level* 2] [(lib/level) (in-part-level)]) (lib/level))
