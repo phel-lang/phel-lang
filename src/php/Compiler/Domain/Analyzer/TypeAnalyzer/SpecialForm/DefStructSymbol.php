@@ -206,7 +206,7 @@ final readonly class DefStructSymbol implements SpecialFormAnalyzerInterface
             }
 
             $phpNames[$phpName] = $element->getName();
-            $param = TagCanonicalizer::symbol($element, $this->analyzer);
+            $param = TagCanonicalizer::symbol(ExpandedTagFilter::symbol($element, $vector, $this->analyzer), $this->analyzer);
             TypeTagGuard::assertSymbol($param, $this->analyzer);
             $params[] = $param;
         }

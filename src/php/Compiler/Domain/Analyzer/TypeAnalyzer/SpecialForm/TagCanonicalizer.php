@@ -111,6 +111,21 @@ final class TagCanonicalizer
     }
 
     /**
+     * Whether the file declares a type with this name, further down or in the
+     * form with the tag: `(defstruct Attribute [^?Attribute parent])`.
+     */
+    public static function declaresType(string $file, string $type): bool
+    {
+        $source = is_file($file) ? (string) file_get_contents($file) : '';
+        $code = preg_replace('/(\\\\.)|"(?:[^"\\\\]|\\\\.)*+"|;[^\n]*/s', '$1', $source) ?? $source;
+
+        return preg_match(
+            '/\((?:def(?:struct|record|type|exception|enum|protocol)|definterface)\*?\s+(?:\^\S+\s+)*' . preg_quote($type, '/') . '[\s\[)]/',
+            $code,
+        ) === 1;
+    }
+
+    /**
      * A symbol tag stays a symbol and a string tag a string, so the meta
      * keeps its shape. A composite tag (a list is a union, a vector an
      * intersection) keeps its collection type and has each member rewritten:
@@ -220,21 +235,6 @@ final class TagCanonicalizer
             && !str_contains($type, '.')
             && !in_array($type, TypeTagGuard::PHP_TYPES, true)
             && !isset(TagResolver::TYPE_ALIASES[$type]);
-    }
-
-    /**
-     * Whether the file declares a type with this name, further down or in the
-     * form with the tag: `(defstruct Attribute [^?Attribute parent])`.
-     */
-    private static function declaresType(string $file, string $type): bool
-    {
-        $source = is_file($file) ? (string) file_get_contents($file) : '';
-        $code = preg_replace('/(\\\\.)|"(?:[^"\\\\]|\\\\.)*+"|;[^\n]*/s', '$1', $source) ?? $source;
-
-        return preg_match(
-            '/\((?:def(?:struct|record|type|exception|enum|protocol)|definterface)\*?\s+(?:\^\S+\s+)*' . preg_quote($type, '/') . '[\s\[)]/',
-            $code,
-        ) === 1;
     }
 
     /**
