@@ -166,6 +166,8 @@ final class BuildFactory extends AbstractFactory
                     $this->createFileIo(),
                     $excludedPaths,
                     precedence: $precedence,
+                    projectRoot: $this->getConfig()->getAppRootDir(),
+                    ignoredPaths: $this->getConfig()->getPathsToIgnore(),
                 );
 
                 if (!$this->getConfig()->isNamespaceCacheEnabled()) {

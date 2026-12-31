@@ -11,9 +11,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use function bin2hex;
+use function chmod;
 use function dirname;
 use function file_put_contents;
 use function is_dir;
+use function is_readable;
 use function mkdir;
 use function random_bytes;
 use function sprintf;
@@ -93,6 +95,58 @@ final class IncompleteProgramTest extends TestCase
         unlink($this->directory . '/src/app/lib.phel');
         $this->configure('');
         self::assertSame(0, $this->phel('build')->exitCode, 'no main namespace');
+    }
+
+    public function test_a_directory_that_cannot_be_read_stops_a_build_and_keeps_the_last_one(): void
+    {
+        $this->write('src/app/lib.phel', '(ns app.lib)');
+        $this->write('src/app/deep/extra.phel', '(ns app.deep.extra)');
+        self::assertSame(0, $this->phel('build')->exitCode);
+        self::assertFileExists($this->directory . '/out/app/deep/extra.php');
+
+        $locked = $this->directory . '/src/app/deep';
+        chmod($locked, 0);
+        try {
+            if (is_readable($locked)) {
+                self::markTestSkipped('chmod has no effect (running as root or on Windows)');
+            }
+
+            $build = $this->phel('build');
+            $run = $this->phel('run', 'app.main');
+        } finally {
+            chmod($locked, 0o700);
+        }
+
+        self::assertSame(1, $build->exitCode);
+        self::assertStringContainsString('Cannot read directory: ', $build->stdout . $build->stderr);
+        self::assertFileExists($this->directory . '/out/app/deep/extra.php');
+        self::assertSame("runs\n", $run->stdout, 'a run needs only what it requires');
+    }
+
+    public function test_tests_that_cannot_be_read_fail_the_run(): void
+    {
+        $this->write('src/app/lib.phel', '(ns app.lib)');
+        $this->write('tests/deep/b.phel', '(ns tests.deep.b (:require phel.test :refer [deftest is])) (deftest b (is true))');
+        $locked = $this->directory . '/tests/deep';
+        chmod($locked, 0);
+        try {
+            if (is_readable($locked)) {
+                self::markTestSkipped('chmod has no effect (running as root or on Windows)');
+            }
+
+            $result = $this->phel('test');
+        } finally {
+            chmod($locked, 0o700);
+        }
+
+        self::assertSame(1, $result->exitCode);
+        self::assertStringContainsString('Cannot read directory: ', $result->stdout . $result->stderr);
+        self::assertStringContainsString('Total: 1', $this->phel('test')->stdout);
+
+        chmod($locked . '/b.phel', 0);
+        self::assertSame(1, $this->phel('test')->exitCode);
+        chmod($locked . '/b.phel', 0o600);
+        self::assertStringContainsString('Total: 1', $this->phel('test')->stdout, 'the index knows that the file can be read again');
     }
 
     public function test_a_script_names_the_broken_file_beside_it(): void

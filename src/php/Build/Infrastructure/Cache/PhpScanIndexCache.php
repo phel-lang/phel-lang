@@ -59,7 +59,8 @@ final class PhpScanIndexCache implements ScanIndexCacheInterface
                 return;
             }
 
-            $files[] = ['file' => $file, 'mtime' => $mtime];
+            // A permission change keeps the mtime, so 0 forces a new walk each time.
+            $files[] = ['file' => $file, 'mtime' => is_readable($file) ? $mtime : 0];
         }
 
         $this->entries[$dirSetKey] = new ScanIndexEntry($perDir, $files, $infos, $recordedAt);

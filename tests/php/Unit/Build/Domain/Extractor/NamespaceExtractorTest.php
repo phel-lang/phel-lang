@@ -88,6 +88,53 @@ final class NamespaceExtractorTest extends TestCase
         self::assertEqualsCanonicalizing(['app.aaa', 'app.zzz'], $namespaces);
     }
 
+    public function test_a_strict_scan_names_what_cannot_be_read(): void
+    {
+        $dir = realpath(sys_get_temp_dir()) . '/phel-extractor-strict-' . uniqid();
+        $this->tempDirs[] = $dir;
+        mkdir($dir . '/app/locked', 0777, true);
+        mkdir($dir . '/node_modules');
+        file_put_contents($dir . '/app/main.phel', '(ns app.main)');
+        file_put_contents($dir . '/app/locked/extra.phel', '(ns app.locked.extra)');
+        $extractor = new NamespaceExtractor(new CompilerFacade(), new TopologicalNamespaceSorter(), new SystemFileIo());
+
+        chmod($dir . '/node_modules', 0);
+        try {
+            if (is_readable($dir . '/node_modules')) {
+                self::markTestSkipped('chmod has no effect (running as root or on Windows)');
+            }
+
+            self::assertCount(2, $extractor->getNamespacesFromDirectories([$dir], true), 'a directory that is never scanned');
+
+            foreach ([0, 0o444] as $mode) {
+                chmod($dir . '/app/locked', $mode);
+                self::assertSame('Cannot read directory: ' . $dir . '/app/locked', $this->strictScanError($extractor, $dir));
+            }
+
+            $ofProject = new NamespaceExtractor(new CompilerFacade(), new TopologicalNamespaceSorter(), new SystemFileIo(), projectRoot: $dir);
+            self::assertNull($this->strictScanError($ofProject, $dir), 'the project root can hold directories of others');
+            self::assertNull($this->strictScanError($ofProject, dirname($dir) . '/' . basename($dir) . '/../' . basename($dir)));
+            self::assertNotNull($this->strictScanError($ofProject, $dir . '/app'));
+            $ofSibling = new NamespaceExtractor(new CompilerFacade(), new TopologicalNamespaceSorter(), new SystemFileIo(), projectRoot: $dir . '/node_modules');
+            self::assertNull($this->strictScanError($ofSibling, $dir), 'a directory above the project root');
+            $ignoring = new NamespaceExtractor(new CompilerFacade(), new TopologicalNamespaceSorter(), new SystemFileIo(), ignoredPaths: ['app/locked']);
+            self::assertNull($this->strictScanError($ignoring, $dir), 'left out on purpose');
+
+            chmod($dir . '/app', 0o444);
+            self::assertSame('Cannot read directory: ' . $dir . '/app', $this->strictScanError($ofProject, $dir . '/app'));
+            chmod($dir . '/app', 0o777);
+
+            chmod($dir . '/app/locked', 0777);
+            chmod($dir . '/app/locked/extra.phel', 0);
+            self::assertStringContainsString('extra.phel', (string) $this->strictScanError($ofProject, $dir));
+        } finally {
+            chmod($dir . '/node_modules', 0777);
+            chmod($dir . '/app', 0777);
+            chmod($dir . '/app/locked', 0777);
+            chmod($dir . '/app/locked/extra.phel', 0666);
+        }
+    }
+
     public function test_get_namespace_from_file_with_dependencies(): void
     {
         $fileContent = '(ns get\\ns\\from\\file (:require phel\html))';
@@ -551,5 +598,16 @@ final class NamespaceExtractorTest extends TestCase
         $this->tempDirs[] = $dir;
 
         return $dir;
+    }
+
+    private function strictScanError(NamespaceExtractor $extractor, string $dir): ?string
+    {
+        try {
+            $extractor->getNamespacesFromDirectories([$dir], true);
+        } catch (ExtractorException $extractorException) {
+            return $extractorException->getMessage();
+        }
+
+        return null;
     }
 }

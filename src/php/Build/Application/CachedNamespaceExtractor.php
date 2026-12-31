@@ -10,6 +10,7 @@ use Phel\Build\Domain\Cache\NamespaceCacheInterface;
 use Phel\Build\Domain\Cache\NullScanIndexCache;
 use Phel\Build\Domain\Cache\ScanIndexCacheInterface;
 use Phel\Build\Domain\Cache\ScanIndexEntry;
+use Phel\Build\Domain\Extractor\DirectoryAccess;
 use Phel\Build\Domain\Extractor\ExcludedScanPaths;
 use Phel\Build\Domain\Extractor\ExtractorException;
 use Phel\Build\Domain\Extractor\NamespaceExtractorInterface;
@@ -215,7 +216,7 @@ final class CachedNamespaceExtractor implements NamespaceExtractorInterface
         $files = [];
 
         foreach ($this->existingDirectories($directories) as $realpath) {
-            $perDir[$realpath] = ['mtime' => @filemtime($realpath) ?: 0];
+            $perDir[$realpath] = ['mtime' => DirectoryAccess::isLocked($realpath) ? 0 : (@filemtime($realpath) ?: 0)];
             $found = [];
             try {
                 foreach ($this->phelFileIterator($realpath, $perDir) as $file) {
@@ -280,7 +281,7 @@ final class CachedNamespaceExtractor implements NamespaceExtractorInterface
 
                 // The walk skips a directory it cannot read. A permission change
                 // keeps the mtime, so 0 forces a new walk each time.
-                $perDir[$current->getPathname()] = ['mtime' => $current->isReadable() ? (@filemtime($current->getPathname()) ?: 0) : 0];
+                $perDir[$current->getPathname()] = ['mtime' => DirectoryAccess::isLocked($current->getPathname()) ? 0 : (@filemtime($current->getPathname()) ?: 0)];
 
                 return true;
             },
