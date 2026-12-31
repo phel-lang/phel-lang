@@ -49,6 +49,13 @@ final class BackslashSeparatorDeprecatorTest extends TestCase
         self::assertStringContainsString("'Phel.Lang.Foo'", $captured[0]);
     }
 
+    public function test_a_name_in_an_ns_form_takes_the_dots(): void
+    {
+        $this->deprecator()->maybeWarn($this->locatedSymbol(null, '\\acme\\tools\\Box', '/app/user.phel'));
+
+        self::assertStringContainsString("e.g. 'acme.tools.Box'", $this->capturedDeprecations()[0]);
+    }
+
     public function test_emits_for_a_qualified_call_site(): void
     {
         // The shape the reader really produces: namespace and name held

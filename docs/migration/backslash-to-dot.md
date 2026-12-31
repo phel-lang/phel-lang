@@ -118,4 +118,5 @@ The leading `\` retires **with** the separator rather than being promoted to a
 permanent host-class marker, so `\Phel.Lang.Symbol` is deliberately not a form.
 A namespace whose first segment is lower case (`phpDocumentor\Reflection\…`) is
 reached by importing it, `(:use phpDocumentor.Reflection.DocBlock)`, the way
-Clojure reaches a class through `:import`.
+Clojure reaches a class through `:import`. A function of such a namespace is
+written `php/acme.tools.run`.
