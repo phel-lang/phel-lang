@@ -11,7 +11,7 @@ use UnexpectedValueException;
 
 /**
  * Expands a mix of files and directories into a deduplicated flat list of
- * `.phel` paths, walking directories recursively.
+ * `.phel` and `.cljc` paths, walking directories recursively.
  *
  * @internal
  */

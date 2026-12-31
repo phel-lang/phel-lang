@@ -27,6 +27,7 @@ use Phel\Shared\Facade\CompilerFacadeInterface;
 use Phel\Shared\NamespaceInformation;
 use Phel\Shared\Parser\Node\NodeInterface;
 use Phel\Shared\Parser\Node\TriviaNodeInterface;
+use Phel\Shared\PhelFiles;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RegexIterator;
@@ -34,7 +35,6 @@ use RuntimeException;
 use UnexpectedValueException;
 
 use function array_values;
-use function file_get_contents;
 use function in_array;
 use function is_array;
 
@@ -192,11 +192,6 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
         }
     }
 
-    private function startsWithNsForm(string $file): bool
-    {
-        return preg_match('/^(?:#![^\n]*\n)?(?:[\s,]|;[^\n]*(?:\n|$))*\((?:in-)?ns[\s)]/', (string) @file_get_contents($file)) === 1;
-    }
-
     private function isNsForm(mixed $ast): bool
     {
         if (!$ast instanceof PersistentListInterface) {
@@ -251,7 +246,7 @@ final readonly class NamespaceExtractor implements NamespaceExtractorInterface
                     // A missing `)` in the first form is an ns form that does not compile.
                     // Another first form is no Phel file, such as the `.cljc` of a package.
                     $cause = $exception->getPrevious();
-                    if ($failOnInvalidNsForm && $cause instanceof CompilerException && $this->startsWithNsForm($file)) {
+                    if ($failOnInvalidNsForm && $cause instanceof CompilerException && PhelFiles::startsWithNsForm($file)) {
                         throw $cause;
                     }
 

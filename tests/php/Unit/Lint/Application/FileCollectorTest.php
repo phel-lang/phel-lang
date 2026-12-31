@@ -41,6 +41,8 @@ final class FileCollectorTest extends TestCase
         @rmdir($this->baseDir . '/locked');
         @unlink($this->baseDir . '/a.phel');
         @unlink($this->baseDir . '/b.txt');
+        @unlink($this->baseDir . '/a.cljc');
+        @unlink($this->baseDir . '/data_readers.cljc');
         @unlink($this->baseDir . '/z.phel');
         @unlink($this->baseDir . '/a/part.phel');
         @rmdir($this->baseDir . '/a');
@@ -56,6 +58,17 @@ final class FileCollectorTest extends TestCase
 
         self::assertCount(1, $files);
         self::assertStringEndsWith(Paths::native('/a.phel'), $files[0]);
+    }
+
+    public function test_it_collects_the_cljc_files_with_a_namespace(): void
+    {
+        file_put_contents($this->baseDir . '/a.cljc', "(ns a)\n");
+        file_put_contents($this->baseDir . '/data_readers.cljc', "{my/tag a/read}\n");
+
+        $files = new FileCollector()->collect([$this->baseDir]);
+
+        self::assertCount(1, $files);
+        self::assertStringEndsWith(Paths::native('/a.cljc'), $files[0]);
     }
 
     /**
@@ -101,7 +114,7 @@ final class FileCollectorTest extends TestCase
 
         $this->expectException(LintSourceException::class);
         $this->expectExceptionMessage('Cannot read directory to lint: ');
-        $this->expectExceptionMessageMatches('#locked$#');
+        $this->expectExceptionMessageMatches('#locked \(or a directory below it\)$#');
 
         new FileCollector()->collect([$dir]);
     }

@@ -13,7 +13,10 @@ namespace Phel\Lint\Application\Rule;
 final class LocalBindingForms
 {
     /** Their vector holds `name value` pairs. */
-    public const array LET_FORMS = ['let', 'loop', 'if-let', 'when-let'];
+    public const array LET_FORMS = ['let', 'loop', 'if-let', 'when-let', 'if-some', 'when-some', 'when-first'];
+
+    /** The fourth element, the else branch, does not see the name. */
+    public const array WITH_ELSE = ['if-let', 'if-some'];
 
     /** Their vectors hold parameters. */
     public const array FN_FORMS = ['fn', 'defn', 'defn-', 'defmacro', 'defmacro-'];

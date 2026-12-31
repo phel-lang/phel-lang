@@ -13,6 +13,7 @@ use Phel\Shared\Api\Diagnostic;
 use Phel\Shared\Binding\IterationHead;
 use Phel\Shared\LintRuleCodes;
 
+use function array_slice;
 use function count;
 use function in_array;
 use function sprintf;
@@ -186,7 +187,13 @@ final readonly class UnusedBindingRule implements LintRuleInterface
             return;
         }
 
-        $bodyUsageCounts = $this->countSymbolUses($this->bodyForms($form));
+        $body = $this->bodyForms($form);
+        $head = $form->get(0);
+        if ($head instanceof Symbol && in_array($head->getName(), LocalBindingForms::WITH_ELSE, true)) {
+            $body = array_slice($body, 0, 1);
+        }
+
+        $bodyUsageCounts = $this->countSymbolUses($body);
 
         foreach ($bindingPairs as $pair) {
             $name = $pair['sym']->getName();

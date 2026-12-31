@@ -6,6 +6,7 @@ namespace PhelTest\Unit\Lint\Application\Rule;
 
 use Phel\Lint\Application\Rule\ShadowedBindingRule;
 use Phel\Shared\LintRuleCodes;
+use PHPUnit\Framework\Attributes\TestWith;
 
 final class ShadowedBindingRuleTest extends RuleTestCase
 {
@@ -18,6 +19,17 @@ final class ShadowedBindingRuleTest extends RuleTestCase
 
         self::assertCount(1, $diagnostics);
         self::assertSame(LintRuleCodes::SHADOWED_BINDING, $diagnostics[0]->code);
+    }
+
+    #[TestWith(['if-let'])]
+    #[TestWith(['if-some'])]
+    public function test_the_else_branch_does_not_see_the_name(string $form): void
+    {
+        $rule = new ShadowedBindingRule();
+
+        self::assertSame([], $rule->apply($this->buildAnalysis("({$form} [v 1] v ({$form} [v 2] v 0))\n")));
+        self::assertCount(1, $rule->apply($this->buildAnalysis("({$form} [v 1] ({$form} [v 2] v 0) 0)\n")));
+        self::assertCount(1, $rule->apply($this->buildAnalysis("(let [v 0] ({$form} [w 1] w (let [v 2] v)))\n")));
     }
 
     public function test_it_does_not_flag_distinct_bindings(): void

@@ -10,13 +10,16 @@ use RecursiveIteratorIterator;
 use RegexIterator;
 use UnexpectedValueException;
 
+use function file_get_contents;
 use function is_array;
 use function is_dir;
 use function is_file;
+use function is_readable;
+use function preg_match;
 use function realpath;
 
 /**
- * The `.phel` files that a tool reads from the paths it was given.
+ * The Phel files that a tool reads from the paths it was given.
  *
  * @internal
  */
@@ -24,10 +27,11 @@ final class PhelFiles
 {
     /**
      * Files and directories, walked recursively, to a list without repeats. A
-     * path that does not exist is left out.
+     * path that does not exist is left out. So is a `.cljc` in a directory that
+     * does not start with a namespace, since it belongs to another Clojure.
      *
      * @param list<string>                                     $paths
-     * @param Closure(string, UnexpectedValueException): never $onUnreadable takes a listed directory that cannot be walked
+     * @param Closure(string, UnexpectedValueException): never $onUnreadable takes a listed directory when it, or one below it, cannot be opened
      *
      * @return list<string>
      */
@@ -50,20 +54,27 @@ final class PhelFiles
             }
 
             try {
-                $found = self::under($real);
+                foreach (self::walk($real, 0, '/^.+\.(phel|cljc)$/i') as $file) {
+                    if (preg_match('/\.cljc$/i', $file) !== 1 || !is_readable($file) || self::startsWithNsForm($file)) {
+                        $files[$file] = $file;
+                    }
+                }
             } catch (UnexpectedValueException $unexpectedValueException) {
                 $onUnreadable($real, $unexpectedValueException);
-            }
-
-            foreach ($found as $file) {
-                $files[$file] = $file;
             }
         }
 
         return array_values($files);
     }
 
+    public static function startsWithNsForm(string $file): bool
+    {
+        return preg_match('/^(?:#![^\n]*\n)?(?:[\s,]++|;[^\n]*+(?:\n|$))*+\((?:in-)?ns[\s)]/', (string) @file_get_contents($file)) === 1;
+    }
+
     /**
+     * The `.phel` files below a directory.
+     *
      * @throws UnexpectedValueException at once when the directory cannot be opened, and while
      *                                  iterating when a directory below it cannot
      *
@@ -91,11 +102,11 @@ final class PhelFiles
      *
      * @return iterable<string>
      */
-    private static function walk(string $directory, int $flags): iterable
+    private static function walk(string $directory, int $flags, string $pattern = '/^.+\.phel$/i'): iterable
     {
         return self::paths(new RegexIterator(
             new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory), flags: $flags),
-            '/^.+\.phel$/i',
+            $pattern,
             RegexIterator::GET_MATCH,
         ));
     }
