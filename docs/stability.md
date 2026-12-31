@@ -19,6 +19,20 @@ how those are allowed to change.
 Anything else is explicitly not promised. That is the boundary that makes the
 promise affordable, not a gap to fill later.
 
+### When a result may change
+
+Promise 1 is about source that compiles. What a form returns may change in a
+minor, never in a patch, and only when all of these hold:
+
+- the old result contradicts this documentation, or differs from Clojure and is
+  not listed in [the divergences](spec/clojure-divergences.md)
+- the source still compiles
+- the changelog has it under **Changed**, with what to write to keep the old
+  result, or with what to look for
+
+A wrong result that nobody can want, such as an argument that runs twice, is a
+bug, and a patch may fix it.
+
 ## Public PHP API
 
 A symbol is public if and only if it matches a rule below. Everything else in
