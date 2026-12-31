@@ -304,16 +304,16 @@
   keys default to nil, `{}`, `[]`, or `\"1.1\"` as appropriate."
   {:example "(request-from-map {:method \"POST\" :uri \"https://api.example.com/users\"}) ; => (phel.http.request \"POST\" (phel.http.uri \"https\" nil \"api.example.com\" nil \"/users\" nil nil) {} nil {} {} {} [] \"1.1\" {})"
    :see-also ["request-from-globals" "response-from-map"]}
-  [{:method method
-    :uri uri
-    :headers headers
-    :parsed-body parsed-body
-    :query-params query-params
-    :cookie-params cookie-params
-    :server-params server-params
-    :uploaded-files uploaded-files
-    :version version
-    :attributes attributes}]
+  [{method :method
+    uri :uri
+    headers :headers
+    parsed-body :parsed-body
+    query-params :query-params
+    cookie-params :cookie-params
+    server-params :server-params
+    uploaded-files :uploaded-files
+    version :version
+    attributes :attributes}]
   (request
    method
    (cond
@@ -405,7 +405,7 @@
   `:reason` (auto-filled from the HTTP status code when omitted)."
   {:example "(response-from-map {:status 200 :body \"Hello World\"}) ; => (phel.http.response 200 {} \"Hello World\" \"1.1\" \"OK\")"
    :see-also ["response-from-string" "json-response" "html-response"]}
-  [{:status status, :headers headers, :body body, :version version, :reason reason}]
+  [{status :status, headers :headers, body :body, version :version, reason :reason}]
   (let [status  (or status 200)
         headers (or headers {})
         body    (or body "")

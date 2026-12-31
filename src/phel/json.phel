@@ -76,7 +76,7 @@
   ([value]
    (when (php/is_resource value) (throw (new JsonException "Value can be any type except a resource.")))
    (php/json_encode (encode-value value) php/JSON_THROW_ON_ERROR 512))
-  ([value {:flags flags, :depth depth}]
+  ([value {flags :flags, depth :depth}]
    (let [flags (or flags 0)
          depth (or depth 512)]
      (when (php/is_resource value) (throw (new JsonException "Value can be any type except a resource.")))
@@ -122,7 +122,7 @@
   ([json]
    (when-not (string? json) (throw (new JsonException "Json must be a string.")))
    (decode-value (php/json_decode json false 512 php/JSON_THROW_ON_ERROR)))
-  ([json {:flags flags, :depth depth}]
+  ([json {flags :flags, depth :depth}]
    (let [flags (or flags 0)
          depth (or depth 512)]
      (when-not (string? json) (throw (new JsonException "Json must be a string.")))
