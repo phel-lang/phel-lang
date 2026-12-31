@@ -59,7 +59,7 @@ All notable changes to this project are documented in this file. Releases before
 Compiler:
 
 - A write to a PHP array, such as `(php/apush a x)`, inside a `do`, `let` or `when` that gives a value reaches the array. (#4358)
-- `#inst` works in `(apply f #inst "..." xs)`, as an `:or` default or a lookup key in destructuring, and directly behind a quasiquote. (#PR)
+- `#inst` works in `(apply f #inst "..." xs)`, as an `:or` default or a lookup key in destructuring, and directly behind a quasiquote. (#4364)
 - Two equal literals with different metadata in one function keep their own: `[(meta ^:a [1]) (meta [1])]`. (#4358)
 - A recursive call sees `with-redefs` and `binding` of a function with `^:redef` or `^:dynamic`. (#4358)
 - An output parameter of PHP can change its type: `(let [out []] (php/preg_match re s (php/ref out)) (count out))`. `(php/- x)` negates. A `let` with a side effect and a literal at the end compiles. (#4358)
@@ -70,7 +70,7 @@ Compiler:
 - Metadata of a literal is read anew each time: `(let [a 1] (meta ^{:b a} [1]))` is `{:b 1}`. (#4330)
 - Cache: a run always uses the current sources, also after a change in a file that `load` pulls in, after a macro typed at the REPL, and with a CI cache restored in part. (#4248 #4263)
 - `phel build` ships every file that `load` pulls in and nothing of a deleted file, and gives the same output on Linux and macOS. It fails when a namespace is missing or a loaded file stops with an error. (#3933 #4236 #4252 #4258 #4259 #4288 #4299)
-- `phel build` with `strip-symbol-meta` keeps an argument that is a literal map with `:start-location` and `:end-location`. (#PR)
+- `phel build` with `strip-symbol-meta` keeps an argument that is a literal map with `:start-location` and `:end-location`. (#4364)
 - A built app and `phel.phar` convert PHP arguments as `phel run` does: `(php/str_repeat 5 3)` is `"555"`. A literal of the wrong type is always reported (`PHEL003`). (#4244 #4260 #4262 #4275)
 - `phel export` stops when two functions become one PHP method, as `add` and `add?` do. Such an error leaves the last export in place. (#4342)
 - `(load ...)` takes the file beside its namespace first, and `with-redefs` reaches the calls in it. Required namespaces load in the order they are listed. (#4259 #4261 #4279 #4283)
@@ -90,7 +90,7 @@ Runtime:
 - A keyword out of a PHP session or a cache equals its literal: `(= (:role user) :admin)` was false after `unserialize`. (#4339)
 - Numbers: `<` and `>` with NaN are false for ratios and big numbers, and `gcd`, `lcm` and `macroexpand` end when one is involved. Large results stay exact: `(/ php/PHP_INT_MIN -1)`, `(+ (php/pow 2 62) (php/pow 2 62))`. (#4324 #4330 #4334)
 - Strings: `phel.string/join` and `format` write `1.0` and `true` as `str` does, `str` of a var gives `#'my-app.core/f`, and `replace` keeps characters such as `ä` whole. `re-matches` finds a match with a named group. (#4296 #4324)
-- PHP warnings stay on after `slurp` throws, for example on a path with a NUL byte. (#PR)
+- PHP warnings stay on after `slurp` throws, for example on a path with a NUL byte. (#4364)
 
 Library:
 
@@ -102,7 +102,7 @@ Library:
 Tooling:
 
 - `phel export`: a wrapper for a function that returns a vector, a map or a list, or takes an object such as `^DateTimeImmutable`, can be called from PHP. It threw a `TypeError`. (#4356)
-- Files: a directory that cannot be read no longer hides the ones beside it from `phel run`, `phel watch` and `phel mutate`. `phel export` ends with exit code 1 when it cannot write a wrapper, and still writes the others. `phel lint`, `analyze`, `index`, `profile` and `api-daemon` give their result for a source that is not UTF-8. `phel lsp` writes a crash to stderr. (#PR)
+- Files: a directory that cannot be read no longer hides the ones beside it from `phel run`, `phel watch` and `phel mutate`. `phel export` ends with exit code 1 when it cannot write a wrapper, and still writes the others. `phel lint`, `analyze`, `index`, `profile` and `api-daemon` give their result for a source that is not UTF-8. `phel lsp` writes a crash to stderr. (#4364)
 - `phel lint`: a local, a parameter or a method with the name of a function in the file is no wrong call of that function. (#4356)
 - Editor: a new `(:require ...)` counts before the file is saved, a project path can hold a space, and a problem shows once. (#4356)
 - `phel test` and `phel build` fail on a file with a missing `)` in its `ns` form. They skipped the file and passed. (#4357)
