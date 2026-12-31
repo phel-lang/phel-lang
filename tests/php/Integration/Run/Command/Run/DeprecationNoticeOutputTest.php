@@ -7,6 +7,7 @@ namespace PhelTest\Integration\Run\Command\Run;
 use PhelTest\Support\IsolatedBuildCacheTrait;
 use PhelTest\Support\RemoveDirTrait;
 use PhelTest\Support\Subprocess;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use function basename;
@@ -64,6 +65,68 @@ final class DeprecationNoticeOutputTest extends TestCase
     protected function tearDown(): void
     {
         $this->removeDir($this->projectDir);
+    }
+
+    /**
+     * Both spellings run: the notice must not send a user to one that does not compile.
+     */
+    #[DataProvider('provideLowerCaseHostNames')]
+    public function test_the_notice_names_a_spelling_that_works(string $old, string $advice, string $use, string $new, string $output): void
+    {
+        file_put_contents($this->projectDir . '/vendor/autoload.php', sprintf(<<<'PHP'
+<?php
+namespace acme\tools {
+    function run(): string { return 'ran'; }
+    function Upper(): string { return 'upper'; }
+    final class Box { public const SIZE = 3; public static function make(): string { return 'box'; } }
+    final class small { public static function make(): string { return 'small'; } }
+}
+namespace { return require '%s/vendor/autoload.php'; }
+PHP, $this->repoRoot));
+
+        file_put_contents($this->projectDir . '/src/old.phel', "(ns app.old)\n(defstruct Point [x])\n(defenum Color :red :green)\n(print {$old})\n");
+        [$exitCode, $stdout, $stderr] = $this->runPhel(['run', 'src/old.phel']);
+        self::assertSame([0, $output], [$exitCode, trim($stdout)], $stderr);
+        self::assertStringContainsString($advice . '. The backslash form', $stderr);
+
+        file_put_contents($this->projectDir . '/src/new.phel', "(ns app.new{$use})\n(defstruct Point [x])\n(defenum Color :red :green)\n(print {$new})\n");
+        [$exitCode, $stdout, $stderr] = $this->runPhel(['run', 'src/new.phel']);
+        self::assertSame([0, $output], [$exitCode, trim($stdout)], $stderr);
+        self::assertStringNotContainsString('deprecated', $stderr);
+    }
+
+    public function test_the_notice_does_not_load_the_class_it_names(): void
+    {
+        file_put_contents($this->projectDir . '/vendor/NeedsMissing.php', "<?php\nnamespace opt\\tools;\nfinal class NeedsMissing extends \\Not\\Installed {}\n");
+        file_put_contents($this->projectDir . '/vendor/autoload.php', sprintf(<<<'PHP'
+<?php
+spl_autoload_register(static fn(string $class) => $class === 'opt\tools\NeedsMissing' ? require __DIR__ . '/NeedsMissing.php' : null);
+return require '%s/vendor/autoload.php';
+PHP, $this->repoRoot));
+        file_put_contents($this->projectDir . '/src/main.phel', "(ns app.main)\n(defn unused [] (new \\opt\\tools\\NeedsMissing))\n(print \"ok\")\n");
+
+        [$exitCode, $stdout, $stderr] = $this->runPhel(['run', 'src/main.phel']);
+
+        self::assertSame([0, 'ok'], [$exitCode, trim($stdout)], $stderr);
+        self::assertStringContainsString("e.g. 'opt.tools.NeedsMissing'", $stderr);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string, string, string}>
+     */
+    public static function provideLowerCaseHostNames(): iterable
+    {
+        $dotted = "use dot ('.') instead, e.g. ";
+        $box = '(:use acme.tools.Box :as Box)';
+
+        yield 'a class' => ['(php/get_class (new \\acme\\tools\\Box))', $dotted . "'acme.tools.Box', and import it to reach a member: '{$box}'", '', '(php/get_class (new acme.tools.Box))', 'acme\\tools\\Box'];
+        yield 'a static method' => ['(\\acme\\tools\\Box/make)', $dotted . "'acme.tools.Box', and import it to reach a member: '{$box}'", ' ' . $box, '(Box/make)', 'box'];
+        yield 'a constant' => ['\\acme\\tools\\Box/SIZE', "import the class with '{$box}' and write 'Box/SIZE'", ' ' . $box, 'Box/SIZE', '3'];
+        yield 'a lower-case class' => ['(\\acme\\tools\\small/make)', "import it to reach a member: '(:use acme.tools.small :as Small)'", ' (:use acme.tools.small :as Small)', '(Small/make)', 'small'];
+        yield 'a function' => ['(\\acme\\tools\\run)', "write the PHP function as 'php/acme.tools.run'", '', '(php/acme.tools.run)', 'ran'];
+        yield 'an upper-case function' => ['(\\acme\\tools\\Upper)', "write the PHP function as 'php/acme.tools.Upper'", '', '(php/acme.tools.Upper)', 'upper'];
+        yield 'a member of a type of the same file' => ['(.-name \\app\\old\\Color/red)', "write 'Color/red'", '', '(.-name Color/red)', 'red'];
+        yield 'a type of the same file' => ['(.-x (new \\app\\old\\Point 1))', $dotted . "'app.old.Point'", '', '(.-x (new app.new.Point 1))', '1'];
     }
 
     public function test_one_deprecated_separator_prints_one_notice_naming_the_users_file(): void

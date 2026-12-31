@@ -52,7 +52,7 @@ final readonly class SymbolResolver
 
     public function resolve(Symbol $name, NodeEnvironmentInterface $env): ?AbstractNode
     {
-        $this->backslashDeprecator?->maybeWarn($name);
+        $this->backslashDeprecator?->maybeWarnReference($name, $this->globalEnv->getNs());
         $strName = $name->getName();
 
         if ($strName === '__DIR__') {

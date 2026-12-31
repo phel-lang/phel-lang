@@ -4,13 +4,21 @@ declare(strict_types=1);
 
 namespace Phel\Compiler\Domain\Analyzer\Environment;
 
+use Closure;
 use Phel\Compiler\Domain\Deprecation\DeprecationWarnings;
 use Phel\Lang\SourceLocation;
 use Phel\Lang\Symbol;
+use Phel\Shared\Munge;
 
+use function class_exists;
+use function function_exists;
+use function preg_match;
 use function sprintf;
 use function str_replace;
 use function str_starts_with;
+use function strrpos;
+use function substr;
+use function ucfirst;
 
 /**
  * Detects `\` used as the namespace separator (e.g. `phel\core/map`,
@@ -52,7 +60,28 @@ final class BackslashSeparatorDeprecator
         $this->maybeWarnString($this->rawFullName($symbol), $location);
     }
 
-    public function maybeWarnString(string $namespace, SourceLocation $location): void
+    /**
+     * A name in code, as opposed to one in an `ns` form. With a lower-case
+     * first segment, `acme.tools.Box` names a class but reaches neither its
+     * members nor a function, so the notice says how (ADR 0015).
+     */
+    public function maybeWarnReference(Symbol $symbol, string $currentNamespace): void
+    {
+        $location = $symbol->getStartLocation();
+        if (!$location instanceof SourceLocation) {
+            return;
+        }
+
+        $name = $this->rawFullName($symbol);
+        if ($this->containsBackslashSeparator($name)) {
+            $this->maybeWarnString($name, $location, fn(): ?string => $this->hostAdvice($symbol, $currentNamespace));
+        }
+    }
+
+    /**
+     * @param (Closure(): ?string)|null $advice runs only for a notice that is shown
+     */
+    public function maybeWarnString(string $namespace, SourceLocation $location, ?Closure $advice = null): void
     {
         // No `isEnabled()` short-circuit: this one deprecation announces
         // whether or not the flag is on, because it is the one already
@@ -65,7 +94,7 @@ final class BackslashSeparatorDeprecator
         DeprecationWarnings::announceOnceAtOrigin(
             $location,
             $namespace,
-            fn(string $file, int $line): string => $this->buildMessage($namespace, $file, $line),
+            fn(string $file, int $line): string => $this->buildMessage($namespace, $file, $line, $advice instanceof Closure ? $advice() : null),
         );
     }
 
@@ -101,17 +130,47 @@ final class BackslashSeparatorDeprecator
         return str_contains(ltrim($fullName, '\\'), '\\');
     }
 
-    private function buildMessage(string $original, string $file, int $line): string
+    private function buildMessage(string $original, string $file, int $line, ?string $advice): string
     {
         return sprintf(
             "Backslash ('\\') namespace separator in symbol '%s' at %s:%d; "
-            . "use dot ('.') instead, e.g. '%s'. "
+            . '%s. '
             . 'The backslash form will be removed in a future release.',
             $original,
             $file,
             $line,
-            $this->suggestion($original),
+            $advice ?? sprintf("use dot ('.') instead, e.g. '%s'", $this->suggestion($original)),
         );
+    }
+
+    private function hostAdvice(Symbol $symbol, string $currentNamespace): ?string
+    {
+        $qualifier = (string) $symbol->getNamespace();
+        $class = $qualifier === '' ? $symbol->getName() : $qualifier;
+        if (preg_match('~^\\\\[a-z_]~', $class) !== 1) {
+            return null;
+        }
+
+        // Neither check may autoload: a notice must not load a class that the
+        // program only names, since its file can fail.
+        $phpName = substr($class, 1);
+        if ($qualifier === '' && function_exists($phpName) && !class_exists($phpName, false)) {
+            return sprintf("write the PHP function as 'php/%s'", $this->suggestion($class));
+        }
+
+        $separator = (int) strrpos($phpName, '\\');
+        $shortName = substr($phpName, $separator + 1);
+        if (substr($phpName, 0, $separator) === new Munge()->encodePhpNs($currentNamespace)) {
+            // The `ns` form runs before the file defines the class, so it cannot be imported.
+            return $qualifier === '' ? null : sprintf("write '%s/%s'", $shortName, $symbol->getName());
+        }
+
+        $alias = ucfirst($shortName);
+        $import = sprintf('(:use %s :as %s)', $this->suggestion($class), $alias);
+
+        return $qualifier === ''
+            ? sprintf("use dot ('.') instead, e.g. '%s', and import it to reach a member: '%s'", $this->suggestion($class), $import)
+            : sprintf("import the class with '%s' and write '%s/%s'", $import, $alias, $symbol->getName());
     }
 
     private function suggestion(string $original): string
