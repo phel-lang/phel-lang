@@ -123,7 +123,7 @@ final class TemplateTagWarningTest extends TestCase
     {
         $checked = '(println (try (f 3) (catch TypeError e "checked")))';
 
-        yield 'a primitive of Clojure' => ['(defn ^long f [x] x)', 'Unable to resolve classname: long'];
+        yield 'a primitive of Clojure' => ['(defn ^long f [x] x)', "main.phel:3\n\n3| (defn ^long f [x] x)"];
         yield 'a class that PHP does not know' => ['(defn ^app.other.Thing f [x] x)' . $checked, 'checked'];
         yield 'a type further down' => ['(defn ^Later f [x] x)(defstruct Later [n])' . $checked, 'checked'];
         yield 'through a macro' => ['(def-same ^Nope f)' . $checked, 'checked'];

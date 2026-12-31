@@ -80,14 +80,19 @@ final class ExpandedTagFilter
     }
 
     /**
-     * A tag that the compiler itself puts on a function, judged already. With a
-     * place it does not look like one that a macro wrote.
+     * A tag that the compiler itself puts on a function, judged already. With the
+     * place of the parameters it does not look like one that a macro wrote, and an
+     * error about it says where.
+     *
+     * @param PersistentVectorInterface<mixed> $params
      */
-    public static function settled(Symbol|string $tag): Symbol
+    public static function settled(Symbol|string $tag, PersistentVectorInterface $params): Symbol
     {
         $symbol = $tag instanceof Symbol ? clone $tag : Symbol::createForNamespace(null, $tag);
 
-        return $symbol->setStartLocation(SourceLocation::unknown());
+        return $symbol
+            ->setStartLocation($params->getStartLocation() ?? SourceLocation::unknown())
+            ->setEndLocation($params->getEndLocation());
     }
 
     /**
