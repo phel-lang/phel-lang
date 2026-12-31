@@ -40,7 +40,8 @@ use const PHP_BINARY;
  * One program gives one result: with `phel run`, from its cache, as a built app,
  * and at each optimization level. Each directory in `programs/` is a project:
  *
- * - `src/`, with the main namespace `app.main`
+ * - `src/`, with the main namespace `app.main`. The files end in `.phel.txt`:
+ *   a scan of `tests/` would take them for one project.
  * - `expected.txt`: what it prints. Or `expected-error.txt`: a part of the
  *   report with which it has to stop, in the build or later.
  * - `edit/` and `expected-after-edit.txt`: files that replace those in `src/`
@@ -212,7 +213,7 @@ abstract class EveryWayToRunTestCase extends TestCase
     private function copyFiles(string $from, string $to): void
     {
         foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($from, FilesystemIterator::SKIP_DOTS)) as $file) {
-            $target = $to . substr((string) $file, strlen($from));
+            $target = $to . substr((string) $file, strlen($from), -strlen('.txt'));
             if (!is_dir(dirname($target))) {
                 mkdir(dirname($target), 0o700, true);
             }
