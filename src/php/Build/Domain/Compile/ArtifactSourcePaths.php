@@ -17,10 +17,21 @@ use function is_array;
 use function strlen;
 
 /**
+ * @phpstan-import-type ColumnEdit from ArtifactSourceMap
+ *
  * @internal
  */
 final class ArtifactSourcePaths
 {
+    /**
+     * How the compiler starts the `eval()` of a type that cannot stand inline.
+     * An `eval()` of the program itself stays as it is: its string is in
+     * double quotes.
+     */
+    private const string EVALUATED_TYPE = "'namespace ";
+
+    private const string OPENING_TAG = '<?php ';
+
     /** @var array<string, string> */
     private array $targets;
 
@@ -59,7 +70,7 @@ final class ArtifactSourcePaths
 
     public function rewrite(string $phpCode, string $compiledFile): string
     {
-        return $this->rewriteWithMap($phpCode, $compiledFile, '')['code'];
+        return $this->edit($phpCode, $compiledFile)['code'];
     }
 
     /**
@@ -67,10 +78,34 @@ final class ArtifactSourcePaths
      */
     public function rewriteWithMap(string $phpCode, string $compiledFile, string $sourceMap): array
     {
+        $edited = $this->edit($phpCode, $compiledFile);
+
+        return ['code' => $edited['code'], 'map' => ArtifactSourceMap::rewrite($sourceMap, $edited['edits'])];
+    }
+
+    /**
+     * @return array{code: string, edits: array<int, list<ColumnEdit>>} the edits by line, as the source map counts them
+     */
+    private function edit(string $phpCode, string $compiledFile): array
+    {
         $tokens = token_get_all($phpCode);
         $replacements = [];
+        $declarations = [];
         foreach ($tokens as $index => $token) {
             if (!is_array($token)) {
+                continue;
+            }
+
+            if ($token[0] === T_EVAL) {
+                $valueIndex = $this->nextToken($tokens, $this->nextToken($tokens, $index + 1) + 1);
+                $code = $this->stringValue($tokens[$valueIndex] ?? null);
+                if ($code !== null && str_starts_with($tokens[$valueIndex][1] ?? '', self::EVALUATED_TYPE)) {
+                    $declaration = $this->edit(self::OPENING_TAG . $code, $compiledFile);
+                    if ($declaration['edits'] !== []) {
+                        $declarations[$valueIndex] = $declaration;
+                    }
+                }
+
                 continue;
             }
 
@@ -120,7 +155,19 @@ final class ArtifactSourcePaths
                 $edits[$line][] = ['column' => $column, 'length' => strlen($text), 'replacementLength' => strlen($replacements[$index])];
             }
 
-            $result .= $replacements[$index] ?? $text;
+            if (isset($declarations[$index])) {
+                // The compiler writes the body first and puts the `if`, the
+                // `eval()` and the `namespace` around it, so its source map has
+                // the second line of the declaration in the place of the `if`.
+                foreach ($declarations[$index]['edits'] as $innerLine => $innerEdits) {
+                    $edits[$line + $innerLine - 3] = $innerEdits;
+                }
+
+                $result .= var_export(substr($declarations[$index]['code'], strlen(self::OPENING_TAG)), true);
+            } else {
+                $result .= $replacements[$index] ?? $text;
+            }
+
             $newLines = substr_count($text, "\n");
             if ($newLines > 0) {
                 $line += $newLines;
@@ -130,7 +177,7 @@ final class ArtifactSourcePaths
             }
         }
 
-        return ['code' => $result, 'map' => ArtifactSourceMap::rewrite($sourceMap, $edits)];
+        return ['code' => $result, 'edits' => $edits];
     }
 
     /**

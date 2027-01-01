@@ -56,7 +56,7 @@ Non-facade edge, **Phel** (composition root): `BuildConfig` calls `Phel::getAuto
 
 ## Portable build sources
 
-- `ProjectCompiler` plans where the copy of each source goes (`ArtifactSourcePaths`), and `ArtifactWriter` rewrites the paths in each file it writes. Match source-path slots, not arbitrary strings.
+- `ProjectCompiler` plans where the copy of each source goes (`ArtifactSourcePaths`), and `ArtifactWriter` rewrites the paths in each file it writes. Match source-path slots, not arbitrary strings. The `eval()` of a type that cannot stand inline is code, too: its paths and the columns of its source map are rewritten like the rest.
 - Outside a build, `ArtifactSourcePath::resolve()` names the shipped `.phel` copy beside the compiled PHP. While compiling, a scoped map restores original paths when a warm artifact supplies `*file*`, definition metadata or magic constants; restore the previous map in `finally`.
 - `SourcePathNode` keeps bare `__FILE__` / `__DIR__` out of literal folding. Compiler FILE/CACHE output carries `SourcePathMarker` comments for the artifact pass; statement evaluation still gets the original value.
 - What a namespace loads is not known from a scan: `PhelSourceLoader` notes it in `Shared\NamespaceFiles` while the build runs it. `SecondaryFileHarvester` writes each file where the built namespace looks for it (`CompiledTargetPathResolver::resolveLoaded()`), by the path in the `(load ...)`, not by the name of the source. One that stopped with an error stops the build, also when the program catches it.
