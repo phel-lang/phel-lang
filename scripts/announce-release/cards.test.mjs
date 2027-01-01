@@ -2,10 +2,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 
-import { cardHtml, fontSize, highlight, lengthOnX, problemsOf } from './cards.mjs';
+import { cardHtml, escapeHtml, fontSize, highlight, lengthOnX, problemsOf } from './cards.mjs';
 
 const example = JSON.parse(fs.readFileSync(new URL('./example-1.1.0.json', import.meta.url), 'utf8'));
-const textOf = (html) => html.replace(/<style>.*<\/style>/s, '').replace(/<[^>]*>/g, '');
 
 test('the example has no problem and every card of it can be drawn', () => {
     assert.deepEqual(problemsOf(example), []);
@@ -16,8 +15,8 @@ test('the example has no problem and every card of it can be drawn', () => {
 
 test('a highlighted code keeps its text', () => {
     const code = '(defrecord Point [x y]\n  \\Stringable) ; => "1,2" & <b>';
-    const plain = textOf(highlight(code)).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
-    assert.equal(plain, code);
+    const withoutColors = highlight(code).split(/<span style="color:#[0-9a-f]{6}">|<\/span>/).join('');
+    assert.equal(withoutColors, escapeHtml(code));
 });
 
 test('a marked name loses its marks', () => {
@@ -26,7 +25,8 @@ test('a marked name loses its marks', () => {
 
 test('text from the description cannot become HTML', () => {
     const html = cardHtml({ kind: 'terminal', lines: ['$ <script>x</script>'] }, '1.1');
-    assert.doesNotMatch(html, /<script>/);
+    assert.ok(html.includes('&lt;script&gt;x&lt;/script&gt;'));
+    assert.ok(!html.includes('<script'));
 });
 
 test('a long line gets a smaller font', () => {
