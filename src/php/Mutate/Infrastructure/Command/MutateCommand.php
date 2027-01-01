@@ -13,9 +13,7 @@ use Phel\Mutate\Domain\MutantResult;
 use Phel\Mutate\Domain\MutantVerdict;
 use Phel\Mutate\Domain\MutateOptions;
 use Phel\Mutate\Domain\MutationReport;
-use Phel\Mutate\MutateConfig;
 use Phel\Mutate\MutateFacade;
-use Phel\Mutate\MutateFactory;
 use Phel\Shared\ExistingPaths;
 use Phel\Shared\InvocationError;
 use Phel\Shared\OptimizationLevel;
@@ -51,15 +49,11 @@ use function trim;
  *   1 — the baseline suite is red, the worker failed, or the score is below --min-msi
  *   2 — invocation error (unknown mutator, unreadable option).
  *
- * @method MutateFacade  getFacade()
- * @method MutateFactory getFactory()
- * @method MutateConfig  getConfig()
+ * @method MutateFacade getFacade()
  *
  * @internal
  */
 #[ServiceMap(method: 'getFacade', className: MutateFacade::class)]
-#[ServiceMap(method: 'getFactory', className: MutateFactory::class)]
-#[ServiceMap(method: 'getConfig', className: MutateConfig::class)]
 final class MutateCommand extends Command
 {
     use ServiceResolverAwareTrait;

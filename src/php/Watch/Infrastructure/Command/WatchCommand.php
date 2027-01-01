@@ -35,13 +35,11 @@ use function strtolower;
  *
  * @method WatchFacade  getFacade()
  * @method WatchFactory getFactory()
- * @method WatchConfig  getConfig()
  *
  * @internal
  */
 #[ServiceMap(method: 'getFacade', className: WatchFacade::class)]
 #[ServiceMap(method: 'getFactory', className: WatchFactory::class)]
-#[ServiceMap(method: 'getConfig', className: WatchConfig::class)]
 final class WatchCommand extends Command
 {
     use ServiceResolverAwareTrait;

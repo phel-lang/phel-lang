@@ -7,7 +7,6 @@ namespace Phel\Lsp\Infrastructure\Command;
 use Gacela\Framework\ServiceResolver\ServiceMap;
 use Gacela\Framework\ServiceResolverAwareTrait;
 use Phel;
-use Phel\Lsp\LspConfig;
 use Phel\Lsp\LspFacade;
 use Phel\Lsp\LspFactory;
 use Phel\Shared\StandardError;
@@ -23,13 +22,11 @@ use function sprintf;
 /**
  * @method LspFacade  getFacade()
  * @method LspFactory getFactory()
- * @method LspConfig  getConfig()
  *
  * @internal
  */
 #[ServiceMap(method: 'getFacade', className: LspFacade::class)]
 #[ServiceMap(method: 'getFactory', className: LspFactory::class)]
-#[ServiceMap(method: 'getConfig', className: LspConfig::class)]
 final class LspCommand extends Command
 {
     use ServiceResolverAwareTrait;

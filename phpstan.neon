@@ -9,6 +9,10 @@ services:
     -
         class: Gacela\PHPStan\Rules\ServiceMapMissingRule
         tags: [phpstan.rules.rule]
+    # An accessor that its class never calls.
+    -
+        class: Gacela\PHPStan\Rules\ServiceMapUnusedRule
+        tags: [phpstan.rules.rule]
 
 parameters:
     # Modules may only reach each other through a Facade, whether the other

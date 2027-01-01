@@ -39,13 +39,11 @@ use const SIGTERM;
 /**
  * @method NreplFacade  getFacade()
  * @method NreplFactory getFactory()
- * @method NreplConfig  getConfig()
  *
  * @internal
  */
 #[ServiceMap(method: 'getFacade', className: NreplFacade::class)]
 #[ServiceMap(method: 'getFactory', className: NreplFactory::class)]
-#[ServiceMap(method: 'getConfig', className: NreplConfig::class)]
 final class NreplCommand extends Command
 {
     use ServiceResolverAwareTrait;

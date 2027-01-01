@@ -12,7 +12,6 @@ use Phel\Mutate\Domain\MemoryLimit;
 use Phel\Mutate\Domain\TestsByLine;
 use Phel\Mutate\MutateConfig;
 use Phel\Mutate\MutateFacade;
-use Phel\Mutate\MutateFactory;
 use Phel\Shared\Process\WorkerFrame;
 use Phel\Shared\ScalarCoercion;
 use Phel\Shared\StandardError;
@@ -40,15 +39,11 @@ use function sprintf;
  * A mutant that never terminates or crashes the interpreter takes the
  * worker with it; the parent notices and starts a fresh one.
  *
- * @method MutateFacade  getFacade()
- * @method MutateFactory getFactory()
- * @method MutateConfig  getConfig()
+ * @method MutateFacade getFacade()
  *
  * @internal
  */
 #[ServiceMap(method: 'getFacade', className: MutateFacade::class)]
-#[ServiceMap(method: 'getFactory', className: MutateFactory::class)]
-#[ServiceMap(method: 'getConfig', className: MutateConfig::class)]
 final class MutateWorkerCommand extends Command
 {
     use ServiceResolverAwareTrait;
