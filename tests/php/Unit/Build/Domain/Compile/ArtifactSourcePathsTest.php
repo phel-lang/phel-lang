@@ -52,6 +52,35 @@ final class ArtifactSourcePathsTest extends TestCase
         self::assertStringNotContainsString('phel-source-directory', $rewritten);
     }
 
+    public function test_paths_in_the_evaluated_declaration_of_a_type_are_rewritten(): void
+    {
+        $paths = new ArtifactSourcePaths(['/build/src/main.phel' => '/deploy/out/app/main.php']);
+        $inner = "namespace app;\nfinal class inner {\n  public const A = 'it\\'s';\n  function m() { return " . SourcePathMarker::encode('/build/src/main.phel', true) . '"/build/src"; }' . "\n}";
+        $outer = "namespace app;\nfinal class outer {\n  function m() { eval(" . var_export($inner, true) . '); }' . "\n}";
+        $code = "<?php\neval(" . var_export($outer, true) . ");\n\$after = 1;";
+
+        $rewritten = $paths->rewrite($code, '/deploy/out/app/main.php');
+
+        self::assertStringNotContainsString('/build/src', $rewritten);
+        self::assertStringNotContainsString('phel-source-directory', $rewritten);
+        self::assertSame(substr_count($code, "\n"), substr_count($rewritten, "\n"));
+        self::assertSame($rewritten, $paths->rewrite($rewritten, '/deploy/out/app/main.php'));
+        token_get_all($rewritten, TOKEN_PARSE);
+    }
+
+    public function test_code_that_a_program_evaluates_itself_stays_as_it_is(): void
+    {
+        $paths = new ArtifactSourcePaths(['/build/src/main.phel' => '/deploy/out/app/main.php']);
+        $codes = [
+            '<?php eval(\'\\' . Phel::class . '::location("/build/src/main.phel", 1, 2);\');',
+            '<?php eval("namespace Foo;\n\Phel::location(\'/build/src/main.phel\', 1, 2);\nconst RED = \'\e[31m\';");',
+        ];
+
+        foreach ($codes as $code) {
+            self::assertSame($code, $paths->rewrite($code, '/deploy/out/app/main.php'));
+        }
+    }
+
     public function test_build_context_uses_original_paths_then_restores_deployed_paths(): void
     {
         $paths = new ArtifactSourcePaths(['/build/src/main.phel' => '/deploy/out/app/main.php']);

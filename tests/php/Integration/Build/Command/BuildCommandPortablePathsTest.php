@@ -142,6 +142,34 @@ final class BuildCommandPortablePathsTest extends TestCase
         self::assertStringContainsString('main.phel:9', $error->stderr);
     }
 
+    public function test_a_type_in_a_function_and_one_of_another_namespace_name_the_place_of_the_app(): void
+    {
+        $projects = [$this->createProject('types'), $this->createProject('types-in-another-directory')];
+        foreach ($projects as $project) {
+            file_put_contents($project . '/src/shapes.phel', "(ns portable.shapes)\n");
+            file_put_contents($project . '/src/main.phel', <<<'PHEL'
+                (ns portable.main (:require portable.shapes :as shapes) (:require phel.json :as json))
+                (definterface Where (where [this]))
+                (in-ns portable.shapes)
+                (defstruct other [x] portable.main/Where (where [this] [__DIR__ __FILE__ "it's \\ $x"]))
+                (in-ns portable.main)
+                (defn in-function [] (defstruct inner [x] Where (where [this] [__DIR__ __FILE__ "it's \\ $x"])) (inner 1))
+                (when-not *build-mode* (println (json/encode [(.where (shapes/other 1)) (.where (in-function))])))
+                PHEL);
+            $this->build($project);
+        }
+
+        self::assertSame($this->artifactContents($projects[0]), $this->artifactContents($projects[1]));
+
+        $relocated = $this->root . '/relocated-types';
+        rename($projects[0], $relocated);
+        $result = Subprocess::run([PHP_BINARY, $relocated . '/out/entry.php'], $relocated);
+
+        self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
+        $expected = [realpath($relocated . '/out/portable'), realpath($relocated . '/out/portable/main.phel'), 'it\'s \\ $x'];
+        self::assertSame([$expected, $expected], json_decode($result->stdout, true, flags: JSON_THROW_ON_ERROR));
+    }
+
     private function createProject(string $name): string
     {
         $project = $this->root . '/' . $name;
