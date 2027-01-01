@@ -20,6 +20,7 @@ use function array_all;
 use function array_key_exists;
 use function array_key_last;
 use function array_keys;
+use function array_map;
 use function array_pop;
 
 /**
@@ -84,6 +85,9 @@ final class DefinitionRegistry
 
     /** @var list<array<string, true>> the namespaces each open compile has used a definition of, innermost last */
     private array $uses = [];
+
+    /** @var list<array<string, array<string, true>>> the types each open unit declares, by namespace */
+    private array $types = [];
 
     /**
      * Names an analysis pass defined that had no definition before it, with
@@ -226,16 +230,20 @@ final class DefinitionRegistry
     {
         $this->compileUnits[++$this->compileUnitCount] = [];
         $this->uses[] = [];
+        $this->types[] = [];
     }
 
     /**
-     * @return list<string> the namespaces whose definitions the unit has used
+     * @return array{uses: list<string>, types: array<string, list<string>>} the namespaces whose definitions the unit has used, and the types it declares by namespace
      */
     public function leaveCompileUnit(): array
     {
         array_pop($this->compileUnits);
 
-        return array_keys(array_pop($this->uses) ?? []);
+        return [
+            'uses' => array_keys(array_pop($this->uses) ?? []),
+            'types' => array_map(array_keys(...), array_pop($this->types) ?? []),
+        ];
     }
 
     public function noteUse(string $namespace): void
@@ -243,6 +251,14 @@ final class DefinitionRegistry
         $unit = array_key_last($this->uses);
         if ($unit !== null) {
             $this->uses[$unit][$namespace] = true;
+        }
+    }
+
+    public function noteType(string $namespace, string $name): void
+    {
+        $unit = array_key_last($this->types);
+        if ($unit !== null) {
+            $this->types[$unit][$namespace][$name] = true;
         }
     }
 

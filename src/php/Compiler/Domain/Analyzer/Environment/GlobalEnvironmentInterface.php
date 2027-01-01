@@ -23,6 +23,7 @@ use Phel\Shared\Facade\CompilerFacadeInterface;
  *     useAliases: array<string, array<string, Symbol>>,
  *     interfaces: array<string, array<string, Symbol>>,
  *     phpClasses: array<string, array<string, Symbol>>,
+ *     reservedPhpClasses: array<string, array<string, Symbol>>,
  * }
  *
  * @internal
@@ -65,7 +66,7 @@ interface GlobalEnvironmentInterface
     public function enterCompileUnit(): void;
 
     /**
-     * @return list<string> the namespaces whose definitions the unit has used
+     * @return array{uses: list<string>, types: array<string, list<string>>} the namespaces whose definitions the unit has used, and the types it declares by namespace
      */
     public function leaveCompileUnit(): array;
 
@@ -165,6 +166,13 @@ interface GlobalEnvironmentInterface
      * PHP class names ignore case.
      */
     public function addPhpClass(string $namespace, Symbol $name): void;
+
+    /**
+     * For a type of a file from the cache. A second type with its PHP class is
+     * an error, but {@see self::getPhpClasses()} leaves it out: the type can
+     * stand further down than the code that is compiled now.
+     */
+    public function reservePhpClass(string $namespace, Symbol $name): void;
 
     public function clearPhpClasses(string $namespace): void;
 

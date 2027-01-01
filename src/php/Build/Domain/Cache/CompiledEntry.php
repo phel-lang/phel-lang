@@ -23,6 +23,7 @@ final readonly class CompiledEntry
      * @param array<string, string>          $uses         the namespaces it uses without requiring them, with the key of each
      * @param SerializedNamespaceEnvironment $environment
      * @param list<DeprecationRecord>        $deprecations
+     * @param array<string, list<string>>    $types        the types it declares itself, by namespace
      */
     public function __construct(
         public string $key,
@@ -31,5 +32,6 @@ final readonly class CompiledEntry
         public array $uses,
         public array $environment,
         public array $deprecations,
+        public array $types = [],
     ) {}
 }
