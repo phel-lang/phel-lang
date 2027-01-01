@@ -1,0 +1,4 @@
+9 3
+a
+bad
+(app.more_shapes.own_shape 1)

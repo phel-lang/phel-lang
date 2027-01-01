@@ -122,4 +122,10 @@ interface OutputEmitterInterface
     public function exitClassScope(): void;
 
     public function isInsideClassScope(): bool;
+
+    /**
+     * Whether the file has declared another PHP namespace than that of
+     * `$namespace`, which an `in-ns` further down in a file leads to.
+     */
+    public function isInsideOtherPhpNamespace(string $namespace): bool;
 }

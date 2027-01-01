@@ -1,0 +1,6 @@
+(ns app.main (:require app.shapes :as shapes) (:require app.more-shapes :as more))
+
+(println (.area (more/square 3)) (shapes/side-of (more/square 3)))
+(println (shapes/angular))
+(println (shapes/failure))
+(println (more/own))
