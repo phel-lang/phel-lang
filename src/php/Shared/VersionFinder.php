@@ -6,7 +6,7 @@ namespace Phel\Shared;
 
 final class VersionFinder
 {
-    public const string LATEST_VERSION = 'v1.0.0';
+    public const string LATEST_VERSION = 'v1.1.0';
 
     private ?string $cachedVersion = null;
 

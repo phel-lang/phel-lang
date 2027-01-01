@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file. Releases before
 
 ## Unreleased
 
+## [1.1.0](https://github.com/phel-lang/phel-lang/compare/v1.0.0...v1.1.0) - 2027-01-01
+
 ### Highlights
 
 - Security: `phel doc --ns` runs no code from a namespace name, and `phel agent-install --uninstall` deletes nothing outside `.agents/`. Update if you use either on input that you do not control.
