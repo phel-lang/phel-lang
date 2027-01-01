@@ -56,9 +56,6 @@ const TOKEN = new RegExp(
     'g',
 );
 
-const BAR_WIDTH = 800;
-const LABEL_LENGTH = 13;
-
 export function escapeHtml(text) {
     return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
@@ -89,10 +86,10 @@ const KINDS = {
     bars({ groups }) {
         return groups
             .map(({ title, unit, old, new: now }) => {
-                const most = Math.max(old.value, now.value) || 1;
+                const most = Math.max(old.value, now.value);
                 const row = (kind, { label, value }) =>
                     `<div class="row ${kind}"><b>${escapeHtml(label)}</b>` +
-                    `<i style="width:${Math.round((BAR_WIDTH * value) / most)}px"></i><span>${escapeHtml(value)} ${escapeHtml(unit)}</span></div>`;
+                    `<i style="width:${Math.round((800 * value) / most)}px"></i><span>${escapeHtml(value)} ${escapeHtml(unit)}</span></div>`;
                 return `<div class="group"><h2>${escapeHtml(title)}</h2>${row('', old)}${row('new', now)}</div>`;
             })
             .join('');
@@ -148,32 +145,16 @@ export function cardHtml(card, version) {
     return `<!doctype html><meta charset="utf-8"><style>${CSS}</style>${body}<footer>${LOGO}Phel ${escapeHtml(version)}</footer>`;
 }
 
-const LINK = /https?:\/\/\S+|(?<![\w@/.-])(?:[\w-]+\.)+(?:com|dev|es|io|net|org)(?![\w.-]*\w)(?:\/\S*)?/g;
-const LIGHT = [[0, 4351], [8192, 8205], [8208, 8223], [8242, 8247]];
-
-/** The length as X counts it: 23 for a link, 2 for a character such as an emoji or an arrow. */
-export function lengthOnX(text) {
-    return [...text.replace(LINK, 'x'.repeat(23))]
-        .map((character) => character.codePointAt(0))
-        .reduce((sum, code) => sum + (LIGHT.some(([from, to]) => code >= from && code <= to) ? 1 : 2), 0);
-}
+// X counts a link as 23, and a character outside these ranges, such as an emoji, as 2.
+const WIDE = /[^\u0000-\u10ff\u2000-\u200d\u2010-\u201f\u2032-\u2037]/gu;
+const lengthOnX = (text) => text.replace(/https?:\/\/\S+/g, 'x'.repeat(23)).replace(WIDE, 'xx').length;
 
 /** What is wrong with a thread before anybody posts it. */
 export function problemsOf({ posts }) {
-    if (!Array.isArray(posts)) return ['the file has no "posts"'];
-
     return posts.flatMap(({ text, card }, index) => {
-        const length = lengthOnX(text);
         const found = [];
-        if (length > 280) found.push(`post ${index + 1} has ${length} characters, 280 fit`);
-        if (/[–—]/.test(text)) found.push(`post ${index + 1} has a long dash`);
+        if (lengthOnX(text) > 280) found.push(`post ${index + 1} has ${lengthOnX(text)} characters, 280 fit`);
         if (card && !card.alt) found.push(`the card of post ${index + 1} has no alt text`);
-        for (const { unit, old, new: now } of card?.groups ?? []) {
-            for (const { value } of [old, now]) {
-                if (!(Number.isFinite(value) && value >= 0)) found.push(`the card of post ${index + 1} has a bar without a number`);
-                else if (`${value} ${unit}`.length > LABEL_LENGTH) found.push(`"${value} ${unit}" on the card of post ${index + 1} is too long for its bar`);
-            }
-        }
         return found;
     });
 }

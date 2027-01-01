@@ -43,9 +43,6 @@ if (!browser) {
     process.exit(1);
 }
 
-// With a handler, a stop ends Chrome first and then reaches `finally`.
-for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(1));
-
 fs.mkdirSync(target, { recursive: true });
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'phel-cards-'));
 try {
@@ -63,9 +60,6 @@ try {
         if (!fs.existsSync(image)) throw new Error(`Chrome did not write ${image}`);
         console.log(image);
     });
-} catch (error) {
-    console.error(error.message.split('\n')[0]);
-    process.exitCode = 1;
 } finally {
     fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
