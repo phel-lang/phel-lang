@@ -1,0 +1,191 @@
+{
+  "version": "1.1",
+  "posts": [
+    {
+      "text": "Phel 1.1.0 is out. Phel is a Lisp that compiles to PHP and follows Clojure closely.\n\nBuilding 120 namespaces from scratch took 21 seconds in 1.0. It takes 11 now, with less than half the memory.",
+      "card": {
+        "kind": "bars",
+        "alt": "Bar chart. Building 120 namespaces took 21 seconds in Phel 1.0 and takes 11 seconds in 1.1. Memory went from 490 MB to 220 MB.",
+        "groups": [
+          {
+            "title": "Build 120 namespaces: time",
+            "unit": "s",
+            "old": {
+              "label": "1.0",
+              "value": 21
+            },
+            "new": {
+              "label": "1.1",
+              "value": 11
+            }
+          },
+          {
+            "title": "Build 120 namespaces: memory",
+            "unit": "MB",
+            "old": {
+              "label": "1.0",
+              "value": 490
+            },
+            "new": {
+              "label": "1.1",
+              "value": 220
+            }
+          }
+        ]
+      }
+    },
+    {
+      "text": "Tests start faster too. With phel.phar, the first test run of a small project went from 2.4 seconds to 0.6.\n\nIn parallel runs, Phel starts the slowest tests of your last run first. One suite went from 5.3 seconds to 3.4 on 4 workers.",
+      "card": {
+        "kind": "bars",
+        "alt": "Bar chart. The first \"phel test\" with phel.phar took 2.4 seconds in Phel 1.0 and takes 0.6 seconds in 1.1. One test suite on 4 workers went from 5.3 to 3.4 seconds.",
+        "groups": [
+          {
+            "title": "First \"phel test\" with phel.phar",
+            "unit": "s",
+            "old": {
+              "label": "1.0",
+              "value": 2.4
+            },
+            "new": {
+              "label": "1.1",
+              "value": 0.6
+            }
+          },
+          {
+            "title": "One test suite on 4 workers",
+            "unit": "s",
+            "old": {
+              "label": "1.0",
+              "value": 5.3
+            },
+            "new": {
+              "label": "1.1",
+              "value": 3.4
+            }
+          }
+        ]
+      }
+    },
+    {
+      "text": "phel.phar can update itself with \"php phel.phar self-update\". Add --rollback to go back. If you have the 1.0 file, download the new one once.\n\nWe sign each release now, so you can check where your file comes from:\n\ngh attestation verify phel.phar -R phel-lang/phel-lang",
+      "card": {
+        "kind": "terminal",
+        "alt": "Terminal. \"php phel.phar self-update --check\" prints: Phel v1.1.0 is up to date. \"gh attestation verify phel.phar -R phel-lang/phel-lang\" prints: Verification succeeded!",
+        "lines": [
+          "$ php phel.phar self-update --check",
+          "- Phel v1.1.0 is up to date.",
+          "",
+          "$ gh attestation verify phel.phar \\",
+          "    -R phel-lang/phel-lang",
+          "- ...",
+          "+ ✓ Verification succeeded!"
+        ]
+      }
+    },
+    {
+      "text": "You can write \"for\" as you would in Clojure.\n\n\"get\" follows Clojure too: when a map holds nil for a key, you get that nil. In 1.0 you got the default.",
+      "card": {
+        "kind": "code",
+        "alt": "Phel code: (for [x [1 2] [k v] {:a 10}] [x k v]) gives [[1 :a 10] [2 :a 10]], and (get {:a nil} :a :none) gives nil.",
+        "code": "(for [x [1 2]\n      [k v] {:a 10}]\n  [x k v])\n; => [[1 :a 10] [2 :a 10]]\n\n(get {:a nil} :a :none)\n; => nil"
+      }
+    },
+    {
+      "text": "A record can implement a PHP interface, such as Stringable.\n\nYou can also implement a protocol from any namespace, so a library can offer one.",
+      "card": {
+        "kind": "code",
+        "alt": "Phel code: a record Point implements \\Stringable, and (str (->Point 1 2)) gives \"1,2\".",
+        "code": "(defrecord Point [x y]\n  \\Stringable\n  (__toString [this]\n    (str x \",\" y)))\n\n(str (->Point 1 2))\n; => \"1,2\""
+      }
+    },
+    {
+      "text": "You can pass \"meta\" and the PHP operators to other functions, as you do with your own functions.",
+      "card": {
+        "kind": "code",
+        "alt": "Phel code: (map meta [^:draft [1] ^:done [2]]) gives ({:draft true} {:done true}), (reduce php/* [2 3 4]) gives 24 and (map php/! [true false]) gives (false true).",
+        "code": "(map meta [^:draft [1] ^:done [2]])\n; => ({:draft true} {:done true})\n\n(reduce php/* [2 3 4])\n; => 24\n\n(map php/! [true false])\n; => (false true)"
+      }
+    },
+    {
+      "text": "We fixed wrong results in the compiler. In 1.0, (seq? (f)) called f three times, and (count [(f)]) did not call it.\n\nA built app could also give another result than \"phel run\". CI now runs eleven programs in each way Phel can run them and compares the output.",
+      "card": {
+        "kind": "table",
+        "alt": "Table: how often does f run? (seq? (f)): 3 times in Phel 1.0, once in 1.1. (first (str (f))): 2 times in 1.0, once in 1.1. (count [(f)]): never in 1.0, once in 1.1.",
+        "title": "How often does f run?",
+        "columns": [
+          "1.0",
+          "1.1"
+        ],
+        "rows": [
+          [
+            "(seq? (f))",
+            "3",
+            "1"
+          ],
+          [
+            "(first (str (f)))",
+            "2",
+            "1"
+          ],
+          [
+            "(count [(f)])",
+            "0",
+            "1"
+          ]
+        ]
+      }
+    },
+    {
+      "text": "In your editor, rename and go to definition now find local names, records and names behind an alias.\n\nIf a rename could miss a use, Phel refuses it and tells you why.",
+      "card": {
+        "kind": "rename",
+        "alt": "The same Phel code before and after renaming the record Point to Vec. The name changes in defrecord, in ->Point and in the type tag ^Point.",
+        "from": "Point",
+        "to": "Vec",
+        "code": "(defrecord {name} [x y])\n\n(defn origin []\n  (->{name} 0 0))\n\n(defn left [^{name} p]\n  (:x p))"
+      }
+    },
+    {
+      "text": "We fixed two low-severity security faults, in \"phel doc --ns\" and \"phel agent-install --uninstall\". Update if you run them on input you don't control.\n\nYour 1.0 code still compiles. Some functions return something else, and this page lists them:\nhttps://phel-lang.org/documentation/reference/upgrading/#1-1",
+      "card": {
+        "kind": "notes",
+        "alt": "Two security advisories of low severity, both fixed in 1.1.0: GHSA-2xwh-h6hf-gfgr for \"phel doc --ns\" and GHSA-v9jx-6v59-c394 for \"phel agent-install --uninstall\".",
+        "notes": [
+          {
+            "title": "phel doc --ns",
+            "tag": "severity: low",
+            "lines": [
+              "GHSA-2xwh-h6hf-gfgr",
+              "Fixed in 1.1.0"
+            ]
+          },
+          {
+            "title": "phel agent-install --uninstall",
+            "tag": "severity: low",
+            "lines": [
+              "GHSA-v9jx-6v59-c394",
+              "Fixed in 1.1.0"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "text": "To update:\n\ncomposer require phel-lang/phel-lang:^1.1\n\nPhel needs PHP 8.6.\n\nRelease notes: https://github.com/phel-lang/phel-lang/releases/tag/v1.1.0",
+      "card": {
+        "kind": "terminal",
+        "alt": "Terminal. After \"composer require phel-lang/phel-lang:^1.1\", \"vendor/bin/phel --version\" prints Phel v1.1.0.",
+        "lines": [
+          "$ composer require phel-lang/phel-lang:^1.1",
+          "",
+          "$ vendor/bin/phel --version",
+          "+ Phel v1.1.0",
+          "",
+          "$ vendor/bin/phel eval '(map inc [1 2 3])'",
+          "+ (2 3 4)"
+        ]
+      }
+    }
+  ]
+}

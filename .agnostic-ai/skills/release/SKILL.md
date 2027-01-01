@@ -33,6 +33,8 @@ Follow `.agnostic-ai/rules/releases.md`. Never hand-edit the version, changelog 
 
 6. **Verify** with `gh release view v<version>`. Wait for the `attest-release` run, download `phel.phar` and run `gh attestation verify phel.phar -R phel-lang/phel-lang`. Report the release URL and what both said.
 
+7. **Announce**: offer the thread with the `announce` skill (`.agnostic-ai/skills/announce/SKILL.md`).
+
 ## Reference
 
 - Full guide: `.github/RELEASE.md`

@@ -15,6 +15,9 @@ That's it. The script handles everything: version bumps, changelog updates, PHAR
 build, QA smoke test, git tag, and GitHub release creation. Publishing the release
 fires `announce-release.yml`.
 
+For the thread that people read, see `.agnostic-ai/skills/announce/SKILL.md`:
+short posts with one image each, drawn by `scripts/make-cards.mjs`.
+
 **Always release with the script.** Doing it by hand misses steps: it is what
 updates `resources/agents/VERSION` and `CITATION.cff`, moves the `## Unreleased` section itself (so
 leave that section populated and never pre-convert it), and smoke-tests the PHAR
