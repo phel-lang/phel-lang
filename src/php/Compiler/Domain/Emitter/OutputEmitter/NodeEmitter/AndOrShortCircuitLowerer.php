@@ -124,8 +124,7 @@ final class AndOrShortCircuitLowerer
             $continuation = $continuation->getRet();
         }
 
-        $rest = self::collect($continuation, $shape);
-        $rest ??= [$continuation];
+        $rest = self::collect($continuation, $shape) ?? [$continuation];
 
         foreach ($rest as $operand) {
             if (self::mentionsBinding($operand, $binding)) {

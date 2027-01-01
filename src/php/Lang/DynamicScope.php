@@ -37,7 +37,7 @@ final class DynamicScope
      */
     private static array $boundNames = [];
 
-    private static ?DynamicScope $instance = null;
+    private static ?self $instance = null;
 
     /**
      * Stack used when no fiber is running.

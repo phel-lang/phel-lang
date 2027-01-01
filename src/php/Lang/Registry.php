@@ -29,7 +29,7 @@ final class Registry
     /** @var array<string, array<string, mixed>> */
     private array $definitionsMetaData = [];
 
-    private static ?Registry $instance = null;
+    private static ?self $instance = null;
 
     private function __construct()
     {

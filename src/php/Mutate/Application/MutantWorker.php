@@ -259,9 +259,10 @@ final class MutantWorker
 
         try {
             return WorkerFrame::takeFrom($this->readBuffer);
-        } catch (RuntimeException) {
+        } catch (RuntimeException $e) {
             throw new WorkerFailedException(
                 'The mutation worker wrote output that is not a frame: ' . substr($this->readBuffer, 0, 200),
+                previous: $e,
             );
         }
     }
