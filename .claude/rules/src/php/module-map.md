@@ -21,7 +21,7 @@ Unless a module says "No Gacela Pattern":
 - `XProvider extends AbstractProvider`, in a file named `<Module>Provider.php` (Gacela 2.0 resolves pillars by filename suffix), exposes services with `#[Provides(...)]`. Key facades by the Shared contract the consumer asks for: `getProvidedDependency(CompilerFacadeInterface::class)`. String keys only for non-facade services (`CommandProvider::PHP_CONFIG_READER`, `ConsoleProvider::LAZY_COMMANDS`) and `LspProvider::FACADE_LINT`.
 - Pillars are internal wiring. Public PHP consumers enter through `Phel\<Module>\<Module>Facade` or the Shared facade contracts.
 - Layout: `Application/` (use cases), `Domain/` (interfaces, value objects, logic), `Infrastructure/` (I/O, commands, adapters), `Transfer/` (DTOs); pillars at the module root.
-- A non-pillar class using `ServiceResolverAwareTrait` declares BOTH `#[ServiceMap(method: …, className: …)]` and a matching `@method X getFacade()` / `getFactory()` / `getConfig()` docblock. `psalm-gacela.xml` is not included and `phpstan-gacela.neon`'s undefined-method ignores are discarded with `!`, so missing resolver metadata fails instead of becoming `mixed`.
+- A non-pillar class using `ServiceResolverAwareTrait` declares only the accessors it calls, each with BOTH `#[ServiceMap(method: …, className: …)]` and a matching `@method X getFacade()` / `getFactory()` / `getConfig()` docblock. `psalm-gacela.xml` is not included and `phpstan-gacela.neon`'s undefined-method ignores are discarded with `!`, so missing resolver metadata fails instead of becoming `mixed`.
 
 ## Facade boundaries
 

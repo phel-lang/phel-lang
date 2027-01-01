@@ -6,7 +6,6 @@ namespace Phel\Balance\Infrastructure\Command;
 
 use Gacela\Framework\ServiceResolver\ServiceMap;
 use Gacela\Framework\ServiceResolverAwareTrait;
-use Phel\Balance\BalanceConfig;
 use Phel\Balance\BalanceFacade;
 use Phel\Balance\BalanceFactory;
 use Phel\Balance\Domain\BalanceOutcome;
@@ -37,13 +36,11 @@ use function sprintf;
  *
  * @method BalanceFacade  getFacade()
  * @method BalanceFactory getFactory()
- * @method BalanceConfig  getConfig()
  *
  * @internal
  */
 #[ServiceMap(method: 'getFacade', className: BalanceFacade::class)]
 #[ServiceMap(method: 'getFactory', className: BalanceFactory::class)]
-#[ServiceMap(method: 'getConfig', className: BalanceConfig::class)]
 final class BalanceCommand extends Command
 {
     use ServiceResolverAwareTrait;

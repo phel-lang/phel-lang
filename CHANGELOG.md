@@ -26,8 +26,9 @@ Code that compiles with 1.0.0 compiles with this release. What some forms return
 - `load-file` at a prompt keeps you in your namespace. Use `(in-ns other.file)` to go to the one of the file. (#4297)
 - Without a `phel-config.php`, a file replaces a library namespace only at its path, such as `src/phel/walk.phel` for `phel.walk`. (#4269)
 - Outside a project, `phel eval`, `phel doc` and scripts keep their state in `~/.cache/phel` (`~/Library/Caches/phel` on macOS) and leave no `.phel/` behind. (#4224)
-- `phel cache:warm` ends with exit code 1 when a Facade of the project has a syntax error, and names the file. It said nothing. (#4346)
+- `phel cache:warm` ends with exit code 1 when a Facade of the project has a syntax error, and names the file. It said nothing. A Factory, Config or Provider that cannot be built gets a warning with the reason. (#4346 #4375)
 - `phel agent-install --no-docs` creates `.agents/` for its record, `.phel-agent-manifest.json`. Commit it with the skill files, so a later install or `--uninstall` knows which of them you changed. (#4338)
+- Gacela 2.12 or later is required, 1.0.0 took 2.8. A project with its own `gacela-project/gacela` constraint must allow `^2.12`. (#4375)
 
 ### Added
 

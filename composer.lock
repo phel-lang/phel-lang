@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b6d6fa72b6a94ee6714b803367f4b07a",
+    "content-hash": "1a29e16e6e6c434a137386540ff1856e",
     "packages": [
         {
             "name": "amphp/amp",
@@ -216,16 +216,16 @@
         },
         {
             "name": "gacela-project/gacela",
-            "version": "2.11.0",
+            "version": "2.12.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/gacela-project/gacela.git",
-                "reference": "d10368951dcdd2bcb09fb680e0a99aa28403c45d"
+                "reference": "6eaf045089c9e512f75c61b11971e5d1853e8b1a"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/gacela-project/gacela/zipball/d10368951dcdd2bcb09fb680e0a99aa28403c45d",
-                "reference": "d10368951dcdd2bcb09fb680e0a99aa28403c45d",
+                "url": "https://api.github.com/repos/gacela-project/gacela/zipball/6eaf045089c9e512f75c61b11971e5d1853e8b1a",
+                "reference": "6eaf045089c9e512f75c61b11971e5d1853e8b1a",
                 "shasum": ""
             },
             "require": {
@@ -237,12 +237,12 @@
                 "bamarni/composer-bin-plugin": "^1.8",
                 "ergebnis/composer-normalize": "^2.50",
                 "friendsofphp/php-cs-fixer": "^3.95",
-                "illuminate/config": "^11.28 || ^12.0",
-                "illuminate/console": "^11.28 || ^12.0",
-                "illuminate/container": "^11.28 || ^12.0",
-                "illuminate/contracts": "^11.28 || ^12.0",
-                "illuminate/events": "^11.28 || ^12.0",
-                "illuminate/support": "^11.28 || ^12.0",
+                "illuminate/config": "^11.28 || ^12.0 || ^13.0",
+                "illuminate/console": "^11.28 || ^12.0 || ^13.0",
+                "illuminate/container": "^11.28 || ^12.0 || ^13.0",
+                "illuminate/contracts": "^11.28 || ^12.0 || ^13.0",
+                "illuminate/events": "^11.28 || ^12.0 || ^13.0",
+                "illuminate/support": "^11.28 || ^12.0 || ^13.0",
                 "infection/infection": "^0.34",
                 "nikic/php-parser": "^5.4",
                 "phpbench/phpbench": "^1.4",
@@ -255,7 +255,6 @@
                 "symfony/console": "^7.0 || ^8.0",
                 "symfony/dependency-injection": "^7.0 || ^8.0",
                 "symfony/http-kernel": "^7.0 || ^8.0",
-                "symfony/var-dumper": "^7.0 || ^8.0",
                 "vimeo/psalm": "^6.16"
             },
             "suggest": {
@@ -315,7 +314,7 @@
             ],
             "support": {
                 "issues": "https://github.com/gacela-project/gacela/issues",
-                "source": "https://github.com/gacela-project/gacela/tree/2.11.0"
+                "source": "https://github.com/gacela-project/gacela/tree/2.12.0"
             },
             "funding": [
                 {
@@ -323,8 +322,8 @@
                     "type": "custom"
                 }
             ],
-            "time": "2026-12-24T12:15:02+00:00",
-            "published-time": "2026-12-24T12:16:47+00:00"
+            "time": "2027-01-01T00:04:53+00:00",
+            "published-time": "2027-01-01T00:06:31+00:00"
         },
         {
             "name": "phpdocumentor/reflection-common",
