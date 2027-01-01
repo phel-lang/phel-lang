@@ -102,6 +102,10 @@ final readonly class FileCompiler implements FileCompilerInterface
             return false;
         }
 
+        if (!new CachedTypes($this->compilerFacade)->reserve($entry)) {
+            return false;
+        }
+
         $this->loadedSources->noteUses($file, array_keys($entry->uses));
         $this->compilerFacade->restoreNamespaceEnvironmentData($namespace, $entry->environment);
         $code = CompiledCode::fromCacheFile($this->fileIo->getContents($cache->getCompiledPath($src, $namespace)));
@@ -144,6 +148,7 @@ final readonly class FileCompiler implements FileCompilerInterface
                 $uses,
                 $this->compilerFacade->getNamespaceEnvironmentData($namespace),
                 $result->getDeprecations(),
+                $result->getDeclaredTypes(),
             ), $result->getCodeWithSourceMap());
         }
 

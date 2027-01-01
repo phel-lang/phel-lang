@@ -49,7 +49,7 @@ final readonly class CompiledCodeCache implements CompiledCodeCacheInterface
      * Change it when the compiler writes other PHP for the same source, or when
      * the first line changes. It is part of every key.
      */
-    public const string FORMAT_VERSION = '2.3';
+    public const string FORMAT_VERSION = '2.5';
 
     private const string OPENING = '<?php // ';
 
@@ -83,13 +83,13 @@ final readonly class CompiledCodeCache implements CompiledCodeCacheInterface
         }
 
         // `put()` writes the line, never a user.
-        /** @var array{before: array<string, string>, loads: array<string, string>, uses: array<string, string>, environment: SerializedNamespaceEnvironment, deprecations: list<DeprecationRecord>}|null $data */
+        /** @var array{before: array<string, string>, loads: array<string, string>, uses: array<string, string>, environment: SerializedNamespaceEnvironment, deprecations: list<DeprecationRecord>, types: array<string, list<string>>}|null $data */
         $data = json_decode(substr($line, strlen($opening)), true);
         if (!is_array($data)) {
             return null;
         }
 
-        return new CompiledEntry($key, $data['before'], $data['loads'], $data['uses'], $data['environment'], $data['deprecations']);
+        return new CompiledEntry($key, $data['before'], $data['loads'], $data['uses'], $data['environment'], $data['deprecations'], $data['types']);
     }
 
     public function put(string $sourcePath, string $namespace, CompiledEntry $entry, string $phpCode): void
@@ -102,6 +102,7 @@ final readonly class CompiledCodeCache implements CompiledCodeCacheInterface
             'uses' => $entry->uses,
             'environment' => $entry->environment,
             'deprecations' => $entry->deprecations,
+            'types' => $entry->types,
         ], JSON_HEX_TAG | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         if ($data === false) {
             return;

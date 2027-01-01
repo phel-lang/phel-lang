@@ -21,8 +21,9 @@ use function var_export;
  * (`defstruct`, `defexception`, `defenum`, `definterface`). The declaration
  * must be lifted into an `eval()` when it would otherwise land somewhere PHP
  * forbids: inside a function wrapper in statement mode (namespace not
- * allowed), or inside another class's method body, e.g. used inside a
- * `deftest` body.
+ * allowed), inside another class's method body, e.g. used inside a
+ * `deftest` body, or in the PHP namespace of another Phel namespace, after an
+ * `in-ns` in the middle of a file.
  *
  * Using emitters must expose the `$outputEmitter` property (as every node
  * emitter already does).
@@ -33,18 +34,19 @@ use function var_export;
  */
 trait EvalGuardedEmitterTrait
 {
-    private function shouldEmitViaEval(): bool
+    private function shouldEmitViaEval(string $namespace): bool
     {
         if ($this->outputEmitter->getOptions()->isStatementEmitMode()) {
             return true;
         }
 
-        return $this->outputEmitter->isInsideClassScope();
+        return $this->outputEmitter->isInsideClassScope()
+            || $this->outputEmitter->isInsideOtherPhpNamespace($namespace);
     }
 
     /**
      * Emits `$emitBody` inside an `if (!<exists>('<fqcn>'))` guard: inline when
-     * the `NsEmitter` already declared the namespace, otherwise captured and
+     * the file already declared the namespace, otherwise captured and
      * handed to `eval()` together with its own `namespace` statement.
      *
      * @param Closure():void $emitBody
@@ -60,7 +62,7 @@ trait EvalGuardedEmitterTrait
         $fqcn = $ns . '\\' . $this->outputEmitter->mungeEncode($name);
         $guard = 'if (!' . $existsFunction . "('" . $fqcn . "')) {";
 
-        if (!$this->shouldEmitViaEval()) {
+        if (!$this->shouldEmitViaEval($namespace)) {
             $this->outputEmitter->emitLine($guard, $sourceLocation);
             $emitBody();
             $this->outputEmitter->emitLine('}', $sourceLocation);
@@ -78,6 +80,8 @@ trait EvalGuardedEmitterTrait
             'eval(' . var_export('namespace ' . $ns . ";\n" . $body, true) . ');',
             $sourceLocation,
         );
+        // The `namespace` line inside the string is a line of the file, too.
+        $this->outputEmitter->getSourceMapState()->incGeneratedLines();
         $this->outputEmitter->decreaseIndentLevel();
         $this->outputEmitter->emitLine('}', $sourceLocation);
     }

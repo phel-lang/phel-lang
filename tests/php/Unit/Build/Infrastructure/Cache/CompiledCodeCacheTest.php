@@ -67,6 +67,7 @@ final class CompiledCodeCacheTest extends TestCase
                 'use_aliases' => ['Name' => ['ns' => null, 'name' => '\\App\\Name', 'default_alias' => true]],
             ],
             [['message' => "a form\nis deprecated", 'announced' => true]],
+            ['app.lib' => ['point', 'line']],
         );
 
         new CompiledCodeCache($this->cacheDir)->put($this->sourceFile, 'test\\namespace', $entry, '$x = 1;');

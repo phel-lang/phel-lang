@@ -108,7 +108,7 @@ interface AnalyzerInterface
     public function enterCompileUnit(): void;
 
     /**
-     * @return list<string> the namespaces whose definitions the unit has used
+     * @return array{uses: list<string>, types: array<string, list<string>>} the namespaces whose definitions the unit has used, and the types it declares by namespace
      */
     public function leaveCompileUnit(): array;
 

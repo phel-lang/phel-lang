@@ -13,8 +13,9 @@ use Phel\Shared\SourceMap\InlineSourceMapComments;
 final readonly class EmitterResult
 {
     /**
-     * @param list<DeprecationRecord> $deprecations   the notices this compile found, raised or not (#3222)
-     * @param list<string>            $usedNamespaces the namespaces whose definitions the source uses
+     * @param list<DeprecationRecord>     $deprecations   the notices this compile found, raised or not (#3222)
+     * @param list<string>                $usedNamespaces the namespaces whose definitions the source uses
+     * @param array<string, list<string>> $declaredTypes  the structs, exceptions, interfaces and enums of the source, by namespace
      */
     public function __construct(
         private bool $enableSourceMaps,
@@ -23,6 +24,7 @@ final readonly class EmitterResult
         private string $source,
         private array $deprecations = [],
         private array $usedNamespaces = [],
+        private array $declaredTypes = [],
     ) {}
 
     /**
@@ -30,7 +32,7 @@ final readonly class EmitterResult
      */
     public function withDeprecations(array $deprecations): self
     {
-        return new self($this->enableSourceMaps, $this->phpCode, $this->sourceMap, $this->source, $deprecations, $this->usedNamespaces);
+        return new self($this->enableSourceMaps, $this->phpCode, $this->sourceMap, $this->source, $deprecations, $this->usedNamespaces, $this->declaredTypes);
     }
 
     /**
@@ -38,7 +40,23 @@ final readonly class EmitterResult
      */
     public function withUsedNamespaces(array $usedNamespaces): self
     {
-        return new self($this->enableSourceMaps, $this->phpCode, $this->sourceMap, $this->source, $this->deprecations, $usedNamespaces);
+        return new self($this->enableSourceMaps, $this->phpCode, $this->sourceMap, $this->source, $this->deprecations, $usedNamespaces, $this->declaredTypes);
+    }
+
+    /**
+     * @param array<string, list<string>> $declaredTypes
+     */
+    public function withDeclaredTypes(array $declaredTypes): self
+    {
+        return new self($this->enableSourceMaps, $this->phpCode, $this->sourceMap, $this->source, $this->deprecations, $this->usedNamespaces, $declaredTypes);
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    public function getDeclaredTypes(): array
+    {
+        return $this->declaredTypes;
     }
 
     /**

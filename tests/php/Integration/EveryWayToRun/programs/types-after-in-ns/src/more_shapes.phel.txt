@@ -1,0 +1,18 @@
+(ns app.more-shapes (:require app.shapes :as shapes))
+
+(in-ns app.shapes)
+
+(definterface HasArea (area [this]))
+(defstruct square-shape [side] HasArea (area [this] (* side side)))
+(defenum Kind :round "r" :angular "a")
+(defexception BadShape)
+
+(defn angular [] (.-value Kind/angular))
+(defn failure [] (try (throw (BadShape. "bad")) (catch BadShape e (.getMessage e))))
+
+(in-ns app.more-shapes)
+
+(defstruct own-shape [x])
+
+(defn square [side] (shapes/square-shape side))
+(defn own [] (own-shape 1))
