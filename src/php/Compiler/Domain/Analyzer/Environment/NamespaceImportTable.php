@@ -25,6 +25,7 @@ use function strtolower;
  *     useAliases: array<string, array<string, Symbol>>,
  *     interfaces: array<string, array<string, Symbol>>,
  *     phpClasses: array<string, array<string, Symbol>>,
+ *     reservedPhpClasses: array<string, array<string, Symbol>>,
  * }
  *
  * @internal
@@ -74,6 +75,9 @@ final class NamespaceImportTable
      * @var array<string, array<string, Symbol>>
      */
     private array $phpClasses = [];
+
+    /** @var array<string, array<string, Symbol>> names of types that a file from the cache declares, now or later */
+    private array $reservedPhpClasses = [];
 
     /**
      * @param string $inNamespace The namespace in which the alias exist
@@ -214,18 +218,17 @@ final class NamespaceImportTable
 
     public function addPhpClass(string $namespace, Symbol $name): void
     {
-        $phpName = strtolower(new Munge()->encode($name->getName()));
-        $claimedBy = $this->phpClasses[$namespace][$phpName] ?? $name;
-        if ($claimedBy->getName() !== $name->getName()) {
-            throw DuplicateDefinitionException::forPhpClass($namespace, $name, $claimedBy);
-        }
+        $this->phpClasses[$namespace][$this->freePhpName($namespace, $name)] = $name;
+    }
 
-        $this->phpClasses[$namespace][$phpName] = $name;
+    public function reservePhpClass(string $namespace, Symbol $name): void
+    {
+        $this->reservedPhpClasses[$namespace][$this->freePhpName($namespace, $name)] = $name;
     }
 
     public function clearPhpClasses(string $namespace): void
     {
-        unset($this->phpClasses[$namespace]);
+        unset($this->phpClasses[$namespace], $this->reservedPhpClasses[$namespace]);
     }
 
     /**
@@ -247,6 +250,7 @@ final class NamespaceImportTable
             $this->useAliases[$namespace],
             $this->interfaces[$namespace],
             $this->phpClasses[$namespace],
+            $this->reservedPhpClasses[$namespace],
             $this->interfaceMethods[$namespace],
         );
     }
@@ -263,6 +267,7 @@ final class NamespaceImportTable
             'useAliases' => $this->useAliases,
             'interfaces' => $this->interfaces,
             'phpClasses' => $this->phpClasses,
+            'reservedPhpClasses' => $this->reservedPhpClasses,
         ];
     }
 
@@ -277,6 +282,7 @@ final class NamespaceImportTable
         $this->useAliases = $snapshot['useAliases'];
         $this->interfaces = $snapshot['interfaces'];
         $this->phpClasses = $snapshot['phpClasses'];
+        $this->reservedPhpClasses = $snapshot['reservedPhpClasses'];
     }
 
     /**
@@ -298,5 +304,16 @@ final class NamespaceImportTable
     public function resolveAlias(string $namespace, string $alias): ?string
     {
         return ($this->requireAliases[$namespace][$alias] ?? null)?->getName();
+    }
+
+    private function freePhpName(string $namespace, Symbol $name): string
+    {
+        $phpName = strtolower(new Munge()->encode($name->getName()));
+        $claimedBy = $this->phpClasses[$namespace][$phpName] ?? $this->reservedPhpClasses[$namespace][$phpName] ?? $name;
+        if ($claimedBy->getName() !== $name->getName()) {
+            throw DuplicateDefinitionException::forPhpClass($namespace, $name, $claimedBy);
+        }
+
+        return $phpName;
     }
 }

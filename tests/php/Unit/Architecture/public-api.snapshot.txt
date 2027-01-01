@@ -1749,12 +1749,14 @@ final class Phel\Shared\DeprecationResolver
   public static function reasonFromMeta(?Phel\Lang\Collections\Map\PersistentMapInterface $meta): string
 
 final readonly class Phel\Shared\EmitterResult
-  public function __construct(bool $enableSourceMaps, string $phpCode, string $sourceMap, string $source, array $deprecations = [], array $usedNamespaces = [])
+  public function __construct(bool $enableSourceMaps, string $phpCode, string $sourceMap, string $source, array $deprecations = [], array $usedNamespaces = [], array $declaredTypes = [])
   public function getCodeWithSourceMap(): string
+  public function getDeclaredTypes(): array
   public function getDeprecations(): array
   public function getPhpCode(): string
   public function getSourceMap(): string
   public function getUsedNamespaces(): array
+  public function withDeclaredTypes(array $declaredTypes): Phel\Shared\EmitterResult
   public function withDeprecations(array $deprecations): Phel\Shared\EmitterResult
   public function withUsedNamespaces(array $usedNamespaces): Phel\Shared\EmitterResult
 

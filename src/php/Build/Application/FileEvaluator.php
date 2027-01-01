@@ -112,8 +112,12 @@ final class FileEvaluator
             return null;
         }
 
-        $this->loadedSources->noteUses($file, array_keys($entry->uses));
         $this->compilerFacade->initializeGlobalEnvironment();
+        if (!new CachedTypes($this->compilerFacade)->reserve($entry)) {
+            return null;
+        }
+
+        $this->loadedSources->noteUses($file, array_keys($entry->uses));
         $this->restoreEnvironment($namespace, $entry->environment);
         $compiledPath = $this->compiledCodeCache->getCompiledPath($src, $namespace);
         try {
@@ -192,6 +196,7 @@ final class FileEvaluator
             $uses,
             $this->compilerFacade->getNamespaceEnvironmentData($namespace),
             $result->getDeprecations(),
+            $result->getDeclaredTypes(),
         ), $result->getCodeWithSourceMap());
 
         return new CompiledFile($src, $this->compiledCodeCache->getCompiledPath($src, $namespace), $namespace);

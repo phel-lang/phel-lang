@@ -347,7 +347,13 @@ final class GlobalEnvironment implements GlobalEnvironmentInterface
     {
         if (!$this->isAnalysisMode()) {
             $this->imports->addPhpClass($namespace, $name);
+            $this->definitionRegistry->noteType($namespace, $name->getName());
         }
+    }
+
+    public function reservePhpClass(string $namespace, Symbol $name): void
+    {
+        $this->imports->reservePhpClass($namespace, $name);
     }
 
     public function clearPhpClasses(string $namespace): void
