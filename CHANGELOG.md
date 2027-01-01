@@ -7,7 +7,7 @@ All notable changes to this project are documented in this file. Releases before
 ### Highlights
 
 - Security: `phel doc --ns` runs no code from a namespace name, and `phel agent-install --uninstall` deletes nothing outside `.agents/`. Update if you use either on input that you do not control.
-- `phel.phar` is complete: `self-update` installs the newest release, and the REPL has completion and all its helpers. `phel tool.phel` runs a file, so a script can start with `#!/usr/bin/env phel`.
+- `phel.phar` is complete: from this release on `self-update` installs the newest one, and the REPL has completion and all its helpers. `phel tool.phel` runs a file, so a script can start with `#!/usr/bin/env phel`.
 - `for` takes bindings as Clojure writes them: `(for [x xs, [k v] m] ...)`.
 - A protocol can be implemented in any namespace, so a library can offer one.
 - A built app does what `phel run` does, and no run uses cached code of an older source.
@@ -32,7 +32,7 @@ Code that compiles with 1.0.0 compiles with this release. What some forms return
 
 ### Added
 
-- `phel.phar self-update` installs the newest release of the same major version and checks its sha256. `--check` only reports, `--major` accepts a new major version, and `--rollback` goes back. (#4224)
+- `phel.phar self-update` installs the newest release of the same major version and checks its sha256. `--check` only reports, `--major` accepts a new major version, and `--rollback` goes back. The archive of 1.0.0 does not have the command yet: download `phel.phar` from this release once and replace your file. (#4224)
 - `phel src/main.phel a b` runs a file without `run`. A file with the name of a command needs its path: `phel ./doc`. (#4224)
 - `for` and `dofor` take bindings as Clojure writes them. Verbs such as `:in` still work. (#4325)
 - `defrecord` and `deftype` implement PHP interfaces beside protocols: `(defrecord Point [x y] \Stringable (__toString [this] (str x "," y)))`. (#4328)
