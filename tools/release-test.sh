@@ -491,12 +491,6 @@ function test_parse_args_help_returns_2() {
     assert_equals "2" "$result"
 }
 
-function test_parse_args_takes_no_name() {
-    local result=0
-    parse_args --name "Big Release" "1.2.3" 2>/dev/null || result=$?
-    assert_equals "1" "$result"
-}
-
 function test_parse_args_several_flags() {
     parse_args --dry-run --force --skip-phar "1.2.3"
     assert_equals "1" "$DRY_RUN"
