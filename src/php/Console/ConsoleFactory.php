@@ -76,9 +76,6 @@ final class ConsoleFactory extends AbstractFactory
      */
     private function getLazyCommands(): array
     {
-        /** @var list<LazyCommand> $commands */
-        $commands = $this->getProvidedDependency(ConsoleProvider::LAZY_COMMANDS);
-
-        return $commands;
+        return $this->getProvidedDependency(ConsoleProvider::LAZY_COMMANDS);
     }
 }

@@ -218,10 +218,7 @@ final class LspFactory extends AbstractFactory
 
     public function getLintFacade(): LintFacade
     {
-        /** @var LintFacade $facade */
-        $facade = $this->getProvidedDependency(LspProvider::FACADE_LINT);
-
-        return $facade;
+        return $this->getProvidedDependency(LspProvider::FACADE_LINT);
     }
 
     public function getFormatterFacade(): FormatterFacadeInterface

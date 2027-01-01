@@ -35,6 +35,7 @@
              Omitting the element turns the check off silently, which is why it
              is here and not left to a default. -->
         <pluginClass class="Gacela\Psalm\Plugin">
+            <serviceMapUnused/>
             <moduleRules rootNamespace="Phel" file="module-rules.json" modulePathSegments="1">
                 <sharedNamespace>Phel\Shared</sharedNamespace>
                 <sharedNamespace>Phel\Lang</sharedNamespace>
