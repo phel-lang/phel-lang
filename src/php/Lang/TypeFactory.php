@@ -26,7 +26,7 @@ final class TypeFactory
 
     private readonly EqualizerInterface $equalizer;
 
-    private static ?TypeFactory $instance = null;
+    private static ?self $instance = null;
 
     public function __construct()
     {

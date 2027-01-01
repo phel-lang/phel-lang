@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Rector\CodeQuality\Rector\Isset_\IssetOnPropertyObjectToPropertyExistsRector;
+use Rector\CodeQuality\Rector\Catch_\ThrowWithPreviousExceptionRector;
 use Rector\CodingStyle\Rector\String_\UseClassKeywordForClassNameResolutionRector;
 use Rector\Config\RectorConfig;
 use Rector\DeadCode\Rector\Expression\RemoveDeadStmtRector;
@@ -62,10 +63,17 @@ return RectorConfig::configure()
             __DIR__ . '/tests/php/Unit/Compiler/Domain/Emitter/OutputEmitter/NodeEmitter/ApplyEmitterTest.php',
             __DIR__ . '/tests/php/Unit/Compiler/Domain/Emitter/OutputEmitter/NodeEmitter/FnAsClassEmitterTest.php',
         ],
-        // The emitter writes this string into compiled PHP, where the class
-        // name needs its leading backslash; `Registry::class` has none.
+        // The rule also cuts class names out of longer strings. In the emitter
+        // and in tests those strings are compiled PHP and expected output,
+        // which must stay readable; the emitter may not import other modules.
         StringClassNameToClassConstantRector::class => [
-            __DIR__ . '/src/php/Compiler/Domain/Emitter/OutputEmitter/NodeEmitter/GlobalVarEmitter.php',
+            __DIR__ . '/src/php/Compiler/Domain/Emitter',
+            __DIR__ . '/tests/php',
+        ],
+        // Error reports show the cause before the exception, so PHP's own message
+        // about the generator would replace the one written for the user.
+        ThrowWithPreviousExceptionRector::class => [
+            __DIR__ . '/src/php/Lang/Collections/LazySeq/LazySeq.php',
         ],
         // A signal handler clears the flag this getter reads. Read as a bare
         // property, phpstan takes it for constant between two statements.
