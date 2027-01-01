@@ -40,11 +40,10 @@ final class OutputEmitter implements OutputEmitterInterface
     private bool $atLineStart = true;
 
     /**
-     * Whether this file already carries a PHP `namespace` declaration. PHP
-     * allows only one, and only as the first statement, so `ns` and `in-ns`
-     * share this flag rather than each emitting their own.
+     * The PHP namespace that this file has declared, null before it does. Only
+     * the first `ns` or `in-ns` declares one: it has to be the first statement.
      */
-    private bool $phpNamespaceDeclared = false;
+    private ?string $phpNamespace = null;
 
     /** @var array<int, string> */
     private array $indentCache = [];
@@ -169,7 +168,7 @@ final class OutputEmitter implements OutputEmitterInterface
 
     public function resetPhpNamespaceDeclaration(): void
     {
-        $this->phpNamespaceDeclared = false;
+        $this->phpNamespace = null;
     }
 
     /**
@@ -186,7 +185,7 @@ final class OutputEmitter implements OutputEmitterInterface
      */
     public function declarePhpNamespaceOnce(string $namespace, ?SourceLocation $sl = null): void
     {
-        if ($this->phpNamespaceDeclared) {
+        if ($this->phpNamespace !== null) {
             return;
         }
 
@@ -194,11 +193,17 @@ final class OutputEmitter implements OutputEmitterInterface
             return;
         }
 
-        $this->phpNamespaceDeclared = true;
+        $phpNamespace = $this->mungeEncodePhpNs($namespace);
+        $this->phpNamespace = $phpNamespace;
 
         $this->emitStr('namespace ', $sl);
-        $this->emitStr($this->mungeEncodePhpNs($namespace), $sl);
+        $this->emitStr($phpNamespace, $sl);
         $this->emitLine(';', $sl);
+    }
+
+    public function isInsideOtherPhpNamespace(string $namespace): bool
+    {
+        return $this->phpNamespace !== null && $this->phpNamespace !== $this->mungeEncodePhpNs($namespace);
     }
 
     public function resetSourceMapState(): void

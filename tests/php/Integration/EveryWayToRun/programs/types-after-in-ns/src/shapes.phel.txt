@@ -1,0 +1,3 @@
+(ns app.shapes)
+
+(defn side-of [shape] (:side shape))
