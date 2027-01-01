@@ -20,16 +20,16 @@ Follow `.agnostic-ai/rules/releases.md`. Never hand-edit the version, changelog 
 
 3. **Dry run first**:
    ```bash
-   ./tools/release.sh --dry-run [--name "Short Name"] <version>
+   ./tools/release.sh --dry-run <version>
    ```
 
 4. **Stop and get an explicit go** from the user. The real run pushes to `main` and publishes a public release.
 
 5. **Release**:
    ```bash
-   ./tools/release.sh [--name "Short Name"] <version>
+   ./tools/release.sh <version>
    ```
-   Without a terminal, pass `--name` (otherwise it prompts for one) and `--force` (otherwise it prompts to confirm). Pass `--force` only after the user's go.
+   Without a terminal, pass `--force` (otherwise it prompts to confirm). Pass `--force` only after the user's go.
 
 6. **Verify** with `gh release view v<version>`. Wait for the `attest-release` run, download `phel.phar` and run `gh attestation verify phel.phar -R phel-lang/phel-lang`. Report the release URL and what both said.
 

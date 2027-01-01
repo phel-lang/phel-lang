@@ -12,13 +12,11 @@ FORCE=0
 SKIP_PHAR=0
 SKIP_QA=0
 NEW_VERSION=""
-RELEASE_NAME=""
 
 # Colors
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
-GRAY='\033[0;90m'
 BOLD='\033[1m'
 NC='\033[0m'
 
@@ -205,7 +203,6 @@ parse_args() {
     SKIP_PHAR=0
     SKIP_QA=0
     NEW_VERSION=""
-    RELEASE_NAME=""
 
     while [[ $# -gt 0 ]]; do
         case "$1" in
@@ -213,18 +210,6 @@ parse_args() {
             --force) FORCE=1; shift ;;
             --skip-phar) SKIP_PHAR=1; shift ;;
             --skip-qa) SKIP_QA=1; shift ;;
-            --name)
-                if [[ -z "${2:-}" ]]; then
-                    log_err "--name requires a value"
-                    return 1
-                fi
-                RELEASE_NAME="$2"
-                shift 2
-                ;;
-            --name=*)
-                RELEASE_NAME="${1#*=}"
-                shift
-                ;;
             -h|--help) return 2 ;;
             -*)
                 log_err "Unknown option: $1"
@@ -543,10 +528,9 @@ create_github_release() {
     local changelog_file="$2"
     local phar_output="$3"
     local skip_phar="$4"
-    local release_name="${5:-}"
-    local base_version="${6:-}"
-    local repo_root="${7:-$(pwd)}"
-    local unreleased_content="${8:-}"
+    local base_version="${5:-}"
+    local repo_root="${6:-$(pwd)}"
+    local unreleased_content="${7:-}"
 
     local release_notes
     release_notes=$(build_release_notes_body "$version" "$changelog_file" "$unreleased_content")
@@ -575,13 +559,7 @@ $contributors
 
 **Full Changelog**: https://github.com/$REPO_NAME/compare/v$base_version...v$version"
 
-    # Build title: "0.28.0" or "0.28.0 - Release Name" (no v prefix in title)
-    local title="$version"
-    if [[ -n "$release_name" ]]; then
-        title="$version - $release_name"
-    fi
-
-    local -a gh_args=(release create "v$version" --repo "$REPO_NAME" --title "$title" --notes-file -)
+    local -a gh_args=(release create "v$version" --repo "$REPO_NAME" --title "$version" --notes-file -)
     if is_prerelease "$version"; then
         gh_args+=(--prerelease)
     fi
@@ -591,7 +569,7 @@ $contributors
     fi
 
     if printf '%s\n' "$release_notes" | gh "${gh_args[@]}"; then
-        log_ok "Created GitHub release: $title"
+        log_ok "Created GitHub release: $version"
         log "Release URL: https://github.com/$REPO_NAME/releases/tag/v$version"
     else
         log_err "Failed to create GitHub release"
@@ -617,8 +595,6 @@ ARGUMENTS:
                     If omitted, auto-increments minor version from latest tag
 
 OPTIONS:
-    --name NAME     Release name (1-3 words). If omitted and claude is installed,
-                    you'll be prompted with AI-generated suggestions
     --dry-run       Preview all changes without modifying anything
     --force         Skip confirmation prompts (for CI automation)
     --skip-phar     Skip PHAR build step
@@ -626,8 +602,7 @@ OPTIONS:
     -h, --help      Show this help message
 
 EXAMPLES:
-    release.sh 0.28.0                      # Standard release (prompts for name if claude available)
-    release.sh --name "Config Overhaul" 0.28.0  # Release with custom name
+    release.sh 0.28.0                      # Standard release
     release.sh --dry-run 0.28.0            # Preview changes
     release.sh --force 0.28.0              # Skip prompts (CI)
 
@@ -791,23 +766,6 @@ get_unreleased_content() {
     sed -n '/^## Unreleased/,/^## \[/p' "$changelog_file" | tail -n +2 | sed '$d'
 }
 
-generate_release_names() {
-    local unreleased_content="$1"
-    local prompt="Based on these changelog notes for a programming language release, suggest exactly 5 short release names (1-3 words each). Each name should capture the theme or main feature.
-
-RULES:
-- Output ONLY the 5 names, one per line
-- No numbering, no bullets, no prefixes
-- No preamble like \"Here are...\"
-- No explanation or commentary
-- Just 5 lines, each containing only the release name
-
-$unreleased_content"
-
-    # Filter: skip lines with colons (preamble), take first 5 non-empty name lines
-    claude --print "$prompt" 2>/dev/null | grep -v ':' | grep -v '^[0-9]' | head -5
-}
-
 generate_tldr() {
     local unreleased_content="$1"
     local prompt="Write a single-line TL;DR summary for this programming language release changelog.
@@ -828,77 +786,4 @@ Changelog:
 $unreleased_content"
 
     claude --print "$prompt" 2>/dev/null | head -1
-}
-
-prompt_release_name() {
-    local changelog_file="$1"
-
-    # If --force is set, skip prompting (use empty name)
-    if [[ $FORCE -eq 1 ]]; then
-        return 0
-    fi
-
-    # Check if claude is available
-    if ! check_claude_installed; then
-        log "[INFO] Claude Code not installed - skipping release name suggestions"
-        return 0
-    fi
-
-    log "\n${BOLD}Generating release name suggestions...${NC}"
-
-    local unreleased_content
-    unreleased_content=$(get_unreleased_content "$changelog_file")
-
-    if [[ -z "$unreleased_content" ]]; then
-        log "[WARN] No unreleased content found"
-        return 0
-    fi
-
-    local suggestions
-    suggestions=$(generate_release_names "$unreleased_content")
-
-    if [[ -z "$suggestions" ]]; then
-        log "[WARN] Could not generate suggestions"
-        return 0
-    fi
-
-    # Convert to array
-    local -a names=()
-    while IFS= read -r line; do
-        [[ -n "$line" ]] && names+=("$line")
-    done <<< "$suggestions"
-
-    if [[ ${#names[@]} -eq 0 ]]; then
-        log "[WARN] No suggestions generated"
-        return 0
-    fi
-
-    echo ""
-    log "${BOLD}Select a release name:${NC}"
-    local i=1
-    for name in "${names[@]}"; do
-        if [[ $i -eq 1 ]]; then
-            echo -e "  $i) $name ${GRAY}(default)${NC}"
-        else
-            echo "  $i) $name"
-        fi
-        ((i++))
-    done
-    echo ""
-
-    local choice
-    echo -en "Pick [1-${#names[@]}] or type custom name ${GRAY}[1]${NC}: "
-    read -r choice
-
-    if [[ -z "$choice" ]]; then
-        # Default to first option
-        RELEASE_NAME="${names[0]}"
-        log_ok "Selected: $RELEASE_NAME"
-    elif [[ "$choice" =~ ^[1-5]$ ]] && (( choice <= ${#names[@]} )); then
-        RELEASE_NAME="${names[$((choice-1))]}"
-        log_ok "Selected: $RELEASE_NAME"
-    else
-        RELEASE_NAME="$choice"
-        log_ok "Custom name: $RELEASE_NAME"
-    fi
 }
