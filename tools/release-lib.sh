@@ -485,6 +485,44 @@ git_push() {
     git -C "$repo_root" push origin "v$version"
 }
 
+# True when a commit made after $1 is on origin/main. Asks GitHub, because a
+# push can arrive there and still fail here.
+release_is_public() {
+    local base_commit="$1"
+    local repo_root="$2"
+    [[ "$(git -C "$repo_root" rev-parse HEAD)" != "$base_commit" ]] || return 1
+    git -C "$repo_root" fetch --quiet origin main 2>/dev/null || true
+    git -C "$repo_root" merge-base --is-ancestor HEAD origin/main 2>/dev/null
+}
+
+# Takes back the local tag and the release commit, and leaves the files alone.
+# Fails when HEAD is neither $1 nor the one commit this run put on top of it.
+undo_release_commit() {
+    local base_commit="$1"
+    local version="$2"
+    local repo_root="$3"
+    local head
+    head=$(git -C "$repo_root" rev-parse HEAD)
+    if [[ "$head" != "$base_commit" ]]; then
+        [[ "$(git -C "$repo_root" log -1 --format='%P %s')" == "$base_commit chore(release): v$version" ]] || return 1
+        if [[ "$(git -C "$repo_root" rev-parse --quiet --verify "v$version^{commit}")" == "$head" ]]; then
+            git -C "$repo_root" tag -d "v$version" >/dev/null || return 1
+        fi
+    fi
+    git -C "$repo_root" reset --quiet "$base_commit"
+}
+
+finish_commands() {
+    local version="$1"
+    local base_version="$2"
+    local skip_phar="$3"
+    cat <<EOF
+  git tag -a v$version -m "Release v$version"   # unless the tag exists
+  git push origin v$version
+  bash -c 'source tools/release-lib.sh; create_github_release "$version" CHANGELOG.md build/out/phel.phar $skip_phar "$base_version" . "\$(get_unreleased_content CHANGELOG.md)"'
+EOF
+}
+
 # =============================================================================
 # GitHub Release
 # =============================================================================

@@ -20,6 +20,10 @@ PHAR_OUTPUT="$REPO_ROOT/build/out/phel.phar"
 # Backup directory
 BACKUP_DIR=""
 
+# HEAD before the release commit, and how to go on once that commit is public
+BASE_COMMIT=""
+FINISH_COMMANDS=""
+
 # =============================================================================
 # Cleanup & Rollback
 # =============================================================================
@@ -29,11 +33,20 @@ cleanup_backup() {
 }
 
 rollback() {
-    if [[ -n "$BACKUP_DIR" ]] && [[ -d "$BACKUP_DIR" ]]; then
-        log "[WARN] Rolling back..."
-        restore_backup "$BACKUP_DIR" "$VERSION_FILE" "$CHANGELOG_FILE" "$AGENTS_VERSION_FILE" "$CITATION_FILE"
-        cleanup_backup
+    [[ -n "$BACKUP_DIR" ]] && [[ -d "$BACKUP_DIR" ]] || return 0
+
+    if release_is_public "$BASE_COMMIT" "$REPO_ROOT"; then
+        log_err "The release commit is on GitHub, so nothing was undone. Finish the release with:"
+        printf '%s\n' "$FINISH_COMMANDS" >&2
+        return 0
     fi
+
+    log "[WARN] Rolling back..."
+    if ! undo_release_commit "$BASE_COMMIT" "$NEW_VERSION" "$REPO_ROOT"; then
+        log_err "HEAD is not the release commit of this run, so nothing was undone. It started at $BASE_COMMIT"
+        return 0
+    fi
+    restore_backup "$BACKUP_DIR" "$VERSION_FILE" "$CHANGELOG_FILE" "$AGENTS_VERSION_FILE" "$CITATION_FILE"
 }
 
 trap_handler() {
@@ -178,6 +191,8 @@ main() {
 
     # Backup (always create, even in dry-run, so we can restore after showing changes)
     log "\n${BOLD}Creating backup${NC}"
+    BASE_COMMIT=$(git -C "$REPO_ROOT" rev-parse HEAD)
+    FINISH_COMMANDS=$(finish_commands "$NEW_VERSION" "$base_version" "$SKIP_PHAR")
     BACKUP_DIR=$(mktemp -d)
     create_backup "$BACKUP_DIR" "$VERSION_FILE" "$CHANGELOG_FILE" "$AGENTS_VERSION_FILE" "$CITATION_FILE"
     if [[ $DRY_RUN -eq 1 ]]; then
