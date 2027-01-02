@@ -754,7 +754,7 @@ qa_smoke_test_phar() {
 }
 
 # =============================================================================
-# Release Name Functions
+# TL;DR Functions
 # =============================================================================
 check_claude_installed() {
     command -v claude &>/dev/null
