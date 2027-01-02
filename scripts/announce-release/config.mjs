@@ -10,7 +10,6 @@ export function readRunOptions(env = process.env) {
         tag: env.TAG,
         changelogPath: env.CHANGELOG_PATH ?? 'CHANGELOG.md',
         repoSlug: env.REPO_SLUG ?? 'phel-lang/phel-lang',
-        docsUrl: env.DOCS_URL ?? 'https://phel-lang.org',
         threadJsonPath: env.THREAD_JSON_PATH ?? 'thread.json',
         threadDraftPath: env.THREAD_DRAFT_PATH ?? 'thread.md',
     };

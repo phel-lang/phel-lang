@@ -1,92 +1,29 @@
-/**
- * Pure thread builder.
- *
- * Given parsed CHANGELOG sections, produces an ordered list of tweet
- * strings, each <= MAX_TWEET_LEN characters, ready to be posted as a
- * reply chain.
- */
+/** Builds the posts of a release from its CHANGELOG sections. */
 
-export const MAX_TWEET_LEN = 280;
+export const MAX_POST_LENGTH = 280;
+const MAX_HIGHLIGHTS = 8;
 
-const SECTION_ORDER = ['Added', 'Changed', 'Performance', 'Fixed', 'Deprecated', 'Removed', 'Security'];
+// X counts a link as 23, and a character outside these ranges, such as an emoji, as 2.
+const WIDE = /[^\u0000-\u10ff\u2000-\u200d\u2010-\u201f\u2032-\u2037]/gu;
+export const lengthOnX = (text) => text.replace(/https?:\/\/\S+/g, 'x'.repeat(23)).replace(WIDE, 'xx').length;
 
-const SECTION_LABEL = {
-    Added: 'NEW',
-    Changed: 'CHG',
-    Performance: 'PERF',
-    Fixed: 'FIX',
-    Deprecated: 'DEP',
-    Removed: 'RM',
-    Security: 'SEC',
-};
-
-function clamp(text, max = MAX_TWEET_LEN) {
-    if (text.length <= max) return text;
-    return text.slice(0, Math.max(0, max - 1)) + '…';
+function postFrom(highlight) {
+    const text = highlight.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\*\*([^*]+)\*\*/g, '$1').replaceAll('`', '');
+    if (lengthOnX(text) <= MAX_POST_LENGTH) return text;
+    const characters = [...text];
+    while (lengthOnX(`${characters.join('')}...`) > MAX_POST_LENGTH) characters.pop();
+    return `${characters.join('')}...`;
 }
 
-function compressItem(text) {
-    return text
-        .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1')
-        .replace(/`([^`]+)`/g, '$1')
-        .replace(/\s+/g, ' ')
-        .trim();
-}
+/** The release, its highlights and how to update; only the release when it has no highlights. */
+export function buildThread({ version, sections, releaseUrl }) {
+    const intro = `Phel ${version} is out.`;
+    const highlights = sections.Highlights ?? [];
+    if (highlights.length === 0) return [`${intro}\n\n${releaseUrl}`];
 
-function headerFor(name) {
-    const label = SECTION_LABEL[name] ?? name.toUpperCase();
-    return `${label} — ${name}`;
-}
-
-function packSection(header, bullets) {
-    const tweets = [];
-    let current = header;
-    for (const raw of bullets) {
-        const bullet = `\n• ${compressItem(raw)}`;
-        if (current.length + bullet.length > MAX_TWEET_LEN) {
-            if (current === header) {
-                tweets.push(clamp(`${header}${bullet}`));
-                current = `${header} (cont.)`;
-                continue;
-            }
-            tweets.push(current);
-            current = `${header} (cont.)${bullet}`;
-            if (current.length > MAX_TWEET_LEN) {
-                tweets.push(clamp(current));
-                current = `${header} (cont.)`;
-            }
-        } else {
-            current += bullet;
-        }
-    }
-    if (current !== header && current !== `${header} (cont.)`) {
-        tweets.push(current);
-    }
-    return tweets;
-}
-
-function orderedSectionNames(sections) {
-    const known = SECTION_ORDER.filter((name) => sections[name]?.length);
-    const extras = Object.keys(sections).filter(
-        (name) => !SECTION_ORDER.includes(name) && sections[name]?.length,
-    );
-    return [...known, ...extras];
-}
-
-export function buildIntroTweet(version, releaseUrl) {
-    const text = `Phel v${version} is out.\n\nLisp on PHP. Release highlights below.\n\n${releaseUrl}`;
-    return clamp(text);
-}
-
-export function buildOutroTweet(releaseUrl, docsUrl) {
-    return clamp(`Full changelog: ${releaseUrl}\nDocs: ${docsUrl}`);
-}
-
-export function buildThread({ version, sections, releaseUrl, docsUrl = 'https://phel-lang.org' }) {
-    const tweets = [buildIntroTweet(version, releaseUrl)];
-    for (const name of orderedSectionNames(sections)) {
-        tweets.push(...packSection(headerFor(name), sections[name]));
-    }
-    tweets.push(buildOutroTweet(releaseUrl, docsUrl));
-    return tweets;
+    return [
+        intro,
+        ...highlights.slice(0, MAX_HIGHLIGHTS).map(postFrom),
+        `To update:\n\ncomposer require phel-lang/phel-lang:^${version}\n\nRelease notes: ${releaseUrl}`,
+    ];
 }
