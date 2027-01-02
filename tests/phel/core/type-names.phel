@@ -18,6 +18,14 @@
   (is (not (instance? Broken 1)))
   (is (= [true false] (vec (map (fn [x] (instance? Broken x)) [(Broken. "a") (NoShape. "b")])))))
 
+(deftest test-a-class-name-as-the-last-form
+  (is (= (repeat 4 "DateTime")
+         [((fn [] \DateTime))
+          (let [x (let [_ 1] \DateTime)] x)
+          (let [x (do (identity 1) \DateTime)] x)
+          (try \DateTime (catch \Exception _ nil))]))
+  (is (= 2 (do \DateTime 2)) "a class name that nobody uses"))
+
 (deftest test-an-exception-as-the-parent-of-another
   (is (= [true true true] [(BrokenPipe? (BrokenPipe "a")) (Broken? (BrokenPipe "a")) (instance? Broken (BrokenPipe "a"))]))
   (is (= :caught (try (throw (BrokenPipe "a")) (catch Broken _ :caught)))))

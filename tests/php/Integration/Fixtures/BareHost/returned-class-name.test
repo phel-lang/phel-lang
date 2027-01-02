@@ -1,0 +1,59 @@
+--PHEL--
+(ns test)
+
+(defn returned [] \DateTime)
+(defn unused [] \DateTime 1)
+--PHP--
+namespace test;
+require_once __DIR__ . '/phel/core.php';
+\Phel::addDefinition(
+  "phel.core",
+  "*file*",
+  "BareHost/returned-class-name.test"
+);
+\Phel::addDefinition(
+  "phel.core",
+  "*ns*",
+  "test"
+);
+\Phel::addDefinition(
+  "test",
+  "returned",
+  new class() extends \Phel\Lang\AbstractFn {
+    public const BOUND_TO = "test\\returned";
+
+    public function __invoke() {
+      return \DateTime::class;
+    }
+  },
+  static fn() => \Phel::locationMeta(
+    \Phel::location("BareHost/returned-class-name.test", 3, 0),
+    \Phel::location("BareHost/returned-class-name.test", 3, 28),
+    "min-arity", 0,
+    "is-variadic", false,
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([])
+    ])
+  )
+);
+\Phel::addDefinition(
+  "test",
+  "unused",
+  new class() extends \Phel\Lang\AbstractFn {
+    public const BOUND_TO = "test\\unused";
+
+    public function __invoke() {
+
+      return 1;
+    }
+  },
+  static fn() => \Phel::locationMeta(
+    \Phel::location("BareHost/returned-class-name.test", 4, 0),
+    \Phel::location("BareHost/returned-class-name.test", 4, 28),
+    "min-arity", 0,
+    "is-variadic", false,
+    \Phel\Lang\Keyword::create("arglists"), \Phel::list([
+      \Phel::vector([])
+    ])
+  )
+);

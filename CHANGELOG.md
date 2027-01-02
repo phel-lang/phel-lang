@@ -7,6 +7,7 @@ All notable changes to this project are documented in this file. Releases before
 ### Fixed
 
 - `instance?` with a string prints no deprecation notice on PHP 8.6, also as a function or with a class that is known only at runtime. (#4386)
+- A class name works as the last form of a function, `let`, `do` or `try`, and where nobody uses its value: `(defn f [] \DateTime)`. (#4394)
 
 ## [1.1.0](https://github.com/phel-lang/phel-lang/compare/v1.0.0...v1.1.0) - 2027-01-01
 

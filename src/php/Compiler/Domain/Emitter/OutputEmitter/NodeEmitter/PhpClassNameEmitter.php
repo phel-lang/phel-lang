@@ -6,6 +6,7 @@ namespace Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitter;
 
 use Phel\Compiler\Domain\Analyzer\Ast\AbstractNode;
 use Phel\Compiler\Domain\Analyzer\Ast\PhpClassNameNode;
+use Phel\Compiler\Domain\Analyzer\Environment\NodeEnvironment;
 use Phel\Compiler\Domain\Emitter\OutputEmitter\NodeEmitterInterface;
 
 use function assert;
@@ -21,9 +22,14 @@ final class PhpClassNameEmitter implements NodeEmitterInterface
     {
         assert($node instanceof PhpClassNameNode);
 
-        $this->outputEmitter->emitStr(
-            $node->getAbsolutePhpName() . '::class',
-            $node->getName()->getStartLocation(),
-        );
+        $env = $node->getEnv();
+        if ($env->isContext(NodeEnvironment::CONTEXT_STATEMENT)) {
+            return;
+        }
+
+        $loc = $node->getName()->getStartLocation();
+        $this->outputEmitter->emitContextPrefix($env, $loc);
+        $this->outputEmitter->emitStr($node->getAbsolutePhpName() . '::class', $loc);
+        $this->outputEmitter->emitContextSuffix($env, $loc);
     }
 }
