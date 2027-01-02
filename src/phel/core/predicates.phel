@@ -451,8 +451,9 @@ A value whose metadata has a truthy `:type` returns that value instead, as in Cl
   ;; is a value known only at runtime.
   (if (and (symbol? c) (not (contains? &env c)))
     `(php/instanceof ~x ~c)
-    `(let [c# ~c]
-       (php/is_a ~x (type-class-name c#)))))
+    `(let [c# ~c
+           x# ~x]
+       (and (php/is_object x#) (php/is_a x# (type-class-name c#))))))
 
 (defn instance?
   "Returns true if `x` is an instance of class `c`, false otherwise.
@@ -465,7 +466,7 @@ A value whose metadata has a truthy `:type` returns that value instead, as in Cl
    :inline-arity (fn [n] (php/=== n 2))
    :inline (fn [c x] `(instance-check ~c ~x))}
   [c x]
-  (php/is_a x (type-class-name c)))
+  (and (php/is_object x) (php/is_a x (type-class-name c))))
 
 (defn php-array?
   "Returns true if `x` is a PHP Array, false otherwise."

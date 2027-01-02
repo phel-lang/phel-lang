@@ -417,6 +417,25 @@
          DateTime "not-a-date"
          DateTime nil)))
 
+(deftest test-instance?-with-a-string-raises-no-notice
+  (let [notices (atom [])
+        calls   (atom [])
+        log     (fn [name value] (swap! calls conj name) value)
+        as-fn   instance?
+        class   DateTime
+        _       (php/set_error_handler (fn [_ message & _] (swap! notices conj message) true))
+        results (try
+                  [(as-fn DateTime "a")
+                   (as-fn DateTime "DateTime")
+                   (apply instance? [DateTime "a"])
+                   (instance? class "a")
+                   (instance? (identity DateTime) "a")
+                   (instance? (log :class DateTime) (log :value "a"))]
+                  (finally (php/restore_error_handler)))]
+    (is (= [false false false false false false] results))
+    (is (= [:class :value] @calls) "each argument runs once, the class first")
+    (is (= [] @notices))))
+
 (deftest test-instance-clojure-lang-aliases
   (is (true? (instance? clojure.lang.BigInt (bigint 0)))
       "clojure.lang.BigInt resolves to Phel\\Lang\\BigInt")
