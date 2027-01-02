@@ -73,7 +73,6 @@ confirm_release() {
 
     echo ""
     log "${BOLD}Release: v$current_version → v$version${NC}"
-    [[ -n "$RELEASE_NAME" ]] && log "Name: $RELEASE_NAME"
     log "Files: VersionFinder.php, CHANGELOG.md, resources/agents/VERSION, CITATION.cff"
     log "Actions: update files, commit, build PHAR, tag, push, create release"
     echo ""
@@ -170,11 +169,6 @@ main() {
     # Pre-flight checks
     run_preflight_checks
 
-    # Prompt for release name if not provided
-    if [[ -z "$RELEASE_NAME" ]]; then
-        prompt_release_name "$CHANGELOG_FILE"
-    fi
-
     # Confirm (unless --force or --dry-run)
     [[ $DRY_RUN -eq 0 ]] && confirm_release "$NEW_VERSION" "$current_version"
 
@@ -264,12 +258,10 @@ main() {
     # GitHub release
     log "\n${BOLD}Creating GitHub release${NC}"
     if [[ $DRY_RUN -eq 1 ]]; then
-        local title="$NEW_VERSION"
-        [[ -n "$RELEASE_NAME" ]] && title="$NEW_VERSION - $RELEASE_NAME"
         if is_prerelease "$NEW_VERSION"; then
-            log "[DRY-RUN] Would: create GitHub pre-release \"$title\" (tag: v$NEW_VERSION)"
+            log "[DRY-RUN] Would: create GitHub pre-release \"$NEW_VERSION\" (tag: v$NEW_VERSION)"
         else
-            log "[DRY-RUN] Would: create GitHub release \"$title\" (tag: v$NEW_VERSION)"
+            log "[DRY-RUN] Would: create GitHub release \"$NEW_VERSION\" (tag: v$NEW_VERSION)"
         fi
 
         # Generate TL;DR if Claude is available (using pre-captured unreleased_content)
@@ -292,7 +284,7 @@ main() {
             "$notes" "$contributors" "$REPO_NAME" "$base_version" "$NEW_VERSION"
         [[ $SKIP_PHAR -eq 0 ]] && log "[DRY-RUN] Would: attach PHAR"
     else
-        create_github_release "$NEW_VERSION" "$CHANGELOG_FILE" "$PHAR_OUTPUT" "$SKIP_PHAR" "$RELEASE_NAME" "$base_version" "$REPO_ROOT" "$unreleased_content"
+        create_github_release "$NEW_VERSION" "$CHANGELOG_FILE" "$PHAR_OUTPUT" "$SKIP_PHAR" "$base_version" "$REPO_ROOT" "$unreleased_content"
     fi
 
     # Done

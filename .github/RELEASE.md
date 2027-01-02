@@ -50,9 +50,6 @@ Before releasing, ensure you have:
 
 # Build the PHAR but skip the QA suite
 ./tools/release.sh --skip-qa 0.50.0
-
-# Name the release; omit to let the release notes suggest one
-./tools/release.sh --name "Life, PHP & Everything" 0.50.0
 ```
 
 ### What the Script Does
