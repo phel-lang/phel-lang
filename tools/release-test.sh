@@ -558,6 +558,145 @@ function test_release_reports_a_failed_github_command() {
 }
 
 # =============================================================================
+# Failed Release Tests: the real script in a temporary repository
+# =============================================================================
+
+# A repository with its remote, and no way to reach GitHub: gh, curl and claude
+# are stubs. Each file named in $TEMP_DIR/fail makes one step fail.
+create_release_repo() {
+    REPO="$TEMP_DIR/repo"
+    mkdir -p "$TEMP_DIR/bin" "$TEMP_DIR/fail" "$REPO/tools" "$REPO/build/out" "$REPO/src/php/Shared" "$REPO/resources/agents"
+    printf '#!/bin/sh\nexit 0\n' | tee "$TEMP_DIR/bin/curl" > "$TEMP_DIR/bin/claude"
+    printf '#!/bin/sh\n[ "$1" != api ] || echo maintainer\n[ "$1" != release ] || { cat > /dev/null; [ ! -e "%s/fail/github" ]; }\n' "$TEMP_DIR" > "$TEMP_DIR/bin/gh"
+    printf '#!/bin/sh\n[ ! -e "%s/fail/build" ] && echo phar > "%s/build/out/phel.phar"\n' "$TEMP_DIR" "$REPO" > "$REPO/build/phar.sh"
+    chmod +x "$TEMP_DIR"/bin/* "$REPO/build/phar.sh"
+
+    cp "$SCRIPT_DIR/release.sh" "$SCRIPT_DIR/release-lib.sh" "$REPO/tools/"
+    printf "    public const string LATEST_VERSION = 'v1.0.0';\n" > "$REPO/src/php/Shared/VersionFinder.php"
+    printf '# Changelog\n\n## Unreleased\n\n### Fixed\n\n- A fix\n\n## [1.0.0] - 2026-01-01\n' > "$REPO/CHANGELOG.md"
+    echo '1.0.0' > "$REPO/resources/agents/VERSION"
+    printf 'version: 1.0.0\ndate-released: 2026-01-01\n' > "$REPO/CITATION.cff"
+    echo 'build/out/' > "$REPO/.gitignore"
+
+    git init -q --bare "$TEMP_DIR/origin.git"
+    printf '#!/bin/sh\n[ ! -e "%s/fail/push" ]\n' "$TEMP_DIR" > "$TEMP_DIR/origin.git/hooks/pre-receive"
+    chmod +x "$TEMP_DIR/origin.git/hooks/pre-receive"
+    git -C "$REPO" init -q
+    git -C "$REPO" remote add origin "$TEMP_DIR/origin.git"
+    git -C "$REPO" add .
+    git -C "$REPO" commit -q -m 'start'
+    git -C "$REPO" tag v1.0.0
+    git -C "$REPO" push -q origin main v1.0.0
+    git -C "$REPO" commit -q --allow-empty -m 'not pushed yet'
+    BEFORE=$(git -C "$REPO" rev-parse HEAD)
+}
+
+run_release() {
+    PATH="$TEMP_DIR/bin:$PATH" "$REPO/tools/release.sh" --force "$@" 1.1.0 > "$TEMP_DIR/output" 2>&1
+}
+
+assert_release_undone() {
+    assert_same "$BEFORE" "$(git -C "$REPO" rev-parse HEAD)"
+    assert_same '' "$(git -C "$REPO" status --porcelain)"
+    assert_same 'v1.0.0' "$(git -C "$REPO" tag -l)"
+}
+
+function test_a_failed_build_undoes_the_release_and_the_next_run_works() {
+    create_release_repo
+    touch "$TEMP_DIR/fail/build"
+
+    local rc=0
+    run_release --skip-qa || rc=$?
+    assert_same '1' "$rc"
+    assert_file_contains "$TEMP_DIR/output" 'PHAR build failed'
+    assert_release_undone
+
+    rm "$TEMP_DIR/fail/build"
+    rc=0
+    run_release --skip-qa || rc=$?
+    assert_same '0' "$rc"
+    assert_same "$(git -C "$REPO" rev-parse HEAD)" "$(git -C "$TEMP_DIR/origin.git" rev-parse 'v1.1.0^{commit}')"
+}
+
+function test_a_failed_smoke_test_undoes_the_release() {
+    create_release_repo
+    # The stub of php fails, and so does each check of the archive.
+    printf '#!/bin/sh\nexit 1\n' > "$TEMP_DIR/bin/php"
+    chmod +x "$TEMP_DIR/bin/php"
+
+    local rc=0
+    run_release || rc=$?
+    assert_same '1' "$rc"
+    assert_file_contains "$TEMP_DIR/output" 'Aborting release due to QA failures'
+    assert_release_undone
+}
+
+function test_a_signal_during_the_build_undoes_the_release() {
+    create_release_repo
+    # TERM, since a test that runs in the background cannot get INT.
+    printf '#!/bin/sh\n[ ! -e "%s/fail/build" ] || kill -TERM $PPID\n' "$TEMP_DIR" > "$REPO/build/phar.sh"
+    git -C "$REPO" commit -qam 'a build that gets a signal'
+    BEFORE=$(git -C "$REPO" rev-parse HEAD)
+    touch "$TEMP_DIR/fail/build"
+
+    local rc=0
+    run_release --skip-qa || rc=$?
+    assert_same '143' "$rc"
+    assert_release_undone
+}
+
+function test_a_reader_that_goes_away_undoes_the_release() {
+    create_release_repo
+    printf '#!/bin/sh\nwhile [ ! -e "%s/gone" ]; do sleep 0.1; done\necho phar > "%s/build/out/phel.phar"\n' "$TEMP_DIR" "$REPO" > "$REPO/build/phar.sh"
+    git -C "$REPO" commit -qam 'a build that waits'
+    BEFORE=$(git -C "$REPO" rev-parse HEAD)
+
+    PATH="$TEMP_DIR/bin:$PATH" "$REPO/tools/release.sh" --force --skip-qa 1.1.0 2>&1 \
+        | { sed '/Created release commit/q' > /dev/null; exec <&-; touch "$TEMP_DIR/gone"; } || true
+    assert_release_undone
+}
+
+function test_a_rejected_push_undoes_the_release() {
+    create_release_repo
+    touch "$TEMP_DIR/fail/push"
+
+    local rc=0
+    run_release --skip-qa || rc=$?
+    assert_same '1' "$rc"
+    assert_release_undone
+}
+
+function test_a_failure_after_the_push_changes_nothing_and_says_how_to_finish() {
+    create_release_repo
+    touch "$TEMP_DIR/fail/github"
+
+    local rc=0
+    run_release --skip-qa || rc=$?
+    assert_same '1' "$rc"
+    assert_same 'chore(release): v1.1.0' "$(git -C "$REPO" log -1 --format=%s)"
+    assert_same '' "$(git -C "$REPO" status --porcelain)"
+    assert_same "$(git -C "$REPO" rev-parse HEAD)" "$(git -C "$TEMP_DIR/origin.git" rev-parse main)"
+    assert_file_contains "$TEMP_DIR/output" 'git push origin v1.1.0'
+
+    rm "$TEMP_DIR/fail/github"
+    local finish
+    finish=$(grep "bash -c 'source tools/release-lib.sh" "$TEMP_DIR/output")
+    (cd "$REPO" && PATH="$TEMP_DIR/bin:$PATH" bash -c "$finish") > "$TEMP_DIR/output" 2>&1
+    assert_file_contains "$TEMP_DIR/output" 'Created GitHub release: 1.1.0'
+}
+
+function test_a_commit_made_during_the_release_is_kept() {
+    create_release_repo
+    printf '#!/bin/sh\ngit -C "%s" commit -q --allow-empty -m other\nexit 1\n' "$REPO" > "$TEMP_DIR/build.sh"
+    cp "$TEMP_DIR/build.sh" "$REPO/build/phar.sh"
+    git -C "$REPO" commit -qam 'another build'
+
+    run_release --skip-qa || true
+    assert_same 'other' "$(git -C "$REPO" log -1 --format=%s)"
+    assert_file_contains "$TEMP_DIR/output" 'Nothing was undone'
+}
+
+# =============================================================================
 # Release Notes Functions Tests
 # =============================================================================
 

@@ -52,6 +52,13 @@ Before releasing, ensure you have:
 ./tools/release.sh --skip-qa 0.50.0
 ```
 
+### When It Fails
+
+- Before the push: the script takes its commit and tag back and restores the
+  files. Fix the fault and run the same command again.
+- After the push: it changes nothing and prints the commands that finish the
+  release.
+
 ### What the Script Does
 
 1. Validates version format (`X.Y.Z`, or `X.Y.Z-rc1` for a pre-release) and
