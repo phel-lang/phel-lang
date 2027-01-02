@@ -290,6 +290,24 @@ function test_script_help_mentions_unsafe() {
     assert_contains "--unsafe" "$($SCRIPT --help 2>&1)"
 }
 
+function test_script_help_names_no_file_that_does_not_exist() {
+    local help line token
+    help="$($SCRIPT --help 2>&1)"
+    while IFS= read -r line; do
+        for token in $line; do
+            case "$token" in
+                *upgrade-ecosystem.sh)
+                    if [[ ! -f "$SCRIPT_DIR/../$token" ]]; then
+                        assert_equals "existing file" "$token"
+                    fi
+                    ;;
+            esac
+        done
+    done <<< "$help"
+    assert_contains "tools/upgrade-ecosystem.sh" "$help"
+    assert_not_contains "build/upgrade-ecosystem.sh" "$help"
+}
+
 function test_script_unknown_flag_is_rejected() {
     local rc=0
     "$SCRIPT" --no-such-flag >/dev/null 2>&1 || rc=$?

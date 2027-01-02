@@ -41,7 +41,7 @@ HEARTBEAT_EVERY=60                               # seconds between progress ping
 
 usage() {
   cat <<'EOF'
-Usage: build/upgrade-ecosystem.sh [options]
+Usage: tools/upgrade-ecosystem.sh [options]
 
 Iterates phel-lang ecosystem repos and uses Claude Code to bump the
 phel-lang/phel-lang dependency to the latest stable release. On success
@@ -69,11 +69,11 @@ Options:
   -h, --help        Show this help
 
 Examples:
-  build/upgrade-ecosystem.sh --dry-run
-  build/upgrade-ecosystem.sh --only=phel-log --yes
-  build/upgrade-ecosystem.sh --version=0.40.0 --yes
-  build/upgrade-ecosystem.sh --parallel=4 --yes
-  build/upgrade-ecosystem.sh --direct-push --force --yes
+  tools/upgrade-ecosystem.sh --dry-run
+  tools/upgrade-ecosystem.sh --only=phel-log --yes
+  tools/upgrade-ecosystem.sh --version=0.40.0 --yes
+  tools/upgrade-ecosystem.sh --parallel=4 --yes
+  tools/upgrade-ecosystem.sh --direct-push --force --yes
 EOF
 }
 
