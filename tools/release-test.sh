@@ -567,7 +567,7 @@ create_release_repo() {
     REPO="$TEMP_DIR/repo"
     mkdir -p "$TEMP_DIR/bin" "$TEMP_DIR/fail" "$REPO/tools" "$REPO/build/out" "$REPO/src/php/Shared" "$REPO/resources/agents"
     printf '#!/bin/sh\nexit 0\n' | tee "$TEMP_DIR/bin/curl" > "$TEMP_DIR/bin/claude"
-    printf '#!/bin/sh\n[ "$1" != api ] || echo maintainer\n[ "$1" != release ] || [ ! -e "%s/fail/github" ]\n' "$TEMP_DIR" > "$TEMP_DIR/bin/gh"
+    printf '#!/bin/sh\n[ "$1" != api ] || echo maintainer\n[ "$1" != release ] || { cat > /dev/null; [ ! -e "%s/fail/github" ]; }\n' "$TEMP_DIR" > "$TEMP_DIR/bin/gh"
     printf '#!/bin/sh\n[ ! -e "%s/fail/build" ] && echo phar > "%s/build/out/phel.phar"\n' "$TEMP_DIR" "$REPO" > "$REPO/build/phar.sh"
     chmod +x "$TEMP_DIR"/bin/* "$REPO/build/phar.sh"
 
