@@ -41,7 +41,7 @@ HEARTBEAT_EVERY=60                               # seconds between progress ping
 
 usage() {
   cat <<'EOF'
-Usage: build/upgrade-ecosystem.sh [options]
+Usage: tools/upgrade-ecosystem.sh [options]
 
 Iterates phel-lang ecosystem repos and uses Claude Code to bump the
 phel-lang/phel-lang dependency to the latest stable release. On success
@@ -69,11 +69,11 @@ Options:
   -h, --help        Show this help
 
 Examples:
-  build/upgrade-ecosystem.sh --dry-run
-  build/upgrade-ecosystem.sh --only=phel-log --yes
-  build/upgrade-ecosystem.sh --version=0.40.0 --yes
-  build/upgrade-ecosystem.sh --parallel=4 --yes
-  build/upgrade-ecosystem.sh --direct-push --force --yes
+  tools/upgrade-ecosystem.sh --dry-run
+  tools/upgrade-ecosystem.sh --only=phel-log --yes
+  tools/upgrade-ecosystem.sh --version=0.40.0 --yes
+  tools/upgrade-ecosystem.sh --parallel=4 --yes
+  tools/upgrade-ecosystem.sh --direct-push --force --yes
 EOF
 }
 
@@ -151,7 +151,7 @@ done < <(discover_repos)
 BRANCH="chore/bump-phel-${VERSION}"
 COMMIT_MSG="chore: bump phel-lang to ${VERSION}"
 PR_TITLE="$COMMIT_MSG"
-PR_BODY_PREVIEW="Automated bump of \`phel-lang/phel-lang\` to ${VERSION} via build/upgrade-ecosystem.sh from the phel-lang repo. Tests passed locally before push."
+PR_BODY_PREVIEW="Automated bump of \`phel-lang/phel-lang\` to ${VERSION} via tools/upgrade-ecosystem.sh from the phel-lang repo. Tests passed locally before push."
 SYSTEM_HINT="You are upgrading a phel-lang ecosystem repo. Be terse. Do not commit, push, or open PRs -- the wrapper script handles git. Stop when tests pass or a real blocker is hit."
 
 # Scoped tool allowlist instead of --dangerously-skip-permissions. Anything not
@@ -476,7 +476,7 @@ process_repo() {
      && git -C "$REPO_PATH" commit -m "$COMMIT_MSG" >>"$LOG_FILE" 2>&1 \
      && git -C "$REPO_PATH" push -u origin "$BRANCH" >>"$LOG_FILE" 2>&1; then
 
-    local PR_BODY="Automated bump of \`phel-lang/phel-lang\` to ${VERSION} via build/upgrade-ecosystem.sh from the phel-lang repo. Tests passed locally before push."
+    local PR_BODY="Automated bump of \`phel-lang/phel-lang\` to ${VERSION} via tools/upgrade-ecosystem.sh from the phel-lang repo. Tests passed locally before push."
     local PR_URL=""
     # Ensure the label exists; gh pr create aborts the whole PR if --label is missing.
     ( cd "$REPO_PATH" && gh label create dependencies --repo "$SLUG" \

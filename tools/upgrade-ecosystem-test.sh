@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 
 # Bashunit tests for upgrade-ecosystem-lib.sh
-# Run with: tools/bashunit build/upgrade-ecosystem-test.sh
+# Run with: tools/bashunit tools/upgrade-ecosystem-test.sh
 #
-# Conventions (matching build/release-test.sh):
+# Conventions (matching tools/release-test.sh):
 #   - Assertions that need to inspect a command's exit code use the
 #     `local rc=0; cmd || rc=$?; assert_equals "N" "$rc"` pattern. This is the
 #     only reliable shape with bashunit's assertions, which read $? rather
@@ -288,6 +288,15 @@ function test_script_help_mentions_force() {
 
 function test_script_help_mentions_unsafe() {
     assert_contains "--unsafe" "$($SCRIPT --help 2>&1)"
+}
+
+function test_script_help_names_no_file_that_does_not_exist() {
+    local help path
+    help="$($SCRIPT --help 2>&1)"
+    assert_contains "tools/upgrade-ecosystem.sh" "$help"
+    for path in $(grep -o '[^ ]*upgrade-ecosystem\.sh' <<< "$help"); do
+        assert_file_exists "$SCRIPT_DIR/../$path"
+    done
 }
 
 function test_script_unknown_flag_is_rejected() {
