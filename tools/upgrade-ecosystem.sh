@@ -151,7 +151,7 @@ done < <(discover_repos)
 BRANCH="chore/bump-phel-${VERSION}"
 COMMIT_MSG="chore: bump phel-lang to ${VERSION}"
 PR_TITLE="$COMMIT_MSG"
-PR_BODY_PREVIEW="Automated bump of \`phel-lang/phel-lang\` to ${VERSION} via build/upgrade-ecosystem.sh from the phel-lang repo. Tests passed locally before push."
+PR_BODY_PREVIEW="Automated bump of \`phel-lang/phel-lang\` to ${VERSION} via tools/upgrade-ecosystem.sh from the phel-lang repo. Tests passed locally before push."
 SYSTEM_HINT="You are upgrading a phel-lang ecosystem repo. Be terse. Do not commit, push, or open PRs -- the wrapper script handles git. Stop when tests pass or a real blocker is hit."
 
 # Scoped tool allowlist instead of --dangerously-skip-permissions. Anything not
@@ -476,7 +476,7 @@ process_repo() {
      && git -C "$REPO_PATH" commit -m "$COMMIT_MSG" >>"$LOG_FILE" 2>&1 \
      && git -C "$REPO_PATH" push -u origin "$BRANCH" >>"$LOG_FILE" 2>&1; then
 
-    local PR_BODY="Automated bump of \`phel-lang/phel-lang\` to ${VERSION} via build/upgrade-ecosystem.sh from the phel-lang repo. Tests passed locally before push."
+    local PR_BODY="Automated bump of \`phel-lang/phel-lang\` to ${VERSION} via tools/upgrade-ecosystem.sh from the phel-lang repo. Tests passed locally before push."
     local PR_URL=""
     # Ensure the label exists; gh pr create aborts the whole PR if --label is missing.
     ( cd "$REPO_PATH" && gh label create dependencies --repo "$SLUG" \

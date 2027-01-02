@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pure helper functions for build/upgrade-ecosystem.sh, separated so bashunit
+# Pure helper functions for tools/upgrade-ecosystem.sh, separated so bashunit
 # can source them without triggering the orchestration side effects.
 #
 # Anything that touches network, git state, or other repos belongs in the
