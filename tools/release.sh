@@ -35,22 +35,29 @@ cleanup_backup() {
 rollback() {
     [[ -n "$BACKUP_DIR" ]] && [[ -d "$BACKUP_DIR" ]] || return 0
 
+    # A push can arrive at GitHub and still fail here.
+    local offline=0
+    git -C "$REPO_ROOT" fetch --quiet origin main 2>/dev/null || offline=1
+
     if release_is_public "$BASE_COMMIT" "$REPO_ROOT"; then
         log_err "The release commit is on GitHub, so nothing was undone. Finish the release with:"
         printf '%s\n' "$FINISH_COMMANDS" >&2
-        return 0
+    elif undo_release_commit "$BASE_COMMIT" "$NEW_VERSION" "$REPO_ROOT"; then
+        restore_backup "$BACKUP_DIR" "$VERSION_FILE" "$CHANGELOG_FILE" "$AGENTS_VERSION_FILE" "$CITATION_FILE"
+        log "[WARN] Rolled back: no commit, tag or changed file is left"
+        [[ $offline -eq 0 ]] || log "[WARN] GitHub did not answer. If the push had started, check that main there has no release commit"
+    else
+        log_err "Nothing was undone: HEAD is not the release commit of this run, or git could not reset it. The run started at $BASE_COMMIT"
     fi
-
-    log "[WARN] Rolling back..."
-    if ! undo_release_commit "$BASE_COMMIT" "$NEW_VERSION" "$REPO_ROOT"; then
-        log_err "HEAD is not the release commit of this run, so nothing was undone. It started at $BASE_COMMIT"
-        return 0
-    fi
-    restore_backup "$BACKUP_DIR" "$VERSION_FILE" "$CHANGELOG_FILE" "$AGENTS_VERSION_FILE" "$CITATION_FILE"
 }
 
 trap_handler() {
     local exit_code=$?
+    # Nothing may stop the undo: no second signal, no output that fails.
+    trap '' HUP INT TERM
+    set +e
+    # Bash 3.2 keeps text that it could not write and adds it to the next $(...).
+    echo > /dev/null
     if [[ $exit_code -ne 0 ]]; then
         rollback
     fi
@@ -59,6 +66,12 @@ trap_handler() {
 }
 
 trap trap_handler EXIT
+# Without these, a signal reaches the handler above with exit code 0.
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+# When the reader of `release.sh | tee log` is gone, a write fails and ends the run.
+trap '' PIPE
 
 # =============================================================================
 # Pre-flight Checks

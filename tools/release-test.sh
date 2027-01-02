@@ -631,6 +631,31 @@ function test_a_failed_smoke_test_undoes_the_release() {
     assert_release_undone
 }
 
+function test_a_signal_during_the_build_undoes_the_release() {
+    create_release_repo
+    # TERM, since a test that runs in the background cannot get INT.
+    printf '#!/bin/sh\n[ ! -e "%s/fail/build" ] || kill -TERM $PPID\n' "$TEMP_DIR" > "$REPO/build/phar.sh"
+    git -C "$REPO" commit -qam 'a build that gets a signal'
+    BEFORE=$(git -C "$REPO" rev-parse HEAD)
+    touch "$TEMP_DIR/fail/build"
+
+    local rc=0
+    run_release --skip-qa || rc=$?
+    assert_same '143' "$rc"
+    assert_release_undone
+}
+
+function test_a_reader_that_goes_away_undoes_the_release() {
+    create_release_repo
+    printf '#!/bin/sh\nwhile [ ! -e "%s/gone" ]; do sleep 0.1; done\necho phar > "%s/build/out/phel.phar"\n' "$TEMP_DIR" "$REPO" > "$REPO/build/phar.sh"
+    git -C "$REPO" commit -qam 'a build that waits'
+    BEFORE=$(git -C "$REPO" rev-parse HEAD)
+
+    PATH="$TEMP_DIR/bin:$PATH" "$REPO/tools/release.sh" --force --skip-qa 1.1.0 2>&1 \
+        | { sed '/Created release commit/q' > /dev/null; exec <&-; touch "$TEMP_DIR/gone"; } || true
+    assert_release_undone
+}
+
 function test_a_rejected_push_undoes_the_release() {
     create_release_repo
     touch "$TEMP_DIR/fail/push"
@@ -668,7 +693,7 @@ function test_a_commit_made_during_the_release_is_kept() {
 
     run_release --skip-qa || true
     assert_same 'other' "$(git -C "$REPO" log -1 --format=%s)"
-    assert_file_contains "$TEMP_DIR/output" 'nothing was undone'
+    assert_file_contains "$TEMP_DIR/output" 'Nothing was undone'
 }
 
 # =============================================================================
