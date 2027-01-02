@@ -3,6 +3,8 @@
  * Markdown draft ready to copy-paste into X / Typefully / Buffer.
  */
 
+import { lengthOnX } from './thread.mjs';
+
 const DIVIDER = '═══════════════════════════════════════';
 
 export function formatDraft({ version, tweets, generatedAt = new Date() }) {
@@ -20,7 +22,7 @@ export function formatDraft({ version, tweets, generatedAt = new Date() }) {
     tweets.forEach((text, index) => {
         lines.push(
             DIVIDER,
-            `TWEET ${index + 1}/${tweets.length} (${text.length} chars)`,
+            `TWEET ${index + 1}/${tweets.length} (${lengthOnX(text)} chars)`,
             DIVIDER,
             text,
             '',

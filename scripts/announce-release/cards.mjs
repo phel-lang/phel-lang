@@ -3,6 +3,8 @@
  * photographs. Kinds: bars, table, code, rename, terminal, notes.
  */
 
+import { MAX_POST_LENGTH, lengthOnX } from './thread.mjs';
+
 const LOGO =
     '<svg height="56" viewBox="0 0 200.3 167.7" fill="none" stroke="#fff" stroke-width="3">' +
     '<path d="M6 66l95 96h36V93l-36-74H42L6 56v106h36l24-35"/>' +
@@ -145,15 +147,11 @@ export function cardHtml(card, version) {
     return `<!doctype html><meta charset="utf-8"><style>${CSS}</style>${body}<footer>${LOGO}Phel ${escapeHtml(version)}</footer>`;
 }
 
-// X counts a link as 23, and a character outside these ranges, such as an emoji, as 2.
-const WIDE = /[^\u0000-\u10ff\u2000-\u200d\u2010-\u201f\u2032-\u2037]/gu;
-const lengthOnX = (text) => text.replace(/https?:\/\/\S+/g, 'x'.repeat(23)).replace(WIDE, 'xx').length;
-
 /** What is wrong with a thread before anybody posts it. */
 export function problemsOf({ posts }) {
     return posts.flatMap(({ text, card }, index) => {
         const found = [];
-        if (lengthOnX(text) > 280) found.push(`post ${index + 1} has ${lengthOnX(text)} characters, 280 fit`);
+        if (lengthOnX(text) > MAX_POST_LENGTH) found.push(`post ${index + 1} has ${lengthOnX(text)} characters, ${MAX_POST_LENGTH} fit`);
         if (card && !card.alt) found.push(`the card of post ${index + 1} has no alt text`);
         return found;
     });

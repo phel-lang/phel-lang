@@ -2,8 +2,8 @@
 /**
  * Build a copy-pasteable Twitter/X thread draft for a Phel release.
  *
- * Reads the matching section from CHANGELOG.md, groups bullets by
- * category, packs them into <=280-char tweets, and writes:
+ * Reads the highlights of the release from CHANGELOG.md, makes one post
+ * of each, and writes:
  *
  *   - thread.md   human-readable draft with dividers and char counts
  *   - thread.json machine-readable backup of the same data
@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import process from 'node:process';
 
 import { parseChangelog } from './announce-release/changelog.mjs';
-import { buildThread } from './announce-release/thread.mjs';
+import { buildThread, lengthOnX } from './announce-release/thread.mjs';
 import { formatDraft } from './announce-release/draft.mjs';
 import { readRunOptions, releaseUrlFor } from './announce-release/config.mjs';
 
@@ -29,7 +29,7 @@ function fail(message) {
 function printThread(tweets) {
     console.log(`Built thread of ${tweets.length} tweets.`);
     tweets.forEach((text, i) => {
-        console.log(`\n--- [${i + 1}/${tweets.length}] (${text.length} chars) ---\n${text}`);
+        console.log(`\n--- [${i + 1}/${tweets.length}] (${lengthOnX(text)} chars) ---\n${text}`);
     });
 }
 
@@ -47,12 +47,7 @@ function main() {
         fail(`No section for v${version} found in ${options.changelogPath}`);
     }
 
-    const tweets = buildThread({
-        version,
-        sections,
-        releaseUrl,
-        docsUrl: options.docsUrl,
-    });
+    const tweets = buildThread({ version, sections, releaseUrl });
 
     const draft = formatDraft({ version, tweets });
     fs.writeFileSync(options.threadDraftPath, draft);

@@ -13,7 +13,6 @@ describe('readRunOptions', () => {
         assert.equal(opts.tag, 'v1.0.0');
         assert.equal(opts.changelogPath, 'CHANGELOG.md');
         assert.equal(opts.repoSlug, 'phel-lang/phel-lang');
-        assert.equal(opts.docsUrl, 'https://phel-lang.org');
         assert.equal(opts.threadJsonPath, 'thread.json');
         assert.equal(opts.threadDraftPath, 'thread.md');
     });
@@ -23,13 +22,11 @@ describe('readRunOptions', () => {
             TAG: 'v1.0.0',
             CHANGELOG_PATH: 'docs/CHANGELOG.md',
             REPO_SLUG: 'me/forked',
-            DOCS_URL: 'https://example.com',
             THREAD_JSON_PATH: 'out/t.json',
             THREAD_DRAFT_PATH: 'out/t.md',
         });
         assert.equal(opts.changelogPath, 'docs/CHANGELOG.md');
         assert.equal(opts.repoSlug, 'me/forked');
-        assert.equal(opts.docsUrl, 'https://example.com');
         assert.equal(opts.threadJsonPath, 'out/t.json');
         assert.equal(opts.threadDraftPath, 'out/t.md');
     });
